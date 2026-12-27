@@ -97,7 +97,7 @@ function InviteForm(p: {
         }
       >
         <p className="way-pre">
-          <Tag>{invite("invited")}</Tag>
+          <Tag wrap>{invite("invited")}</Tag>
         </p>
         <AccountSentence
           t={invite}

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { useDescriptionWords } from "../../calendar/DescriptionWords.js";
 
 /** Somebody the head names, optionally with a contact action. */
 export interface HeadPerson {
@@ -18,6 +19,7 @@ export function MessageHeadPerson({ person }: { person: HeadPerson }) {
   const description = [person.fieldLabel, title]
     .filter((part) => part !== undefined && part !== "")
     .join(" ");
+  const said = useDescriptionWords(description === "" ? undefined : description);
   if (person.textOnly) {
     return (
       <span className="oh-messagehead-person" data-own={own}>
@@ -26,18 +28,21 @@ export function MessageHeadPerson({ person }: { person: HeadPerson }) {
     );
   }
   return (
-    <button
-      type="button"
-      className="oh-control oh-messagehead-person"
-      data-own={own}
-      style={{ "--oh-messagehead-letters": person.name.length } as CSSProperties}
-      aria-haspopup="dialog"
-      aria-expanded={person.expanded ?? false}
-      aria-description={description === "" ? undefined : description}
-      data-tip={person.title}
-      onClick={(event) => person.onPress?.(event.currentTarget)}
-    >
-      {person.name}
-    </button>
+    <>
+      <button
+        type="button"
+        className="oh-control oh-messagehead-person"
+        data-own={own}
+        style={{ "--oh-messagehead-letters": person.name.length } as CSSProperties}
+        aria-haspopup="dialog"
+        aria-expanded={person.expanded ?? false}
+        {...said.attrs}
+        data-tip={person.title}
+        onClick={(event) => person.onPress?.(event.currentTarget)}
+      >
+        {person.name}
+      </button>
+      {said.words}
+    </>
   );
 }

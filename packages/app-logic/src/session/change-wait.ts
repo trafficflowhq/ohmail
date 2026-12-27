@@ -107,7 +107,7 @@ export function changeWait(
         if (signal.aborted) return;
         renew = false;
       }
-      const started = hold ? performance.now() : Date.now();
+      const started = performance.now(); // monotonic: a clock correction must not fake a prompt reply
       const res = await send(native ? "/events?stream=native-phone" : "/events", {
         signal,
         headers: { "x-ohmail-wait": after, ...(hold ? { "x-ohmail-wait-ms": String(hold) } : {}) },
@@ -127,7 +127,7 @@ export function changeWait(
       }
       if (!signal.aborted && after !== "start" && (!first || seq !== after))
         emit(after === seq ? "ping" : "sync");
-      const elapsed = (hold ? performance.now() : Date.now()) - started;
+      const elapsed = performance.now() - started;
       if (hold && elapsed >= 24_000) policy.clean();
       renew = !!hold && res.headers.get("x-ohmail-wait-renew") === "1";
       after = seq;

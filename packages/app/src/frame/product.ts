@@ -26,6 +26,11 @@ export function isCalendarPlace(place: AnyPlaceId): place is CalendarPlaceId {
   return CALENDAR_PLACES.has(place);
 }
 
+/** A place an event can be shown in: the calendar's views and search, not the letter list or the setup. */
+export function takesEvent(place: AnyPlaceId): boolean {
+  return isCalendarPlace(place) && place !== "frommail" && place !== "calsettings";
+}
+
 export function productOf(place: AnyPlaceId): Product {
   return isCalendarPlace(place) ? "cal" : "mail";
 }

@@ -83,18 +83,26 @@ export function useHistoryList(input: HistoryInput): HistoryModel {
   };
 }
 
-/** A plain UTC stamp with a day 2 through 27: its first seven characters are its month, whatever the zone. */
+/** The last day of each month, indexed by month number; February stays 28 so leap years take the slow path. */
+const MONTH_LAST_DAY = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** A plain UTC stamp whose day the fast path can judge: days up to 30, the month's own last day checked against it. */
 const ORDINARY_UTC_STAMP =
-  /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])-(?:0[2-9]|1\d|2[0-7])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?Z$/;
+  /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])-(?:0[2-9]|1\d|2\d|30)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?Z$/;
 
 /**
  * The month an instant stands in on the reader's calendar, "2026-11"; null for no date.
- * `zoneChecked` means the zone has been validated once already: for a UTC day 2 through 27 the
- * wall-clock year and month are the UTC ones whatever the offset, because no real zone is more
- * than a day off — shifting at most a day cannot reach day 1 or the last day of the month.
+ * `zoneChecked` means the zone has been validated once already: for a UTC day strictly below the
+ * last day of its month the wall-clock year and month are the UTC ones whatever the offset, because
+ * no real zone is more than a day off — shifting at most a day keeps a non-last day inside the
+ * month, one day off day 1 or past the last day being the only risk. February 28 and 29 stay on
+ * the slow path in leap years too, so the table needs no leap correction.
  */
 function monthIn(iso: string | null | undefined, zone: string, zoneChecked: boolean): string | null {
-  if (zoneChecked && iso && ORDINARY_UTC_STAMP.test(iso)) return iso.slice(0, 7);
+  if (zoneChecked && iso && ORDINARY_UTC_STAMP.test(iso)) {
+    const day = Number(iso.slice(8, 10));
+    if (day < MONTH_LAST_DAY[Number(iso.slice(5, 7))]!) return iso.slice(0, 7);
+  }
   const when = iso ? new Date(iso) : null;
   if (when === null || Number.isNaN(when.getTime())) return null;
   const { year, month } = zonedFields(when, zone);

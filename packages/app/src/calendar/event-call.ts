@@ -14,7 +14,7 @@ export function useEventCall(event: CalendarEventFace) {
   const t = useText("calendar");
   const words = useResultText(t);
   const port = host.wires.calendar;
-  if (port === NONE) return null;
+  if (port === NONE || event.letter?.cancelled) return null;
   const record = port.events().find(({ record }) => record.id === event.recordId)?.record;
   if (!record || record.heldBack || record.status === "cancelled") return null;
   const readable = host.engine.store

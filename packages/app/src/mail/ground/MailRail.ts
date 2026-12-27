@@ -28,6 +28,7 @@ import {
 } from "@ohmail/app-logic/session/pull-new-mail";
 import { useOptionalTheme } from "@ohmail/ui/theme";
 import { useFrame, useRailFoot, type RailFootModel } from "../../frame/index.js";
+import { freshPress } from "../../frame/chords.js";
 import { NONE } from "../../host/index.js";
 import { PALETTE_CHORD } from "../../palette/index.js";
 import { useText } from "../../text/index.js";
@@ -138,7 +139,7 @@ export function useMailRailFoot(): RailFootModel {
         group: "app",
         label: keys("pull"),
         disabled: !binding.available || binding.pulling,
-        when: (event) => !event.repeat,
+        when: freshPress,
         run: () => binding.pull(),
       },
     ],

@@ -88,6 +88,40 @@ export const joinDoor = (): JoinDoor => ({
 });
 
 /** One named state of every door's page, by the door's name. */
+export const approvalPage = (factor?: string) => (
+  <ApprovePage
+    door={{
+      state: {
+        at: "ask",
+        asked: {
+          label: "Mila's laptop",
+          platform: "Linux",
+          minutes: 2,
+          network: "n",
+          otherNetwork: !!factor,
+          automatic: !!factor,
+          account: "mila@lichtgrat.example",
+          remaining: 9,
+        },
+        busy: false,
+        retryIn: null,
+        refusal: null,
+        factor: !!factor,
+      },
+      confirm: nothing,
+      deny: nothing,
+      stepUp:
+        factor === "code"
+          ? {
+              ...stepUp,
+              factors: async () => ({ ok: true, factors: { passkey: false, code: true, recovery: true } }),
+            }
+          : stepUp,
+      factor: answers,
+    }}
+  />
+);
+
 export const PAGES: Record<string, () => ReactNode> = {
   "signed-out": () => (
     <SignedOutPage door={{ state: { at: "busy" }, tryAgain: nothing, signIn: nothing, demo: nothing }} />
@@ -149,32 +183,7 @@ export const PAGES: Record<string, () => ReactNode> = {
   subscribed: () => <SubscribedPage door={{ state: { at: "back" }, open: nothing }} />,
   join: () => <JoinPage door={joinDoor()} />,
   "step-up": () => <StepUpDialog door={stepUp} {...answers} />,
-  approve: () => (
-    <ApprovePage
-      door={{
-        state: {
-          at: "ask",
-          asked: {
-            label: "Mila's laptop",
-            platform: "Linux",
-            minutes: 2,
-            network: "n",
-            otherNetwork: false,
-            account: "mila@lichtgrat.example",
-            remaining: 9,
-          },
-          busy: false,
-          retryIn: null,
-          refusal: null,
-          factor: false,
-        },
-        confirm: nothing,
-        deny: nothing,
-        stepUp,
-        factor: answers,
-      }}
-    />
-  ),
+  approve: () => approvalPage(),
   "authorize-desktop": () => (
     <AuthorizeDesktopPage
       door={{

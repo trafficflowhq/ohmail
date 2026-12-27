@@ -164,6 +164,21 @@ function clockOverYears(
   return name;
 }
 
+/**
+ * A definition that keeps one offset at every onset, on the clock before and after each: then the
+ * zone is a fixed offset, which the Etc names tell at the opposite sign, whole hours only.
+ */
+function fixedName(zone: ZoneDefinition, platform: ZoneSource): string | null {
+  const [first] = zone.observances;
+  if (first === undefined) return null;
+  const fixed = first.offsetFrom;
+  if (!zone.observances.every((o) => o.offsetFrom === fixed && o.offsetTo === fixed)) return null;
+  const hours = fixed / 3600;
+  if (!Number.isInteger(hours) || hours < -12 || hours > 14) return null;
+  const name = hours === 0 ? "Etc/UTC" : `Etc/GMT${hours < 0 ? `+${-hours}` : `-${hours}`}`;
+  return platform.offsetAt(name, 0) === fixed * 1000 ? name : null;
+}
+
 const timesOf = (e: CalEvent): (EventTime | null)[] => [
   e.start,
   e.end,
@@ -208,7 +223,9 @@ export function inKnownZones(
     );
     names.set(
       tzid,
-      clockOverYears(zone, defined, platform, from, to) ?? clockLike(tzid, defined, platform, from, until),
+      clockOverYears(zone, defined, platform, from, to) ??
+        clockLike(tzid, defined, platform, from, until) ??
+        fixedName(zone, platform),
     );
   }
   const told = (t: ZonedTime): EventTime => {

@@ -183,7 +183,10 @@ export function useSearchResultFocus(
         .find((hit) => hit.dataset.hit === id)
         ?.querySelector<HTMLElement>(":is(.oh-row-open, .oh-row[tabindex])");
     const focused = scroller.ownerDocument.activeElement;
-    if (openId === null && before !== null && focused !== boxRef.current) {
+    // Focus already on a live result row (Tabbed there, or on a row action) stays put; only focus outside the
+    // results is carried back.
+    const inResult = scroller.contains(focused) && focused?.closest("[data-hit]") !== null;
+    if (openId === null && before !== null && focused !== boxRef.current && !inResult) {
       (
         rowOf(before) ??
         scroller.querySelector<HTMLElement>(".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])") ??

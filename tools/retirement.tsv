@@ -842,6 +842,7 @@ apps/webapp/test/frame/seam-in-a-browser.test.ts	source-text	reads source as tex
 apps/webapp/test/frame/todays-inputs.test.ts	behaviour	the old frame adapter translates the host answers into its removed inputs	none	frame	gone:apps/webapp/app/shell/todays-inputs.ts
 apps/webapp/test/frame/todays-selection-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the demo's page and the product's sheets, run in Chromium	layer 2	frame	
 apps/webapp/test/frame/two-notices-in-a-browser.test.ts	source-text	reads its own bundle as text (css, js): the web shell with a refused letter and its two notices, run in Chromium	layer 2	frame	
+apps/webapp/test/framepressorigin.test.tsx	data	through packages/client-engine/test/quoted-history-fixtures.ts: reads recorded letters	none	removals	
 apps/webapp/test/freshness-first-frame.test.tsx	behaviour	a copy stale by days says so at the first frame; on a desktop whose host is quiet the host's line speaks instead	layer 1: red with catching up ranked above the host's silence	frame	held:packages/app/test/frame/connection.test.tsx#lets the host's silence quiet the catching up
 apps/webapp/test/header-menu-class-unshared.test.ts	source-text	reads source as text (css, tsx)	none	removals	gone:apps/webapp/app/shell/MessageCard.tsx
 apps/webapp/test/held-body-one-door.test.ts	source-text	reads the active reader files for the held-letter body lookup	layer 2: held letter opens through the reader	reader	
@@ -1680,6 +1681,8 @@ test/attachment-open-ceiling.test.ts	source-text	reads source as text (rs, ts, t
 test/attachment-url-revocation-census.test.ts	source-text	reads source as text (ts, tsx)	layer 5	unassigned	
 test/auth-verdict-one-definition.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/auto-reply-engagement-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
+test/browser-approval-return.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+test/browser-signin.pg.test.ts	artifact	reads the built web routes and follows sign-in through the desktop engine	layer 5	desktop-engine	
 test/bubble-up-scope-census.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/build-workflow-cargo-locked.test.ts	data	reads data files (sh, yml)	none	unassigned	
 test/build-workflow-flatpak-permissions.test.ts	data	reads data files (sh, yml)	none	unassigned	

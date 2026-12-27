@@ -61,7 +61,7 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
             onPress={() =>
               void add(
                 addable,
-                phone ? (row, reading) => destinationOf(selected, row.id, reading)?.id ?? null : target.id,
+                phone ? (row) => destinationOf(selected, row.id, found)?.id ?? null : target.id,
               )
             }
           >

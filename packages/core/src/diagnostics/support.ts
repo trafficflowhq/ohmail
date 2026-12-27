@@ -1,14 +1,17 @@
 /**
  * THE DIAGNOSTICS BLOCK OF A MAIL TO SUPPORT — Settings › Help & contact on the web, the desktop
  * and the phone. The person writes the mail from their own mailbox and sees the block in it, so
- * nothing is sent on its own. The facts go through the diagnostic file's own builder: the same
+ * nothing is sent on its own. The facts go through the diagnostic file's own narrowing (`facts.ts`): the same
  * version and commit checks, the same closed OS and mailbox error sets. The block holds the app
  * version and build, the platform, an opaque account id, each mailbox's provider class and its
  * last sync error class; never an address, a host, a folder name or any mail content.
  */
 
-import { buildDiagnosticBundle, type DiagnosticMailboxInput, type MailboxSection } from "./bundle.js";
-import type { DiagnosticMailboxErrorCode, DiagnosticOs } from "./vocab.js";
+import type { DiagnosticMailboxInput } from "./bundle.js";
+import { buildSection, platformSection } from "./facts.js";
+import {
+  DIAGNOSTIC_MAILBOX_ERROR_CODES, memberOr, type DiagnosticMailboxErrorCode, type DiagnosticOs,
+} from "./vocab.js";
 
 export const SUPPORT_ADDRESS = "support@ohmail.app";
 export const SUPPORT_SURFACES = ["web", "desktop", "phone"] as const;
@@ -71,28 +74,11 @@ function providerOf(m: SupportMailboxInput): SupportProvider {
   return DOMAIN_CLASSES.find(([re]) => re.test(domain))?.[1] ?? "imap";
 }
 
-/** The facts, narrowed by the diagnostic file's builder. Pure. */
+/** The facts, narrowed as the diagnostic file narrows them. Pure. */
 export function supportFacts(input: SupportFactsInput): SupportFacts {
   const mailboxes = (input.mailboxes ?? []).slice(0, SUPPORT_MAILBOXES_MAX);
-  // The builder's install id keys hashes this block never writes; any valid one will do.
-  const bundle = buildDiagnosticBundle({
-    surface: input.surface === "phone" ? "phone" : "desktop",
-    now: new Date(0),
-    build: input.build,
-    platform: { os: input.platform.os ?? null, arch: null, osVersion: input.platform.osVersion ?? null },
-    install: { id: "0".repeat(32), mintedAt: new Date(0).toISOString() },
-    mailboxes,
-  });
-  let version: string | null = null;
-  let commit: string | null = null;
-  let os: DiagnosticOs | null = null;
-  let osVersion: string | null = null;
-  const sections: MailboxSection[] = [];
-  for (const s of bundle.sections) {
-    if (s.k === "build") ({ version, commit } = s);
-    else if (s.k === "platform") ({ os, osVersion } = s);
-    else if (s.k === "mailbox") sections.push(s);
-  }
+  const { version, commit } = buildSection(input.surface === "phone" ? "phone" : "desktop", input.build);
+  const { os, osVersion } = platformSection(input.platform);
   return {
     surface: input.surface,
     version,
@@ -100,7 +86,9 @@ export function supportFacts(input: SupportFactsInput): SupportFacts {
     os,
     osVersion,
     account: typeof input.account === "string" && ACCOUNT_RE.test(input.account) ? input.account : null,
-    mailboxes: mailboxes.map((m, i) => ({ provider: providerOf(m), lastSyncError: sections[i]?.errorCode ?? null })),
+    mailboxes: mailboxes.map((m) => ({
+      provider: providerOf(m), lastSyncError: memberOr(DIAGNOSTIC_MAILBOX_ERROR_CODES, m.errorCode),
+    })),
   };
 }
 

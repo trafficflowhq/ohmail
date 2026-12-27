@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import { CalendarSquare } from "@ohmail/ui/calendar";
+import { labelKey } from "@ohmail/app-logic/text";
 import { useText } from "../text/index.js";
 import type { LetterView } from "./invitation-letter-view.js";
 
@@ -12,12 +13,16 @@ export function InvitationCalendarSlot({ view }: { view: LetterView }) {
   // connection's label says which is which.
   const context = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const calendar of calendars) counts.set(calendar.name, (counts.get(calendar.name) ?? 0) + 1);
+    for (const calendar of calendars) {
+      const key = labelKey(calendar.name);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     const spoken = new Map<string, string>();
     for (const calendar of calendars) {
-      if ((counts.get(calendar.name) ?? 0) < 2) continue;
+      const key = labelKey(calendar.name);
+      if ((counts.get(key) ?? 0) < 2) continue;
       const label = sources.connections.get(calendar.connectionId)?.label.trim();
-      if (label && label !== calendar.name) spoken.set(calendar.id, label);
+      if (label && labelKey(label) !== key) spoken.set(calendar.id, label);
     }
     return spoken;
   }, [calendars, sources.connections]);

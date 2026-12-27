@@ -16,11 +16,13 @@ const facts: HelpModel["facts"] = {
   mailboxes: [{ provider: "imap", lastSyncError: null }],
 };
 
+type HelpStateName = "compose" | "mailto" | "copy" | "copied" | "noBuild";
+
 /**
  * The pane's states: the design's `sec=help` is a door with a mailbox that sends; the shipped pane's other two ways
  * (a `mailto:` link, and the copy where a link would not leave the app) are its own, with one copy taken.
  */
-export const HELP_STATES = {
+export const HELP_STATES: Readonly<Record<HelpStateName, HelpPaneState>> = {
   compose: {
     address: "screen=settings&sec=help",
     model: { facts, write: { kind: "compose", write: () => {} } },
@@ -32,4 +34,4 @@ export const HELP_STATES = {
     address: null,
     model: { facts: { ...facts, version: null, commit: null }, write: { kind: "compose", write: () => {} } },
   },
-} as const satisfies Record<string, HelpPaneState>;
+};

@@ -577,6 +577,18 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail.approve.decline.", family: true, store: "localStorage", owner: "web",
+    at: ["apps/webapp/app/(product)/approve/approval-return.ts"],
+    holds: "the deadline for offering only a decline on a pending sign-in request",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail.approve.decline.", family: true, store: "sessionStorage", owner: "web",
+    at: ["apps/webapp/app/(product)/approve/approval-return.ts"],
+    holds: "this tab’s decline deadline when the shared store is unavailable",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.approve.request", store: "sessionStorage", owner: "web",
     at: ["apps/webapp/app/(product)/approve/approval-return.ts"],
     holds: "the desktop sign-in request this tab is approving",

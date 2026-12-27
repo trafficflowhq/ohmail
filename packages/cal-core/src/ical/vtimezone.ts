@@ -8,7 +8,7 @@
  */
 import { MAX_ZONE_NAME_CHARS, MAX_ZONE_ONSETS, VTIMEZONE_SPAN_MAX_DAYS } from "../limits.js";
 import { parseRRule } from "../recur/rrule.js";
-import { MS_PER_DAY, MS_PER_SECOND, wallFromSeconds } from "../time/arith.js";
+import { MS_PER_DAY, MS_PER_SECOND, wallFromSeconds, wallSeconds } from "../time/arith.js";
 import type { Wall, ZoneSource } from "../time/types.js";
 import type { Observance, ZoneDefinition } from "../time/zones.js";
 import { componentsOf, propertiesOf, propertyOf, type Component, type Property } from "./component.js";
@@ -39,6 +39,10 @@ function observanceOf(c: Component, room: number): Observance | null | "too_many
   const from = fileOffsetOf(firstFilled(c, "TZOFFSETFROM"));
   const to = fileOffsetOf(firstFilled(c, "TZOFFSETTO"));
   if (start === null || from === null || to === null) return null;
+  // A reading in UTC is a wall clock in the UTC zone: shift it by this block's own offset, so the
+  // engine still subtracts the offset exactly once and the onset lands on the same instant.
+  const inZone = (r: { wall: Wall; utc: boolean }): Wall =>
+    r.utc ? wallFromSeconds(wallSeconds(r.wall) + from) : r.wall;
   const rule = firstFilled(c, "RRULE");
   const lists = propertiesOf(c, "RDATE");
   // Counted on the text, before a list is cut into its dates.
@@ -46,11 +50,11 @@ function observanceOf(c: Component, room: number): Observance | null | "too_many
   const extra: Wall[] = lists.flatMap((p) =>
     p.value.split(",").flatMap((v) => {
       const reading = parseDateTime(v.trim()) ?? parsePeriod(v.trim())?.start ?? null;
-      return reading === null ? [] : [reading.wall];
+      return reading === null ? [] : [inZone(reading)];
     }),
   );
   const name = propertyOf(c, "TZNAME");
-  return { start: start.wall, offsetFrom: from, offsetTo: to, rule: rule === null ? null : parseRRule(rule.value), extra, daylight: sameName(c.name, "DAYLIGHT"), name: name === null ? null : unescapeText(name.value) };
+  return { start: inZone(start), offsetFrom: from, offsetTo: to, rule: rule === null ? null : parseRRule(rule.value), extra, daylight: sameName(c.name, "DAYLIGHT"), name: name === null ? null : unescapeText(name.value) };
 }
 
 /**

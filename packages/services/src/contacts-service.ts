@@ -84,7 +84,7 @@ export class ContactsService {
           `q is ${opts.q.length} characters; the limit is ${CONTACTS_QUERY_MAX_CHARS}`,
         );
       }
-      filters.push(ilike(contacts.address, containsPattern(opts.q)));
+      filters.push(ilike(contacts.address, containsPattern(opts.q.trim() || opts.q)));
     }
     if (opts.cursor) filters.push(gt(contacts.id, decodeListCursor(opts.cursor)));
 

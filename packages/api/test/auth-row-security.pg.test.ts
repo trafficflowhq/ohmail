@@ -3,10 +3,10 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_HEADER, createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { accounts, accountSettings, pairingTokens, users } from "@trafficflow/db";
-import { createPolicyStatement } from "@trafficflow/db/admin";
+import { authRuntime } from "./auth-runtime.js";
 import {
-  API_ROLE, LOCK_READERS, READER_SCHEMA, WORKER_ROLE, lockedTables, makeOwnedDb,
-  authEvents, credentials, invites, loginTokens, oauthAuthCodes, policiesFor, policyList, readerStatement, waitlist, type OwnedDb,
+  makeOwnedDb,
+  authEvents, credentials, invites, loginTokens, oauthAuthCodes, waitlist, type OwnedDb,
 } from "@trafficflow/db/cloud";
 import {
   MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, realPgAvailable, throwawayDb,
@@ -41,29 +41,7 @@ describe.skipIf(!pgUp)("sign-in doors under forced row security", () => {
   beforeAll(async () => {
     await ground.createFromTemplate();
     owner = makeOwnedDb(ground.url);
-    const ddl = (statement: string) => owner.db.execute(sql.raw(statement));
-    // PostgreSQL roles are cluster-wide. Keep their credentials and attributes untouched.
-    for (const role of [API_ROLE, WORKER_ROLE]) {
-      await ddl(`do $$ begin create role ${role} nologin; exception when duplicate_object then null; end $$`);
-    }
-    await ddl(`grant select, insert, update, delete on all tables in schema public to ${API_ROLE}`);
-    await ddl(`create schema ${READER_SCHEMA}`);
-    for (const reader of LOCK_READERS) await ddl(readerStatement(reader));
-    for (const policy of policiesFor(policyList(), new Set([API_ROLE, WORKER_ROLE]))) {
-      await ddl(createPolicyStatement(policy));
-    }
-    for (const table of lockedTables()) {
-      await ddl(`alter table public."${table}" enable row level security`);
-      await ddl(`alter table public."${table}" force row level security`);
-    }
-    const url = new URL(ground.url);
-    url.searchParams.set("options", `-c role=${API_ROLE}`);
-    runtime = makeOwnedDb(url.toString(), { role: "api" });
-    const [role] = await runtime.db.execute(sql`
-      select current_user = ${API_ROLE} and not rolsuper and not rolbypassrls as restricted
-      from pg_roles where rolname = current_user
-    `);
-    expect(role?.restricted).toBe(true);
+    runtime = await authRuntime(owner, ground.url);
   }, MIGRATED_DB_SETUP_BUDGET_MS);
 
   afterAll(async () => {

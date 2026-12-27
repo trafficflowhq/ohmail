@@ -121,7 +121,7 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
       <div className="cal-sr-list" data-scroll="calsearch" ref={listRef}>
         {date ? (
           <DateHit
-            listing={listing(0)}
+            listing={listing(0, 1, 1)}
             title={dayShort(date, locale, thisYear)}
             cursor={at === 0}
             open={() => openDate(date)}
@@ -133,12 +133,12 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
               <GroupHeading hot={d.day === input.today}>{dayShort(d.day, locale, thisYear)}</GroupHeading>
             )}
             <div role="list">
-              {d.hits.map((h) => {
+              {d.hits.map((h, i) => {
                 n++;
                 return (
-                  <div key={h.key} className="cal-sr-hit">
+                  <div key={h.key} className="cal-sr-hit" role={preview ? undefined : "listitem"}>
                     <EventHit
-                      listing={listing(n)}
+                      listing={listing(n, i + 1, d.hits.length)}
                       hit={h}
                       cursor={n === at}
                       open={preview && input.open === h.item.id}
@@ -187,22 +187,26 @@ function DateHit({
   open: () => void;
 }) {
   const calendar = useText("calendar");
+  const row = (
+    <AgendaRow
+      listing={listing}
+      mark={{ kind: "mail", icon: "calendar" }}
+      title={title}
+      time=""
+      second={calendar("goToDate")}
+      tag={
+        <KeyHint shown unsaid>
+          ↵
+        </KeyHint>
+      }
+      cursor={cursor}
+      onOpen={open}
+    />
+  );
+  /* The date button stands alone in its list of one; the event lists count apart from it. */
   return (
-    <div className="cal-sr-day">
-      <AgendaRow
-        listing={listing}
-        mark={{ kind: "mail", icon: "calendar" }}
-        title={title}
-        time=""
-        second={calendar("goToDate")}
-        tag={
-          <KeyHint shown unsaid>
-            ↵
-          </KeyHint>
-        }
-        cursor={cursor}
-        onOpen={open}
-      />
+    <div className="cal-sr-day" role="list">
+      {listing ? row : <div role="listitem">{row}</div>}
     </div>
   );
 }
@@ -275,10 +279,8 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
   /* A list that shrinks pulls the cursor back at once, so Enter never stands on a row that is gone. */
   if (cursor !== at) setCursor(at);
   const preview = useMailPatterns();
-  const listing = (index: number) =>
-    preview
-      ? { position: index + 1, total: lastRow + 1, stop: index === at, select: () => setCursor(index) }
-      : undefined;
+  const listing = (index: number, position: number, total: number) =>
+    preview ? { position, total, stop: index === at, select: () => setCursor(index) } : undefined;
   const openDate = (day: DayId) => acts.view("day", day);
 
   /* Set only by the arrows that move the cursor, so nothing else scrolls the list. */

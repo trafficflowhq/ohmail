@@ -97,9 +97,8 @@ export function createThreadRead(): ThreadRead {
   let enteredAt = Number.NEGATIVE_INFINITY;
   const kept = new Set<string>();
   const returned = new Set<string>();
-  /** When each message's first lines came into view, unbroken since. */
-  const since = new Map<string, number>();
-  const heights = new Map<string, number>();
+  /** When each message's first lines came into view, unbroken since, with the heights seen under it. */
+  const since = new Map<string, { at: number; low: number; high: number }>();
   /** Each id's read state at the last observe: a turn to unread is kept. */
   const wasUnread = new Map<string, boolean>();
   /** Sender lines, or ends of a ready body, seen wholly in view at a look someone could see, this visit. */
@@ -135,20 +134,23 @@ export function createThreadRead(): ThreadRead {
         const unread = unreadNow.has(p.id);
         if (unread && wasUnread.get(p.id) === false) kept.add(p.id);
         wasUnread.set(p.id, unread);
-        const h = heights.get(p.id);
-        heights.set(p.id, p.height);
-        if (h !== undefined && Math.abs(p.height - h) > HEIGHT_SLACK) since.delete(p.id);
         const open = unread && !kept.has(p.id) && !returned.has(p.id);
         if (view !== null && open && (inside(p.first, view) || (p.ready && inside(p.end, view)))) edgeSeen.add(p.id);
         const counts = view !== null && entered && p.ready && open;
         if (!counts || !inside(p.lead, view)) {
           since.delete(p.id);
         } else {
-          const from = since.get(p.id);
-          if (from === undefined) since.set(p.id, now);
-          else if (now - from >= THREAD_READ_HOLD_MS) {
+          const e = since.get(p.id);
+          const low = Math.min(e?.low ?? p.height, p.height);
+          const high = Math.max(e?.high ?? p.height, p.height);
+          if (e === undefined || high - low > HEIGHT_SLACK) {
+            since.set(p.id, { at: now, low: p.height, high: p.height });
+          } else if (now - e.at >= THREAD_READ_HOLD_MS) {
             since.delete(p.id);
             leadHeld.add(p.id);
+          } else {
+            e.low = low;
+            e.high = high;
           }
         }
         if (counts && leadHeld.has(p.id) && edgeSeen.has(p.id)) {
@@ -161,7 +163,7 @@ export function createThreadRead(): ThreadRead {
     },
     get due() {
       let first = Number.POSITIVE_INFINITY;
-      for (const t of since.values()) first = Math.min(first, t);
+      for (const e of since.values()) first = Math.min(first, e.at);
       return first === Number.POSITIVE_INFINITY ? null : first + THREAD_READ_HOLD_MS;
     },
   };

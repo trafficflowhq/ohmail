@@ -216,9 +216,14 @@ function stand(
   layer.setAttribute("data-side", place.side);
 }
 
+/** Whether a control still stands for a tip: there, not opened, not under a layer that took over. */
+function standsFor(control: HTMLElement): boolean {
+  return control.isConnected && !standsOpen(control) && !control.closest("[hidden], [inert]");
+}
+
 /** Whether a control still stands where its tip was put: there, not moved, not opened, not hidden. */
 function unmoved(control: HTMLElement, was: { top: number; left: number }): boolean {
-  if (!control.isConnected || standsOpen(control) || control.closest("[hidden], [inert]")) return false;
+  if (!standsFor(control)) return false;
   const rect = cssRect(control);
   return Math.abs(rect.top - was.top) <= 1 && Math.abs(rect.left - was.left) <= 1;
 }
@@ -282,7 +287,7 @@ export function armTips(view: Window): () => void {
   };
   const show = (control: HTMLElement, warm: boolean) => {
     waiting = null;
-    if (!control.isConnected || standsOpen(control)) return;
+    if (!standsFor(control)) return;
     const say = saying(control, view);
     const rect = cssRect(control);
     if (!say || (rect.width === 0 && rect.height === 0)) return;

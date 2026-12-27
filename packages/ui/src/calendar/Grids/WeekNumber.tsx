@@ -1,4 +1,5 @@
 import type { CSSProperties, MouseEventHandler } from "react";
+import { useDescriptionWords } from "../DescriptionWords.js";
 import "./week-number.css";
 
 export interface WeekNumberProps {
@@ -18,17 +19,19 @@ export interface WeekNumberProps {
  * its own; a press opens that week. Which week a row carries is the app's to say.
  */
 export function WeekNumber({ number, label, description, onPress, style }: WeekNumberProps) {
+  const { attrs, words } = useDescriptionWords(description);
   return (
     <button
       type="button"
       className="oh-control oh-wn"
       aria-label={label}
-      aria-description={description}
+      {...attrs}
       data-tip={label}
       style={style}
       onClick={onPress}
     >
       {number}
+      {words}
     </button>
   );
 }

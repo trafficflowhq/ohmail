@@ -1,7 +1,7 @@
 /**
- * The local diagnostic file's builder — `@trafficflow/core/diagnostics`, re-exported so the phone,
+ * `@ohmail/client-engine/diagnostics`: the local diagnostic file's builder, `@trafficflow/core/diagnostics`, for the phone,
  * which reaches core only through this package, builds the file with the desktop's one builder.
- * A change is made in core. This package's tests hold the mirror's entity types equal to the
+ * An entrance of its own: the package's main one is what every window loads as it starts. A change is made in core. This package's tests hold the mirror's entity types equal to the
  * builder's list.
  */
 export {

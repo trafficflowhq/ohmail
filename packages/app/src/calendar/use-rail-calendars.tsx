@@ -99,7 +99,7 @@ export function useRailCalendars() {
       shown: item.shown,
       tone: mirror?.tones.get(item.id) ?? "neutral",
       switchLabel: ts("accounts.show", {
-        name: spokenNameOf(item.name, nameCount.get(item.name) ?? 0, connection.label),
+        name: spokenNameOf(item.name, nameCount.get(item.name) ?? 0, connectionName(connection, ts)),
       }),
       onToggle: setCalendar && ((shown) => saveCalendar(item.id, { shown })),
       viewOnlyLabel: viewOnlyOf(item, connection) ? ts("accounts.viewOnly") : undefined,

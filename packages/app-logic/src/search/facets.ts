@@ -14,7 +14,7 @@ import type {
   StoreSearchMeta,
 } from "@ohmail/client-engine";
 import { displayAddress } from "../text/idn.js";
-import { labelKey } from "../text/label-key.js";
+import { displayNameKey } from "../text/label-key.js";
 import type { Translator } from "../text/translator.js";
 import type { DevicePaint } from "./local-pass.js";
 import { folderKeyOf, folderPicks, useSearchPlaceInventory } from "./place-inventory.js";
@@ -210,17 +210,17 @@ export function facetGroupsOf(
     // Precomposed and decomposed spellings of one accented name look alike; one NFC key counts and reserves both.
     const shared = new Map<string, number>();
     for (const one of named) {
-      const key = labelKey(one.label);
+      const key = displayNameKey(one.label);
       shared.set(key, (shared.get(key) ?? 0) + 1);
     }
     // A name that equals another sender's displayed address would label that sender's own row twice;
     // the addresses on offer are reserved once here, and such a row wears its own address instead.
-    const reserved = new Set(named.map((one) => labelKey(displayAddress(one.raw))));
+    const reserved = new Set(named.map((one) => displayNameKey(displayAddress(one.raw))));
     groups.push({
       group: "from",
       items: named
         .map((one) => {
-          const key = labelKey(one.label);
+          const key = displayNameKey(one.label);
           return {
             ...one,
             label: (shared.get(key) ?? 0) > 1 || reserved.has(key) ? displayAddress(one.raw) : one.label,

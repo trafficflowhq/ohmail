@@ -11,7 +11,6 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
   const viewport = win.visualViewport;
   let width = win.innerWidth;
   let height = win.innerHeight;
-  let resized = false;
   let frame = 0;
   const clear = () => {
     root.removeAttribute("data-keys-up");
@@ -23,7 +22,7 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
     const layout = win.innerHeight;
     if (width !== win.innerWidth) {
       width = win.innerWidth;
-      height = layout;
+      if (!native || Math.abs(height - layout - native) > MIN_KEYBOARD) height = layout;
     }
     const visual = viewport?.height ?? layout;
     const cover = Math.max(0, layout - visual - (viewport?.offsetTop ?? 0));
@@ -31,8 +30,7 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
     const editing = active?.matches(
       "input:not([readonly]), textarea:not([readonly]), [contenteditable=true]",
     );
-    if (native === 0) resized = false;
-    if (native > 0 && height - layout > MIN_KEYBOARD) resized = true;
+    const resized = native > 0 && height - layout > MIN_KEYBOARD;
     if (!editing && native === 0) height = layout;
     if ((viewport?.scale ?? 1) !== 1 || (!native && !(editing && cover > MIN_KEYBOARD))) {
       clear();

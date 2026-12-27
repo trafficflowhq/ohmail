@@ -6,7 +6,7 @@ import {
   supportMailto,
   type SupportSurface,
   type SupportWords,
-} from "@trafficflow/core/diagnostics";
+} from "@trafficflow/core/diagnostics/light";
 import { copyRefused, type MailboxFacts } from "../mail-state/mail-state.js";
 import { defaultFrom, optionsFromFacts } from "./compose-from.js";
 import type { SupportSeed } from "./composer-types.js";

@@ -1455,14 +1455,20 @@ export class HttpAdapter implements EngineAdapter {
       });
       if (!res.ok) throw await this.rejectionOf(res, "read");
       const page = await this.readUntrusted<"GET /messages/bodies">(res);
-      if (!Array.isArray(page.items)) return [];
+      if (!Array.isArray(page?.items)) return [];
       const out: MessageBodyBatchWire[] = [];
       for (const raw of page.items) {
-        const row = raw as Partial<MessageBodyBatchWire>;
+        const row = raw as Partial<MessageBodyBatchWire> | null;
         // A row with no id is unusable — it cannot be matched to a message, and guessing by
         // position is exactly what the omission rule above forbids. Dropped, so the id it was
         // meant for falls to the per-message path rather than onto the wrong message.
-        if (typeof row.messageId !== "string") continue;
+        if (typeof row?.messageId !== "string") continue;
+        // A row is an answer only if it carries a body — text, html, a withheld marker or the
+        // damaged flag. An id with nothing else is a repeat, not a second answer: keeping it
+        // would overwrite the first row's text with an empty one. Dropped, so the id's own
+        // row stands and the id stays absent only when nothing answers it at all.
+        if (typeof row.text !== "string" && typeof row.html !== "string"
+          && !isWithheldMarker(row.withheld) && row.damaged !== true) continue;
         out.push({ messageId: row.messageId, ...narrowBody(row) });
       }
       return out;

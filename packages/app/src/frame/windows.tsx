@@ -240,13 +240,14 @@ export function WindowKeys() {
     const product = element?.closest<HTMLElement>("[data-window-product]")?.dataset.windowProduct;
     if (product === "mail" || product === "cal") return { kind: product };
     if (!frame || frame.route.stage !== null || frame.over !== null) return null;
-    const message = element?.closest<HTMLElement>("[data-message-id], [data-conv-id], [data-read-column]");
-    const card = element?.matches('.st-item[data-stream-item][tabindex="0"]') ? element : null;
+    const message = element?.closest<HTMLElement>(
+      "[data-message-id], [data-conv-id], [data-read-column], [data-stream-item]",
+    );
     const id =
       message?.dataset.messageId ??
       message?.dataset.convId ??
       message?.dataset.readColumn ??
-      card?.getAttribute("data-stream-item") ??
+      message?.dataset.streamItem ??
       undefined;
     if (id && !element?.closest("input, textarea, [contenteditable]")) {
       if (current?.kind === "reader" && current.id === id) return null;

@@ -78,6 +78,7 @@ import { createSessionWatch, heldReadingOf, sameReading } from "./session-watch.
 import {
   boundForUnwaited, deadlineIn, pairFlights, REVOKE_RESERVE_MS, revokeHeldSession, settledBy, SIGN_OUT_AT_HOST_MS,
 } from "./pair-undo.js";
+import { openApprovalReturn, type ApprovalReturn } from "./approval-return.js";
 import { approvalAt, approvalPending, type ApprovalVerdict } from "./approval-verdict.js";
 
 /**
@@ -1094,7 +1095,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
      * A new request replaces both; an ended or stopped request holds no secret; an activated session
      * and a sign-out clear both (a pending door's sign-in ends in a relaunch, which forgets them).
      */
-    type ApprovalSecret = { id: string; verifier: string };
+    type ApprovalSecret = { id: string; verifier: string; listener?: ApprovalReturn; promptAt?: number };
     type ApprovalEnded = Extract<ApprovalVerdict, { state: "ended" }>;
     let approval: ApprovalSecret | null = null;
     let approvalVerdict: ApprovalVerdict | null = null;
@@ -1102,6 +1103,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
     const holdApproval = (
       next: { secret: ApprovalSecret; verdict: Extract<ApprovalVerdict, { state: "pending" }> } | ApprovalEnded | null,
     ): void => {
+      if (!next || !("secret" in next) || next.secret !== approval) approval?.listener?.close();
       if (next === null) { approval = null; approvalVerdict = null; }
       else if ("secret" in next) { approval = next.secret; approvalVerdict = next.verdict; }
       else { approval = null; approvalVerdict = next; }
@@ -1725,6 +1727,9 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
       /* THE ONE-CONFIRM SIGN-IN: ask the hosted service for a request this install can claim, and
          hand the window the id for the page's URL. The same two refusals the challenge has, for its
          reasons; the name the page shows is this machine's own hostname, never a bridge value. */
+      if (req.method === "GET" && path === "/cloud/signin/approval") {
+        return readApproval()?.state === "pending" && approval ? json({ approvalId: approval.id }) : json({}, 410);
+      }
       if (req.method === "POST" && path === "/cloud/signin/approval") {
         if (baseIsForeign(cloudBase, config.handoffBase ?? MANAGED_CLOUD_BASE)) {
           return json(
@@ -1746,25 +1751,31 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
           );
         }
         const pair = newDesktopLinkPair();
+        const listener = await openApprovalReturn();
         try {
           const started = await requestDesktopApproval(
             {
               baseUrl: cloudBase,
               ...engineNamed,
               label: hostname(),
+              proofReturn: listener?.destination ?? "manual",
               ...(config.fetchImpl ? { fetchImpl: config.fetchImpl } : {}),
               ...(log ? { log } : {}),
               ...(declaredDeviceKind ? { deviceKind: declaredDeviceKind } : {}),
             },
             pair.challenge,
           );
+          if (started.returnsProof) listener?.arm(started.approvalId, started.expiresIn);
+          else listener?.close();
           holdApproval({
-            secret: { id: started.approvalId, verifier: pair.verifier },
+            secret: { id: started.approvalId, verifier: pair.verifier,
+              ...(started.returnsProof && listener ? { listener } : {}) },
             verdict: approvalPending(now().getTime(), started.expiresIn),
           });
           log?.("cloud_approval_requested", { mailboxId: served });
           return json(started);
         } catch (err) {
+          listener?.close();
           if (err instanceof CloudSignInError) {
             return json({ error: { code: err.code, message: err.message } }, err.status);
           }
@@ -1865,6 +1876,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
         try {
           if (namesApproval && approval) {
             const { browserCode } = body as { browserCode?: unknown };
+            const returned = approval.listener?.code;
             const polled = await pollDesktopApproval(
               {
                 baseUrl: cloudBase,
@@ -1876,9 +1888,15 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
                 ...(previousSession ? { previousSession } : {}),
               },
               approval.id,
-              typeof browserCode === "string" && /^\d{6}$/.test(browserCode) ? browserCode : undefined,
+              returned ?? (typeof browserCode === "string" && /^\d{6}$/.test(browserCode) ? browserCode : undefined),
             );
             if (polled.status === "pending") {
+              // Give the automatic return a turn before showing a field. Retry a busy claim, never a rejected proof.
+              if (polled.browserCodeRequired && asked?.listener) {
+                if (returned) delete asked.listener.code;
+                asked.promptAt ??= now().getTime() + 4000;
+                if (!returned && now().getTime() < asked.promptAt) delete polled.browserCodeRequired;
+              }
               if (asked && approval === asked) holdApproval({
                 secret: asked,
                 verdict: {
@@ -2612,6 +2630,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
         await authed?.mirror.start();
       },
       async stop() {
+        holdApproval(null);
         // The wake first, for `signOut`'s reason: no frame may kick a pull into a mirror that
         // is leaving — and the abort inside also frees a reader that would otherwise sit on an
         // idle stream past the shell's grace period.

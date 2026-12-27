@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntlErrorCode, NextIntlClientProvider, type IntlError } from "next-intl";
 import { TextProvider } from "@ohmail/app/text";
-import { LocaleContext, type LocaleControls } from "../shell/LocaleContext";
+import { LocaleContext, useSystemTimeZone, type LocaleControls } from "../shell/LocaleContext";
 import {
   LOCALES, normalizeLocale, rememberLocale, setActiveCatalog, type AppLocale,
 } from "../shell/locale";
@@ -148,10 +148,7 @@ export function LocaleShell({
    * will not name one, which is the one honest default — never a guess at somebody's zone. A zone
    * the ACCOUNT states is a different question and is not answered here.
    */
-  const zone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-    [],
-  );
+  const zone = useSystemTimeZone();
 
   const controls = useMemo<LocaleControls>(
     () => ({

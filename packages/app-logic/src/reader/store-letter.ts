@@ -46,14 +46,22 @@ export function useStoreLetter(
       (!binding.sync.bootstrapping &&
         (reference !== undefined || engine.read().list("message").length > 0))) &&
     (reference === "trash" || !engine.messageIsGone(openId));
-  const [answer, setAnswer] = useState<{ readonly id: string; readonly letter: StoreLetter } | null>(null);
+  /* The stored answer belongs to the engine and reference that asked it: a replacement engine, or a link that
+     changed address, must not inherit it. */
+  const [answer, setAnswer] = useState<{
+    readonly engine: NonNullable<typeof engine>;
+    readonly id: string;
+    readonly reference: typeof reference;
+    readonly letter: StoreLetter;
+  } | null>(null);
   useEffect(() => {
     if (!ask || engine === null) {
       setAnswer(null);
       return undefined;
     }
     let here = true;
-    setAnswer({ id: openId, letter: ASKING });
+    const request = { engine, id: openId, reference };
+    setAnswer({ ...request, letter: ASKING });
     /* The list may supply the row while the ask is pending: keep one initial capture, look up again on the answer. */
     const lookUp = () => (known.current?.id === openId ? known.current : engine.storePageRowById(openId));
     const initial = lookUp();
@@ -62,7 +70,7 @@ export function useStoreLetter(
       const row = out.state === "unavailable" ? (lookUp() ?? initial) : null;
       const fallback = row ? engine.storePageRow(row) : null;
       setAnswer({
-        id: openId,
+        ...request,
         letter:
           out.state === "ready" && out.message.id === openId
             ? { state: "found", message: out.message }
@@ -79,6 +87,13 @@ export function useStoreLetter(
       here = false;
     };
   }, [ask, engine, openId, reference]);
-  if (!absent || answer === null || answer.id !== openId) return NONE;
+  if (
+    !ask ||
+    answer === null ||
+    answer.engine !== engine ||
+    answer.id !== openId ||
+    answer.reference !== reference
+  )
+    return NONE;
   return answer.letter;
 }

@@ -91,7 +91,7 @@ export function Message({
   const amountLine = amount ? <p className="oh-text oh-display oh-message-amount">{amount}</p> : null;
   const shut = clip ? !clip.open : false;
   const waits = Boolean(lead || after || files || clip?.incomplete || clip?.pending);
-  const [cut, fits] = useFits(shut, clip?.goes);
+  const [cut, fits] = useFits(shut, clip?.goes, Boolean(clip?.pending));
   const showClip = clip && !(shut && fits && !waits);
   // A card that loses its focused control leaves the keys on the body; the article takes them back.
   const sheet = useRef<HTMLElement>(null);
@@ -176,7 +176,7 @@ export function Message({
 }
 
 /** Whether a cut text is whole in its box after all: measured when it is drawn and when its box changes. */
-function useFits(shut: boolean, phone = false) {
+function useFits(shut: boolean, phone = false, pending = false) {
   const cut = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(false);
   useLayoutEffect(() => {
@@ -197,11 +197,14 @@ function useFits(shut: boolean, phone = false) {
     if (typeof ResizeObserver !== "function") return;
     const watch = new ResizeObserver(measure);
     watch.observe(el);
+    // The body inside can grow (a late picture) while the capped clip keeps its size.
+    Array.from(el.children).forEach((child) => watch.observe(child));
     if (port && paper) {
       watch.observe(port);
       watch.observe(paper);
     }
     return () => watch.disconnect();
-  }, [shut, phone]);
+    // pending renews observation when the snippet is replaced by the loaded body.
+  }, [shut, phone, pending]);
   return [cut, shut && fits] as const;
 }

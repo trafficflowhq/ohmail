@@ -12,7 +12,7 @@
  */
 
 import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
-import { withSupportBlock, withoutSupportBlock } from "@trafficflow/core/diagnostics";
+import { withSupportBlock, withoutSupportBlock } from "@trafficflow/core/diagnostics/light";
 
 /** What the editor holds: the markup, and the plain text it renders as. */
 export interface RichValue {

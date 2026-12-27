@@ -26,7 +26,7 @@ function ordinalName(ordinal: number, t: Text): string {
 
 /** Whether a monthly or yearly rule names one day each time: only then does one "on the Nth" sentence say all of it. */
 function oneDayEach(rule: Rule): boolean {
-  const { byDay, byMonth, byMonthDay, bySetPos, byWeekNo, byYearDay, byHour, byMinute, bySecond } = rule;
+  const { byDay, byMonth, byMonthDay, bySetPos, byWeekNo, byYearDay } = rule;
   if (byWeekNo.length || byYearDay.length) return false;
   // A yearly day with no month falls in every month, so it does not name one day.
   if (rule.freq === "MONTHLY") {
@@ -36,8 +36,6 @@ function oneDayEach(rule: Rule): boolean {
   } else if (byDay.length || byMonthDay.length ? byMonth.length !== 1 : byMonth.length > 1) {
     return false;
   }
-  // A position counts readings across the period, so several clock times there are not one day each.
-  if (bySetPos.length && [byHour, byMinute, bySecond].some((list) => list.length > 1)) return false;
   if (!byDay.length) return !bySetPos.length && byMonthDay.length <= 1 && !byMonthDay.some((d) => d < 0);
   // A weekday is one day only with its place in the month.
   const placed = byDay[0]!.ordinal ? !bySetPos.length : bySetPos.length === 1;
@@ -45,6 +43,8 @@ function oneDayEach(rule: Rule): boolean {
 }
 
 function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): string | null {
+  // Several clock times repeat within the period, so the whole rule is the honest sentence.
+  if ([rule.byHour, rule.byMinute, rule.bySecond].some((list) => list.length > 1)) return null;
   // Limits such as a month or a place in the month are not said by the short daily and weekly lines.
   if (
     (rule.freq === "DAILY" || rule.freq === "WEEKLY") &&

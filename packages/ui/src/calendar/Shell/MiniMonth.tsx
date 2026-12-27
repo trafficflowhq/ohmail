@@ -1,6 +1,7 @@
-import type { MouseEventHandler } from "react";
+import { useId, type MouseEventHandler } from "react";
 import { Button } from "../../base/Primitives/Button.js";
 import { EndDot } from "../../base/Primitives/EndDot.js";
+import { DescriptionWords } from "../DescriptionWords.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import { WeekNumber, type WeekNumberProps } from "../Grids/WeekNumber.js";
@@ -94,6 +95,7 @@ export function MiniMonth({
     hold(id);
     onDayRest?.(id);
   };
+  const prefix = useId();
   const columns = size === "strip" && weekdays.length === 5 ? 5 : 7;
   const weeks = Array.from({ length: Math.ceil(days.length / columns) }, (_, r) =>
     days.slice(r * columns, (r + 1) * columns),
@@ -127,14 +129,21 @@ export function MiniMonth({
           ))}
           {weeks.map((week, r) => (
             <div key={r} className="oh-mini-days" role="row">
-              {week.map((d) => (
+              {week.map((d, c) => (
                 <span
                   key={d.id}
                   className="oh-mini-days"
                   role="gridcell"
                   aria-selected={d.picked ? true : undefined}
                 >
-                  {miniDay(d, stopId, rest, onDayPress, onDayPointerDown)}
+                  {miniDay(
+                    d,
+                    stopId,
+                    rest,
+                    onDayPress,
+                    onDayPointerDown,
+                    d.description ? `${prefix}-day-${r}-${c}` : undefined,
+                  )}
                 </span>
               ))}
             </div>
@@ -173,6 +182,7 @@ function miniDay(
   rest: (id: string) => void,
   onDayPress: MiniMonthProps["onDayPress"],
   onDayPointerDown: MiniMonthProps["onDayPointerDown"],
+  descriptionId?: string,
 ) {
   return (
     <button
@@ -191,6 +201,7 @@ function miniDay(
       }
       aria-label={d.label}
       aria-description={d.description}
+      aria-describedby={d.description ? descriptionId : undefined}
       aria-current={d.today ? "date" : undefined}
       tabIndex={d.id === stopId ? 0 : -1}
       onFocus={() => rest(d.id)}
@@ -199,6 +210,7 @@ function miniDay(
       onPointerDown={onDayPointerDown ? (e) => onDayPointerDown(d.id, e) : undefined}
       onClick={onDayPress ? () => onDayPress(d.id) : undefined}
     >
+      {d.description && descriptionId ? <DescriptionWords id={descriptionId} text={d.description} /> : null}
       {d.run ? (
         <span
           aria-hidden

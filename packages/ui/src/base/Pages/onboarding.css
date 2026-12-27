@@ -1,0 +1,219 @@
+@layer oh {
+  /* Keep the header, question and controls together. A long step scrolls below the header. */
+  :root[data-face="paper"]:not([data-device="phone"]) [data-onboarding] .oh-page {
+    --oh-page-pad: var(--sheet-pad);
+    --oh-page-lead: 0px;
+    --oh-field-ground: var(--soft-sheet);
+    --soft: var(--soft-sheet);
+    --oh-soft: var(--soft-sheet);
+    --oh-tag-ground: var(--soft-sheet);
+    --oh-page-measure: 42em;
+    --oh-page-inset: clamp(var(--s4), 6vh, var(--s8));
+
+    grid-template: auto minmax(0, auto) / minmax(0, var(--oh-page-measure));
+    place-content: start center;
+    padding: var(--oh-page-inset) var(--s4) var(--s4);
+  }
+
+  :root[data-face="paper"]:not([data-device="phone"]) [data-onboarding] .oh-page[data-columns="2"] {
+    --oh-page-measure: 64em;
+  }
+
+  :root[data-face="paper"][data-device="desktop"]
+    [data-onboarding]
+    .oh-page[data-columns="2"]:not([data-folded])
+    > .oh-page-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  :root[data-face="paper"]:not([data-device="phone"]) [data-onboarding] .oh-page-top {
+    background: var(--sheet);
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  }
+
+  :root[data-face="paper"]:not([data-device="phone"]) [data-onboarding] .oh-page-body {
+    column-gap: var(--s6);
+    padding-block: var(--s2) var(--s6);
+    background: var(--sheet);
+    border-radius: 0 0 var(--r-sheet) var(--r-sheet);
+  }
+
+  :root[data-face="paper"]:not([data-device="phone"]) [data-onboarding] .oh-page-material {
+    padding-block-end: var(--s1);
+  }
+
+  [data-onboarding] .oh-page-body:has(> .oh-page-trail:not(:empty)) {
+    --oh-page-lead: min-content;
+  }
+
+  /* The title starts at the same height even when the page names an account or a plan. */
+  [data-onboarding] .oh-page-trail:not(:empty) {
+    grid-row: 2;
+    padding: var(--s3) 0 0;
+  }
+
+  [data-onboarding] .oh-page-trail:not(:empty) + .oh-page-say {
+    grid-row: 1;
+  }
+
+  [data-onboarding] .oh-page-trail:empty,
+  [data-onboarding] .oh-page-acts:empty {
+    margin: 0;
+    padding: 0;
+  }
+
+  [data-onboarding] .oh-page {
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+  }
+
+  [data-onboarding] .oh-page-body {
+    color: var(--ink);
+  }
+
+  [data-onboarding] .oh-mark {
+    --oh-page-mark: min(56cqi, var(--t-mark));
+    font-size: var(--oh-page-mark);
+    white-space: nowrap;
+  }
+
+  :root[data-face="paper"]:not([data-device="phone"])
+    [data-onboarding]
+    .oh-page[data-columns="2"][data-smaller]
+    .oh-page-say:has(.oh-blank) {
+    --t-display: var(--t-head);
+  }
+
+  [data-onboarding] .oh-sentence:has(.oh-blank) {
+    line-height: 1.24;
+    text-wrap: wrap;
+  }
+
+  [data-onboarding] .oh-sentence .oh-nowrap {
+    display: inline-block;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  [data-onboarding] .oh-sentence .oh-slot {
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
+    white-space: normal;
+    text-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+
+  [data-onboarding] .oh-sentence .oh-slot-arrow {
+    flex: none;
+  }
+
+  [data-onboarding] .oh-sentence .oh-blank {
+    max-inline-size: 100%;
+  }
+
+  [data-onboarding] .oh-page .oh-button:not([data-bare]) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    block-size: auto;
+    min-block-size: var(--h-l);
+    padding-block: var(--s2);
+    white-space: normal;
+    text-align: center;
+    line-height: var(--oh-lh);
+  }
+
+  [data-onboarding] .oh-page .oh-button[data-size="l"] {
+    min-block-size: var(--h-xl);
+  }
+
+  [data-onboarding] .oh-page .oh-button[data-size="s"] {
+    min-block-size: var(--h-s);
+  }
+
+  :root[data-device="phone"] [data-onboarding] .oh-page > .oh-page-body {
+    padding-block-start: var(--s4);
+  }
+
+  :root[data-device="phone"] [data-onboarding] .oh-page-acts:not(:empty) {
+    --oh-page-bottom: max(var(--s5), var(--oh-inset-foot));
+    padding-block-end: var(--oh-page-bottom);
+  }
+
+  :root[data-device="phone"] [data-onboarding] .oh-page:has([data-page-form-submit]) .oh-page-acts:empty {
+    display: none;
+  }
+
+  :root[data-device="phone"] [data-onboarding] .oh-page:has(.oh-choicetiles) .oh-page-acts {
+    position: static;
+  }
+
+  /* At large text sizes a fixed row of actions can leave no room for the form. */
+  @container (max-width: 320px) {
+    [data-onboarding] .oh-page > .oh-page-top,
+    [data-onboarding] .oh-page > .oh-page-body {
+      --oh-page-pad: var(--s3);
+      --t-display: var(--t-head);
+    }
+
+    :root[data-device="phone"]
+      [data-onboarding]
+      .oh-page
+      .oh-page-top:has(> .oh-page-corner):has(> .oh-page-aside:not(:empty)) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s1);
+      padding-block: var(--s2);
+    }
+
+    [data-onboarding] .oh-page .oh-page-back {
+      min-inline-size: 0;
+      flex: 1 0 100%;
+    }
+
+    [data-onboarding] .oh-page .oh-ticklist-head {
+      position: static;
+    }
+
+    [data-onboarding] .oh-page:not([data-smaller]) .oh-sentence .oh-slot {
+      font-size: var(--t-title);
+    }
+
+    [data-onboarding] .oh-page .oh-stepdots-mark {
+      gap: var(--s1);
+    }
+
+    :root[data-device="phone"] [data-onboarding] .oh-page[data-list-below] .oh-page-material {
+      min-block-size: min-content;
+      overflow: visible;
+    }
+
+    :root[data-device="phone"] [data-onboarding] .oh-page[data-list-below] > .oh-page-body {
+      display: block;
+      overflow: hidden auto;
+    }
+
+    :root[data-device="phone"] [data-onboarding] .oh-page :is(.oh-page-acts, [data-page-form-submit]) {
+      position: static;
+    }
+
+    [data-onboarding] .oh-page .oh-page-acts::before {
+      content: none;
+    }
+
+    [data-onboarding] .oh-page .oh-page-acts > .oh-button {
+      flex-basis: 100%;
+    }
+
+    [data-onboarding] .oh-page .oh-button {
+      --oh-button-padding: var(--s2);
+    }
+  }
+
+  @container (max-width: 270px) {
+    [data-onboarding] .oh-choicetiles-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

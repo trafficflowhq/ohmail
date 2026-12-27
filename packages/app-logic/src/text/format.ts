@@ -374,6 +374,12 @@ export function dayValue(iso: string, zone = activeFormatZone()): string {
   return dayValueIn(iso, zone);
 }
 
+/** A person's shown name, or "" when it only repeats the address — then there is nothing to remember. */
+export function correspondentName(person: { name?: string | null; address: string }): string {
+  const name = cleanDisplayName(person.name);
+  return name === person.address.trim() ? "" : name;
+}
+
 /**
  * ONE PERSON, AS ONE LINE NAMES THEM: their name, else their address readably.
  *
@@ -383,8 +389,7 @@ export function dayValue(iso: string, zone = activeFormatZone()): string {
  * displayAddress}; a genuinely different name — however address-shaped — stays as written.
  */
 function addresseeOf(a: EmailAddress): string {
-  const name = cleanDisplayName(a.name);
-  return name === "" || name === a.address ? displayAddress(a.address) : name;
+  return correspondentName(a) || displayAddress(a.address);
 }
 
 /**

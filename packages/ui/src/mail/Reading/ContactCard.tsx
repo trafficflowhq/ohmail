@@ -10,6 +10,7 @@ import {
   type MenuProps,
   type RadioLine,
 } from "../../base/index.js";
+import { choiceStep } from "../../base/Primitives/RadioLines.js";
 import "./contact-card.css";
 
 export interface ContactCardProps {
@@ -232,17 +233,8 @@ export function ContactDestinations({
   /* The place the keys rest on, so Tab and Shift+Tab leave it and not the checked one. */
   const [focusValue, setFocusValue] = useState<string | null>(null);
   const walk = (event: KeyboardEvent<HTMLDivElement>) => {
-    /* Alt plus a horizontal arrow is the browser's back or forward: leave it to the browser. */
-    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-      return;
-    }
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-    if (!step) return;
+    const step = choiceStep(event);
+    if (step === null || !step) return;
     event.preventDefault();
     event.stopPropagation();
     /* The arrows move the keys only: a place is taken by a press, Enter or Space, since taking one

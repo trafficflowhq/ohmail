@@ -2,7 +2,7 @@
  * The door of `streams`: the read rule of News and Receipts, its adapter on the scroller, the leave, the model, and a
  * stream live over the mail ground with what it writes.
  */
-export { presentsUnread } from "@ohmail/client-engine";
+export { arrivalMs, presentsUnread } from "@ohmail/client-engine";
 export {
   STREAM_REST_MS,
   createStreamReadRule,

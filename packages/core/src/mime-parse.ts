@@ -217,8 +217,18 @@ const BOUNDARIES_MAX = 100;
 /** A part's first header under its opening line, or a MIME-Version line opening it. */
 const PART_HEADER = /^content-[a-z-]+[ \t]*:/i;
 
-/** A part's opening lines: the MIME-Version (folded after the colon, one parenthesized comment after it), and a content- header under it. */
-const VERSION_FIRST = /^mime-version[ \t]*:[ \t]*(?:\r?\n[ \t]+)*1\.0(?:[ \t]*\([^()\r\n]*\))?[ \t]*\r?\ncontent-[a-z-]+[ \t]*:/i;
+/** A MIME-Version line opening a part: its value, with any folded lines under the colon. */
+const VERSION_LINE = /^mime-version[ \t]*:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)/i;
+
+/** Whether a window opens a part on a version line reading plain 1.0 once at most one flat
+ * parenthesized comment falls from either edge, and a content- header stands under it. */
+function versionFirst(window: string): boolean {
+  const line = VERSION_LINE.exec(window);
+  if (line === null) return false;
+  const value = line[1].replace(/\r?\n[ \t]+/g, " ").trim();
+  const bare = value.replace(/^\([^()\r\n]*\)[ \t]*/, "").replace(/[ \t]*\([^()\r\n]*\)$/, "").trim();
+  return bare === "1.0" && PART_HEADER.test(window.slice(line[0].length).replace(/^\r?\n/, ""));
+}
 
 /**
  * The one delimiter a second parse may read by, or undefined: the letter's body begins with it, a
@@ -246,7 +256,7 @@ export function boundaryHintsOf(source: Buffer): string | undefined {
     const opens = tight || (roomy && (token === undefined || token.includes(" ")));
     if (opens && ++scanned > BOUNDARIES_MAX) return undefined;
     // The next lines alone are asked: a header's name is never longer.
-    const named = opens && (PART_HEADER.test(wire.slice(at, at + 200)) || (token === undefined && VERSION_FIRST.test(wire.slice(at, at + 200))));
+    const named = opens && (PART_HEADER.test(wire.slice(at, at + 200)) || (token === undefined && versionFirst(wire.slice(at, at + 200))));
     if (token === undefined) {
       if (named) token = line.slice(2);
       else if (line.trim() !== "" && line.trim() !== PLAIN_SENTENCE && !USUAL_SENTENCE.test(line.trim()))

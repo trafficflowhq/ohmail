@@ -115,7 +115,7 @@ function useFolderRail(props: FolderRailProps) {
   });
   const { mayEdit } = edits;
   const counts = useMemo(() => folderUnreadCounts(messages), [messages]);
-  const shelfed = shelfInPlace(folders, { pinned: shelf.pinned, recent: shelf.recent, open });
+  const shelfed = all ? [] : shelfInPlace(folders, { pinned: shelf.pinned, recent: shelf.recent, open });
   const canFind = useMemo(() => hasManyFolderRoots(folders), [folders]);
   const query = canFind ? find.trim() : "";
   /* Ancestors' badges in one pass, so a shut branch never walks the whole mirror for its count. */
@@ -145,7 +145,7 @@ function useFolderRail(props: FolderRailProps) {
     const folder = byKey.get(key);
     if (folder !== undefined) go(folder);
   };
-  const hidden = folders.filter((f) => !shelfed.includes(f));
+  const hidden = all ? [] : folders.filter((f) => !shelfed.includes(f));
   const hiddenUnread = hidden.reduce((n, f) => n + unread(f, false), 0);
   const pinned = menu !== null && shelf.pinned.includes(menu.key);
   const target = menu === null ? undefined : byKey.get(menu.key);
@@ -198,8 +198,6 @@ function useFolderRail(props: FolderRailProps) {
     dropOf,
     targetOf,
     goTo,
-    hidden,
-    hiddenUnread,
     pinned,
     target,
     branches,
@@ -292,7 +290,7 @@ export function FolderRail(props: FolderRailProps) {
         expanded={shown}
         onToggle={() => setShown(!shown)}
         /* Every folder as its tree stands in the shelf's place: none is listed twice. */
-        folders={(all ? [] : shelfed).map((f) => {
+        folders={shelfed.map((f) => {
           const words = said(f, unread(f, false));
           const hint = shelfHintOf(f, shelfed);
           return {

@@ -332,6 +332,18 @@ export function createListTouch(): ListTouchStore {
         if (row?.getAttribute("data-id") !== tray) showTray(null);
       };
       scroller.ownerDocument.addEventListener("pointerdown", outside, true);
+      /* A window that loses focus mid-gesture ends it: no late press, no late refresh. */
+      const cancel = () => {
+        press.pulling = null;
+        stopSwipe(press, drawn);
+        drawn.pull(null);
+      };
+      /* Only an active gesture is cancelled: one already finished keeps its click suppression. */
+      const blurred = () => {
+        if (press.swiping || press.pulling) cancel();
+      };
+      /* No capture: moving focus between controls in the page is not a window blur. */
+      scroller.ownerDocument.defaultView?.addEventListener("blur", blurred);
       const click = (event: MouseEvent) => {
         if (!press.swallow) return;
         press.swallow = false;
@@ -349,6 +361,7 @@ export function createListTouch(): ListTouchStore {
         scroller.addEventListener(type, listener as EventListener, options);
       return () => {
         scroller.ownerDocument.removeEventListener("pointerdown", outside, true);
+        scroller.ownerDocument.defaultView?.removeEventListener("blur", blurred);
         showTray(null);
         if (enabled.swipe && !enabled.headings) scroller.removeAttribute(MARK);
         if (enabled.pull) {
@@ -357,8 +370,7 @@ export function createListTouch(): ListTouchStore {
         }
         for (const [type, listener, options] of listens)
           scroller.removeEventListener(type, listener as EventListener, options);
-        drawn.row(null);
-        drawn.pull(null);
+        cancel();
       };
     },
   };

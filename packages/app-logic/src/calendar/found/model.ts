@@ -24,6 +24,7 @@ import { daySpanOf } from "../spans/days.js";
 import type { FoundRow } from "./contract.js";
 import { fieldsOf, timesOf } from "./fields.js";
 import { mayOffer } from "./gate.js";
+import { labelKey } from "../../text/label-key.js";
 
 export interface FoundInput {
   readonly suggestions: readonly CalendarSuggestionRecord[];
@@ -35,8 +36,7 @@ export interface FoundInput {
   readonly zones: ZoneSource;
 }
 
-// NFC first: the same title typed or copied with a combining accent keys alike.
-const titleKey = (title: string) => title.trim().normalize("NFC").toLowerCase();
+const titleKey = (title: string) => labelKey(title).toLowerCase();
 const isDay = (t: EventTime) => t.kind === "date";
 
 /**

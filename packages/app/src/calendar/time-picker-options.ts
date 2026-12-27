@@ -12,7 +12,7 @@ export function cleanTimeQuery(value: string): string {
     .toLowerCase()
     .replace(/\s+/g, "")
     .replace(
-      /(\d)([ap]\.m\.|uhr)$/,
+      /(\d)([ap]\.m\.?|uhr)$/,
       (_: string, digit: string, suffix: string) =>
         digit + (suffix === "uhr" ? "" : suffix.replace(/\./g, "")),
     )

@@ -31,12 +31,26 @@ export function shiftWall(w: Wall, days: number, seconds: number): Wall {
   return wallFromSeconds(wallSeconds(w) + days * SECONDS_PER_DAY + seconds);
 }
 
+/** Where an elapsed time ends: the wall reading only when it names back the same moment. */
+export function elapsedEnd(shown: Wall, zone: string, epochMs: number, zones: ZoneSource): EventTime {
+  return resolveWall(shown, zone, zones) === epochMs
+    ? { kind: "zoned", wall: shown, tzid: zone }
+    : { kind: "instant", epochMs };
+}
+
 /**
  * `t` plus `d`, in the kind `t` has. Days first, by the calendar; then the clock part as elapsed
  * time where the zone is known, so that an hour added before a clock change lands where a watch
- * would. A date takes the days alone. `null` when the result leaves the years 1 to 9999.
+ * would. A date takes the days alone. `null` when the result leaves the years 1 to 9999. The mode
+ * "occurrence" keeps the wall reading of an elapsed end only where it names the moment back, and
+ * gives an instant across a clock change instead.
  */
-export function addDuration(t: EventTime, d: Duration, zones: ZoneSource): EventTime | null {
+export function addDuration(
+  t: EventTime,
+  d: Duration,
+  zones: ZoneSource,
+  mode: "wall" | "occurrence" = "wall",
+): EventTime | null {
   const days = nominalDays(d);
   const seconds = exactSeconds(d);
   if (!Number.isFinite(days) || !Number.isFinite(seconds)) return null;
@@ -56,7 +70,10 @@ export function addDuration(t: EventTime, d: Duration, zones: ZoneSource): Event
   if (t.kind === "floating" || seconds === 0)
     return finish(t, t.kind === "floating" ? shiftWall(byDays, 0, seconds) : byDays);
   const at = resolveWall(byDays, t.tzid, zones);
-  const shown = at === null ? null : wallIn(at + seconds * MS_PER_SECOND, t.tzid, zones);
+  const target = at === null ? null : at + seconds * MS_PER_SECOND;
+  const shown = target === null ? null : wallIn(target, t.tzid, zones);
+  if (mode === "occurrence" && target !== null && shown !== null)
+    return inRange(shown) ? elapsedEnd(shown, t.tzid, target, zones) : null;
   return finish(t, shown ?? shiftWall(byDays, 0, seconds));
 }
 

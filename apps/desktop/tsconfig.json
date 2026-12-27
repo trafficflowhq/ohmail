@@ -77,6 +77,8 @@
          Three earlier slices each paid a release CI that died at `tsc --noEmit` on all three
          platforms for exactly this omission; `test/desktop-shell.test.ts` holds both
          entries to each other so there is no fourth. */
+      "@ohmail/client-engine/diagnostics": ["../../packages/client-engine/src/diagnostics.ts"],
+      "@ohmail/client-engine/letter-layout": ["../../packages/client-engine/src/letter-layout.ts"],
       "@ohmail/client-engine/durable": ["../../packages/client-engine/src/durable.ts"],
       "@ohmail/client-engine/send-fingerprint": ["../../packages/client-engine/src/send-fingerprint.ts"],
       "@ohmail/client-engine/html-tree-budget": ["../../packages/client-engine/src/html-tree-budget.ts"],
@@ -240,6 +242,7 @@
       "@trafficflow/core/suggestion-consent": ["../../packages/core/src/suggestion-consent.ts"],
       "@trafficflow/core/model-name": ["../../packages/core/src/model-name.ts"],
       /* The diagnostic file's builder, shared with the phone (Settings → About). */
+      "@trafficflow/core/diagnostics/light": ["../../packages/core/src/diagnostics/light.ts"],
       "@trafficflow/core/diagnostics": ["../../packages/core/src/diagnostics/index.ts"]
     }
   },

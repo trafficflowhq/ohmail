@@ -4,7 +4,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "@ohmail/ui";
 import { storageOwner } from "@ohmail/app-logic/storage/storage-owner";
-import { parseCssColor, relativeLuminance } from "@ohmail/client-engine";
+import { parseCssColor, relativeLuminance } from "@ohmail/client-engine/letter-layout";
 import { GRAY_WRAPPER_HTML, GRAY_WRAPPER_TEXT, TINTED_WRAPPER_HTML } from "./fixtures/gray-wrapper-letter";
 import { CORPUS_WIDTHS, LETTER_PAPER_CORPUS } from "../../../packages/client-engine/test/fixtures/letter-paper-corpus";
 import { LetterJudge, judgeEngines, type OsScheme } from "../../../packages/client-engine/test/fixtures/letter-paper-judge";

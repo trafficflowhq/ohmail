@@ -70,7 +70,11 @@ function FirstRunBody({ route, slots }: PaneProps & { slots: FirstRunSlots }): R
   const named = route.stage?.id === "firstRun";
   /* The review stands while it is owed, drawn from the frame's one read; an address that names the run wins. */
   if (!named && offer !== null && offer.owed && review !== null && host.wires.seedReview !== NONE)
-    return <SeedReview review={review} offer={offer} say={say} />;
+    return (
+      <div className="mbx-run" data-onboarding="">
+        <SeedReview review={review} offer={offer} say={say} />
+      </div>
+    );
   const verbs = host.wires.firstRun;
   const door = host.capabilities.firstRunDoor;
   if (!named || verbs === NONE || door === NONE) return null;
@@ -203,6 +207,7 @@ function Walk(p: RunProps & { ground: FirstRunGround; refreshing: boolean }): Re
     <div
       ref={root}
       className="mbx-run"
+      data-onboarding=""
       tabIndex={-1}
       onKeyDown={(event) => {
         /* Escape ASKS rather than acts, heard in a field too: a form you cannot leave is a trap. But a candidate's

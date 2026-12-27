@@ -1157,6 +1157,27 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
+  it.each([
+    ["#/settings/security", "", "#/settings/security"],
+    ["#/settings", "?settings=devices", "#/settings/devices"],
+    ["#/settings/https://outside.example", "", ""],
+    ["#/settings", "?settings=//outside.example", "#/settings"],
+  ])("preserves only known Settings sections through sign-in from %s%s", async (hash, search, expected) => {
+    Object.assign(window.location, { pathname: "/mailbox", hash, search });
+    script = [refusedClearing("refresh_missing")];
+    await mountResume();
+    expect(await until(() => replaced.length > 0)).toBe(true);
+    expect(replaced).toEqual([`/login${expected}`]);
+    await unmount();
+    Object.assign(window.location, {
+      pathname: "/login", hash: new URL(replaced[0]!, window.location.origin).hash, search: "",
+    });
+    const el = await mountLogin();
+    await signIn(el);
+    await secondFactor(el);
+    expect(router.push).toHaveBeenCalledWith(`/${expected}`);
+  });
+
   const PAGES: Array<[string, () => Promise<HTMLElement>, (el: HTMLElement) => boolean, ((el: HTMLElement) => Promise<void>)?]> = [
     ["/join", page(async () => (await import("../app/(product)/join/JoinRoute.js")).JoinRoute,
       { initialCode: "", publicSignup: true, signedIn: true }), () => wire.some((w) => w.startsWith("register")), register],

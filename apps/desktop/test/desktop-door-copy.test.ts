@@ -111,7 +111,7 @@ describe("with a German catalogue set, the standalone window answers German", ()
 
   it("the door chooser, the gate and Settings → About", () => {
     setActiveCatalog("de", GERMAN as never);
-    expect(DOOR_COPY.chooserTitle).toBe("Welches Postfach ist das?");
+    expect(DOOR_COPY.chooserTitle).toBe("Wo soll ohmail deine Mails ordnen?");
     expect(DOOR_COPY.gateCannotOpen).toBe("ohmail kann dein Postfach nicht öffnen");
     expect(DOOR_COPY.aboutLicence).toBe("Lizenz");
     expect(DOOR_COPY.installSignOutConfirm).toBe("Von diesem Postfach abmelden?");

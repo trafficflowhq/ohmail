@@ -1980,6 +1980,14 @@ export async function signInToCloudWithCode(
   return { status: await engineStatus(), problem: null };
 }
 
+export type ApprovalWait = {
+  note: "busy" | "unreachable" | null;
+  reopen?: () => void;
+  deviceCode?: string;
+  enterCode?: (code: string) => void;
+  incorrect?: boolean;
+};
+
 /**
  * What starting a browser approval produced: the request id the page's URL carries and how long
  * it lives, or a problem. `notOffered` is the hosted service predating the door — the window then
@@ -2170,6 +2178,14 @@ async function readEngineApprovalVerdict(): Promise<ApprovalVerdictReading | nul
   } catch {
     return null;
   }
+}
+
+/** Only this launch may reopen its pending page. Health never publishes the request id. */
+export async function pendingApprovalId(): Promise<string> {
+  const response = await bridgeFetch("/cloud/signin/approval", { signal: AbortSignal.timeout(5000) });
+  const body = response.ok ? await response.json() : null;
+  if (typeof body?.approvalId !== "string") throw new Error("Approval unavailable");
+  return body.approvalId;
 }
 
 /**

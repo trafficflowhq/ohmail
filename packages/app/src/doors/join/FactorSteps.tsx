@@ -64,40 +64,35 @@ export function FactorStep(p: StepProps<"factor">): ReactNode {
         </>
       }
     >
-      <FactorSentence {...p} />
+      <SaidWith level={1} parts={join.rich("lockWith", { how: () => join("factorPasskeyWord") })} />
     </Page>
   );
 }
 
-function FactorSentence({ door, join, state }: StepProps<"factor">): ReactNode {
+function FactorSentence({ door, join }: StepProps<"factor">): ReactNode {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
-  const app = state.authenticator !== null;
-  const label = join("factorLabel");
-  const choose = (useApp: boolean): void => {
+  const choosePasskey = (): void => {
     setOpen(false);
-    if (app !== useApp && !door.busy) {
-      if (useApp) door.useAuthenticator();
-      else door.leaveAuthenticator();
-    }
+    if (!door.busy) door.leaveAuthenticator();
   };
   return (
     <>
       <SaidWith
         level={1}
-        parts={join.rich(app ? "lockWithApp" : "lockWith", {
+        parts={join.rich("lockWithApp", {
           how: () => (
             <Slot ref={anchor} disabled={door.busy} expanded={open} onPress={() => setOpen(!open)}>
-              {join(app ? "factorAppWord" : "factorPasskeyWord")}
+              {join("factorAppWord")}
             </Slot>
           ),
         })}
       />
-      <Menu anchor={anchor} open={open} label={label} onClose={() => setOpen(false)}>
-        <MenuItem checked={!app} onPress={() => choose(false)}>
+      <Menu anchor={anchor} open={open} label={join("factorLabel")} onClose={() => setOpen(false)}>
+        <MenuItem checked={false} onPress={choosePasskey}>
           {join("factorPasskey")}
         </MenuItem>
-        <MenuItem checked={app} onPress={() => choose(true)}>
+        <MenuItem checked onPress={() => setOpen(false)}>
           {join("factorApp")}
         </MenuItem>
       </Menu>

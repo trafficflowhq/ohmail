@@ -78,6 +78,20 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.36" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Confirm Cloud sign-in in your browser</li>
+          <li>Switching Cloud accounts on desktop</li>
+          <li>Signing in without a default browser</li>
+          <li>A simpler first sign-in</li>
+          <li>A lighter start for the inbox</li>
+          <li>The app starts with less to load</li>
+          <li>Returning to the phone after sign-in</li>
+          <li>Less to load when mail opens</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.35" date="2026-12-27">
       <description>
         <ul>
@@ -106,15 +120,6 @@
       <description>
         <ul>
           <li>A mail server without encryption asks for your permission when you open its form</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.31" date="2026-12-27">
-      <description>
-        <ul>
-          <li>Mending a mailbox whose password is refused</li>
-          <li>A letter that comes back names the right day after midnight</li>
-          <li>Your name on the mail you send</li>
         </ul>
       </description>
     </release>

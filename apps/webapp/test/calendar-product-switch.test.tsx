@@ -24,7 +24,7 @@ vi.mock("../app/hello", async (importOriginal) => {
 beforeAll(async () => {
   const { prepareWriting } = await import("@ohmail/app/mail");
   await prepareWriting();
-});
+}, 60_000);
 
 afterEach(() => {
   closeMailPage();

@@ -65,6 +65,13 @@ function PeopleRows({
   const t = useText("search");
   const [all, setAll] = useState(false);
   const few = resting || side !== null ? FEW : FEW_WITH_WORDS;
+  // A typed match the overview never counted stays silent; the book's count is no directional total.
+  const amountText = (from: number, to: number): string | undefined => {
+    if (from > 0 && to > 0) return t("peopleBoth", { from, to });
+    if (from > 0) return t("peopleFrom", { count: from });
+    if (to > 0) return t("peopleTo", { count: to });
+    return undefined;
+  };
   const shown = all ? who : who.slice(0, few);
   const heading = side === "from" ? t("facetFrom") : side === "to" ? t("to") : t("people");
   return (
@@ -87,12 +94,7 @@ function PeopleRows({
           const readable = displayAddress(p.address);
           const name = p.name || readable;
           const address = p.name === "" ? undefined : readable;
-          const amount =
-            entry.from === 0
-              ? t("peopleTo", { count: entry.to })
-              : entry.to === 0
-                ? t("peopleFrom", { count: entry.from })
-                : t("peopleBoth", { from: entry.from, to: entry.to });
+          const amount = amountText(entry.from, entry.to);
           return (
             <div role="listitem" key={p.address}>
               <Row

@@ -260,9 +260,11 @@ function fileDropShell(
 
 async function openLetterForDrop(): Promise<HTMLElement> {
   const el = await render();
-  const composer = el.querySelector<HTMLElement>(".oh-composer");
-  if (composer === null) throw new Error("the desktop did not open a letter to write");
-  return composer;
+  return waitFor(() => {
+    const composer = el.querySelector<HTMLElement>(".oh-composer");
+    if (composer === null) throw new Error("the desktop did not open a letter to write");
+    return composer;
+  });
 }
 
 function answerLater<T>() {
@@ -396,7 +398,7 @@ describe("connecting on the standalone door opens guided setup", () => {
 
     // The chooser is what a fresh install lands on. If this throws, the test is asserting
     // against a screen that is not the one the defect was reported on.
-    expect(el.textContent).toContain("Which mailbox is this?");
+    expect(el.textContent).toContain("Where should ohmail organize your mail?");
     expect(window.location.hash, "nothing has been asked for yet").toBe("");
 
     await openDoor(el, "On this computer");
@@ -437,8 +439,7 @@ describe("connecting on the standalone door opens guided setup", () => {
     const el = await render();
 
     await openDoor(el, "ohmail Cloud");
-    /* The first-run Cloud door opens on the browser approval; the password form is one press away,
-       and it is the one path here that signs in without a browser. */
+    await press(el, "Other ways to sign in");
     await press(el, "Use my password instead");
     await type(el, "cloud-address", "someone@ohmail.app");
     await type(el, "cloud-password", "a-password-long-enough");
@@ -547,7 +548,7 @@ describe("the first-run chooser names where a private certificate authority goes
   it("says the path engine_status names under the server door's address field", async () => {
     freshInstall({ operatorCaFile: "/data/ohmail/cloud-ca.pem" });
     const el = await render();
-    expect(el.textContent).toContain("Which mailbox is this?");
+    expect(el.textContent).toContain("Where should ohmail organize your mail?");
     await openDoor(el, "Your own server");
     const hint = [...el.querySelectorAll(".join-hint")].map((p) => p.textContent ?? "")
       .find((t) => t.includes("root certificate")) ?? "";

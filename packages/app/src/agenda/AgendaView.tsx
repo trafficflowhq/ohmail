@@ -10,7 +10,7 @@ import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { CalendarList } from "../calendar/patterns.js";
 import { useRowStop, useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
+import { useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { Button } from "@ohmail/ui/base";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
@@ -39,6 +39,7 @@ import {
 } from "@ohmail/app-logic/calendar";
 import { AnswerLaterGroup } from "./AnswerLaterGroup.js";
 import { useCalendarSwipe } from "../calendar/use-calendar-swipe.js";
+import { useAgendaScroll } from "./use-agenda-scroll.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText } from "../text/index.js";
 import "./agenda.css";
@@ -115,9 +116,7 @@ export function AgendaView({
   const listing = useRowStop(items.length, openIndex);
   const opened = openIndex < 0 ? undefined : items[openIndex];
   const hasOpenRow = openIndex >= 0;
-  useLayoutEffect(() => {
-    if (hasOpenRow) openRow.current?.scrollIntoView?.({ block: "nearest" });
-  }, [first, input.open, hasOpenRow]);
+  useAgendaScroll(first, hasOpenRow, openRow, scroller, input.open, from);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     if (nearEndOfList(e.currentTarget)) onMore();
   };

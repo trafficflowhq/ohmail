@@ -46,7 +46,12 @@ export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen 
   const line = useRef<HTMLButtonElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   const [first, ...rest] = slotOrder(notices, front);
-  const take = useReplacementFocus(root, "button:not(:disabled):not([aria-disabled=true])");
+  const take = useReplacementFocus(
+    root,
+    "button:not(:disabled):not([aria-disabled=true])",
+    // A running download keeps its place on the card itself when no button remains.
+    first?.progressPercent !== undefined ? ".oh-split[tabindex], .oh-notice-meter[tabindex]" : undefined,
+  );
   if (!first) return null;
   return (
     <div

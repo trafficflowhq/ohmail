@@ -4,7 +4,7 @@
  * each side a column's width). The frame stays a reader of the window alone; a host with no fold hands the window
  * as it is.
  */
-import { foldLineOf } from "@ohmail/app-logic/touch";
+import { foldLineOf, type FoldShape } from "@ohmail/app-logic/touch";
 import { NONE, type None } from "../contract.js";
 import type { Posture, WindowFacts } from "../device.js";
 import type { FoldReading, Signal } from "../signals.js";
@@ -46,7 +46,9 @@ const same = (a: WindowFacts, b: WindowFacts): boolean =>
 
 type SegmentedWindow = Window & {
   readonly viewport?: { readonly segments?: readonly DOMRectReadOnly[] };
-  readonly navigator: Navigator & { readonly devicePosture?: EventTarget };
+  readonly navigator: Navigator & {
+    readonly devicePosture?: EventTarget & { readonly type?: string };
+  };
 };
 
 /** Web browsers expose pane bounds when they can measure a physical fold. */
@@ -64,9 +66,11 @@ export function browserPosture(win: Window): Signal<FoldReading> | None {
       const swap = firstIn && secondIn && (secondIn.right <= firstIn.left || secondIn.bottom <= firstIn.top);
       const first = swap ? secondIn : firstIn;
       const second = swap ? firstIn : secondIn;
+      const state: FoldShape["state"] =
+        browser.navigator.devicePosture?.type === "continuous" ? "flat" : "half";
       const key =
         first && second && panes?.length === 2
-          ? [first.right, first.bottom, second.left, second.top, second.right, second.bottom].join(",")
+          ? [first.right, first.bottom, second.left, second.top, second.right, second.bottom, state].join(",")
           : "";
       if (key === previous) return reading;
       previous = key;
@@ -85,7 +89,7 @@ export function browserPosture(win: Window): Signal<FoldReading> | None {
           {
             bounds,
             orientation: vertical ? "vertical" : "horizontal",
-            state: "half",
+            state,
             occlusion: gap > 0 ? "full" : "none",
           },
         ],

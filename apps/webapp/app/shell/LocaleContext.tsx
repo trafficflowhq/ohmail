@@ -11,10 +11,10 @@
  * ⇒ the row is not drawn — the honest degradation, and forty-odd provider-less unit tests keep working.
  */
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useLocale, useMessages, useTimeZone } from "next-intl";
 import { TextProvider, useTextProvided } from "@ohmail/app/text";
-import type { AppLocale } from "./locale";
+import { activeFormatZone, setActiveFormatZone, type AppLocale } from "./locale";
 
 export interface LocaleControls {
   /** The locale being rendered right now — what the selector shows as chosen. */
@@ -56,6 +56,36 @@ export const LocaleContext = createContext<LocaleControls | null>(null);
 /** `null` where no host wired a provider — the demo's bare panes, and unit tests. */
 export function useAppLocale(): LocaleControls | null {
   return useContext(LocaleContext);
+}
+
+/**
+ * The machine's zone, read once for the render and re-read when the window comes back — a laptop that
+ * travelled during a long focus change has a new zone by the time it is looked at. The register is
+ * updated first, so a non-hook reader (`format.ts`) formats with the new zone on the same pass.
+ */
+export function useSystemTimeZone(): string {
+  const [zone, setZone] = useState(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  );
+  useEffect(() => {
+    const refresh = (): void => {
+      const next = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      if (next !== activeFormatZone()) setActiveFormatZone(next);
+      setZone(next);
+    };
+    const shown = (): void => {
+      if (document.visibilityState !== "hidden") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, []);
+  return zone;
 }
 
 /**

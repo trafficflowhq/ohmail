@@ -4,6 +4,7 @@ import {
   moveTime,
   reschedule,
   resizeTime,
+  snappedMinute,
   wallSpanOf,
   type DaySpan,
   type ZoneSource,
@@ -80,7 +81,7 @@ export function resizeTimedRange(
   const start = edge === "start";
   const old = start ? from : to;
   const grip = start ? segment.from : segment.to;
-  const next = old - grip + Math.round((grip + delta) / step) * step + days * dayMinutes;
+  const next = old - grip + snappedMinute(grip, delta) + days * dayMinutes;
   const bounded = start
     ? Math.min(next, Math.ceil(to / step) * step - step)
     : Math.max(next, Math.floor(from / step) * step + step);
@@ -114,8 +115,7 @@ export function changeFromDrag(
       if (timedResize && span && segment && timeRange) {
         minutes = resizeTimedRange(span.first, timeRange, timedResize, segment, delta, days).minutes;
       } else if (span && span.first !== span.last && span.startMinute !== null) {
-        const step = 15;
-        minutes = Math.round((span.startMinute + delta) / step) * step - span.startMinute;
+        minutes = snappedMinute(span.startMinute, delta) - span.startMinute;
       } else {
         const shift = moveTime(face, delta, true, zone, zones);
         if (!shift) return undefined;

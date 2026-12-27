@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -10,6 +11,7 @@ import {
   type Ref,
 } from "react";
 import { cssPoint, cssRect, type CssRect } from "../../base/ui-zoom.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { isComposingKey, consumeFirstPress } from "../../base/Overlays/composing-key.js";
 import { animate } from "../../motion/motion.js";
 import { SquareTip, useSquareTip } from "./square-tip.js";
@@ -226,6 +228,23 @@ function HeldTip({
 }
 
 /**
+ * Keeps the keyboard in the squares when the conversation changes: the square that had focus is remembered, and
+ * when a re-render takes it away the roving stop takes the place. Where the walk is off, nothing is wired.
+ */
+function useSquarePlace(walks: boolean) {
+  const stand = useRef<HTMLSpanElement | null>(null);
+  const keep = useReplacementFocus(stand, '[data-square][tabindex="0"]:not([data-off])');
+  if (!walks) return {};
+  return {
+    onFocus: (event: FocusEvent<HTMLSpanElement>) => {
+      stand.current = event.currentTarget;
+      keep.onFocus(event);
+    },
+    onBlur: keep.onBlur,
+  };
+}
+
+/**
  * How far a conversation is read, and where the reader is in it. Longer than its room, a run of the
  * squares stands and each edge that hides more says how many; nothing is ever cut.
  */
@@ -236,6 +255,7 @@ export function ReadSquares(props: ReadSquaresProps) {
   const { at, keys } = useSquareKeys(squares.length, here, walks, props);
   const tip = useSquareTip();
   const drag = useSquareDrag(props, tip.cancel);
+  const keep = useSquarePlace(walks);
   const before = run ? run.from : 0;
   const after = run ? squares.length - run.to : 0;
   const long = before > 0 || after > 0;
@@ -302,6 +322,7 @@ export function ReadSquares(props: ReadSquaresProps) {
       onClick={jump}
       {...drag.handlers}
       onKeyDown={walks ? keys : undefined}
+      {...keep}
     >
       <i className="oh-readsquares-more" data-on={before ? "" : undefined} aria-hidden="true">
         {before ? `+${before}` : null}

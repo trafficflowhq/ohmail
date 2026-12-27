@@ -32,7 +32,7 @@
 import { Fragment, memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BODY_PAGE_CHARS, pageEnd, pageEnds, type TagHueName } from "@ohmail/ui/body-parts";
 import { LetterHistoryHandle } from "@ohmail/ui/mail";
-import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
+import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine/letter-layout";
 import { externalLinksEnabled, mailtoTargetOf, proseDestination, writeMailto } from "@ohmail/app-logic/session/open-external";
 import { contactRuns } from "./contact-runs";
 import { bodyCopy } from "./words";
@@ -43,9 +43,10 @@ import { ASK_ATTR, useAskPage } from "./link-ask";
  * Leading email quote markers — up to a little indent, then one or more `>` each optionally
  * followed by a space. The number of `>` is the quote DEPTH; the rest of the line is its content.
  * `> `, `>>`, `> > ` all parse to the depth the reader means. A `>` that introduces a numeric
- * threshold (`>= 18`, `>=20`) is prose, not a marker — the lookahead stops consuming there.
+ * threshold (`>= 18`, `>=20`, `>= -5 °C`, `>=+3%`) is prose, not a marker — the lookahead stops
+ * consuming there.
  */
-const QUOTE_PREFIX = /^[ \t]{0,3}((?:>(?!=[ \t]*[0-9])[ \t]?)+)/;
+const QUOTE_PREFIX = /^[ \t]{0,3}((?:>(?!=[ \t]*[+\-\u2212]?[0-9])[ \t]?)+)/;
 
 /**
  * Attribution lines — the sentence saying who wrote the block below, in the forms real mail uses:

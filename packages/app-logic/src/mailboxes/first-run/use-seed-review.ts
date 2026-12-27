@@ -19,6 +19,7 @@ import {
 import { seedReviewOf, type SeedCandidate, type SeedReviewRead } from "./answers.js";
 import { boundedCall, CallTimedOut } from "./use-writes.js";
 import { displayAddress } from "../../text/idn.js";
+import { labelKey } from "../../text/label-key.js";
 
 export interface SeedConfirmOptions {
   idempotencyKey?: string;
@@ -219,12 +220,10 @@ export function useSeedReview({
     if (review === null) return [];
     const q = filter.trim().toLowerCase();
     if (!q) return review.candidates;
-    /* One spelling of the query in precomposed form, so a name typed with combining accents still matches. */
-    const nq = q.normalize("NFC");
-    /* Lowercase a value once and test both spellings of the query against it. */
+    const nq = labelKey(q);
     const includesQuery = (value: string): boolean => {
       const v = value.toLowerCase();
-      return v.includes(q) || v.normalize("NFC").includes(nq);
+      return v.includes(q) || labelKey(v).includes(nq);
     };
     return review.candidates.filter(
       (c) => c.address.includes(q) || includesQuery(c.name ?? "") || includesQuery(displayAddress(c.address)),

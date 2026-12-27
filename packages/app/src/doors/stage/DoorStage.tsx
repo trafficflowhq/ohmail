@@ -89,7 +89,7 @@ export function DoorStage({
   }, []);
   const hasLanguage = language !== null && language.setLocale !== undefined;
   return (
-    <div className="oh-root way-stage">
+    <div className="oh-root way-stage" data-onboarding="">
       <Plan.Provider value={plan}>
         {/* The language choice stands in the page's own top line, at its end: never over a heading or the steps. */}
         <PageCorner.Provider

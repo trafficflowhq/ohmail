@@ -908,6 +908,8 @@ export default defineConfig({
          compiles that file — and the leaf keeps the engine barrel out of the marketing bundle
          over in the web app. `tsconfig.json`'s `paths` carries the same pair. */
       { find: "@ohmail/imap-admission-policy", replacement: r("../../packages/imap-admission-policy/src/index.ts") },
+      { find: "@ohmail/client-engine/diagnostics", replacement: r("../../packages/client-engine/src/diagnostics.ts") },
+      { find: "@ohmail/client-engine/letter-layout", replacement: r("../../packages/client-engine/src/letter-layout.ts") },
       { find: "@ohmail/client-engine/durable", replacement: r("../../packages/client-engine/src/durable.ts") },
       { find: "@ohmail/client-engine/send-fingerprint", replacement: r("../../packages/client-engine/src/send-fingerprint.ts") },
       { find: "@ohmail/client-engine/html-tree-budget", replacement: r("../../packages/client-engine/src/html-tree-budget.ts") },
@@ -1096,6 +1098,7 @@ export default defineConfig({
       { find: "@trafficflow/core/suggestion-consent", replacement: r("../../packages/core/src/suggestion-consent.ts") },
       /* The diagnostic file's one builder (Settings → About), shared with the phone. Its files
          import each other and core's logger allowlist, and nothing outside core. */
+      { find: "@trafficflow/core/diagnostics/light", replacement: r("../../packages/core/src/diagnostics/light.ts") },
       { find: "@trafficflow/core/diagnostics", replacement: r("../../packages/core/src/diagnostics/index.ts") },
     ],
   },

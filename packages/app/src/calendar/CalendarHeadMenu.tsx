@@ -18,7 +18,7 @@ type Select = (place: CalendarPlaceId) => void;
 
 interface CalendarHeadMenuProps {
   menu: HeadMenu;
-  where: Where;
+  where: Pick<Where, "anchor" | "today">;
   settings: CalendarViewSettings;
   port: CalendarPort;
   anchors: Readonly<Record<Exclude<HeadMenu, "hours">, ButtonRef>>;
@@ -264,7 +264,7 @@ function DateMenu({
   anchor: ButtonRef;
   /** Where the keys go at close when the date was opened from another control. */
   returnTo?: ButtonRef;
-  where: Where;
+  where: CalendarHeadMenuProps["where"];
   settings: CalendarViewSettings;
   toDate: (day: string) => void;
   goToView: (view: ViewId, day: string) => void;

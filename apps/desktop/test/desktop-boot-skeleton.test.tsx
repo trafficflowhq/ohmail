@@ -320,7 +320,7 @@ describe("the silhouette decides nothing — `mailMount` still routes", () => {
     expect(mailMount({ kind: "none" }, null)).toEqual({ kind: "opening" });
     expect(skeleton(), "the silhouette appeared over a window with nothing to open").toBeNull();
     // …and the chooser is what is on screen: no rows, because there is no mail to draw.
-    expect(mountPoint!.textContent ?? "").toMatch(/Which mailbox is this\?/);
+    expect(mountPoint!.textContent ?? "").toMatch(/Where should ohmail organize your mail\?/);
     expect(mountPoint!.querySelectorAll(".oh-row").length).toBe(0);
   });
 

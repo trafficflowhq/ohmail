@@ -56,8 +56,7 @@ export function useListPosition({
     const cancelRestore = () => {
       restored.current = true;
     };
-    if (!ready) return holdGestures(list, cancelRestore);
-    if (!list.clientHeight) return;
+    if (!ready || !list.clientHeight) return holdGestures(list, cancelRestore);
     const id = saved.id;
     const anchor = () =>
       id === null
