@@ -267,6 +267,7 @@ describe("the open", () => {
       expect(held).toBe(1400);
       act(() => {
         if (gesture === "ceiling") vi.advanceTimersByTime(6000);
+        else if (gesture === "keydown") window.dispatchEvent(new KeyboardEvent(gesture, { key: "PageDown" }));
         else window.dispatchEvent(new Event(gesture));
       });
       // Growth below the opened top would let the opening pull it up to the reading line.

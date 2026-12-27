@@ -31,7 +31,7 @@ const DEVICE_KEYS = [
   "ohmail.ui.pileNote.notNow.", "ohmail.ui.ohbox.organizingNotice.notNow.",
   "ohmail.lifecycle.", "ohmail.boot.", "ohmail.erased", "ohmail.signed-out", "ohmail.signed-out-reason.shared",
   "ohmail.session-changed", "ohmail.session.pendingSignOut", "ohmail.session.scopeCleanup.",
-  "ohmail.revoke.owed.", "ohmail.session.mintedAt", "ohmail.session.refreshAttempt", "ohmail.session.lastAnswer", "ohmail.session.shownCleanupNotice",
+  "ohmail.approve.decline.", "ohmail.revoke.owed.", "ohmail.session.mintedAt", "ohmail.session.refreshAttempt", "ohmail.session.lastAnswer", "ohmail.session.shownCleanupNotice",
   "ohmail.desktopCtaDismissed", "ohmail.updateAsked", "ohmail.notifications.channels", "ohmail.notices.calendar",
   "ohmail.notices.devices.told.", "ohmail.notifications.subscription",
   "ohmail.notices.invitations.", "ohmail.notices.invitationTimes.",

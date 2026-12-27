@@ -3,6 +3,7 @@ import { fireEvent, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Fragment, createElement, useLayoutEffect } from "react";
 import * as screener from "@ohmail/app/screener";
+import * as above from "../../../packages/app/src/screener/ScreenerAbove.js";
 import { screenerMode, type MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { journalled } from "../../../test/support/screener-tabs.js";
 import { screenerIntentsKey, type ScreenerIntent } from "@ohmail/app-logic/screener/screener-intents";
@@ -69,7 +70,7 @@ interface RosterOptions {
 }
 
 function observeMountedModel(observe: (model: ScreenerState) => void) {
-  const Above = screener.ScreenerAbove;
+  const Above = above.ScreenerAbove;
   function Probe() {
     const model = screener.useScreener();
     useLayoutEffect(() => {
@@ -78,7 +79,7 @@ function observeMountedModel(observe: (model: ScreenerState) => void) {
     return null;
   }
   // Read the same provider used by the registered panes, including verbs the reader never offers.
-  vi.spyOn(screener, "ScreenerAbove").mockImplementation(({ children, ...props }) =>
+  vi.spyOn(above, "ScreenerAbove").mockImplementation(({ children, ...props }) =>
     createElement(Above, {
       ...props,
       children: createElement(Fragment, null, createElement(Probe), children),

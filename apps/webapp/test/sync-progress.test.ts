@@ -401,6 +401,9 @@ async function goTo(view: string): Promise<void> {
     window.location.hash = `#/${view}`;
     window.dispatchEvent(new Event("hashchange"));
     await vi.advanceTimersByTimeAsync(0);
+    // The Screener arrives with its own download.
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(0);
   });
 }
 

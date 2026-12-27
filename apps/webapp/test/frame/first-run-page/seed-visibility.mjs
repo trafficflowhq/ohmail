@@ -144,7 +144,21 @@ async function checkSeedReviewVisibility() {
 
           const box = await row.boundingBox();
           assert.ok(box, "the background row has a position covered by the stage");
-          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          // Over that row, where the stage has nothing of its own to press.
+          const spot = await stage.evaluate(
+            (element, { x, y, width, height }) => {
+              for (let left = x + 4; left < x + width; left += 8)
+                for (let top = y + 4; top < y + height; top += 8) {
+                  const hit = document.elementFromPoint(left, top);
+                  if (hit && element.contains(hit) && !hit.closest("button, input, label, summary, a"))
+                    return { x: left, y: top };
+                }
+              return null;
+            },
+            box,
+          );
+          assert.ok(spot, "the stage covers the row beside its controls too");
+          await page.mouse.click(spot.x, spot.y);
           await browserExpect(page).toHaveURL(/#\/ohbox$/);
           await page.keyboard.press("g");
           await page.keyboard.press("d");

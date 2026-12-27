@@ -100,6 +100,7 @@ const HOSTS_OWN: Record<string, string> = {
   "ohmail.session.lateWatch.": "the session client watches for a late renewal answer, per session",
   "ohmail.oauth.landing.": "a provider's sign-in remembers which place its start left from",
   "ohmail.oauth.owner.": "a provider's sign-in remembers which session's account started it",
+  "ohmail.approve.decline.": "the approval page remembers a Not me it still has to send, named by the request; only its deadline, no account",
   "ohmail.notifications.subscription": "the push registration names the session's account it was made for",
 };
 
