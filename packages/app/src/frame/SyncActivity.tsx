@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo, useSyncExternalStore } from "react";
+import { useContext, useId, useMemo, useSyncExternalStore, type MouseEvent } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import {
   PULL_KEY,
@@ -333,13 +333,16 @@ function Problem({
   const auth = row.issue === "waitingSignIn";
   // A row retry needs a verified id. An account pull takes no id.
   const retry = snapshot?.rows.find((item) => item.id === row.m.id);
-  const press = () => {
+  const press = (event: MouseEvent<HTMLButtonElement>) => {
     if (!syncMayRead(host.engine)) return;
     if (auth) {
       close();
       commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: row.m.id } });
     } else if (manualRetry) {
+      const button = event.currentTarget;
       manualRetry();
+      if (button.ownerDocument.activeElement === button)
+        button.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
     } else if (retry && wire !== NONE) {
       close();
       void wire.resync(retry.id).then((answer) => {

@@ -85,13 +85,13 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
     collapsedAt = null;
   };
   const onKey = (e: KeyboardEvent): void => {
-    // A key of a character being composed belongs to the input method: no handoff, no copy, no
-    // select-all. The letter last pressed stays for the next ordinary key.
-    if (e.isComposing || e.keyCode === 229) {
+    // A key of a character being composed belongs to the input method, and a cancelled key belongs
+    // to whoever cancelled it: no handoff, no copy, no select-all. The letter last pressed stays.
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) {
       collapsedAt = null;
       return;
     }
-    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented) {
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const target = last;
       if (
         target?.isConnected &&
@@ -105,7 +105,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
       return;
     }
     // After the handoff the browser would extend the page selection instead of the letter's.
-    const shiftArrow = e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented &&
+    const shiftArrow = e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
       (doc.activeElement === doc.body || doc.activeElement === doc.documentElement) &&
       (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown");
     // A keydown outside this path drops the memory; it only serves the next arrow of a pair.

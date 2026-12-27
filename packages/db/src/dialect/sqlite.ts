@@ -476,10 +476,10 @@ function compoundSqliteWord(operand: QueryOperand): SQL | null {
   const matches = (source: SQL): SQL => sql`(${sql.join(eszettForms(prefix.text).map((term) => {
     const glob = compoundGlob(term);
     const endings = decimal ? ["", `[^${edge}.]*`, ".", `.[^${edge}]*`] : ["*"];
-    return sql.join(endings.flatMap((end) => [
-      sql`${source} glob ${glob + end}`,
-      sql`${source} glob ${`*[^${edge}]${glob}${end}`}`,
-    ]), sql` or `);
+    // A decimal only opens after a boundary that is not a digit's dot, so 2.3.14 stays out.
+    const beginnings = decimal ? ["", `*[^${edge}.]`, ".", `*[^0-9].`] : ["", `*[^${edge}]`];
+    return sql.join(beginnings.flatMap((begin) =>
+      endings.map((end) => sql`${source} glob ${begin + glob + end}`)), sql` or `);
   }), sql` or `)})`;
   const headers = partRows(null, starts, "head");
   const headSource = sql`m.subject || ' ' || coalesce(m.from_name, '') || ' ' || m.from_address

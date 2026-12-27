@@ -97,8 +97,15 @@ export function noticeWordingOf(say: NoticeSay): NoticeWording {
           ? { title: say("pairedTitle"), body: say("pairedBody", { device }) }
           : { title: say("revokedTitle"), body: say("revokedBody", { device }) };
       }
-      case "cal_alert":
+      case "cal_alert": {
+        // A tab that woke late says the time still left, not the lead it promised; past the start it names the start.
+        if (!facts.allDay && facts.startMs !== undefined) {
+          const remaining = Math.ceil((facts.startMs - Date.now()) / 60_000);
+          if (remaining >= 0) return { title: "", body: leadOf(say, Math.min(facts.leadMin, remaining), facts.allDay) };
+          return { title: "", body: whenOf(say, facts.at, false) };
+        }
         return { title: "", body: leadOf(say, facts.leadMin, facts.allDay) };
+      }
       case "cal_invitation":
         return { title: "", body: say("invitationBody", { when: whenOf(say, facts.at, facts.allDay) }) };
       case "cal_change": {

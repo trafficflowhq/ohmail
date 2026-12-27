@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAccountDisplay } from "../mail-state/account-display.js";
 import { localStorageDoor, onLocalStorageChanged } from "@ohmail/app-logic/storage/durable";
+import { watchClockRestore } from "@ohmail/app-logic/session/day-clock";
 import { threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 
@@ -26,9 +27,15 @@ export function useThreadOrder(scope: StorageScope) {
   useEffect(() => {
     // The account's answer stands above this device's, so no listener while it gives one.
     if (shared === "top" || shared === "bottom") return;
-    return onLocalStorageChanged((key) => {
+    const stopStorage = onLocalStorageChanged((key) => {
       if (key === threadOrderKey(scope) || key === null) reread();
     });
+    /* A tab thawed from the browser cache keeps the order it left with; reread on the way back. */
+    const stopWake = watchClockRestore(reread);
+    return () => {
+      stopStorage();
+      stopWake();
+    };
   }, [scope, shared, reread]);
   const order: ThreadOrder = shared === "top" || shared === "bottom" ? shared : readThreadOrder(scope);
   return [

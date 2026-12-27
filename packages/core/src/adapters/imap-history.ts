@@ -110,6 +110,9 @@ function quotaAlert(message: string): boolean {
   );
 }
 
+/** ImapFlow codes whose errors carry the BYE reason text. */
+const BYE_REASON_CODES = new Set(["NoConnection", "ClosedAfterConnectTLS", "ClosedAfterConnectText"]);
+
 export function providerRefusal(error: unknown): { wait: number; alert?: true } | undefined {
   // Wrapped refusals may hide the longer wait deeper in the cause chain; keep the largest one.
   let bestWait = 0;
@@ -126,7 +129,7 @@ export function providerRefusal(error: unknown): { wait: number; alert?: true } 
     // Some commands, including FETCH, forward the parsed tagged reply without lifting its status code.
     const rawStatus = serverResponseCode ?? response?.attributes?.[0]?.section?.[0]?.value;
     const status = typeof rawStatus === "string" ? rawStatus.toUpperCase().trim() : undefined;
-    const message = status === "ALERT" ? responseText : code === "NoConnection" ? reason : undefined;
+    const message = status === "ALERT" ? responseText : typeof code === "string" && BYE_REASON_CODES.has(code) ? reason : undefined;
     if (typeof message === "string" && quotaAlert(message)) return { wait: MAX_PROVIDER_WAIT_MS, alert: true };
     const hopWait = typeof throttleReset === "number" && Number.isSafeInteger(throttleReset) && throttleReset > 0
       ? Math.min(throttleReset, MAX_PROVIDER_WAIT_MS) : 0;
