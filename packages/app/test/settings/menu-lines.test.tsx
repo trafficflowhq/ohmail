@@ -167,7 +167,7 @@ describe("a section whose state is in memory keeps saying it", () => {
     expect(row("Hilfe & Kontakt").textContent).toBe("Hilfe & Kontakt");
   });
 
-  it("Account names the signed-in account where the mirror is that account's, as on a desktop", () => {
+  it("Account names the signed-in account behind the mounted mailbox, as on a desktop", () => {
     const pane = accountPane({ useDoor: () => ({}) as AccountDoor, password: NONE });
     const frame = {
       api: {
@@ -176,7 +176,8 @@ describe("a section whose state is in memory keeps saying it", () => {
           session: {
             account: "acct-1",
             scope: "mailbox-1",
-            mirrorAccount: "acct-1",
+            scopeAccount: "acct-1",
+            mirrorAccount: "this-computers-own",
             accountAddress: "person@example.test",
             accountDisplayName: "Robin Example",
           },
@@ -203,6 +204,7 @@ describe("a section whose state is in memory keeps saying it", () => {
           session: {
             account: "acct-2",
             scope: "mailbox-1",
+            scopeAccount: null,
             mirrorAccount: "acct-1",
             accountAddress: "person@example.test",
             accountDisplayName: null,

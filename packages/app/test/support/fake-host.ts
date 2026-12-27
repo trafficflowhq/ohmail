@@ -126,6 +126,7 @@ export function fakeHost(input: FakeHostInput): FakeHost {
       confirmed: NONE,
       state: input.state ?? NONE,
       scope: input.scope,
+      scopeAccount: null,
       mirrorAccount: null,
       account: input.account ?? null,
       accountAddress: null,
