@@ -24,8 +24,8 @@ function ordinalName(ordinal: number, t: Text): string {
   return t("actions.repeat.ordinal", { order, count: Math.abs(ordinal) });
 }
 
-/** Whether a monthly or yearly rule names one day each time: only then does one "on the Nth" sentence say all of it. */
-function oneDayEach(rule: Rule): boolean {
+/** Whether the rule fits the short monthly or yearly sentence: one day each time, or one day in several named months. */
+function fitsPatternLine(rule: Rule): boolean {
   const { byDay, byMonth, byMonthDay, bySetPos, byWeekNo, byYearDay } = rule;
   if (byWeekNo.length || byYearDay.length) return false;
   // A yearly day with no month falls in every month, so it does not name one day.
@@ -33,6 +33,9 @@ function oneDayEach(rule: Rule): boolean {
     if (byMonth.length) return false;
   } else if (rule.freq !== "YEARLY") {
     return false;
+  } else if (byMonth.length > 1) {
+    // Several named months read out only with one fixed day in each, never a weekday or a set position.
+    if (byDay.length || bySetPos.length || byMonthDay.length !== 1 || byMonthDay[0]! < 1) return false;
   } else if (byDay.length || byMonthDay.length ? byMonth.length !== 1 : byMonth.length > 1) {
     return false;
   }
@@ -77,7 +80,7 @@ function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): str
       days: new Intl.ListFormat(locale).format(days),
     });
   }
-  if (!oneDayEach(rule)) return null;
+  if (!fitsPatternLine(rule)) return null;
   const day = rule.byMonthDay[0] ?? start.day;
   // "The first Tuesday" is said either way a rule can write it: 1TU, or TU with its position apart (BYSETPOS=1).
   const ordinal =
@@ -90,23 +93,33 @@ function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): str
       : t("actions.repeat.monthlyDate", { count, day });
   }
   if (rule.freq === "YEARLY") {
-    const month = rule.byMonth[0] ?? start.month;
+    const weekday = ordinal && names[0];
     // The weekday sentence needs only the month; a start day such as 31 would roll a short month over.
-    const stamp = dateOf({ year: 2000, month, day: ordinal && names[0] ? 1 : day });
-    const format = (part: "month" | "date") =>
-      new Intl.DateTimeFormat(dateLocale(locale), {
-        month: "long",
-        ...(part === "date" && { day: "numeric" }),
-        timeZone: "UTC",
-      }).format(stamp);
-    return ordinal && names[0]
+    const dayForMonth = weekday ? 1 : day;
+    const months = [...new Set(rule.byMonth.length ? rule.byMonth : [start.month])].sort((a, b) => a - b);
+    if (rule.byMonth.length > 1) {
+      // A month too short for the day would roll a date into another month, so the whole rule falls back.
+      for (const month of months) {
+        if (dateOf({ year: 2000, month, day: dayForMonth }).getUTCMonth() !== month - 1) return null;
+      }
+    }
+    const format = new Intl.DateTimeFormat(dateLocale(locale), {
+      month: "long",
+      ...(weekday ? {} : { day: "numeric" }),
+      timeZone: "UTC",
+    });
+    const stamps = months.map((month) => format.format(dateOf({ year: 2000, month, day: dayForMonth })));
+    return weekday
       ? t("actions.repeat.yearlyWeekday", {
           count: rule.interval,
           ordinal: ordinalName(ordinal, t),
           weekday: names[0],
-          month: format("month"),
+          month: stamps[0],
         })
-      : t("actions.repeat.yearlyDate", { count: rule.interval, date: format("date") });
+      : t("actions.repeat.yearlyDate", {
+          count: rule.interval,
+          date: new Intl.ListFormat(locale).format(stamps),
+        });
   }
   return null;
 }

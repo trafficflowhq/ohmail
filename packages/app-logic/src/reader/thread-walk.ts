@@ -175,6 +175,9 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
       pin.current = id;
       rememberReadingAnchor(id);
       look();
+      // Any landing takes the owed press, wherever it came from: land is the only one who clears it.
+      const ch = latest.current.channel;
+      if (ch) ch.pending = null;
       latest.current.onEnter();
       return true;
     },
@@ -263,7 +266,7 @@ function landPending(
 ): void {
   if (channel?.pending == null) return;
   const i = ids.indexOf(channel.pending);
-  if (i >= 0 && land(i)) channel.pending = null;
+  if (i >= 0) land(i);
 }
 
 /** Layout changes are measured before paint. Scrolls share one reading-position update per frame. */
@@ -355,7 +358,8 @@ function useWalkChannel(
     if (!channel) return;
     const indexOf = (id: string): number => latest.current.messages.findIndex((m) => m.id === id);
     const owed = channel.pending;
-    if (owed !== null && indexOf(owed) >= 0 && latest.current.land(indexOf(owed))) channel.pending = null;
+    const at = owed === null ? -1 : indexOf(owed);
+    if (owed !== null && at >= 0) latest.current.land(at);
     return channel.bindJump((id) => latest.current.land(indexOf(id)));
   }, [channel]);
 }

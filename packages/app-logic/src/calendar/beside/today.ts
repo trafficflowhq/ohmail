@@ -6,9 +6,12 @@
 import { senderAddressOf } from "@trafficflow/core/mailbox-address";
 import { boundariesOf, daySpanOf, type DaySpan } from "../spans/days.js";
 import { hueOf } from "../offers.js";
-import { shownAnswerOf } from "../invitations/model.js";
+import { invitedByOthers, shownAnswerOf } from "../invitations/model.js";
 import type { ShownOccurrence } from "../window.js";
 import type { ReaderNow, TodayRow } from "./contract.js";
+
+/** These rows carry only the record's ownership flags, so no own addresses are set to compare the organizer with. */
+const NO_OWN: ReadonlySet<string> = new Set<string>();
 
 interface Placed {
   readonly o: ShownOccurrence;
@@ -68,13 +71,7 @@ function rowOf(p: Placed, now: ReaderNow): TodayRow {
     startMinute,
     allDay: span.allDay,
     now: p.begun && !p.ended,
-    toAnswer:
-      o.calendar.access !== "busy" &&
-      o.calendar.access !== "writer" &&
-      o.record.sharedWithoutOrganizer !== true &&
-      o.record.ownOrganizer !== true &&
-      o.record.organizer !== null &&
-      shownAnswerOf(o.record) === "none",
+    toAnswer: invitedByOthers(o.record, NO_OWN, o.calendar) && shownAnswerOf(o.record) === "none",
   };
 }
 

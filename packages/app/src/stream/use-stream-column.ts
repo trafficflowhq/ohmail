@@ -171,13 +171,15 @@ function useStreamPosition(
   model: StreamModel,
   { ids, start, end, ensure, armed, browserRestore }: Viewport,
 ): void {
-  const { scroller, place } = model;
+  const { scroller, place, read } = model;
   const positions = useContext(StreamVisits)?.positions;
   const [saved] = useState(() => (model.addressedId === null ? positions?.get(place) : undefined));
   const restoredPosition = useRef(false);
+  const handAt = useRef<number | null>(null); // first hand count seen; a change is the reader's move
   useLayoutEffect(() => {
+    if (scroller && !restoredPosition.current) handAt.current ??= read?.hands?.() ?? 0;
     if (!armed || !scroller || ids.length === 0 || restoredPosition.current) return;
-    if (saved && !browserRestore && model.addressedId === null) {
+    if (saved && !browserRestore && model.addressedId === null && (read?.hands?.() ?? 0) === handAt.current) {
       const index = saved.id === null ? -1 : ids.indexOf(saved.id);
       if (index >= 0 && (index < start || index >= end)) {
         ensure(index);
@@ -193,7 +195,7 @@ function useStreamPosition(
       scrollProgrammatically(scroller, top);
     }
     restoredPosition.current = true;
-  }, [scroller, ids, saved, model.addressedId, ensure, start, end, armed, browserRestore]);
+  }, [scroller, ids, saved, model.addressedId, read, ensure, start, end, armed, browserRestore]);
   useLayoutEffect(() => {
     if (!scroller || !positions) return;
     return () => {

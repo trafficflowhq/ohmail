@@ -175,7 +175,7 @@ export function daySpanOf(p: Placed, zone: string, zones: ZoneSource = readerZon
   const a = dayOfWall(s);
   let z = a;
   let endMinute: number | null = minutesOf(s);
-  if (end.kind !== "date") {
+  if (end !== start && end.kind !== "date") {
     /* The last instant it holds is a moment before its end; one with no length holds its start alone. */
     const resolved = end.kind === "zoned" ? instantOf(end, zones) : end;
     if (resolved === null) return null;

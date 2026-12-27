@@ -90,12 +90,14 @@ export function MonthPicker({
   const at = value ?? today;
   const home = monthOfDay(min && at < min ? min : max && at > max ? max : at);
   const { month, step } = useBrowsedMonth(`${value}/${home}`, home);
+  // A day outside the month shown is not said to be picked, even where its month holds the value.
+  const picked = value !== null && monthOfDay(value) === month ? value : null;
   const head = useMonthHead(month, today, step);
   const { weeks } = monthWeeks({
     month,
     weekStart,
     today,
-    picked: value,
+    picked,
     zone: "UTC",
     zones: readerZones(),
     weekNumbers: false,
@@ -106,7 +108,7 @@ export function MonthPicker({
   const off = (day: string) => (min !== undefined && day < min) || (max !== undefined && day > max);
   const days = weeks.flatMap((week) =>
     week.days.map((d) => {
-      const day = miniDay(d, value, locale, yearOf(today));
+      const day = miniDay(d, picked, locale, yearOf(today));
       if (off(d.id)) return { ...day, disabled: true };
       return note ? { ...day, label: `${day.label}, ${note(d.id)}` } : day;
     }),

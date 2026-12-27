@@ -76,12 +76,12 @@ export function Message({
 }: MessageProps) {
   const text = typeof children === "string" ? <div className="oh-message-body">{children}</div> : children;
   const cutId = useId();
-  // A positioned article is named by its heading, so a reader landing on it knows which letter it is.
+  // A positioned article is named by its heading; a clip control by the same subject, so each says which letter it is.
   const subjectId = useId();
-  const named = Boolean(position && subject?.trim());
+  const headingId = (position || clip) && subject?.trim() ? subjectId : undefined;
   const heading = subject ? (
     <h2
-      id={named ? subjectId : undefined}
+      id={headingId}
       className="oh-text oh-display oh-message-subject"
       data-compact={compactSubject ? "" : undefined}
     >
@@ -117,7 +117,7 @@ export function Message({
       className="oh-message"
       id={id}
       ref={sheet}
-      aria-labelledby={named ? subjectId : undefined}
+      aria-labelledby={position && subject?.trim() ? subjectId : undefined}
       aria-description={shut ? clip?.description : undefined}
       aria-posinset={position?.at}
       aria-setsize={position?.total}
@@ -163,6 +163,7 @@ export function Message({
               mark={clip.goes ? "go" : "down"}
               expanded={clip.goes ? undefined : clip.open}
               controls={clip.goes ? undefined : cutId}
+              describedBy={headingId}
               onPress={clip.onPress}
             >
               {clip.word}

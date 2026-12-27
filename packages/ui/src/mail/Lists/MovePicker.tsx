@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { Menu, MenuItem, MenuNote, MenuRule, type MenuProps } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
-import { rowOpenKey } from "../../base/row-open-key.js";
+import { folderFindEnter } from "../../base/row-open-key.js";
 import "./move-picker.css";
 
 export interface MovePickerProps {
@@ -50,8 +50,8 @@ export function MovePickerFolders({
   onMove,
 }: Pick<MovePickerProps, "find" | "mailbox" | "folders" | "onMove">) {
   const enter = (event: KeyboardEvent<HTMLInputElement>) => {
-    // Only one press moves: a repeat and a composing key must not take a folder.
-    if (event.key !== "Enter" || !rowOpenKey(event)) return;
+    // Only one unmodified press moves: a repeat, a chord and a composing key must not take a folder.
+    if (!folderFindEnter(event)) return;
     const first = folders.find((folder) => !folder.disabled);
     if (first) onMove?.(first.id);
   };

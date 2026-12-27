@@ -112,6 +112,12 @@ export function EventInvitees({
   });
   const optionalCount = guestRows.filter(({ optional }) => optional).length;
   if (optionalCount) compactCounts.push(`${optionalCount} ${t("edit.optional")}`);
+  /* People who never answered count in the description, not in the visible note. */
+  const pendingCount = guestRows.filter(({ answer }) => answer === undefined).length;
+  const description = [
+    ...compactCounts,
+    ...(pendingCount ? [`${pendingCount} ${t("edit.guestPending")}`] : []),
+  ].join(" · ");
   const people = organizer
     ? [
         {
@@ -130,7 +136,7 @@ export function EventInvitees({
         type="button"
         className="oh-control cal-guest-toggle"
         aria-label={title}
-        aria-describedby={compactCounts.length ? summary : undefined}
+        aria-describedby={description ? summary : undefined}
         aria-controls={details}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -142,13 +148,18 @@ export function EventInvitees({
             ))}
           </span>
           {compactCounts.length > 0 && (
-            <span id={summary} className="oh-ecard-note">
+            <span id={pendingCount ? undefined : summary} className="oh-ecard-note">
               {compactCounts.join(" · ")}
             </span>
           )}
         </span>
         <Icon name="down" size={16} className="cal-guest-chevron" />
       </button>
+      {pendingCount > 0 && (
+        <span id={summary} className="oh-vh">
+          {description}
+        </span>
+      )}
       <div id={details} role="region" aria-label={title} className="cal-guest-groups" hidden={!open}>
         {open &&
           [...GROUPS, "pending" as const].map((group) => {
