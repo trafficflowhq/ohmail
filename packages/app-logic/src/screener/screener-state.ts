@@ -58,6 +58,7 @@ import {
   tallyVerdicts,
   type CardReach,
   type EntityReader,
+  type MutationResult,
   type OhmailEngine,
   type PressVerdict,
   type StayVerdict,
@@ -91,13 +92,13 @@ import {
   organizerRefusalSentence,
   type OrganizerRefusal,
 } from "../press/organizer-refusal.js";
-import {
-  armScreenerIntent,
-  disarmScreenerIntent,
-  takeScreenerIntents,
-  type ScreenerIntent,
-} from "./screener-intents.js";
-import { createIntentWindows, intentWindowsChannel } from "../press/intent-windows.js";
+import { type ScreenerIntent } from "./screener-intents.js";
+import { channelLocks } from "./channel-locks.js";
+import { newId, openPressJournal, type InheritedRow, type PressJournal } from "./press-journal.js";
+import { pressLocks } from "./press-owner.js";
+import type { PressRow } from "./screener-presses.js";
+import type { DurableWrite } from "../storage/durable.js";
+import { scopeSuffix } from "../storage/scope.js";
 import { onDurabilityLost, storageHasFailed } from "@ohmail/client-engine/durable";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
 import {
@@ -193,8 +194,6 @@ export interface DecideOptions {
    * for the Undo window is not made: `unsaved` hears of it in place of the send at once.
    */
   picked?: { unsaved(): void };
-  /** When a bulk's one Undo window opens for the other tabs: later than the press on its first row. */
-  openFrom?: number;
   /**
    * Whether the rule the decide promotes also reaches the mail already filed — the sender sheet's
    * second answer. Absent, the decide carries none, as every press from the list always has.
@@ -240,8 +239,11 @@ interface PendingEntry {
   seedMove?: Extract<EngineMutation, { kind: "move" }>;
   /** Confirmed requests that wait for Undo to end live only for this open window. Replay can only file mail. */
   deferredUnsubscribeIds?: readonly string[];
-  /** When the Undo window this row waits in opens for the other tabs, where that is not at the press ({@link DecideOptions}). */
-  openFrom?: number;
+  /** The record on disk this decision stands in, and the key the engine sends it under. */
+  press: string;
+  key: string;
+  /** It is the whole of its press. */
+  alone?: true;
   /** The Undo capsule this decision is offered under, shared by a bulk's rows (`commit` ends it). */
   offer?: AbortController;
   /**
@@ -252,8 +254,8 @@ interface PendingEntry {
    * and the in-memory copy are the same record rather than two clocks that agree by luck.
    */
   at: number;
-  commitTimer: ReturnType<typeof setTimeout>;
-  outTimer: ReturnType<typeof setTimeout>;
+  commitTimer?: ReturnType<typeof setTimeout>;
+  outTimer?: ReturnType<typeof setTimeout>;
 }
 
 /**
@@ -663,11 +665,12 @@ const BULK_STEP_MS = 240;
 const BULK_STEPS = 12;
 /** Decisions a bulk commits in one step. */
 const BULK_CHUNK = 20;
-/** What another tab allows for one such step: a tab out of sight runs its timers once a second. */
-const BULK_TAIL_MS = 1000;
-/** A bulk's one Undo starts when its last row has left, and its commits go in steps: another tab counts from here. */
-const bulkOpenFrom = (rows: number, left: number): number =>
-  Date.now() + left + Math.ceil(rows / BULK_CHUNK) * BULK_TAIL_MS;
+/** The whole run stays reversible while its rows leave in steps. */
+function bulkSteps(rows: number, atOnce: boolean) {
+  const per = Math.max(1, Math.ceil(rows / BULK_STEPS));
+  const steps = atOnce ? 1 : Math.ceil(rows / per);
+  return { per, steps, finishAfter: atOnce ? 0 : (steps - 1) * BULK_STEP_MS + 160 };
+}
 /** `PATCH /messages` takes at most 200 ids (413 above it) — `routes/messages.ts:52`. */
 const MARK_SEEN_MAX = 200;
 
@@ -1006,25 +1009,19 @@ export function useScreenerState(
   /* "No undo — this browser cannot keep one." ONE sentence for the Screener and the delete key,
      so it lives in the namespace the durability notice uses rather than twice in two piles'. */
   const tSession = text.session;
-  /* `tick` IS READ, and by one effect only. The boot replay below waits for the cross-tab
-     handshake, which settles on a timer rather than on a mirror change — so keying that effect on
-     `version` alone would leave a stranded decision sitting until the next drain. */
+  /* `tick` IS READ, and by one effect only: a press taken over from another tab arrives by a lock, not by a mirror
+     change, so on `version` alone it would wait for the next drain. */
   const [tick, bump] = useReducer((c: number) => c + 1, 0);
-  /**
-   * WHOSE UNDO WINDOW IS WHOSE, ACROSS TABS — see `intent-windows.ts`.
-   *
-   * One per hook instance rather than in module scope, which is what a TAB is and is also the
-   * only shape a pair of them can be driven in. `bump` is a reducer dispatch and therefore
-   * stable, so the coordinator is built once.
-   */
-  const windows = useMemo(
-    () => createIntentWindows({ onChange: bump, channel: intentWindowsChannel(owner.current) }),
-    [],
-  );
+  /** The presses on disk, this tab's and the others' ({@link openPressJournal}); there from the first paint on. */
+  const journal = useRef<PressJournal | null>(null);
   /** Representatives on the pages past the first, which only the store holds — see `dispatchDecision`. */
   const onwardIds = useRef<ReadonlySet<string>>(new Set());
   const store = useRef({
     pending: new Map<string, PendingEntry>(),
+    /** Rows of a bulk that have not left the list yet, by {@link senderKey}: whose press holds them. */
+    staged: new Map<string, { press: string; id: string }>(),
+    /** What stops each bulk that is under way. */
+    runs: new Set<() => void>(),
     decidedHere: new Map<string, { sender: string }>(),
     unsubscribesLeft: null as { sentAt: number; dest: DecisionDestination; count: number } | null,
     out: new Set<string>(),
@@ -1298,7 +1295,7 @@ export function useScreenerState(
     const k = senderKey(address);
     for (const [pid, e] of s.pending)
       if (pid !== except && senderKey(e.sender.from.address) === k) return true;
-    if ((restoredIntents.current ?? []).some((r) => r.id !== except && senderKey(r.from.address) === k))
+    if (inherited.current.some(({ intent: r }) => r.id !== except && senderKey(r.from.address) === k))
       return true;
     return outstandingFor(address) !== undefined;
   };
@@ -1958,10 +1955,6 @@ export function useScreenerState(
     if (!entry) return;
     clearTimeout(entry.commitTimer);
     clearTimeout(entry.outTimer);
-    /* THE WINDOW IS CLOSED, so no other tab may replay it: from here the engine's outbox is the
-       durable record. Told before the dispatch for the same reason the journal is written before
-       the timer — the other tab is not waiting for this one to finish. */
-    windows.release([id]);
     s.pending.delete(id);
     s.out.delete(id);
     // Once any row is sent, the offer can no longer reverse the whole decision.
@@ -1980,7 +1973,7 @@ export function useScreenerState(
     if (entry.deferredUnsubscribeIds?.length) {
       intent.unsubscribeIds = bulkUnsubscribeIds(entry.sender, entry.scope, entry.deferredUnsubscribeIds);
     }
-    dispatchDecision(intent, () => {
+    dispatchDecision(intent, entry, () => {
       if (s.decidedHere.get(id) !== record) return;
       s.decidedHere.delete(id);
       bump();
@@ -1993,10 +1986,9 @@ export function useScreenerState(
    * It takes a {@link ScreenerIntent}, not a {@link PendingEntry}: the live commit holds a full
    * DTO, the boot replay holds a record read off disk by a session that never saw the row —
    * written twice this would be two implementations of one rule, so it is written once in the
-   * vocabulary both speak (`intentOf` adapts). `disarmScreenerIntent` is called on the SETTLE of
-   * each branch, never before dispatch: `Engine.mutate` persists the verb to its durable outbox
-   * ahead of the wire, but between press and settle the journal is the ONLY copy — dropping it
-   * early reopens the defect at a narrower window.
+   * vocabulary both speak (`intentOf` adapts). The decision leaves the record on disk with its answer,
+   * never before: until then the other tabs hide its sender, and a tab closed in between leaves the
+   * letters that follow the answer to the next one. The key makes a second sending the first.
    */
   // Re-read the raw folder at dispatch, and narrow the journal on every observed queue change.
   const confirmedAtGate = (
@@ -2056,8 +2048,33 @@ export function useScreenerState(
     toast(t("toastUnsubLeft", { count: s.unsubscribesLeft.count, place: piles[dest] }));
   };
 
-  const dispatchDecision = (d: ScreenerIntent, forgetDecision?: () => void) => {
-    const done = () => disarmScreenerIntent(d.id, owner.current);
+  /**
+   * Under the decision's own key, so that a second sending by another tab or after a restart is the first. Where fewer
+   * letters wait by then, its words differ, and the server says that it has had this key already: the decision stands.
+   */
+  const sendOnce = async (m: EngineMutation, key: string): Promise<MutationResult> => {
+    const r = await engine.mutate(m, { key });
+    if (r.status !== "rolled_back" || r.error?.code !== "idempotency_replay") return r;
+    // The engine has it on its list of what the server refused, and it is not.
+    await engine.discardAbandoned(r.id);
+    // What it did is not in the mirror yet.
+    void engine.syncOnce().catch(() => {});
+    const { error: _had, ...answer } = r;
+    return { ...answer, status: "confirmed" };
+  };
+
+  const dispatchDecision = (
+    d: ScreenerIntent,
+    kept: { readonly press: string; readonly key: string },
+    forgetDecision?: () => void,
+  ) => {
+    const mine = journal.current;
+    const done = () => {
+      if (kept.press !== "") mine?.handOff(kept.press, d.id);
+    };
+    /* This Screener left while the answer was on its way: the record stands, and whoever has it now asks again under
+       the same key, hears the same answer and does what follows it. */
+    const leftToNext = () => kept.press !== "" && journal.current !== mine;
     const derived = d.derived;
     const heldIds = d.heldIds;
     const confirmed =
@@ -2211,8 +2228,8 @@ export function useScreenerState(
         else s.sentOnward.delete(onwardKey);
         bump();
       };
-      void engine
-        .mutate({
+      void sendOnce(
+        {
           kind: "screener_decide",
           senderId: id,
           ...(id === d.id && d.alwaysFrom ? { alwaysFrom: d.alwaysFrom } : {}),
@@ -2231,62 +2248,78 @@ export function useScreenerState(
                 ),
               }
             : {}),
-        })
-        .then(
-          (res) => {
+        },
+        kept.key,
+      ).then(
+        (res) => {
+          if (leftToNext()) return;
+          if (res.status === "rolled_back" || res.status === "superseded") forgetDecision?.();
+          if (!mayDispatch()) return void done();
+          // A wait keeps the sender out as an answer does: the decision still stands.
+          settleOnward(pressVerdict(res).kind !== "refused");
+          if (res.unsubscribesLeft && mayReport()) {
+            explained = true;
+            sayUnsubscribesLeft(res.unsubscribesLeft, d.dest, sentAt);
+          }
+          if (res.status === "rolled_back") {
             done();
-            if (res.status === "rolled_back" || res.status === "superseded") forgetDecision?.();
-            if (!mayDispatch()) return;
-            // A wait keeps the sender out as an answer does: the decision still stands.
-            settleOnward(pressVerdict(res).kind !== "refused");
-            if (res.unsubscribesLeft && mayReport()) {
-              explained = true;
-              sayUnsubscribesLeft(res.unsubscribesLeft, d.dest, sentAt);
-            }
-            if (res.status === "rolled_back") {
-              refuse(d, res.error);
-              return;
-            }
-            // The card's INBOX letters and the sheet's letter, by id, once the decision stands: refused
-            // or replaced, none moves.
-            const moves =
-              res.status === "superseded"
-                ? []
-                : [...cardMoves, ...seedMoves, ...ownRule()].map((m) => engine.mutate(m));
-            /* The organizer took it, and will carry it out later. `pendingWith`
-             * is present only where the server queued the decision instead of
-             * applying it: nothing moved, no rule written, the mail still in
-             * the Screener folder. Recording it here is what stops the sender
-             * coming back — without it the press undoes itself ON THE CONFIRM:
-             * the engine drops the overlay on success, the authoritative delta
-             * carries no move (there was none), and the projection offers the
-             * same sender again with nothing saying why. The mark is on the
-             * ADDRESS because the overlay's row id is gone by then. */
-            if (res.pendingWith) {
-              if (mayReport()) markQueued(d, res.pendingWith.name);
-            } else if (res.status === "confirmed") {
-              if (isRelayShare(d.from.address, d.from.name, rawRep?.subject, rawRep?.snippet)) return;
-              if (mayReport()) engine.fileHeldDecisions(heldFiling);
-              if (moves.length === 0) explainDecision(retroOf ?? true);
-              else
-                void Promise.allSettled(moves).then((answers) => {
-                  if (
-                    answers.every(
-                      (answer) => answer.status === "fulfilled" && answer.value.status === "confirmed",
-                    )
-                  ) {
-                    explainDecision(retroOf ?? true);
-                  }
+            refuse(d, res.error);
+            return;
+          }
+          // The card's INBOX letters and the sheet's letter, by id, once the decision stands: refused
+          // or replaced, none moves. The record goes when the engine has every one of them on its own disk.
+          const onDisk: Promise<void>[] = [];
+          const moves =
+            res.status === "superseded"
+              ? []
+              : [...cardMoves, ...seedMoves, ...ownRule()].map((m) => {
+                  let durable = (): void => {};
+                  onDisk.push(
+                    new Promise((ok) => {
+                      durable = ok;
+                    }),
+                  );
+                  const move = engine.mutate(m, { onDurable: durable });
+                  move.then(durable, durable);
+                  return move;
                 });
-            }
-          },
-          () => {
-            done();
-            forgetDecision?.();
-            settleOnward(false);
-            refuse(d);
-          },
-        );
+          if (moves.length === 0) done();
+          else void Promise.all(onDisk).then(done);
+          /* The organizer took it, and will carry it out later. `pendingWith`
+           * is present only where the server queued the decision instead of
+           * applying it: nothing moved, no rule written, the mail still in
+           * the Screener folder. Recording it here is what stops the sender
+           * coming back — without it the press undoes itself ON THE CONFIRM:
+           * the engine drops the overlay on success, the authoritative delta
+           * carries no move (there was none), and the projection offers the
+           * same sender again with nothing saying why. The mark is on the
+           * ADDRESS because the overlay's row id is gone by then. */
+          if (res.pendingWith) {
+            if (mayReport()) markQueued(d, res.pendingWith.name);
+          } else if (res.status === "confirmed") {
+            if (isRelayShare(d.from.address, d.from.name, rawRep?.subject, rawRep?.snippet)) return;
+            if (mayReport()) engine.fileHeldDecisions(heldFiling);
+            if (moves.length === 0) explainDecision(retroOf ?? true);
+            else
+              void Promise.allSettled(moves).then((answers) => {
+                if (
+                  answers.every(
+                    (answer) => answer.status === "fulfilled" && answer.value.status === "confirmed",
+                  )
+                ) {
+                  explainDecision(retroOf ?? true);
+                }
+              });
+          }
+        },
+        () => {
+          if (leftToNext()) return;
+          done();
+          forgetDecision?.();
+          settleOnward(false);
+          refuse(d);
+        },
+      );
     } else {
       // Past the gate: a rule, not a decide (#116). The sender's mail is
       // physically in the INBOX, presented in the Screener because they are
@@ -2318,23 +2351,29 @@ export function useScreenerState(
         const before = shownAt(subject, dest);
         let refused: Parameters<typeof organizerRefusalOf>[0] = undefined;
         const heldBy: { current: { name: string | null } | null } = { current: null };
+        let filed = false;
         // A card press moves the INBOX letters it showed, a sheet press its own letter; a sheet's
         // backlog is the server pass's. Beside a decide they wait for its answer.
         void dispatchScreeningChange(
           plan,
           [...cardMoves, ...seedMoves],
           async (m) => {
-            if (!mayDispatch()) return { status: "superseded" };
+            if (!mayDispatch() || leftToNext()) return { status: "superseded" };
             const press = over ? outrankCoveringDomains(over, m) : m;
-            const r = await engine.mutate(
+            const said: EngineMutation =
               press.kind === "rule_create"
                 ? {
                     ...press,
                     screenerMessageId: id,
                     ...(d.shownSuggestionId ? { shownSuggestionId: d.shownSuggestionId } : {}),
                   }
-                : press,
-            );
+                : press;
+            // The first that decides about the sender is the decision; what follows files letters.
+            const first =
+              !filed &&
+              (said.kind === "rule_create" || said.kind === "rule_update" || said.kind === "screener_decide");
+            if (first) filed = true;
+            const r = await (first ? sendOnce(said, kept.key) : engine.mutate(said));
             if (r.status === "rolled_back" && refused === undefined) refused = r.error;
             if (r.status === "confirmed" && r.pendingWith) {
               heldBy.current = r.pendingWith;
@@ -2346,6 +2385,7 @@ export function useScreenerState(
           card || plan.ruleState === "promoted",
         ).then(
           (key) => {
+            if (leftToNext()) return;
             done();
             // Replaced by a newer press about this sender: that press says the sentence.
             if (
@@ -2430,34 +2470,34 @@ export function useScreenerState(
   };
 
   /**
-   * Take back one ARMED decision: clear its timers, drop it from the pending and out sets, and
-   * disarm the durable intent so neither this boot's journal nor another tab replays it. `true`
-   * when there was a decision to take back. The group's Undo and the waiting queue's own Undo both
-   * cancel through this one door, so a decision-kind hold is taken back exactly as the queue's is.
+   * Take back one ARMED decision. `true` when there was one. The group's Undo and the waiting queue's own Undo both
+   * cancel through this one door, so a decision-kind hold is taken back exactly as the queue's is. The memory goes
+   * first and the disk after: a storage that refuses says so at once, and that ends every window still open here
+   * ({@link flush}). What was taken back is not among them. `whole`: its press leaves the disk with all its rows.
    */
-  const cancelPending = (id: string): boolean => {
+  const cancelPending = (id: string, whole = false): boolean => {
     const entry = s.pending.get(id);
     if (!entry) return false;
     clearTimeout(entry.commitTimer);
     clearTimeout(entry.outTimer);
     s.pending.delete(id);
     s.out.delete(id);
-    // THE UNDO CANCELS THE SCHEDULED INTENT, and it is the half that makes the durable
-    // journal safe to have. A decision is on disk from the moment it is taken; Undo is what
-    // takes it off again, in the same synchronous act that clears the timer. Without this, a
-    // decision the reader had just reversed would be re-committed by the next boot — the
-    // journal would have turned "user always wins" upside down at the one control that exists
-    // to honour it.
-    disarmScreenerIntent(id, owner.current);
-    /* AND NO OTHER TAB MAY REPLAY IT EITHER — a reversal the reader made in this tab is a
-       reversal, whichever tab happens to boot next. */
-    windows.release([id]);
+    if (whole) return true;
+    if (entry.alone) journal.current?.cancel(entry.press);
+    else journal.current?.handOff(entry.press, id);
     return true;
   };
 
-  const undo = (ids: string[]) => {
+  /** The whole press off the disk; rows of it that have not left the list yet are nobody's any more. */
+  const dropPress = (press: string): void => {
+    for (const [key, row] of s.staged) if (row.press === press) s.staged.delete(key);
+    journal.current?.cancel(press);
+  };
+
+  const undo = (ids: string[], press?: string) => {
     let restored = 0;
-    for (const id of ids) if (cancelPending(id)) restored++;
+    for (const id of ids) if (cancelPending(id, press !== undefined)) restored++;
+    if (press !== undefined) dropPress(press);
     // NOTHING RESTORED IS NOT AN UNDO, so it does not get the undo sentence. Every id
     // had already committed (or was never pending), the mutation is dispatched, and
     // `toastUndone` at `count: 0` said "Undone — 0 waiting again." to a person who had just
@@ -2513,7 +2553,6 @@ export function useScreenerState(
    * beside the timers it arms so the entry reads in one place.
    */
   const pendingEntryOf = (
-    id: string,
     sender: ScreenerSenderDTO,
     confirmed: Set<string> | null,
     dest: DecisionDestination,
@@ -2545,12 +2584,62 @@ export function useScreenerState(
       : {}),
     ...(opts.seedMove ? { seedMove: opts.seedMove } : {}),
     at: Date.now(),
-    outTimer: setTimeout(() => {
+    press: "",
+    key: newId(),
+  });
+
+  /** Its row leaves the list and its Undo runs out, both from now. */
+  const startTimers = (id: string, entry: PendingEntry): void => {
+    entry.outTimer = setTimeout(() => {
       s.out.delete(id);
       bump();
-    }, OUT_MS),
-    commitTimer: setTimeout(() => commit(id), COMMIT_MS),
-  });
+    }, OUT_MS);
+    entry.commitTimer = setTimeout(() => commit(id), COMMIT_MS);
+  };
+
+  /** A decision made ready and not yet anywhere: what the press says, for the sender it was made on. */
+  interface Ready {
+    readonly sender: ScreenerSenderDTO;
+    readonly opts: DecideOptions;
+    readonly relay: boolean;
+    readonly entry: PendingEntry;
+  }
+
+  const readyOf = (row: ScreenerSenderDTO, dest: DecisionDestination, options: DecideOptions): Ready => {
+    const { sender, opts, relay } = decisionTarget(row, options);
+    // A demotion keeps the read state of the mail it files.
+    const read = opts.read && !DECISION_QUIET.has(dest);
+    // A manual Spam press files the waiting mail in view at the press, as Apply All does.
+    // An explicit past-mail or outside-card choice still belongs to the sender sheet.
+    const inspectedIds = decisionIds(sender, dest, opts, () =>
+      waitingInScope(sender, opts.scope).flatMap(heldMessageIds),
+    );
+    const confirmed = inspectedIds === undefined ? null : new Set(inspectedIds);
+    return {
+      sender,
+      opts,
+      relay,
+      entry: pendingEntryOf(sender, confirmed, dest, read, opts, relay, inspectedIds),
+    };
+  };
+
+  /**
+   * One press on disk, whole and synchronously, ahead of the toast, the render and every timer. From here to the engine
+   * it is the only record of a consent decision the person was told is done: Undo removes it, and a tab closed inside
+   * the window leaves it to the next one. A storage that is known to refuse is not asked.
+   */
+  const armPress = (ready: readonly Ready[]): DurableWrite => {
+    // A writable page journal alone cannot vouch for a mirror or native keeper that already refused a write.
+    if (storageHasFailed() || journal.current === null) return "lost";
+    const { press, written } = journal.current.arm(
+      ready.map(({ sender, entry }): PressRow => ({ key: entry.key, intent: intentOf(sender.id, entry) })),
+    );
+    // Without a record there is no press to take back, or to leave to the next tab.
+    if (written === "stored")
+      for (const { entry } of ready)
+        Object.assign(entry, { press }, ready.length === 1 ? { alone: true } : {});
+    return written;
+  };
 
   /**
    * A record for a press that did nothing for its sender — the sender already had a decision of
@@ -2611,8 +2700,10 @@ export function useScreenerState(
     dest: DecisionDestination,
     options: DecideOptions,
     collect?: KeptReleaseCollector,
+    /** A bulk made its rows ready and wrote them down together. */
+    staged?: { readonly ready: Ready; readonly written: DurableWrite },
   ) => {
-    const { sender, opts, relay } = decisionTarget(row, options);
+    const { sender, opts, relay } = staged?.ready ?? decisionTarget(row, options);
     const id = sender.id;
     if (s.pending.has(id)) {
       if (collect !== undefined) collect(keptRedundant(sender));
@@ -2632,27 +2723,18 @@ export function useScreenerState(
     // did not land"; leaving it on a row the reader has just decided again would make it say that
     // about the new one before the wire has been asked. See {@link ScreenerState.refused}.
     s.refused.delete(id);
-    // A demotion keeps the read state of the mail it files.
-    const read = opts.read && !DECISION_QUIET.has(dest);
-    // A manual Spam press files the waiting mail in view at the press, as Apply All does.
-    // An explicit past-mail or outside-card choice still belongs to the sender sheet.
-    const inspectedIds = decisionIds(sender, dest, opts, () =>
-      waitingInScope(sender, opts.scope).flatMap(heldMessageIds),
-    );
-    const confirmed = inspectedIds === undefined ? null : new Set(inspectedIds);
-    const entry = pendingEntryOf(id, sender, confirmed, dest, read, opts, relay, inspectedIds);
-    /**
-     * The decision is on disk before anything else happens to it — ahead of `s.pending.set`,
-     * the toast, the render, and synchronously, which is why this journal is `localStorage` and
-     * not the mirror store. Between here and `dispatchDecision` there is an 8.4-second window
-     * in which the only record of an explicit consent decision used to be the commit timer; a
-     * tab closed inside it lost the decision the toast had already reported done. Now the
-     * window holds a durable intent: the press lands here, Undo removes it, and a crash
-     * resolves one way — the next boot reads it and commits. The timers still own the happy
-     * path.
-     */
-    // A writable page journal alone cannot vouch for a mirror or native keeper that already refused a write.
-    const written = storageHasFailed() ? "lost" : armScreenerIntent(intentOf(id, entry), owner.current);
+    const ready = staged?.ready ?? readyOf(row, dest, options);
+    const { entry } = ready;
+    const { read } = entry;
+    const written = staged?.written ?? armPress([ready]);
+    /* THE LATER WORD COUNTS: a bulk that has this sender still to come loses it, on disk as well, or the next tab
+       would carry out the two of them. */
+    const key = senderKey(sender.from.address);
+    const earlier = staged ? undefined : s.staged.get(key);
+    if (earlier) {
+      s.staged.delete(key);
+      journal.current?.handOff(earlier.press, earlier.id);
+    }
     /**
      * A REFUSED JAR TAKES THE UNDO AWAY, NOT THE DECISION.
      *
@@ -2663,8 +2745,6 @@ export function useScreenerState(
      * the sentence says the undo is not on offer; `commit`'s own tail, minus the timers.
      */
     if (opts.picked && written !== "stored") {
-      clearTimeout(entry.outTimer);
-      clearTimeout(entry.commitTimer);
       opts.picked.unsaved();
       return false;
     }
@@ -2685,22 +2765,20 @@ export function useScreenerState(
     if (holds) {
       s.pending.set(id, entry);
       s.out.add(id);
-      /* THIS TAB OWNS THE WINDOW. Another tab's boot read finds the same journal entry and would
-         otherwise commit it while the countdown here is still running. */
-      if (opts.openFrom !== undefined) entry.openFrom = opts.openFrom;
-      windows.claim([{ id, at: entry.openFrom ?? entry.at }]);
+      startTimers(id, entry);
     } else {
-      clearTimeout(entry.outTimer);
-      clearTimeout(entry.commitTimer);
       if (dest === "spam" && entry.sender.derived && entry.sender.held.length)
         s.pins = [entry.sender, ...s.pins];
       s.overrides.delete(id);
-      const dispatched = dispatchDecision({
-        ...intentOf(id, entry),
-        ...(!opts.quick && opts.unsubscribeIds !== undefined
-          ? { unsubscribeIds: [...opts.unsubscribeIds] }
-          : {}),
-      });
+      const dispatched = dispatchDecision(
+        {
+          ...intentOf(id, entry),
+          ...(!opts.quick && opts.unsubscribeIds !== undefined
+            ? { unsubscribeIds: [...opts.unsubscribeIds] }
+            : {}),
+        },
+        entry,
+      );
       if (!dispatched) {
         // The wire would not take the decision; dispatchDecision has already marked the refusal.
         if (collect !== undefined) collect(keptRefused(sender));
@@ -2749,7 +2827,7 @@ export function useScreenerState(
       if (gate.length === entry.confirmedIds.length && inbox.length === entry.inboxIds?.length) continue;
       entry.confirmedIds = gate;
       entry.inboxIds = inbox;
-      armScreenerIntent(intentOf(id, entry), owner.current);
+      journal.current?.replace(entry.press, { key: entry.key, intent: intentOf(id, entry) });
     }
   });
   onwardIds.current = new Set(onwardLive.rows.map((r) => r.messageId));
@@ -2795,15 +2873,13 @@ export function useScreenerState(
   };
   const notDecided = (x: ScreenerSenderDTO): boolean => outstandingFor(x.from.address) === undefined;
 
-  /* A ROW WHOSE WINDOW ANOTHER TAB OWNS IS NOT THIS TAB'S TO DECIDE — it is being decided, in a
-     window that is counting down somewhere else, and offering it here would put one sender in two
-     presses. It is withheld exactly as this tab's own pending rows are, and comes back the moment
-     the holding tab releases it: filed (the projection drops the sender) or taken back (undecided
-     again). See `intent-windows.ts`. */
-  const decidedElsewhere = windows.elsewhere(Date.now(), COMMIT_MS);
-  /* Declared here because the derivation below reads it; loaded and drained by the boot-replay
-     effect further down, whose docblocks carry the whole contract. */
-  const restoredIntents = useRef<ScreenerIntent[] | null>(null);
+  /* A SENDER ANOTHER TAB IS DECIDING IS NOT THIS TAB'S TO DECIDE: offering the row here would put one sender in two
+     presses. Withheld exactly as this tab's own pending rows are, and back the moment that press leaves the disk:
+     filed (the projection drops the sender) or taken back (undecided again). See `press-journal.ts`. */
+  const elsewhereKeys = new Set((journal.current?.elsewhere() ?? []).map((from) => senderKey(from.address)));
+  /* Declared here because the derivation below reads it; filled when a press is taken over, drained by the effect
+     further down, whose docblocks carry the whole contract. */
+  const inherited = useRef<InheritedRow[]>([]);
   /* THE PENDING HIDE IS KEYED BY THE SENDER, never by the row id it was pressed under. A derived
      row's id is the sender's NEWEST held message, so a message arriving inside the undo window
      re-minted the same sender under an id `s.pending` never named — the row was back on screen
@@ -2811,25 +2887,19 @@ export function useScreenerState(
      sender. The pressed row itself still renders while exiting (`s.out` holds its id); the
      re-mint has no `out` entry, so it stays hidden until the decision settles either way. */
   const pendingKeys = new Set([...s.pending.values()].map((e) => senderKey(e.sender.from.address)));
-  /* AND SO IS THE BOOT REPLAY'S — the journal's decided senders are out of the derivation from
-     the moment the journal is read, BEFORE any of them can be dispatched. The replay waits for
-     the cross-tab handshake and for the mirror to name each representative, and in that gap a
-     decided sender used to render undecided — "my decision came back" for as long as the mirror
-     took. An entry leaves this set the way it leaves the journal: dispatched (the optimistic
-     overlay takes over), resolved by another tab, or expired at the read. */
-  const restoredKeys = new Set((restoredIntents.current ?? []).map((r) => senderKey(r.from.address)));
+  /* AND SO IS AN INHERITED DECISION'S: its sender is out of the derivation from the moment the press is taken over,
+     BEFORE it can be dispatched, or a decided sender would stand undecided for as long as the mirror takes to name it. */
+  const inheritedKeys = new Set(inherited.current.map((r) => senderKey(r.intent.from.address)));
   /* A later page's sender stays out until a first page asked after its decision's answer lands. */
   const sentKeys = new Set(
     [...s.sentOnward].filter(([, v]) => v.settledAsk === null || firstAsk <= v.settledAsk).map(([k]) => k),
   );
   const senderHeld = (x: ScreenerSenderDTO): boolean => {
     const k = senderKey(x.from.address);
-    return pendingKeys.has(k) || restoredKeys.has(k) || sentKeys.has(k);
+    return pendingKeys.has(k) || inheritedKeys.has(k) || elsewhereKeys.has(k) || sentKeys.has(k);
   };
-  const visibleWaiting = waiting.filter(
-    (x) => (!senderHeld(x) || s.out.has(x.id)) && !decidedElsewhere.has(x.id) && notDecided(x),
-  );
-  const undecided = waiting.filter((x) => !senderHeld(x) && !decidedElsewhere.has(x.id) && notDecided(x));
+  const visibleWaiting = waiting.filter((x) => (!senderHeld(x) || s.out.has(x.id)) && notDecided(x));
+  const undecided = waiting.filter((x) => !senderHeld(x) && notDecided(x));
   /**
    * THE DECIDED SENDERS, AS ROWS — the same rows the queue would have shown, on the other side of the line. Built
    * from `waiting` rather than from the decisions alone, and that is what makes them REAL rows: the mail has not
@@ -2976,19 +3046,60 @@ export function useScreenerState(
     toast(said, { action: t("toastUndo"), duration, undo: true, onAction: cut, atOnce: cut, signal });
 
   /** The one Undo over a bulk whose rows have all left, and the commit behind it; answers how to stop that commit. */
-  const offerBulkUndo = (ids: readonly string[], said: string, offer: AbortController): (() => void) => {
-    const from = bulkOpenFrom(ids.length, 0);
-    for (const id of ids) Object.assign(s.pending.get(id)!, { offer, openFrom: from });
-    windows.claim(ids.map((id) => ({ id, at: from })));
+  const offerBulkUndo = (
+    ids: readonly string[],
+    said: string,
+    offer: AbortController,
+    press: string,
+  ): (() => void) => {
+    for (const id of ids) s.pending.get(id)!.offer = offer;
     const timer = setTimeout(() => commitInSteps(ids), COMMIT_MS);
     const cut = () => {
       if (offer.signal.aborted) return;
       offer.abort();
       clearTimeout(timer);
-      undo([...ids]);
+      undo([...ids], press);
     };
     sayWithUndo(said, cut, offer.signal, UNDO_MS);
     return () => clearTimeout(timer);
+  };
+
+  /**
+   * A READER is owed requests, not a filing — nothing moved here, the organizer owes the mail — and the Undo is when
+   * those requests go. An organizer files now, and keeps its own sentence.
+   */
+  const bulkSaid = (summary: string, count: number, requests: number): string => {
+    const said = role.mode === "pending" ? t("toastSendersQueued", { count }) : summary;
+    return requests ? `${said} ${t("toastUnsubscribeLater", { count: requests })}` : said;
+  };
+
+  /**
+   * THE PRESS IS THE WHOLE LIST, and it stands on disk whole before its first row moves: a tab closed while they leave
+   * in steps loses none. One row for a sender, as `decide` takes them.
+   */
+  const rowsOfPress = (
+    items: readonly ScreenerSenderDTO[],
+    destOf: (x: ScreenerSenderDTO) => DecisionDestination,
+    scopeOf: (x: ScreenerSenderDTO) => DecisionScope,
+    confirmed?: ConfirmedSenders,
+    unsaved?: () => void,
+  ) => {
+    const made = new Set<string>();
+    return items.flatMap((item) => {
+      const key = senderKey(item.from.address);
+      if (made.has(key)) return [];
+      made.add(key);
+      const snapshot = confirmed?.get(key);
+      const dest = snapshot?.dest ?? destOf(item);
+      const options: DecideOptions = {
+        read: snapshot?.read ?? false,
+        scope: snapshot?.scope ?? scopeOf(item),
+        quiet: true,
+        ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
+        ...(unsaved ? { picked: { unsaved } } : {}),
+      };
+      return [{ item, key, snapshot, dest, options, ready: readyOf(item, dest, options) }];
+    });
   };
 
   const bulk = (
@@ -3008,26 +3119,28 @@ export function useScreenerState(
     s.applying = { done: 0, total };
     bump();
     const snaps: Array<{ id: string; dest: DecisionDestination; claim: UnsubscribeClaim }> = [];
-    const sendsNow =
-      !picked && items.some((item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length);
     const applying = new AbortController();
     const offer = new AbortController();
     let keepFromCommit = () => {};
-    let reversible = !sendsNow;
     let requests = 0;
-    const apply = (item: ScreenerSenderDTO) => {
-      const snapshot = confirmed?.get(senderKey(item.from.address));
-      const dest = snapshot?.dest ?? destOf(item);
-      const decisionScope = snapshot?.scope ?? scopeOf(item);
-      const accepted = decide(item, dest, {
-        read: snapshot?.read ?? false,
-        scope: decisionScope,
-        quiet: true,
-        ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
-        ...(picked ? { picked: { unsaved } } : {}),
-        openFrom: opensAt,
-      });
-      if (!accepted) return;
+    const rows = rowsOfPress(items, destOf, scopeOf, confirmed, picked ? unsaved : undefined);
+    const written = armPress(rows.map(({ ready }) => ready));
+    const press = rows[0]!.ready.entry.press;
+    // What cannot be recorded is not staged either: a row still to come would be lost with the page.
+    const sendsNow =
+      !picked &&
+      (written !== "stored" ||
+        items.some((item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length));
+    let reversible = !sendsNow;
+    for (const { key, ready } of rows) s.staged.set(key, { press, id: ready.sender.id });
+    const apply = ({ item, key, snapshot, dest, options, ready }: (typeof rows)[number]) => {
+      // Decided by a press of its own meanwhile: that one stands.
+      if (s.staged.get(key)?.press !== press) return;
+      s.staged.delete(key);
+      if (!decide(item, dest, options, undefined, { ready, written })) {
+        journal.current?.handOff(press, ready.sender.id);
+        return;
+      }
       // THE BULK COMMITS AS ONE, not on a timer per row: each commit is a write to the mirror, which re-derives the
       // whole window, and two hundred of them spread over a minute made the app stutter.
       const entry = s.pending.get(item.id);
@@ -3043,21 +3156,18 @@ export function useScreenerState(
         claim: !picked && snapshot?.unsubscribeIds.length ? "may_send" : "none",
       });
     };
-    // Keep the whole run reversible while its rows leave in steps.
-    const per = Math.max(1, Math.ceil(items.length / BULK_STEPS));
-    const steps = sendsNow ? 1 : Math.ceil(items.length / per);
-    const finishAfter = sendsNow ? 0 : (steps - 1) * BULK_STEP_MS + 160;
-    const opensAt = bulkOpenFrom(total, finishAfter);
+    const { per, steps, finishAfter } = bulkSteps(items.length, sendsNow);
     const timers: ReturnType<typeof setTimeout>[] = [];
     const endRun = () => {
+      s.runs.delete(stop);
       s.bulkBusy = false;
       s.applying = null;
       applying.abort();
       bump();
     };
     const runStep = (k: number) => {
-      for (const item of sendsNow ? items : items.slice(k * per, (k + 1) * per)) {
-        apply(item);
+      for (const row of sendsNow ? rows : rows.slice(k * per, (k + 1) * per)) {
+        apply(row);
         if (picked && !s.pickedRuns.has(unsaved)) return;
       }
       s.applying = { done: snaps.length, total };
@@ -3070,13 +3180,20 @@ export function useScreenerState(
       keepFromCommit();
       if (applying.signal.aborted) offer.abort();
       else endRun();
-      for (const { id } of snaps) cancelPending(id);
+      for (const { id } of snaps) cancelPending(id, true);
+      dropPress(press);
       bump();
       toast(t("toastPickedUnsaved"));
     }
     if (picked) s.pickedRuns.add(unsaved);
     if (sendsNow) runStep(0);
     else for (let k = 0; k < steps; k++) timers.push(setTimeout(() => runStep(k), k * BULK_STEP_MS));
+    const stop = () => {
+      for (const timer of [finish, ...timers]) clearTimeout(timer);
+      s.pickedRuns.delete(unsaved);
+      endRun();
+    };
+    s.runs.add(stop);
     const finish = setTimeout(() => {
       endRun();
       const ids = snaps.map(({ id }) => id);
@@ -3088,25 +3205,15 @@ export function useScreenerState(
         return;
       }
       offer.signal.addEventListener("abort", () => s.pickedRuns.delete(unsaved));
-      /* A READER is owed requests, not a filing — nothing moved here, the organizer owes the mail —
-         and this Undo is when those requests go. An organizer files now, and keeps its own sentence. */
-      const said =
-        role.mode === "pending" ? t("toastSendersQueued", { count: snaps.length }) : summary(snaps);
-      keepFromCommit = offerBulkUndo(
-        ids,
-        requests ? `${said} ${t("toastUnsubscribeLater", { count: requests })}` : said,
-        offer,
-      );
+      keepFromCommit = offerBulkUndo(ids, bulkSaid(summary(snaps), ids.length, requests), offer, press);
     }, finishAfter);
     if (!sendsNow) {
       const cut = () => {
         if (applying.signal.aborted) return;
-        clearTimeout(finish);
-        for (const timer of timers) clearTimeout(timer);
-        s.pickedRuns.delete(unsaved);
-        endRun();
+        stop();
         const ids = snaps.filter(({ id }) => s.pending.has(id)).map(({ id }) => id);
-        if (ids.length) undo(ids);
+        if (ids.length) undo(ids, press);
+        else dropPress(press);
       };
       sayWithUndo(t("toastBulkApplying"), cut, applying.signal);
     }
@@ -3829,132 +3936,93 @@ export function useScreenerState(
     }),
   );
 
-  /**
-   * Decisions this session inherited — the restart half of the durable-intent contract. Loaded
-   * ONCE, then drained as the mirror becomes able to carry each one. Once:
-   * `restoredIntents.current === null` is the latch — without it a remount (strict mode's
-   * double-invoke, a route rebuilding the shell) would re-read the journal while this session's
-   * timers are still armed and dispatch each decision twice; and an id already in `s.pending`
-   * belongs to a live timer, the same rule `OhmailEngine.restoreOutbox` states in its own words.
-   */
+  /* Ends the Undo windows still open, as this render knows them. */
+  const unheld = useRef(() => {});
+  unheld.current = () => {
+    // What a bulk has not staged yet stands on disk, for whoever has the lock.
+    for (const stop of [...s.runs]) stop();
+    for (const id of [...s.pending.keys()]) commit(id);
+  };
 
   /**
-   * As the mirror becomes able — the failure the fix would otherwise have OPENED, the one that makes a durable replay
-   * worse than none. A derived row's id is a representative MESSAGE id, and at boot the mirror is cold:
-   * `engine.read().get("message", id)` answers nothing until the first drain, so `dispatchDecision` on an absent rep
-   * takes the past-the-gate branch, `senderScreening` answers null, and the decision is REFUSED locally — "Not saved"
-   * on a row nobody is looking at. Replaying at mount would convert "the decision survives a crash" into "the
-   * decision is destroyed on the next boot, looking like a server refusal". So the effect re-runs on `version` — the
-   * mirror's own revision, already this hook's render key — and dispatches only the intents the mirror can now name;
-   * a fixture intent goes on the first pass.
-   */
-
-  /**
-   * Anything undispatched stays IN the journal for the next boot, or is swept by {@link INTENT_TTL_MS}; nothing is
-   * consumed by an attempt that could not be made. No timer and no deadline on purpose: a deadline must choose
-   * between dispatching into a cold mirror and discarding the decision, and the journal already has a bound that
-   * needs neither.
-   */
-  /**
-   * THE HANDSHAKE, AND WHY THE REPLAY WAITS FOR IT.
+   * THE PRESSES ON DISK, FROM THE FIRST PAINT. What a tab that is gone left behind comes here and becomes this tab's
+   * own ({@link openPressJournal}); its senders are hidden at once and its decisions wait for the effect below. An
+   * expired one is a press that will never be carried out, and that is said out loud: the sender stands in the queue
+   * again, undecided, with nothing else to explain it.
    *
-   * A claim broadcast at the press cannot reach a tab that was not open yet, so a booting tab has
-   * to ASK — and a replay that fired before the answer came back would be the very sequence the
-   * handshake exists to refuse. `asked` is what the restore effect below waits on; it is set once
-   * and the wait is a no-op on a surface with no bus (see `intent-windows.ts#ask`).
+   * A Screener that goes, with its session or its mailbox, ends every Undo it offers and lets go: what it had pressed
+   * stands on disk, and the next Screener of that account carries it out, at once where it is already there.
    */
-  const asked = useRef(false);
-  useEffect(() => {
-    windows.serve(() => [...s.pending].map(([id, e]) => ({ id, at: e.openFrom ?? e.at })));
-    let alive = true;
-    void windows.ask().then(() => {
-      if (!alive) return;
-      asked.current = true;
-      bump();
+  useLayoutEffect(() => {
+    const scope = owner.current;
+    journal.current = openPressJournal({
+      scope,
+      locks: pressLocks() ?? channelLocks(`ohmail.screener.locks.${scopeSuffix(scope)}`),
+      now: () => Date.now(),
+      onChange: bump,
+      onInherited: (rows) => {
+        inherited.current = [...inherited.current, ...rows];
+        bump();
+      },
+      onUnheld: () => unheld.current(),
+      onExpired: (rows) => {
+        const { name, address } = rows[0]!.from;
+        toast(t("toastIntentExpired", { count: rows.length, name: displayAddressee(name, address) }), {
+          duration: UNDO_MS,
+        });
+      },
     });
     return () => {
-      alive = false;
-      windows.close();
+      for (const stop of [...s.runs]) stop();
+      for (const entry of s.pending.values()) {
+        clearTimeout(entry.commitTimer);
+        clearTimeout(entry.outTimer);
+        entry.offer?.abort();
+      }
+      s.pending.clear();
+      s.staged.clear();
+      s.out.clear();
+      inherited.current = [];
+      journal.current?.close();
+      journal.current = null;
     };
   }, []);
+
+  /**
+   * AN INHERITED DECISION GOES OUT AS SOON AS THE MIRROR CAN CARRY IT, which at boot is not at once. A derived row's id
+   * is a representative MESSAGE id: before the first drain nothing answers to it, and a dispatch then would refuse the
+   * decision locally, "Not saved" on a row nobody is looking at. So this re-runs on `version`, the mirror's own
+   * revision, and sends only what the mirror can name; a fixture intent goes on the first pass. No timer and no
+   * deadline on purpose: one would have to choose between a cold mirror and a lost decision, and what is not sent
+   * stands on disk for the next tab, up to {@link INTENT_TTL_MS}.
+   *
+   * AND NOT ON A MAILBOX THIS INSTALL NO LONGER ORGANIZES: the record outlives the session that wrote it. `blocked`
+   * ONLY, on the same argument the live guard makes: a decision an organizer WILL carry out is one the person made and
+   * the product kept. Only the state with nowhere to send it withholds.
+   */
   useEffect(() => {
-    /**
-     * AND NOT ON A MAILBOX THIS INSTALL NO LONGER ORGANIZES. The journal outlives the session that wrote it, so an
-     * install that organized yesterday and is a reader today would replay decisions the engine will not make — the
-     * exact rollback-with-no-reason this slice closes, arriving through the durable path instead of a keypress.
-     * Nothing is consumed: the entries stay in the journal for the next boot, and age out on {@link INTENT_TTL_MS} if
-     * this install never gets the mailbox back. `blocked` ONLY, on the same argument the live guard makes: a decision
-     * restored onto a mailbox whose organizer WILL carry it out is a decision the person made and the product kept,
-     * which is what the journal is for. Only the state with nowhere to send it withholds the replay.
-     */
-    if (role.mode === "blocked") return;
-    /**
-     * THE READ HAPPENS AT MOUNT; ONLY THE DISPATCH WAITS FOR THE OTHER TABS. The order matters and getting it wrong
-     * dispatched twice. This effect re-runs on the local tick as well as on the mirror's version, so with the read
-     * behind the handshake's gate the FIRST journal read landed after a press — where the jar still holds this
-     * session's own intent while its commit is in flight (the disarm settles with the mutation, `s.pending` is
-     * already cleared), so the replay took it as stranded and sent it a second time. Measured as a duplicate
-     * `mark_seen` and a duplicate demote in the bulk paths. Read once at mount, before anything can be pressed,
-     * exactly as this effect always did.
-     */
-    if (restoredIntents.current === null) {
-      const swept = takeScreenerIntents(Date.now(), owner.current);
-      restoredIntents.current = swept.live.filter((r) => !s.pending.has(r.id));
-      /* THE HIDE PAINTS AT THE READ, not at the first dispatch: `restoredKeys` above is derived
-         from this ref, and without a bump the decided senders would stand in the queue until the
-         next unrelated render — the exact window this read exists to close. Once per boot: the
-         `null` latch above cannot re-enter, so this cannot loop. */
-      bump();
-      /**
-       * AND WHAT DIED AT THE HORIZON IS SAID OUT LOUD, ONCE, AT THE READ.
-       *
-       * An expired intent is a press that will never be carried out. Removing it in silence
-       * leaves a person who decided about a stranger yesterday looking at that stranger again
-       * today with nothing to explain it — the defect this journal closes, reached through the
-       * journal's own bound. The sentence names the sender when there is one and asks for the
-       * press again; the row is already back in the queue, undecided, which is what it describes.
-       */
-      if (swept.expired.length > 0) {
-        const first = swept.expired[0]!;
-        toast(
-          t("toastIntentExpired", {
-            count: swept.expired.length,
-            name: displayAddressee(first.from.name, first.from.address),
-          }),
-          { duration: UNDO_MS },
-        );
-      }
-    }
-    if (!asked.current) return;
-    /* A ROW ANOTHER TAB HAS RESOLVED LEAVES THIS SNAPSHOT FOR GOOD. The journal read is taken
-       once, so an entry the owning tab has since committed or taken back is still in it here —
-       and dispatching that is a second act on one press. */
-    const resolvedElsewhere = windows.resolved();
-    const queue = restoredIntents.current.filter((r) => !resolvedElsewhere.has(r.id));
-    restoredIntents.current = queue;
-    if (queue.length === 0) return;
+    if (role.mode === "blocked" || inherited.current.length === 0) return;
     const raw = engine.read();
-    /* AND NOT A ROW WHOSE WINDOW IS STILL OPEN IN ANOTHER TAB. It stays in the journal and in this
-       snapshot: whichever way that tab resolves it, this one learns from the release. */
-    const owned = windows.elsewhere(Date.now(), COMMIT_MS);
+    // A sender past the first page is in no mirror, and at the gate by the store's own word.
     const named = (id: string) =>
-      raw.get<EngineMessage>("message", id) != null || screenerWaitingNames(raw, id);
-    const ready = queue.filter(
-      (r) =>
-        !owned.has(r.id) &&
-        (!r.derived ||
-          (r.confirmedIds === undefined
-            ? named(r.id)
-            : confirmedSyncEngine(engine) !== null &&
-              // Older phone journals can contain a decision that matched no letters.
-              // There is nothing to hydrate for it. Report the refusal and release the sender.
-              ((!r.confirmedIds.length && !r.inboxIds?.length) ||
-                [...r.confirmedIds, ...(r.inboxIds ?? [])].some(named)))),
+      raw.get<EngineMessage>("message", id) != null ||
+      screenerWaitingNames(raw, id) ||
+      onwardIds.current.has(id);
+    const ready = inherited.current.filter(
+      ({ intent: r }) =>
+        !r.derived ||
+        (r.confirmedIds === undefined
+          ? named(r.id)
+          : confirmedSyncEngine(engine) !== null &&
+            // Older phone journals can contain a decision that matched no letters.
+            // There is nothing to hydrate for it. Report the refusal and release the sender.
+            ((!r.confirmedIds.length && !r.inboxIds?.length) ||
+              [...r.confirmedIds, ...(r.inboxIds ?? [])].some(named))),
     );
     if (ready.length === 0) return;
-    restoredIntents.current = queue.filter((r) => !ready.includes(r));
-    for (const r of ready) dispatchDecision({ ...r, unsubscribeIds: [] });
-  }, [version, tick]);
+    inherited.current = inherited.current.filter((r) => !ready.includes(r));
+    for (const r of ready) dispatchDecision({ ...r.intent, unsubscribeIds: [] }, r);
+  }, [version, tick, role.mode, onwardLive.rows]);
 
   /**
    * See {@link HeldBodyStall}. The RAW reader, deliberately: the projection answers where a

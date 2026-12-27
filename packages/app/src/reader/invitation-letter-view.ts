@@ -132,6 +132,18 @@ function hiddenInvitation(
   );
 }
 
+function changedWhen(
+  props: InvitationLetterProps,
+  record: CalendarEventRecord | undefined,
+  start: CalendarTime | undefined,
+  zone: string,
+  locale: string,
+) {
+  const prior = earlierStart(props, record);
+  const priorText = prior && eventWhen({ start: prior }, zone, zones, locale);
+  return priorText && priorText !== eventWhen({ start }, zone, zones, locale) ? priorText : null;
+}
+
 function earlierStart(
   props: InvitationLetterProps,
   record: CalendarEventRecord | undefined,
@@ -255,12 +267,10 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
           locale,
           text("overlaps"),
           text("busyOverlap"),
+          span?.first !== span?.last,
         )
       : [];
-  const prior = earlierStart(props, record);
-  const previousText = prior && eventWhen({ start: prior }, zone, zones, locale);
-  const previous =
-    previousText && previousText !== eventWhen({ start }, zone, zones, locale) ? previousText : null;
+  const previous = changedWhen(props, record, start, zone, locale);
   const providerAnswer = !personal && current ? received?.myAnswer : null;
   const letterAnswer = invitation.answer ?? (openChange ? null : (copy?.mailAnswer ?? null));
   const answer = providerAnswer && isAnswer(providerAnswer) ? providerAnswer : letterAnswer;
@@ -354,6 +364,7 @@ function overlapping(
   locale: string,
   tag: string,
   busy: string,
+  severalDays: boolean,
 ) {
   const at = boundariesOf(face, zone, zones);
   if (!at) return [];
@@ -371,7 +382,7 @@ function overlapping(
       zone,
       zones,
       locale,
-      true,
+      severalDays ? "dated" : true,
     );
     return [{ tone: other.tone, tag, text: [when, other.title].filter(Boolean).join(" ") }];
   });

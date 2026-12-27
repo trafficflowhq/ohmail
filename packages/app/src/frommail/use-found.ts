@@ -55,10 +55,19 @@ export function useFound(port: CalendarPort | typeof NONE) {
     });
     const target = targetCalendarOf(sources.calendars, sources.connections, preferred);
     const toneOf = (id: string | null) => (id === null ? null : (sources.tones.get(id) ?? null));
-    const onCalendar = (row: FoundRow) =>
-      row.alreadyOn === null
-        ? null
-        : (sources.events.find((e) => e.record.id === row.alreadyOn?.event)?.record.calendarId ?? null);
+    /* One lazy map for the whole calculation: the first linked row walks the events once, the rest look up. */
+    let calendarOf: Map<string, string> | undefined;
+    const onCalendar = (row: FoundRow) => {
+      if (row.alreadyOn === null) return null;
+      if (calendarOf === undefined) {
+        calendarOf = new Map();
+        for (const e of sources.events) {
+          const record = e.record;
+          if (!calendarOf.has(record.id)) calendarOf.set(record.id, record.calendarId);
+        }
+      }
+      return calendarOf.get(row.alreadyOn.event) ?? null;
+    };
     return {
       rows,
       pending: rows.filter((row) => row.alreadyOn === null).length,

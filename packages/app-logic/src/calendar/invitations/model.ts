@@ -108,7 +108,13 @@ export function invitationsOf(input: InvitationsInput): InvitationGroups {
   };
   const first = new Map<string, ShownOccurrence>();
   for (const o of input.occurrences) {
-    if (o.day < input.todayKey || o.calendar.access === "busy" || !invitedByOthers(o.record, own, o.calendar))
+    // An occurrence still covering today stands, even when it began before: the span's own last day decides.
+    if (
+      (o.day < input.todayKey &&
+        (daySpanOf(o.occurrence, input.zone, input.zones)?.last ?? o.day) < input.todayKey) ||
+      o.calendar.access === "busy" ||
+      !invitedByOthers(o.record, own, o.calendar)
+    )
       continue;
     const before = first.get(o.record.id);
     if (before === undefined || o.day < before.day || (o.day === before.day && at(o) < at(before)))

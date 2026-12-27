@@ -147,21 +147,28 @@ export function hasManyFolderRoots(folders: readonly FolderEntity[]): boolean {
   return false;
 }
 
+/** The rows whose whole path matches, whole-path gate as {@link folderMatches}. */
+function matchingPaths<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
+  return rows.filter((row) => folderMatches(row.folder.name, looked));
+}
+
 /**
- * The rows the query matches, whole-path gate as {@link folderMatches}, in two groups: the ones whose own
- * name starts with the typed one first, the rest in their order. The start reads the leaf as it stands or
- * composed, so a typed and a stored umlaut of different spellings still meet.
+ * Matching rows in two groups: the ones whose own name starts with the typed one first, the rest in their order. The
+ * start reads the leaf as it stands or composed, so a typed and a stored umlaut of different spellings still meet.
  */
-export function matchingFolders<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
+function prefixFirst<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
   const typed = looked.normalize("NFC");
   const prefix: T[] = [];
   const rest: T[] = [];
   for (const row of rows) {
-    if (!folderMatches(row.folder.name, looked)) continue;
     const leaf = folderLeafOf(row.folder.name).toLowerCase();
     (leaf.startsWith(looked) || leaf.normalize("NFC").startsWith(typed) ? prefix : rest).push(row);
   }
   return [...prefix, ...rest];
+}
+
+export function matchingFolders<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
+  return prefixFirst(matchingPaths(rows, looked), looked);
 }
 
 /**
@@ -196,7 +203,7 @@ export function foldOf(
         if (branch && !opened.has(shelfKeyOf(row.folder))) hideAtDepth = row.depth;
       }
     } else {
-      rows = matchingFolders(tree, looked).map((row) => ({ folder: row.folder, depth: 0, branch: false }));
+      rows = matchingPaths(tree, looked).map((row) => ({ folder: row.folder, depth: 0, branch: false }));
     }
     if (rows.length === 0) continue;
     /* A folder that reached the mirror without its mailbox's address still stands, under the mailbox's id. */
@@ -209,5 +216,10 @@ export function foldOf(
       previous ? { ...previous, rows: [...previous.rows, ...rows] } : { mailboxId: id, mailbox, rows },
     );
   }
-  return [...groups.values()];
+  if (looked === "") return [...groups.values()];
+  /* The merge mixes trees; put the prefix matches of the whole group first, once. */
+  return [...groups.values()].map((group) => ({
+    ...group,
+    rows: prefixFirst(group.rows, looked),
+  }));
 }

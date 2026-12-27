@@ -184,9 +184,13 @@ export function useDevicePaint(
     () => (!similarOn || storeReady ? NO_HITS : orderHits(similarRaw, sort)),
     [similarRaw, similarOn, sort, storeReady],
   );
+  // The open letter exempts rows only where the question asks for unread; otherwise a fixed id, so stepping through
+  // previews does not redo the narrowing and the fold.
+  const exemptId = narrowing.unread ? openId : null;
   const shownExact = useMemo(
-    () => (storeReady ? NO_HITS : foldHits(applyNarrowing(applyFilter(merged, pressed), narrowing, openId))),
-    [merged, pressed, storeReady, narrowing, openId],
+    () =>
+      storeReady ? NO_HITS : foldHits(applyNarrowing(applyFilter(merged, pressed), narrowing, exemptId)),
+    [merged, pressed, storeReady, narrowing, exemptId],
   );
   // The closest words never draw a conversation the matches already drew.
   const shownSimilar = useMemo(
@@ -194,10 +198,10 @@ export function useDevicePaint(
       storeReady
         ? NO_HITS
         : foldHits(
-            applyNarrowing(applyFilter(mergedSimilar, pressed), narrowing, openId),
+            applyNarrowing(applyFilter(mergedSimilar, pressed), narrowing, exemptId),
             new Set(shownExact.map((hit) => searchConversationKeyOf(hit.message))),
           ),
-    [mergedSimilar, pressed, storeReady, narrowing, openId, shownExact],
+    [mergedSimilar, pressed, storeReady, narrowing, exemptId, shownExact],
   );
   const shown = useMemo(() => [...shownExact, ...shownSimilar], [shownExact, shownSimilar]);
   return { merged, mergedSimilar, shownExact, shown, similarOn };

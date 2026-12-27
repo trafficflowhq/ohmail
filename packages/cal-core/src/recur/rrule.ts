@@ -47,7 +47,7 @@ export interface RRule {
 const MAX_RULE_NUMBER = 1_000_000;
 
 /** The numbers a list names, each once, in the order first written. A member written again is told by one look, however long the list. */
-function numbers(value: string, min: number, max: number, signed: boolean): number[] | null {
+function numbers(key: string, value: string, min: number, max: number, signed: boolean): number[] | null {
   const out: number[] = [];
   const seen = new Set<number>();
   for (const part of value.split(",")) {
@@ -57,9 +57,11 @@ function numbers(value: string, min: number, max: number, signed: boolean): numb
     const n = Number(member);
     const size = Math.abs(n);
     if (size < min || size > max || (n < 0 && !signed) || (signed && n === 0)) return null;
-    if (seen.has(n)) continue;
-    seen.add(n);
-    out.push(n);
+    // A leap second (60) is read as the :59 second it stands in for, as parseDateTime reads it.
+    const v = key === "BYSECOND" && n === 60 ? 59 : n;
+    if (seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
   }
   return out;
 }
@@ -125,7 +127,7 @@ export function parseRRule(value: string): RRule | null {
   if (interval === undefined || interval === null || count === undefined) return null;
   const list = (key: string, min: number, max: number, signed: boolean): readonly number[] | null => {
     const v = take(key);
-    return v === undefined ? NONE : numbers(v, min, max, signed);
+    return v === undefined ? NONE : numbers(key, v, min, max, signed);
   };
   const untilText = take("UNTIL");
   const end = untilText === undefined ? null : until(untilText.toUpperCase());
@@ -134,7 +136,7 @@ export function parseRRule(value: string): RRule | null {
   const weekStartText = (take("WKST") ?? "MO").toUpperCase();
   const weekStart = WEEKDAYS.find((d) => d === weekStartText);
   const lists = {
-    bySecond: list("BYSECOND", 0, 59, false),
+    bySecond: list("BYSECOND", 0, 60, false),
     byMinute: list("BYMINUTE", 0, 59, false),
     byHour: list("BYHOUR", 0, 23, false),
     byMonthDay: list("BYMONTHDAY", 1, 31, true),

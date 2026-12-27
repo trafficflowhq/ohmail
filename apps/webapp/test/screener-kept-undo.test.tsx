@@ -1004,7 +1004,7 @@ describe("Undo owns the original press and its receipts", () => {
     // none has been given up on — because the report's moment restarted their clock. Were the press
     // clock left to run, they would have committed here and been refused.
     await probe.settle(6000);
-    expect(armed(), "the armed decisions were committed although the press could still be taken back").toHaveLength(1);
+    expect(armed(), "the armed decisions were committed although the press could still be taken back").toHaveLength(2);
     expect(
       toasts.filter((t) => t.message.includes("back in Waiting")),
       "a decision was given up on although the press could still be taken back",

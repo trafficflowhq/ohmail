@@ -81,6 +81,8 @@ export function ColumnHandle({
   };
   const down = (event: PointerEvent<HTMLDivElement>) => {
     const handle = event.currentTarget;
+    /* Only the primary button drags: a secondary press belongs to the page (a context menu, middle-click paste). */
+    if (event.button !== 0) return;
     /* A press here is a drag, never the start of a selection: let through, WebKit (the desktop's engine) selects from
        the handle across the list or the letter as the pointer passes over them, and drops a person's own selection
        as the handle takes the focus. Prevented, the focus and a person's selection stay where they were, as a divider

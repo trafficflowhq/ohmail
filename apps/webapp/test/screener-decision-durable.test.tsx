@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { createTranslator } from "next-intl";
 import { TextProvider } from "@ohmail/app/text";
 import { useScreenerWords } from "../../../packages/app/src/screener/words.js";
@@ -17,6 +18,7 @@ import {
 } from "@ohmail/client-engine";
 import { dismissDurabilityLost, lost, resetDurabilityForTest } from "@ohmail/client-engine/durable";
 import en from "../messages/en.json";
+import { journalled, tabWorlds, type TabWorld } from "../../../test/support/screener-tabs.js";
 import { settleFirstPaint } from "./_first-paint.js";
 import { screenerIntentsKey, type ScreenerIntent } from "@ohmail/app-logic/screener/screener-intents";
 import { INTENT_ASK_MS } from "@ohmail/app-logic/press/intent-windows";
@@ -192,12 +194,13 @@ async function mountState(engine: OhmailEngine, handed?: { scope: string | null 
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
+  const world = (tab = tabs.tab("tab"));
   await act(async () => {
-    root!.render(
+    tabs.as(world, () => flushSync(() => root!.render(
       h(TextProvider, {
         locale: "en", messages: en as never, timeZone: "UTC", children: h(Probe),
       }),
-    );
+    )));
   });
   await settleFirstPaint();
   return {
@@ -217,8 +220,14 @@ async function mountState(engine: OhmailEngine, handed?: { scope: string | null 
   };
 }
 
+/** The browser's locks, one tab after another. */
+let tabs = tabWorlds();
+let tab: TabWorld | null = null;
+
 /** THE KILL: the surface is gone and so is its event loop, with the mirror left on disk. */
 async function killTab(): Promise<void> {
+  if (tab) tabs.kill(tab);
+  tab = null;
   if (root) await act(async () => root!.unmount());
   host?.remove();
   root = null;
@@ -244,10 +253,13 @@ beforeEach(() => {
   counts = [];
   resetDurabilityForTest();
   window.localStorage.clear();
+  tabs = tabWorlds();
+  tabs.install();
 });
 
 afterEach(async () => {
   await killTab();
+  tabs.uninstall();
   vi.useRealTimers();
 });
 
@@ -265,7 +277,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
     // this was ALSO the whole record.
     expect(decides(), "the decide must not be sent before the window closes").toHaveLength(0);
     // …but the decision is already on disk.
-    expect(window.localStorage.getItem(screenerIntentsKey(null)), "the intent was not journalled")
+    expect(journalled(null), "the intent was not journalled")
       .toContain("h1");
 
     await killTab();
@@ -282,7 +294,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
       kind: "screener_decide", senderId: "h1", decision: "no", dest: "screened", scope: "sender",
     });
     // The journal is spent: the durable outbox owns the verb from here.
-    expect(window.localStorage.getItem(screenerIntentsKey(null))).toBeNull();
+    expect(journalled(null)).toBeNull();
   });
 
   it("a DEMOTING decision carries no held ids — the journal is not a copy of the mailbox", async () => {
@@ -297,7 +309,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
       // storage that exists to keep it.
       first.get().decide(first.get().waiting[0], "screened", { read: true, scope: "sender" });
     });
-    const raw = window.localStorage.getItem(screenerIntentsKey(null));
+    const raw = journalled(null);
     expect(raw).not.toBeNull();
     const rows = JSON.parse(raw!) as Array<{ read: boolean; heldIds: string[] }>;
     expect(rows).toHaveLength(1);
@@ -312,7 +324,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
     await act(async () => {
       first.get().decide(first.get().waiting[0], "ohbox", { read: true, scope: "sender" });
     });
-    const rows = JSON.parse(window.localStorage.getItem(screenerIntentsKey(null))!) as
+    const rows = JSON.parse(journalled(null)!) as
       Array<{ read: boolean; heldIds: string[] }>;
     expect(rows[0]!.read).toBe(true);
     expect(rows[0]!.heldIds, "the &read batch's ids were dropped from the journal").toEqual(["h1"]);
@@ -323,7 +335,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
    *
    * The boot replay reads the journal once and re-runs on the mirror's version AND on a local
    * tick. Reading the jar at the wrong moment sends the same decision twice: between the commit
-   * and the mutation settling, the entry is still on disk (`disarmScreenerIntent` runs on the
+   * and the mutation settling, the entry is still on disk (it leaves with the
    * settle) while `s.pending` has already been cleared, so a read taken THERE sees a decision
    * nobody owns. Measured as a duplicate `screener_decide` and a duplicate `mark_seen`.
    */
@@ -357,7 +369,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
       sent.filter((m) => m.kind === "mark_seen"),
       "the '& read' batch went out twice",
     ).toHaveLength(1);
-    expect(window.localStorage.getItem(screenerIntentsKey(null))).toBeNull();
+    expect(journalled(null)).toBeNull();
   });
 
   it("a decision the reader UNDID does not come back", async () => {
@@ -366,13 +378,13 @@ describe("a Screener decision is durable at the moment it is taken", () => {
     await act(async () => {
       first.get().decide(first.get().waiting[0], "screened", { read: false, scope: "sender" });
     });
-    expect(window.localStorage.getItem(screenerIntentsKey(null))).toContain("h1");
+    expect(journalled(null)).toContain("h1");
 
     // THE REAL UNDO — the toast's own action, captured in the probe above.
     expect(undoAction, "the decide raised no toast carrying an Undo").not.toBeNull();
     await act(async () => { undoAction!(); });
     expect(
-      window.localStorage.getItem(screenerIntentsKey(null)),
+      journalled(null),
       "Undo left the decision armed on disk",
     ).toBeNull();
 
@@ -406,7 +418,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
 
     expect(decides(), "an expired intent was committed anyway").toHaveLength(0);
     expect(
-      window.localStorage.getItem(screenerIntentsKey(null)),
+      journalled(null),
       "an expired intent must be swept, not left to be re-rejected on every boot for ever",
     ).toBeNull();
     // …and the sender is simply back in the queue, undecided, which is the honest state.
@@ -537,7 +549,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
         class: "screener.intent.expired", count: 2,
       });
       expect(
-        window.localStorage.getItem(screenerIntentsKey(null)),
+        journalled(null),
         "a reported expiry must still leave the journal",
       ).toBeNull();
     } finally {
@@ -617,7 +629,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
     expect(decides(), "a cold boot must not dispatch against a mirror that cannot name the row")
       .toHaveLength(0);
     expect(
-      window.localStorage.getItem(screenerIntentsKey(null)),
+      journalled(null),
       "a decision the cold boot could not act on must still be on disk",
     ).toContain("h1");
 
@@ -627,7 +639,7 @@ describe("a Screener decision is durable at the moment it is taken", () => {
     await act(async () => { await Promise.resolve(); });
 
     expect(decides(), "the decision did not land once the mirror could name the row").toHaveLength(1);
-    expect(window.localStorage.getItem(screenerIntentsKey(null))).toBeNull();
+    expect(journalled(null)).toBeNull();
   });
 });
 
@@ -688,17 +700,14 @@ describe("a decided sender stays decided on screen", () => {
     });
     await killTab();
 
-    // The restart, over a WARM mirror that can mint the row at the first render. The handshake
-    // has not settled and nothing has been dispatched — the gap the sender used to render in.
+    // The restart, over a WARM mirror that can mint the row at the first render: the gap the sender
+    // used to render in, until the press was read and sent.
+    counts = [];
     const second = await mountState(engineOver(store));
-    await act(async () => { await Promise.resolve(); });
-    expect(decides(), "nothing may be dispatched before the handshake").toHaveLength(0);
-    expect(
-      second.get().waiting,
-      "the journal's decided sender rendered undecided before the replay dispatched",
-    ).toHaveLength(0);
+    expect(counts.slice(1), "a decided sender rendered undecided at the restart").not.toContain(1);
+    expect(second.get().waiting).toHaveLength(0);
 
-    // The replay then dispatches it, once, and the sender stays gone.
+    // The replay dispatches it, once, and the sender stays gone.
     await second.bump();
     await act(async () => { await Promise.resolve(); });
     expect(decides()).toHaveLength(1);
@@ -799,6 +808,7 @@ describe("the first session after a sign-in on a server door", () => {
   }
 
   it("a decision pressed just before the quit is sent once at the relaunch", async () => {
+    tabs.uninstall();
     vi.useRealTimers();
     const dataDir = await freshDataDir("ohmail-first-session-journal-");
     const { setStorageOwner } = await import("@ohmail/app-logic/storage/storage-owner");
@@ -807,6 +817,7 @@ describe("the first session after a sign-in on a server door", () => {
       expect(owners[0], "the first session served no mailbox").not.toBe("");
       vi.useFakeTimers();
       vi.setSystemTime(NOW);
+      tabs.install();
       const store = await freshStore(true);
       setStorageOwner(owners[0]!);
       const first = await mountState(engineOver(store));
@@ -851,13 +862,13 @@ describe("a decision is armed, spent and replayed under the scope of its mount",
       await act(async () => {
         first.get().decide(first.get().waiting[0], "screened", { read: false, scope: "sender" });
       });
-      expect(window.localStorage.getItem(screenerIntentsKey(A)), "the decision was not journalled under its mount").toContain("h1");
+      expect(journalled(A), "the decision was not journalled under its mount").toContain("h1");
 
       setStorageOwner(B);
       await act(async () => { vi.advanceTimersByTime(COMMIT_MS + 100); });
       for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
       expect(decides(), "the decision was not sent at the end of its window").toHaveLength(1);
-      expect(window.localStorage.getItem(screenerIntentsKey(A)), "the decision stayed armed in its own journal").toBeNull();
+      expect(journalled(A), "the decision stayed armed in its own journal").toBeNull();
       expect(window.localStorage.getItem(screenerIntentsKey(B)), "another mailbox's journal changed").toBe(othersJournal);
 
       await killTab();

@@ -18,12 +18,8 @@ import {
   sentCopyNotesKey, writeReplyDraft, writeReplyMeta,
 } from "@ohmail/app-logic/writing/mail-send";
 import { foldersOpenedKey, mailOriginalKey, searchSortKey } from "@ohmail/app-logic/storage/persisted-ui";
-import {
-  armScreenerIntent,
-  screenerIntentsKey,
-  takeScreenerIntents,
-  type ScreenerIntent,
-} from "@ohmail/app-logic/screener/screener-intents";
+import { screenerIntentsKey, type ScreenerIntent } from "@ohmail/app-logic/screener/screener-intents";
+import { pressesOf, writePress } from "../../../packages/app-logic/src/screener/screener-presses.js";
 import { claimSendLock, readSendLock, releaseSendLock, sendLocksKey } from "@ohmail/app-logic/writing/send-lock";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { routingIntentsKey } from "@ohmail/client-engine";
@@ -64,8 +60,8 @@ const IN_FLIGHT = (k: string): boolean => k === "idem-a" || k === "idem-b";
  *    ever held shared one key — and a tailnet or LAN address is reusable.
  *
  * These cases drive the real store functions, not a key-shape assertion: what is written is read
- * back, or is not, through `writeComposeDraft`/`readComposeDraft`, `armScreenerIntent`/
- * `takeScreenerIntents` and `claimSendLock`/`readSendLock`.
+ * back, or is not, through `writeComposeDraft`/`readComposeDraft`, `writePress`/
+ * `pressesOf` and `claimSendLock`/`readSendLock`.
  *
  * ── THE MUTATIONS EVERY CASE HERE WAS WATCHED AGAINST ─────────────────────────────────────────
  *
@@ -145,12 +141,12 @@ describe("a host-supplied owner partitions the shell's durable stores", () => {
 
   it("a Screener decision armed under one mailbox is not offered to another's replay", () => {
     setStorageOwner(A);
-    armScreenerIntent(intent("msg-1"), storageOwner());
-    expect(takeScreenerIntents(Date.now(), storageOwner()).live.map((r) => r.id)).toEqual(["msg-1"]);
+    writePress({ v: 2, press: "press-1", owner: "a tab", at: Date.now(), rows: [{ key: "key-1", intent: intent("msg-1") }] }, storageOwner());
+    expect(pressesOf(storageOwner()).map((p) => p.press)).toEqual(["press-1"]);
 
     setStorageOwner(B);
     expect(
-      takeScreenerIntents(Date.now(), storageOwner()).live,
+      pressesOf(storageOwner()),
       "a decision made about one mailbox must never be committed against another",
     ).toEqual([]);
   });

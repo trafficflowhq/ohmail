@@ -113,13 +113,25 @@ export function useCalendarFileOpen(
   };
 }
 
-/** The wall clock of a timed event, for the chooser's hidden description. Null for an all-day event. */
-function clockDescriptionOf(event: IcsEventPreview): string | null {
-  const start = event.start;
-  if (start.allDay) return null;
-  const zone = start.tzid ?? (start.utc ? "UTC" : null);
-  const clock = clockOf(start.wall.hour * 60 + start.wall.minute);
+/** The wall clock and zone of one timed end, for the chooser's hidden description. Null for an all-day end. */
+function clockDescriptionOf(time: IcsEventPreview["start"]): string | null {
+  if (time.allDay) return null;
+  const zone = time.tzid ?? (time.utc ? "UTC" : null);
+  const clock = clockOf(time.wall.hour * 60 + time.wall.minute);
   return zone === null ? clock : `${clock} ${zone}`;
+}
+
+/** The clock range of a timed event; a missing or all-day end leaves the start alone. */
+function clockRangeDescriptionOf(event: IcsEventPreview): string | null {
+  const start = clockDescriptionOf(event.start);
+  if (start === null) return null;
+  const end = event.end;
+  if (!end || end.allDay) return start;
+  const endClock = clockDescriptionOf(end);
+  if (endClock === null) return start;
+  const dayHere = calendarFileDay(event.start);
+  const dayPrefix = calendarFileDay(end) === dayHere ? "" : `${calendarFileDay(end)} `;
+  return `${start} – ${dayPrefix}${endClock}`;
 }
 
 export function CalendarFileChooser({
@@ -144,7 +156,9 @@ export function CalendarFileChooser({
       cancel={{ label: t("closeEvent") }}
     >
       {events.map((event, index) => {
-        const description = [clockDescriptionOf(event), event.location?.trim()].filter(Boolean).join(" · ");
+        const description = [clockRangeDescriptionOf(event), event.location?.trim()]
+          .filter(Boolean)
+          .join(" · ");
         const clockIdHere = `${clockId}-clock-${index}`;
         return (
           <div key={`${event.uid ?? "event"}-${index}`} role="listitem">

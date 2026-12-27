@@ -177,7 +177,7 @@ function wrappedHeadBefore(kept: readonly string[], line: string, together: numb
     datedHead(kept[kept.length - 2]!)
   )
     return 2;
-  if (kept.length > 1 && !beganHead(line) && beganHead(kept[kept.length - 1]!)) return 1;
+  if (together >= 1 && !beganHead(line) && beganHead(kept[kept.length - 1]!)) return 1;
   return 0;
 }
 

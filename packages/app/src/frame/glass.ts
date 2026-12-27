@@ -118,15 +118,20 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
       }
       const { columns } = now.current;
       if (columns === 1 && route.stage === null) {
-        const close =
-          route.place === "search"
-            ? commands.closeSearch
-            : route.place === "address"
-              ? commands.closeAddress
-              : null;
-        if (close !== null) {
-          close();
-          return true;
+        switch (route.place) {
+          case "search":
+            commands.closeSearch();
+            return true;
+          case "address":
+            commands.closeAddress();
+            return true;
+          case "calsearch":
+            // Back on a calendar search leaves it for the calendar, as tapping the product does.
+            if (route.words.panel === undefined) {
+              commands.switchProduct("cal");
+              return true;
+            }
+            break;
         }
       }
       const section =

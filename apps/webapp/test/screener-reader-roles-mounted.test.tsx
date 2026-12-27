@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Fragment, createElement, useLayoutEffect } from "react";
 import * as screener from "@ohmail/app/screener";
 import { screenerMode, type MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
+import { journalled } from "../../../test/support/screener-tabs.js";
 import { screenerIntentsKey, type ScreenerIntent } from "@ohmail/app-logic/screener/screener-intents";
 import { COMMIT_MS, type ScreenerState } from "@ohmail/app-logic/screener/screener-state";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
@@ -245,7 +246,7 @@ describe("screenerMode — what the Screener may do on this install", () => {
         bar.getByRole("button", { name: copy.pileOhbox }).click();
       });
       expect(writes).toEqual([]);
-      expect(JSON.parse(window.localStorage.getItem(activeJournal) ?? "[]")).toMatchObject([
+      expect(JSON.parse(journalled(account) ?? "[]")).toMatchObject([
         { id: heldId, dest: "ohbox", scope: "sender", read: false },
       ]);
       await tick(COMMIT_MS + 50);
@@ -459,7 +460,7 @@ describe("the Screener state refuses every write on a mailbox this install does 
           file();
         });
         expect(model().isExiting(heldId)).toBe(true);
-        expect(JSON.parse(window.localStorage.getItem(activeJournal) ?? "[]")).toMatchObject([
+        expect(JSON.parse(journalled(account) ?? "[]")).toMatchObject([
           { id: heldId, dest: "ohbox", scope: "sender", read: false },
         ]);
         expect(writes).toEqual([]);

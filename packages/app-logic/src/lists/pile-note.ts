@@ -10,7 +10,7 @@ import { useDisplayChoice } from "../consent/consent-row.js";
  */
 
 import { usePersistedChoice } from "../storage/persisted-ui.js";
-import { screenerIntentsArmed } from "../screener/screener-intents.js";
+import { screenerIntentsArmed } from "../screener/screener-presses.js";
 import type { StorageScope } from "../storage/scope.js";
 import type { MailboxFacts } from "../mail-state/mail-state.js";
 import type { UnscreenedPileWire } from "@ohmail/wire";

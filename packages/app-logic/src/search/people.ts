@@ -29,8 +29,7 @@ function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string): numbe
   const folded = foldName(p.name);
   const q = foldName(t);
   if (name.startsWith(t) || folded.startsWith(q)) return 0;
-  if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.split(" ").some((w) => w.startsWith(q)))
-    return 1;
+  if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.includes(" " + q)) return 1;
   const domain = address.slice(address.lastIndexOf("@") + 1);
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
   if (t.length > 2 && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;

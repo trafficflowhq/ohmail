@@ -3,7 +3,7 @@ import type { Text } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
 
 export function countsForOverlap(face: CalendarEventFace) {
-  return face.state !== "off" && face.letter?.cancelled !== true;
+  return face.state !== "off" && face.letter?.cancelled !== true && face.said?.answer !== "declined";
 }
 
 export function overlapTags(
