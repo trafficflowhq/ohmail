@@ -14,6 +14,8 @@ export type OutOfSightItem = (
 ) & {
   /** The day alone has the room to say the time and the title too. */
   text?: string;
+  /** The same words with the state a reader must also hear; replaces the visible text in the description. */
+  spoken?: string;
 };
 
 export interface OutOfSightCapsuleProps {
@@ -77,9 +79,16 @@ export function OutOfSightCapsule({
       {shown.map((item, i) => (
         <span className="oh-oos-item" key={i}>
           {item.text ? (
-            <span className="oh-oos-text" id={`${prefix}-${i}`}>
-              {item.text}
-            </span>
+            item.spoken !== undefined && item.spoken !== item.text ? (
+              <>
+                <span className="oh-oos-text">{item.text}</span>
+                <DescriptionWords id={`${prefix}-${i}`} text={item.spoken} />
+              </>
+            ) : (
+              <span className="oh-oos-text" id={`${prefix}-${i}`}>
+                {item.text}
+              </span>
+            )
           ) : null}
           {mark(item)}
         </span>

@@ -94,9 +94,8 @@ type ContextKey = {
 
 export function isContextMenuKey(e: ContextKey): boolean {
   if (isComposingKey(e.nativeEvent ?? e)) return false;
-  return (
-    e.key === "ContextMenu" || (e.key === MENU_KEY && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey)
-  );
+  if (e.altKey || e.ctrlKey || e.metaKey) return false;
+  return e.key === "ContextMenu" || (e.key === MENU_KEY && e.shiftKey);
 }
 
 /** Text fields, whose menu is the system's (Paste, spelling). */

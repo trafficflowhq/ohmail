@@ -72,11 +72,16 @@ const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{
 /** No RFC 3339 time this parser takes is longer: a date, a clock time, twelve fraction digits, a numeric offset. */
 const RFC3339_MAX_CHARS = 38;
 
+/** Padding a server may write around the time: wide room for indentation, still a finite refusal. */
+const RFC3339_PADDED_MAX_CHARS = 64;
+
 /** The moment an RFC 3339 time names, in epoch milliseconds to the second, or `null`. No clock and no `Date` is asked. */
 export function instantOfRfc3339(value: string): number | null {
-  if (value.length > RFC3339_MAX_CHARS) return null;
+  if (value.length > RFC3339_PADDED_MAX_CHARS) return null;
   // Padding a server may write around the time is not part of it: the trim reads the time itself.
-  const m = RFC3339.exec(value.trim());
+  const time = value.trim();
+  if (time.length > RFC3339_MAX_CHARS) return null;
+  const m = RFC3339.exec(time);
   if (m === null) return null;
   // A minute-only time writes no seconds at all; it stands for the start of its minute.
   const second = Number(m[6] ?? 0);

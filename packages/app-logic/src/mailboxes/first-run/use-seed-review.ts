@@ -19,7 +19,7 @@ import {
 import { seedReviewOf, type SeedCandidate, type SeedReviewRead } from "./answers.js";
 import { boundedCall, CallTimedOut } from "./use-writes.js";
 import { displayAddress } from "../../text/idn.js";
-import { labelKey } from "../../text/label-key.js";
+import { displayNameKey, labelKey } from "../../text/label-key.js";
 
 export interface SeedConfirmOptions {
   idempotencyKey?: string;
@@ -221,12 +221,17 @@ export function useSeedReview({
     const q = filter.trim().toLowerCase();
     if (!q) return review.candidates;
     const nq = labelKey(q);
-    const includesQuery = (value: string): boolean => {
+    const nameNq = displayNameKey(q);
+    const includesQuery = (value: string, needle: string, key: (s: string) => string): boolean => {
       const v = value.toLowerCase();
-      return v.includes(q) || labelKey(v).includes(nq);
+      if (v.includes(q)) return true;
+      return needle !== "" && key(v).includes(needle);
     };
     return review.candidates.filter(
-      (c) => c.address.includes(q) || includesQuery(c.name ?? "") || includesQuery(displayAddress(c.address)),
+      (c) =>
+        c.address.includes(q) ||
+        includesQuery(c.name ?? "", nameNq, displayNameKey) ||
+        includesQuery(displayAddress(c.address), nq, labelKey),
     );
   }, [review, filter]);
   const actionable = useMemo(() => shown.filter((c) => !c.alreadyDecided), [shown]);

@@ -23,9 +23,8 @@ export const FIRST_SCREEN: Readonly<Record<string, true | readonly string[]>> = 
   // The shell's frame: rail, dock, palette, list chrome, the key table it registers.
   rail: true, palette: true, ribbon: true, shortcuts: true,
   triage: true, message: true, tag: true, trash: true,
-  // Today's reading column's seven. The new reader's sentences ride the chunk until a shell hands the reader in;
-  // what its first screen draws joins this table by key in that change.
-  reader: ["gone", "goneTrash", "hint", "back", "pane", "closeColumn", "hintReturn"],
+  // The reading column's words the first screen draws.
+  reader: ["gone", "goneTrash", "hint", "back", "pane"],
   ohbox: [
     "title", "meta", "tail", "emptyPlain", "doorbell", "doorbellAction", "doorbellAria",
     "doorbellNotYet", "doorbellNotYetAction", "doorbellNotYetAria",
@@ -35,7 +34,9 @@ export const FIRST_SCREEN: Readonly<Record<string, true | readonly string[]>> = 
   ],
   screener: ["pileOhbox", "pileReads", "pileReceipts", "pileScreened", "pileSpam", "toastUndo"],
   screening: ["deleteQueuedForOrganizer", "toastRuleSeedGone"],
-  settings: ["about", "general", "notifications", "rules", "tags", "languageAria", "languageName"],
+  settings: [
+    "about", "general", "notifications", "rules", "tags", "languageAria", "languageName", "languageFailed",
+  ],
   // The frame's own words on its first frame at rest (the frame says which).
   frame: FRAME_AT_REST,
   viewError: ["loading", "openingDemo"],

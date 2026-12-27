@@ -1,5 +1,5 @@
 import { SaveMark } from "../Grids/SaveMark.js";
-import { useId, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Button } from "../../base/Primitives/Button.js";
 import { Rail, RailEntry, type RailProps } from "../../mail/index.js";
 import { CalendarRow, type CalendarRowProps } from "./CalendarRow.js";
@@ -55,7 +55,6 @@ export function CalendarRail({
   focused,
   clip,
 }: CalendarRailProps) {
-  const id = useId();
   /* New event stands at the rail's head with the switch: only the month and the places scroll under it. */
   const head = (
     <>
@@ -95,18 +94,14 @@ export function CalendarRail({
         {calendars.label}
       </RailEntry>
       {calendars.open
-        ? calendars.accounts.map((account, n) => (
+        ? calendars.accounts.map((account) => (
             <div
               key={account.id ?? account.name}
               className="oh-calrail-account"
               role="group"
-              aria-labelledby={`${id}-${n}`}
+              aria-label={account.name}
             >
-              <p
-                id={`${id}-${n}`}
-                className="oh-text oh-calrail-caption"
-                data-account-action={account.action ? "" : undefined}
-              >
+              <p className="oh-text oh-calrail-caption" data-account-action={account.action ? "" : undefined}>
                 {account.name}
                 {account.warning && (
                   <span role="img" aria-label={account.warning}>

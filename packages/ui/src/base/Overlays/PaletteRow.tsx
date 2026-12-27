@@ -26,6 +26,10 @@ export function PaletteRow({ id, command, marked, onRun }: PaletteRowProps) {
         disabled={command.disabled}
         tabIndex={-1}
         aria-describedby={keys ? `${id}-keys` : undefined}
+        /* The press never takes the focus from the line: the mark and Enter stay the keyboard's. */
+        onMouseDown={(e) => {
+          if (e.button === 0) e.preventDefault();
+        }}
         onClick={() => onRun(command.id)}
       >
         <Icon name={command.icon} size={20} />
