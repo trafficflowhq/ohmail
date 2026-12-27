@@ -533,7 +533,7 @@ function readNoticeOpening(event: unknown): NoticeOpening | null {
   if (!value || typeof value.scope !== "string" || typeof value.document !== "number" ||
       typeof value.session !== "number" || !Number.isSafeInteger(value.document) || !Number.isSafeInteger(value.session)) return null;
   const owner = { document: value.document, session: value.session, scope: value.scope };
-  if (typeof value.event === "string" && /^[\w:-]{1,128}$/.test(value.event)) {
+  if (typeof value.event === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(value.event)) {
     if (value.startMs !== undefined && (typeof value.startMs !== "number" || !Number.isSafeInteger(value.startMs) || value.startMs < 0)) return null;
     return { ...owner, event: value.event, startMs: value.startMs as number | undefined };
   }

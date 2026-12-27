@@ -26,7 +26,7 @@ export function mailWidgetRecord(reader: EntityReader, showDetails = false): Mai
       news: Math.min(9999, messagesIn(presented, FOLDER_OF_VIEW.reads).filter((item) => item.unread).length),
       receipts: Math.min(9999, messagesIn(presented, FOLDER_OF_VIEW.receipts).filter((item) => item.unread).length),
     },
-    unread: Math.min(9999, unread.length),
+    unread: Math.min(9999, unread.reduce((sum, entry) => sum + entry.unreadCount, 0)),
     waiting: Math.min(9999, screenerSegments(presented).waitingTotal),
     later: Math.min(9999, answers.length),
     rows: unread.slice(0, 5).map((entry) => row(entry.openTarget, entry.members, showDetails)),

@@ -21,7 +21,12 @@ function localSearches() {
     read(route: Route): Route {
       const local = route.words.local;
       if (!local) return route;
-      return { ...route, words: questions.get(local) ?? { local, q: "" } };
+      const kept = questions.get(local);
+      if (kept) return { ...route, words: kept };
+      // A reload has no remembered question. The panel beside a calendar search stays, with the slot it was opened on.
+      const { panel, draftDay, slot } = route.place === "calsearch" ? route.words : {};
+      const beside = panel ? { panel, ...(draftDay ? { draftDay } : {}), ...(slot ? { slot } : {}) } : {};
+      return { ...route, words: { local, q: "", ...beside } };
     },
     keep(here: Route, next: Route): Route {
       if (next.place !== "search" && next.place !== "calsearch") return next;

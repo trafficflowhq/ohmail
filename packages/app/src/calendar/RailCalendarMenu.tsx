@@ -5,13 +5,10 @@ import type { CalendarChange, CalendarSetupPort } from "@ohmail/app-logic/calend
 import { useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
+import { useResultLookup } from "../text/reader.js";
 import { CalendarMenu, RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
 import { checkNeedsWord } from "./check.js";
 import { CalendarColourMenu } from "./CalendarColourMenu.js";
-
-function reportCheck(refusal: unknown, report: ReturnType<typeof useReport>, message: string) {
-  if (checkNeedsWord(refusal)) report(message);
-}
 
 type Props = {
   calendar: CalendarRecord;
@@ -44,6 +41,7 @@ export function RailCalendarMenu({
 }: Props) {
   const { commands } = useFrame();
   const ts = useText("calsettings");
+  const lookup = useResultLookup();
   const report = useReport();
   const [renaming, setRenaming] = useState(false);
   const [unsubscribe, setUnsubscribe] = useState(false);
@@ -52,7 +50,10 @@ export function RailCalendarMenu({
     closeMenu();
     act();
   };
-  const reportRefusal = (refusal: unknown) => reportCheck(refusal, report, ts("notChecked"));
+  const reportRefusal = (refusal: unknown) => {
+    if (!checkNeedsWord(refusal)) return;
+    report((lookup?.current("calsettings") ?? ts)("notChecked"));
+  };
   if (unsubscribe && remove)
     return (
       <RemoveCalendarAccountQuestion

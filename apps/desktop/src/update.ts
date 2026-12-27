@@ -335,22 +335,28 @@ export async function updateHold(waits: boolean): Promise<void> {
  * a component that mounts once — is right for the sign-in screen and WRONG here: Settings →
  * About opens and closes freely, and a registration per mount would hand the shell a new
  * callback every visit, keep every previous mount's closure alive, and call all of them on
- * every transition. So the registration is the MODULE's, made at most once and never taken
- * back; a component's subscription is ordinary set membership it can leave. `listening` is a
- * promise, not a boolean, so a second mount mid-flight waits for the same registration; and
- * `register` swallows its own failures so the latch can never become a rejected promise. */
+ * every transition. So a successful registration is the MODULE's and never taken back; a refused
+ * one resolves the shared promise false, the latch drops, and the next subscriber tries again —
+ * all of them kept, the shell's callback kept per shell, so a retry costs no second callback. */
 const subscribers = new Set<(report: UpdateReport) => void>();
-let listening: Promise<void> | null = null;
+const handlers = new WeakMap<TauriInternals, number>();
+let listening: Promise<boolean> | null = null;
 
-async function register(): Promise<void> {
+async function register(): Promise<boolean> {
   const shell = internals();
-  if (!shell) return;
-  const handler = shell.transformCallback((payload: unknown) => {
-    const report = reportOfPayload(payload);
-    if (report === null) return;
-    // A copy, so a subscriber that unsubscribes while being told does not disturb the walk.
-    for (const show of [...subscribers]) show(report);
-  });
+  if (!shell) return false;
+  let handler: number;
+  try {
+    handler = handlers.get(shell) ?? shell.transformCallback((payload: unknown) => {
+      const report = reportOfPayload(payload);
+      if (report === null) return;
+      // A copy, so a subscriber that unsubscribes while being told does not disturb the walk.
+      for (const show of [...subscribers]) show(report);
+    });
+    handlers.set(shell, handler);
+  } catch {
+    return false;
+  }
   try {
     await shell.invoke("plugin:event|listen", {
       event: UPDATE_STATE_EVENT,
@@ -358,9 +364,11 @@ async function register(): Promise<void> {
       target: { kind: "Any" },
       handler,
     });
+    return true;
   } catch {
-    /* An older shell, or a grant that dropped the listen permission: no live updates. The pane
-       still pulls at mount and after every press, so it is stale rather than blank. */
+    /* An older shell, or a grant that dropped the listen permission: no live updates this time.
+       The pane still pulls at mount and after every press, and a later subscriber retries. */
+    return false;
   }
 }
 
@@ -375,8 +383,9 @@ export async function onUpdateState(
   show: (report: UpdateReport) => void,
 ): Promise<() => void> {
   subscribers.add(show);
-  listening ??= register();
-  await listening;
+  const attempt = (listening ??= register());
+  const ok = await attempt;
+  if (!ok && listening === attempt) listening = null;
   return () => {
     subscribers.delete(show);
   };

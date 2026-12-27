@@ -290,8 +290,8 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
         for (const calendar of listed.calendars) {
           const first = calendars.get(calendar.id);
           if (first === undefined) calendars.set(calendar.id, calendar);
-          // A server that lists the same collection twice: the name may come only with the later copy.
-          else if (first.name === null && calendar.name !== null) calendars.set(calendar.id, { ...first, name: calendar.name });
+          // A server that lists the same collection twice: the name and the zone may come only with the later copy. Each fills what the first copy lacked.
+          else calendars.set(calendar.id, { ...first, name: first.name ?? calendar.name, zone: first.zone ?? calendar.zone });
         }
       }
       return { ok: true, value: [...calendars.values()], ...(incomplete && { incomplete: { retryAfterMs: wait || null } }) };

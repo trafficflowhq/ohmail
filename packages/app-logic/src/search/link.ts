@@ -21,8 +21,14 @@ export const SEARCH_LINK_FIELDS = [
 ] as const;
 type LinkWords = Readonly<Record<string, string>>;
 
+// A shared link can carry spaces around an address; they are not part of the address, so both sides go.
+function addressOf(word: string | undefined): string {
+  return word?.trim() ?? "";
+}
+
 export function filtersFromLink(words: LinkWords, t: Translator): Pressed {
-  const { folder, folderLeaf, sender, files, tag } = words;
+  const { folder, folderLeaf, files, tag } = words;
+  const sender = addressOf(words.sender);
   if (!folder && !folderLeaf && !sender && files !== "1" && !tag) return NONE_PRESSED;
   return [
     // An explicit path always wins; a leaf word restores as the device's own filter, never a server path.
@@ -71,10 +77,11 @@ export function narrowingFromLink(words: LinkWords): SearchNarrowing {
   const from = linkedDay(words.since);
   const to = linkedDay(words.until);
   const before = linkedBefore(words.before);
+  const who = addressOf(words.who);
   return {
-    person: words.who
+    person: who
       ? {
-          address: words.who,
+          address: who,
           name: null,
           dir: words.dir === "from" || words.dir === "to" ? words.dir : "any",
         }

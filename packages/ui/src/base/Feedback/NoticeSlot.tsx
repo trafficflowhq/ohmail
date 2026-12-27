@@ -46,6 +46,15 @@ export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen 
   const line = useRef<HTMLButtonElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   const [first, ...rest] = slotOrder(notices, front);
+  /* Equally named queued notices would speak the same; tell them apart by the card's detail. */
+  const titleCounts = new Map<string, number>();
+  for (const n of rest) titleCounts.set(n.title, (titleCounts.get(n.title) ?? 0) + 1);
+  const labelFor = (n: SlotNotice): string | undefined => {
+    const detail = typeof n.line === "string" ? n.line.trim() : "";
+    return (titleCounts.get(n.title) ?? 0) > 1 && detail && detail !== n.title
+      ? `${n.title} ${detail}`
+      : undefined;
+  };
   const take = useReplacementFocus(
     root,
     "button:not(:disabled):not([aria-disabled=true])",
@@ -87,6 +96,7 @@ export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen 
               <MenuItem
                 key={n.id}
                 dot={n.hot ? "hot" : "ink"}
+                label={labelFor(n)}
                 onPress={() => {
                   onFront(n.id);
                   onOpen(false);
