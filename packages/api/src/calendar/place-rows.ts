@@ -38,13 +38,19 @@ function text(value: unknown): string {
   return cleaned.slice(0, cut);
 }
 
+/** One value as it is compared with another: no case, and one spelling of the same town. NFC after lowercasing: a geocoder may spell a town with the accent as one unit or as a mark. */
+function comparisonKey(value: string): string {
+  return value.toLowerCase().normalize("NFC");
+}
+
 /** The non-empty parts, each once, in order, without the one the first line already says. */
 function distinct(parts: readonly string[], besides = ""): string[] {
-  const seen = new Set<string>([besides.toLowerCase()]);
+  const seen = new Set<string>([comparisonKey(besides)]);
   const out: string[] = [];
   for (const p of parts) {
-    if (p === "" || seen.has(p.toLowerCase())) continue;
-    seen.add(p.toLowerCase());
+    const key = comparisonKey(p);
+    if (p === "" || seen.has(key)) continue;
+    seen.add(key);
     out.push(p);
   }
   return out;
@@ -190,8 +196,7 @@ export function placeRowsOf(answer: unknown, limit: number, typed = "", home: st
     const row = rowOf(f);
     if (row === null) continue;
     // The code is part of the key: the lines name no country, and two countries' towns of one name stay two rows.
-    // NFC after lowercasing: a geocoder may spell one town with the accent as one unit or as a mark.
-    const key = `${row.first}\n${row.second}\n${row.country ?? ""}`.toLowerCase().normalize("NFC");
+    const key = comparisonKey(`${row.first}\n${row.second}\n${row.country ?? ""}`);
     if (seen.has(key)) continue;
     seen.add(key);
     (inTypedTown(f, words) ? inTown : home !== null && row.country === home ? atHome : rest).push(row);

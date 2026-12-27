@@ -216,7 +216,7 @@ A self-hosted server reads `ANTHROPIC_API_KEY` as its operator's own key, and th
 | `CRON_SECRET` | none | a platform scheduler's credential for the scheduled routes | refused; `TF_ALERT_SECRET` |
 | `TF_INVITE_CODES`, `TF_INVITE_BOOTSTRAP_ACK`, `TF_PUBLIC_SIGNUP`, `TF_PUBLIC_SIGNUP_CAP` | invites from the table only | bootstrap invites (refused in production without the acknowledgement), open sign-up (needs the entitlements pair) | the codes and the sign-up flag refused; the setup token and pairing invites |
 | `TF_CONNECT_REMINDER`, `TF_CONNECT_REMINDER_SINCE`, `TF_CONNECT_ATTEMPTS` | log only, off | lifecycle mail and connect records | none |
-| `TF_SIGN_IN_MAIL`, `TF_SIGN_IN_MAIL_SINCE` | off | The mail to a person whose mailbox sign-in its provider refuses. `log` counts what `send` would mail and sends nothing. Both need the start date, a full instant with its zone: only refusals that began at or after it are mailed. | none |
+| `TF_SIGN_IN_MAIL`, `TF_SIGN_IN_MAIL_SINCE` | `send`, 27 December 2026 (UTC) | The mail to a person whose mailbox sign-in its provider refuses. `off` sends none, and `log` counts what `send` would mail and sends nothing. The start date is a full instant with its zone: only refusals that began at or after it are mailed. | none |
 | `MAIL_APP_URL`, `MAIL_SITE_URL`, `TF_ADMIN_URL`, `MAIL_SUPPORT_EMAIL` | the product's own | link bases in mail | all are `OHMAIL_ORIGIN` |
 | the key ring's retired mark | none retired | key versions that left the ring | refused |
 

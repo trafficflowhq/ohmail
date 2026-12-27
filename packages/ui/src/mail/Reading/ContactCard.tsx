@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import {
   Avatar,
   Button,
@@ -226,6 +227,8 @@ export function ContactDestinations({
   note?: string;
 }) {
   const group = useRef<HTMLDivElement | null>(null);
+  /* A count that arrives into a standing card is kept from readers for a beat, then said. */
+  const arrival = useSaidOnArrival(Boolean(note));
   /* The place the keys rest on, so Tab and Shift+Tab leave it and not the checked one. */
   const [focusValue, setFocusValue] = useState<string | null>(null);
   const walk = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -261,7 +264,11 @@ export function ContactDestinations({
     <>
       <h4 className="oh-text oh-contactcard-title">
         {goes.label}
-        {note ? <span role="status">{note}</span> : null}
+        {note ? (
+          <span role="status">
+            <span aria-hidden={arrival || undefined}>{note}</span>
+          </span>
+        ) : null}
       </h4>
       <div
         ref={group}

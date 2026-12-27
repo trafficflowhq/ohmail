@@ -35,11 +35,15 @@ function forwardOver(history: History, ours: () => boolean) {
   let trying: ReturnType<typeof setTimeout> | null = null;
   /** The way back this made itself: how far, from which place, and whether the step on arrived after all. */
   let back: { depth: number; from: number; late: boolean } | null = null;
+  /** A step that arrives ends the wait, and so does a fresh page: its way is its own. */
+  const cancelWait = () => {
+    if (trying !== null) clearTimeout(trying);
+    trying = null;
+  };
   return {
     /** An arrival at the place `index`: the step led somewhere. Answers whether it is one this made itself. */
     arrived(index: number) {
-      if (trying !== null) clearTimeout(trying);
-      trying = null;
+      cancelWait();
       if (back === null) return false;
       if (index > back.from) back.late = true;
       else {
@@ -60,6 +64,8 @@ function forwardOver(history: History, ours: () => boolean) {
         }, NOTHING_AHEAD_MS);
       history.go(1);
     },
+    /** A wait for a step that leads nowhere ends here: whoever writes the address now takes the page with it. */
+    cancelWait,
   };
 }
 
@@ -84,6 +90,7 @@ export function layerHistory(
 
   /** The address wrote on the entry that stands: known here for the way back over the entries under it. */
   const note = (pushed = false) => {
+    if (pushed) onward.cancelWait();
     last = entryOf(window);
     const before = stood?.sequence;
     stood = position.current();
@@ -95,8 +102,7 @@ export function layerHistory(
   /** One entry for each open layer: asked after the paint that opened it, when a menu's next step stands. */
   function settle() {
     // An earlier list on this window keeps its timer but pushes nothing: the last one to stand answers.
-    if (hearing.get(window) !== token) return;
-    if (stack === null || travelling()) return;
+    if (hearing.get(window) !== token || stack === null || travelling()) return;
     for (let { page, depth } = entryOf(window); depth < stack.open(); depth++) {
       const previous = position.current();
       if (page === null) {

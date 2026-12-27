@@ -32,12 +32,10 @@ export function useEventCall(event: CalendarEventFace) {
       ? {
           label: t("call.copy"),
           onPress: () => {
-            void clipboard(href).then(
-              (copied) => {
-                if (copied) report(words.current("call.copied"));
-              },
-              () => undefined,
-            );
+            const settled = (copied: boolean) => {
+              report(words.current(copied ? "call.copied" : "call.copyFailed"));
+            };
+            void clipboard(href).then(settled, () => settled(false));
           },
         }
       : undefined,

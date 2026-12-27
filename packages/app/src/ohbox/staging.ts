@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
+import { isComposingKey } from "@ohmail/ui/base";
 import type { CursorStaging, StagedCursor, Step } from "@ohmail/app-logic/ohbox";
 import type { Page } from "./keyboard.js";
 
@@ -94,8 +95,9 @@ export function useCursorStaging(page: Page): CursorStaging | null {
   }, [page]);
 }
 
-/** The walk's own keys, unmodified: down (`j`/`J`, ↓) and up (`k`/`K`, ↑); a capital is the same letter under Caps Lock. */
-function stepOf(event: KeyboardEvent): Step {
+/** The walk's own keys, unmodified: down (`j`/`J`, ↓) and up (`k`/`K`, ↑); a capital is the same letter under Caps Lock. `null` while an input method composes. */
+export function walkKey(event: KeyboardEvent): Step | null {
+  if (isComposingKey(event)) return null;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return 0;
   if (event.key === "ArrowDown" || event.key === "j" || event.key === "J") return 1;
   if (event.key === "ArrowUp" || event.key === "k" || event.key === "K") return -1;
@@ -111,9 +113,14 @@ export function useStagedKeys(staged: StagedCursor, page: Page): void {
   useEffect(() => {
     const win = page()?.defaultView ?? null;
     if (win === null) return;
-    const down = (event: KeyboardEvent) => staged.key(stepOf(event), event.repeat);
+    const down = (event: KeyboardEvent) => {
+      const step = walkKey(event);
+      if (step === null) return;
+      staged.key(step, event.repeat);
+    };
     const up = (event: KeyboardEvent) => {
-      if (stepOf(event) !== 0) staged.rest();
+      const step = walkKey(event);
+      if (step === 1 || step === -1) staged.rest();
     };
     const press = () => staged.key(0, false);
     win.addEventListener("keydown", down, true);

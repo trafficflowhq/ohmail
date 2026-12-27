@@ -1,4 +1,4 @@
-import type { IcsEventPreview, IcsPerson, IcsTime } from "@ohmail/app-logic/calendar";
+import { addDays, type IcsEventPreview, type IcsPerson, type IcsTime } from "@ohmail/app-logic/calendar";
 import type { CalendarDraftSeed } from "./commands.js";
 
 function dayOfIcs(time: IcsTime): string {
@@ -7,13 +7,6 @@ function dayOfIcs(time: IcsTime): string {
 
 function clockOfIcs(time: IcsTime): string {
   return `${String(time.wall.hour).padStart(2, "0")}:${String(time.wall.minute).padStart(2, "0")}`;
-}
-
-function previousDay(day: string): string {
-  const [year, month, dayOfMonth] = day.split("-").map(Number);
-  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, dayOfMonth ?? 1));
-  date.setUTCDate(date.getUTCDate() - 1);
-  return date.toISOString().slice(0, 10);
 }
 
 export function calendarFileDay(time: IcsTime): string {
@@ -44,7 +37,7 @@ export function calendarFileSeed(event: IcsEventPreview): CalendarDraftSeed {
     guests: uniqueGuests,
     event: {
       day: dayOfIcs(event.start),
-      endDay: event.end ? (allDay ? previousDay(dayOfIcs(event.end)) : dayOfIcs(event.end)) : null,
+      endDay: event.end ? (allDay ? addDays(dayOfIcs(event.end), -1) : dayOfIcs(event.end)) : null,
       from: allDay ? "09:00" : clockOfIcs(event.start),
       to: allDay ? "10:00" : event.end ? clockOfIcs(event.end) : "10:00",
       allDay,

@@ -707,7 +707,7 @@
     "deleteQueuedForOrganizer": "Move to Trash queued for the next sync.",
     "stillWaitingForOrganizer": "Still waiting for the ohmail that organizes this mailbox.",
     "auditOpen": "See all",
-    "auditOpenAria": "See all {count, plural, one {1 message} other {# messages}}",
+    "auditOpenAria": "See all messages to and from this address",
     "auditAria": "Messages from {subject}, and where each one sits",
     "auditTitleDomain": "Everyone at {domain}",
     "auditClose": "Close",

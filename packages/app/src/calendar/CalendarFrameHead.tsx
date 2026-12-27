@@ -204,7 +204,7 @@ function useCalendarHead({
   };
   const step = (n: number) => jump(shifted(place, monthRun ? firstOfMonth(visibleMonth) : anchor, n, one));
   const todayNow = () => {
-    const top = monthRun?.jump(today, "reveal-day");
+    const top = monthRun?.jump(today);
     toDate(null);
     onToday(top);
   };

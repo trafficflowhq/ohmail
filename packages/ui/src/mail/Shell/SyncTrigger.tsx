@@ -76,6 +76,14 @@ export function SyncTrigger({
   // With an issue a label is worth saying where it counts the mailboxes; "Error" beside the issue says nothing more.
   const reachParts = [issue && /\p{Nd}/u.test(label) ? label : "", issue, percent === null ? counter : ""];
   const reachDetail = [...new Set(reachParts.filter(Boolean))].join(" · ") || undefined;
+  // While loading, the count stays in the description even under an issue; the share only without one.
+  const liveParts = [
+    label,
+    issue ?? "",
+    counter ?? "",
+    !issue && counter && percent !== null ? `${Math.floor(percent)}%` : "",
+  ];
+  const liveDetail = [...new Set(liveParts.filter(Boolean))].join(" · ") || undefined;
   return (
     <div
       className={phone ? "oh-railfoot-tools oh-sync-phone" : "oh-railfoot-tools oh-sync-rail"}
@@ -97,7 +105,7 @@ export function SyncTrigger({
         title={hint}
         onPress={action.run}
         status={{
-          description: checkingLabel || loading ? hint : reachDetail,
+          description: checkingLabel || loading ? liveDetail : reachDetail,
           mark: (
             <>
               {badge}

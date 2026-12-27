@@ -4,6 +4,13 @@ import { useRef, type MouseEvent, type PointerEvent } from "react";
 export function useCalendarSwipe(step?: (direction: -1 | 1) => void, fold?: (folded: boolean) => void) {
   const start = useRef<{ id: number; x: number; y: number } | null>(null);
   const consumed = useRef(false);
+  /** Take the start of the tracked swipe; a different pointer leaves it alone. */
+  const takeStart = (event?: PointerEvent<HTMLElement>) => {
+    if (event && start.current && event.pointerId !== start.current.id) return null;
+    const began = start.current;
+    start.current = null;
+    return began;
+  };
   if (!step) return undefined;
   return {
     "data-calendar-swipe": "",
@@ -17,17 +24,12 @@ export function useCalendarSwipe(step?: (direction: -1 | 1) => void, fold?: (fol
       if (event.pointerType !== "touch" || !event.isPrimary) return;
       start.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     },
-    onPointerCancel() {
-      start.current = null;
+    onPointerCancel(event?: PointerEvent<HTMLElement>) {
+      takeStart(event);
     },
     onPointerUp(event: PointerEvent<HTMLElement>) {
-      const began = start.current;
-      start.current = null;
-      if (
-        !began ||
-        event.pointerId !== began.id ||
-        (event.target instanceof Element && event.target.closest("[data-cal-range-held]"))
-      )
+      const began = takeStart(event);
+      if (!began || (event.target instanceof Element && event.target.closest("[data-cal-range-held]")))
         return;
       const x = event.clientX - began.x;
       const y = event.clientY - began.y;

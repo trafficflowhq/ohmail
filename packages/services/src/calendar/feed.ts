@@ -175,9 +175,10 @@ function servedDefaults(own: { all: CalendarAlarm[]; day?: CalendarAlarm[] } | u
   return { defaultAlarms: shared, defaultTimedAlarms: all, defaultDayAlarms: day };
 }
 
-async function buildCalendars(db: Db, accountId: string, ids: readonly string[], capabilities: CalendarRollout = false): Promise<Map<string, CalendarRecord>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db.select({
+/** The account's calendars: `null` ids read the whole account in snapshot order, an array only the ids named. */
+export async function buildCalendars(db: Db, accountId: string, ids: readonly string[] | null, capabilities: CalendarRollout = false): Promise<Map<string, CalendarRecord>> {
+  if (ids?.length === 0) return new Map();
+  const found = db.select({
     id: calCalendars.id, connectionId: calCalendars.connectionId, name: calCalendars.name, color: calCalendars.color, localColor: calCalendars.localColor,
     access: calCalendars.access, nativeMove: calCalendars.nativeMove, autoSchedule: calCalendars.autoSchedule, shown: calCalendars.shown, timeZone: calCalendars.timeZone, availabilityKey: calCalendars.availabilityKey,
     organizerAddresses: calConnections.organizerAddresses, ...(capabilities && { provider: calConnections.provider }),
@@ -185,7 +186,10 @@ async function buildCalendars(db: Db, accountId: string, ids: readonly string[],
     errorCode: calCalendars.errorCode, updatedAt: calCalendars.updatedAt, source: calConnections.provider, readerRevision: calCalendars.readerRevision,
   }).from(calCalendars).innerJoin(calConnections, and(
     eq(calConnections.id, calCalendars.connectionId), eq(calConnections.accountId, calCalendars.accountId),
-  )).where(and(eq(calCalendars.accountId, accountId), inArray(calCalendars.id, [...ids])));
+  ));
+  const rows = ids === null
+    ? await found.where(eq(calCalendars.accountId, accountId)).orderBy(calCalendars.connectionId, calCalendars.id)
+    : await found.where(and(eq(calCalendars.accountId, accountId), inArray(calCalendars.id, [...ids])));
   const alarms = await defaultAlarmsBy(db, accountId, rows.map((r) => r.id));
   return new Map(rows.map((r) => [r.id, {
     id: r.id,

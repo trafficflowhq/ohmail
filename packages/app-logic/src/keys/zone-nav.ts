@@ -173,7 +173,14 @@ function railHidden(): boolean {
  * `enterRail` refuses. Zone-nav itself never asks the appearance, which keeps the census's zone model appearance-free.
  */
 let railSummon: (() => void) | null = null;
+/** The one retry pending from {@link focusRailWhenOpen}, so a cancelled walk can be silenced. */
+let summonWalk: ReturnType<typeof setTimeout> | null = null;
+function cancelSummonWalk(): void {
+  if (summonWalk !== null) clearTimeout(summonWalk);
+  summonWalk = null;
+}
 export function setRailSummon(fn: (() => void) | null): void {
+  if (fn === null) cancelSummonWalk();
   railSummon = fn;
 }
 
@@ -293,7 +300,9 @@ function tryFocus(el: HTMLElement | null | undefined, reveal = false): boolean {
  * summon raced a close) stops asking after ~200ms and focus stays put, which fails QUIET.
  */
 function focusRailWhenOpen(tries = 12): void {
+  cancelSummonWalk();
   const attempt = (): void => {
+    summonWalk = null;
     const open = queryVisible<HTMLElement>(RAIL_UP());
     if (open) {
       if (tryFocus(open.querySelector<HTMLElement>(RAIL_CURRENT()), true)) return;
@@ -303,9 +312,9 @@ function focusRailWhenOpen(tries = 12): void {
       }
       return;
     }
-    if (tries-- > 0) setTimeout(attempt, 16);
+    if (tries-- > 0) summonWalk = setTimeout(attempt, 16);
   };
-  setTimeout(attempt, 16);
+  summonWalk = setTimeout(attempt, 16);
 }
 
 /** Step into the rail, landing on the row for the view the reader is already in. */
@@ -346,6 +355,7 @@ function inRail(): HTMLElement | null {
  * anywhere but the rail is the person's own and stays.
  */
 export function leaveRail(): void {
+  cancelSummonWalk();
   const el = inRail();
   if (el === null) return;
   if (tryFocus(queryVisible<HTMLElement>(listGeography))) return;

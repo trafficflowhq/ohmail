@@ -2,6 +2,7 @@ import {
   eventTimeOf,
   platformZoneName,
   readerZones,
+  storedTimeOf,
   wallInstants,
   type CalendarEventRecord,
 } from "@ohmail/app-logic/calendar";
@@ -10,11 +11,23 @@ import { normalizedRule } from "../calendar/repeat.js";
 import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 
 const zones = readerZones();
+
+// The same floating clock can be written with or without seconds; the core reads them as one wall.
+function sameFloatingWall(a: CalendarTime, b: CalendarTime) {
+  const first = eventTimeOf(a);
+  const second = eventTimeOf(b);
+  return (
+    first?.kind === "floating" &&
+    second?.kind === "floating" &&
+    storedTimeOf(first).value === storedTimeOf(second).value
+  );
+}
+
 export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | null | undefined) =>
   !!a &&
   !!b &&
   a.kind === b.kind &&
-  a.value === b.value &&
+  (a.value === b.value || (a.kind === "floating" && sameFloatingWall(a, b))) &&
   (a.zone === b.zone ||
     (!!a.zone && !!b.zone && (platformZoneName(a.zone) ?? a.zone) === (platformZoneName(b.zone) ?? b.zone)));
 

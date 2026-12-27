@@ -20,7 +20,22 @@ export function LetterBody(props: LetterProps) {
   const { noticeOnly, html, onNotice, onBodyLayout } = props;
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const open = openedFor === props.messageId;
-  const showLetter = useCallback(() => setOpenedFor(props.messageId), [props.messageId]);
+  /* The handle's press arrives as a click event, whose button gives the page — the shared code reads no document itself. */
+  const showLetter = useCallback(
+    (event?: { currentTarget: EventTarget | null }) => {
+      const anchor = event?.currentTarget;
+      const pressed = anchor instanceof Element ? anchor.ownerDocument.activeElement : null;
+      if (
+        pressed instanceof HTMLElement &&
+        pressed.matches('button.oh-history-handle[aria-expanded="false"]')
+      ) {
+        const body = pressed.closest<HTMLElement>("[data-read-body]");
+        if (body) returnFocus.current = { body, messageId: props.messageId };
+      }
+      setOpenedFor(props.messageId);
+    },
+    [props.messageId],
+  );
   const hideRef = useRef<HTMLButtonElement | null>(null);
   const returnFocus = useRef<{ body: HTMLElement; messageId: string } | null>(null);
   /* Closing takes the button away; if the press came from it, the new collapsed handle takes focus back. */
@@ -39,6 +54,11 @@ export function LetterBody(props: LetterProps) {
     const { body } = request;
     if (request.messageId !== props.messageId || !body.isConnected) return;
     if (body.ownerDocument.activeElement !== body.ownerDocument.body) return;
+    const hide = hideRef.current;
+    if (hide && body.contains(hide)) {
+      hide.focus({ preventScroll: true });
+      return;
+    }
     body
       .querySelector<HTMLElement>('button.oh-history-handle[aria-expanded="false"]')
       ?.focus({ preventScroll: true });

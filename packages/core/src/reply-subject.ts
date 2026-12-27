@@ -121,6 +121,9 @@ const FORWARD_TOKENS = new Set(SUBJECT_PREFIXES.filter((p) => p.kind === "forwar
  * threading, naming or a merge.
  */
 export function opensWithForwardPrefix(subject: string): boolean {
-  const m = subject.trim().match(LEADING_PREFIX_RE);
+  // A Turkish forward, "İlt", opens with a dotted İ (U+0130, or I + combining dot above); fold that
+  // one initial to ASCII i so the token table below decides as usual. No other word is touched.
+  const head = subject.trim().replace(/^(?:İ|I\u0307)(?=lt\b)/i, "i");
+  const m = head.match(LEADING_PREFIX_RE);
   return m !== null && FORWARD_TOKENS.has(m[1]!.toLowerCase());
 }

@@ -145,7 +145,7 @@ export const formatInstant = (epochMs: number): string =>
 
 /** A property holding this time, in the form its kind is written in. Other parameters come first, as given. */
 export function timeProperty(name: string, t: EventTime, others: readonly Param[] = []): Property {
-  const kept = others.filter((p) => !sameName(p.name, "VALUE") && !sameName(p.name, "TZID"));
+  const kept = others.filter((p) => !sameName(p.name.trim(), "VALUE") && !sameName(p.name.trim(), "TZID"));
   switch (t.kind) {
     case "date":
       return { name, params: [...kept, makeParam("VALUE", ["DATE"])], value: formatDate(t) };

@@ -95,6 +95,7 @@ export function whenRows({
               {
                 kind: "slot" as const,
                 label: t("create.timeZone"),
+                popup: "dialog" as const,
                 value: zoneName(timeZone),
                 expanded: menu?.kind === "zone",
                 onPress: (event: MouseEvent<HTMLButtonElement>) =>

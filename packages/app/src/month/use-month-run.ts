@@ -21,7 +21,7 @@ export interface MonthRun {
   readonly scrollRef: RefCallback<HTMLDivElement>;
   readonly scrollElement: HTMLDivElement | null;
   readonly onScroll: (event: UIEvent<HTMLDivElement>) => void;
-  readonly jump: (day: string, revealDay?: "reveal-day") => number | undefined;
+  readonly jump: (day: string) => number | undefined;
 }
 
 /** The month with the greatest share of the weeks currently in view. */
@@ -137,10 +137,10 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
       current.row = row;
       setPosition((prev) => (prev?.first === first && prev.row === row ? prev : { first, row }));
     },
-    jump: (day, revealDay) => {
+    jump: (day) => {
       // A short viewport may show fewer than six rows of the requested month.
       const start = monthStart(day);
-      const target = revealDay ? Math.max(start, Math.ceil(rowOf(day) + 1 - visibleRows)) : start;
+      const target = Math.max(start, Math.ceil(rowOf(day) + 1 - visibleRows));
       if (!el || room.height === 0 || target < 0 || target >= total) return;
       const row = Math.max(0, Math.min(maxRow, target));
       if (motionReduced(el)) {

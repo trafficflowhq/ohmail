@@ -18,6 +18,7 @@ import {
 import { useFrame, useReport, useSelectionBar } from "../frame/commands.js";
 import type { CalendarPanelProps } from "../frame/contract.js";
 import { eventRefString } from "../frame/product.js";
+import { calendarComposing } from "../calendar/event-card-keys.js";
 import { useLetterWay } from "../calendar/use-event-letters.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
@@ -158,6 +159,8 @@ function PanelOn({
 function keysOf(step: (by: number) => void, close: () => void) {
   return (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    /* While an IME is converting, its keys belong to the candidate list, not to the rows. */
+    if (calendarComposing(event.nativeEvent)) return;
     if (event.key === "j" || event.key === "ArrowDown") step(1);
     else if (event.key === "k" || event.key === "ArrowUp") step(-1);
     else if (event.key === "Escape") close();

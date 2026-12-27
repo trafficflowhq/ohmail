@@ -25,6 +25,7 @@ import { UNDO_MS } from "./undo-window.js";
 import type { ToastFn } from "./report.js";
 import {
   dispatchScreeningChange,
+  headerRecipients,
   isOwnSubject,
   movesAtLanding,
   planScreeningChange,
@@ -68,7 +69,7 @@ function readContact(input: ContactRead) {
   if (!seed) return null;
   const key = senderKey(address);
   const onSender = senderKey(seed.from.address) === key;
-  if (!onSender && ![...seed.to, ...seed.cc].some((person) => senderKey(person.address) === key)) return null;
+  if (!onSender && !headerRecipients(seed).some((person) => senderKey(person.address) === key)) return null;
   if (isOwnSubject(reader, seedId, onSender ? undefined : address, ownAddresses)) return null;
   const now = new Date();
   const options =

@@ -902,14 +902,21 @@ export class AttachmentsService {
   /** De-duplicate zip entry names (Apple-Mail behavior on same-named parts). */
   private uniqueName(part: ResolvedPart, used: Set<string>): string {
     const base = zipEntryName(part.filename) || partFallbackName(part);
-    if (!used.has(base)) { used.add(base); return base; }
+    // Reservation is case-insensitive and NFC: names differing only in case or unicode spelling
+    // are the same path to an extractor, which would overwrite or prompt for a replacement.
+    const claim = (name: string): boolean => {
+      const key = name.toLowerCase().normalize("NFC");
+      if (used.has(key)) return false;
+      used.add(key);
+      return true;
+    };
+    if (claim(base)) return base;
     const dot = base.lastIndexOf(".");
     const stem = dot > 0 ? base.slice(0, dot) : base;
     const ext = dot > 0 ? base.slice(dot) : "";
     let i = 2;
     let candidate = `${stem} (${i})${ext}`;
-    while (used.has(candidate)) { i += 1; candidate = `${stem} (${i})${ext}`; }
-    used.add(candidate);
+    while (!claim(candidate)) { i += 1; candidate = `${stem} (${i})${ext}`; }
     return candidate;
   }
 }

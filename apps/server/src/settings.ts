@@ -642,7 +642,10 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
   const cronSecret = chosen.sendClock === "poked" ? atLeast24(env, "CRON_SECRET") : null;
   const alertsEnv = loadAlertsEnv(env, customerMail !== null);
   const alerts = alertsEnv === null ? null : { ...alertsEnv, cronSecret };
-  const signInMail = trimmed(env, "TF_SIGN_IN_MAIL");
+  // On the managed service the mail about a refused mailbox sign-in is on: only its two other words, or one it does
+  // not know, change that. A start date of its own is the operator's to write; `log` and `send` read the same one.
+  const signInMail = trimmed(env, "TF_SIGN_IN_MAIL") || "send";
+  const signInMailSince = trimmed(env, "TF_SIGN_IN_MAIL_SINCE") || SIGN_IN_MAIL_SINCE;
 
   const allowances = loadAllowances(env);
   const dials = chosen.privateDials === "operator-switch";
@@ -704,9 +707,8 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
       // Customer mail ships log-only: a mistyped value logs, it never sends.
       connectReminder: chosen.funnel && trimmed(env, "TF_CONNECT_REMINDER") === "send" ? "send" : "log",
       connectReminderSince: chosen.funnel ? trimmed(env, "TF_CONNECT_REMINDER_SINCE") || null : null,
-      // The mail about a refused mailbox sign-in is off unless its variable says one of its two words.
       signInMail: chosen.funnel && (signInMail === "log" || signInMail === "send") ? signInMail : "off",
-      signInMailSince: chosen.funnel ? trimmed(env, "TF_SIGN_IN_MAIL_SINCE") || null : null,
+      signInMailSince: chosen.funnel ? signInMailSince : null,
       // Records only on the exact word, as the reminder sends only on its own.
       connectAttempts: chosen.funnel && trimmed(env, "TF_CONNECT_ATTEMPTS") === "record" ? "record" : "off",
     },
@@ -718,6 +720,9 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
     installId: resolveCloudInstallId(env),
   };
 }
+
+/** The first refusals of a mailbox sign-in that are mailed: the day the mail came into service, older ones never. */
+const SIGN_IN_MAIL_SINCE = new Date(Date.UTC(2026, 11, 27)).toISOString();
 
 /** The Google client for mailboxes, and its switch. Both halves of the pair, or none. */
 function loadGoogleMail(env: NodeJS.ProcessEnv): Settings["googleMail"] {

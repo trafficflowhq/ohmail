@@ -160,8 +160,12 @@ export function threadOpeningAt(
   }
   const pinned = pin.current === null ? -1 : ids.indexOf(pin.current);
   const landing = aiming && pinned >= 0 ? at.get(pin.current ?? "") : undefined;
+  // A window that shrank below the saved offset leaves the letter under the screen: ask for the reading line instead.
+  const asked = resume && resume.offset >= view ? line : resume?.offset;
   const restoredOffset =
-    aiming && resume && saved ? Math.max(resume.offset, line - (saved.bottom - saved.top) + 1) : undefined;
+    aiming && resume && saved && asked !== undefined
+      ? Math.max(asked, line - (saved.bottom - saved.top) + 1)
+      : undefined;
   return { pinned, landing, restoredOffset };
 }
 

@@ -10,6 +10,7 @@ import {
   type CalendarRecord,
 } from "@ohmail/app-logic/calendar";
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
+import { headerRecipients } from "@ohmail/app-logic/press/sender-screening";
 import { useCalendarDraftSeed, useFrame, type CalendarDraftSeed } from "../frame/commands.js";
 import { useOpenWindow, useWindowHost } from "../frame/windows.js";
 import { fragmentOf } from "../frame/route.js";
@@ -98,7 +99,7 @@ export function useNewEvent(seed?: CalendarDraftSeed, accountsFallback = false, 
 
 export function letterEventSeed(letter: EngineMessage, own: readonly string[]): CalendarDraftSeed {
   const seen = new Set(own.map((address) => address.toLowerCase()));
-  const guests = [letter.from, ...letter.to, ...letter.cc].flatMap(({ address, name }) => {
+  const guests = [letter.from, ...headerRecipients(letter)].flatMap(({ address, name }) => {
     const key = address.trim().toLowerCase();
     if (!key.includes("@") || seen.has(key)) return [];
     seen.add(key);
