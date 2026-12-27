@@ -12,6 +12,7 @@
  */
 
 import { useEffect, useLayoutEffect } from "react";
+import { showing as focusShowing } from "../keys/focus-dom.js";
 
 /**
  * `useLayoutEffect` in a browser; `useEffect` where there is nothing to commit. The shell's own
@@ -131,8 +132,9 @@ export const KEY_BESIDE = "data-key-beside";
  * {@link isModalOpen}'s, for the destructive keys.
  */
 export function pageModal(doc: Document): HTMLElement | null {
-  const all = Array.from(doc.querySelectorAll<HTMLElement>('[aria-modal="true"]'))
-    .filter((el) => !el.matches(READING_SURFACE) && !el.hasAttribute(KEY_PEEK) && showing(el));
+  const all = Array.from(doc.querySelectorAll<HTMLElement>('[aria-modal="true"]')).filter(
+    (el) => !el.matches(READING_SURFACE) && !el.hasAttribute(KEY_PEEK) && focusShowing(el),
+  );
   return all[all.length - 1] ?? null;
 }
 

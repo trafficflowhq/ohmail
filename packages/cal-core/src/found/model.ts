@@ -135,8 +135,8 @@ function clockOf(s: string): Clock | null {
 /** What the grammar reads in a quote: its days, the clock times it admits as a start and as an end, and a sign of a time. */
 interface Quoted {
   readonly days: PlainDate[];
-  readonly starts: Clock[];
-  readonly ends: Clock[];
+  /** One group per accepted clock: the halves it can mean as a start, and the end it names, if any. */
+  readonly clocks: { starts: Clock[]; end: Clock | null }[];
   sign: boolean;
   /** A clock in the quote names another zone: its time is not on the person's clock. */
   otherZone: boolean;
@@ -146,7 +146,7 @@ function readQuote(words: string, language: FoundLanguage, letterDay: PlainDate)
   const left = { steps: MAX_FOUND_STEPS };
   const r = tokenReader(tokenize(words, left), left);
   const lex = lexiconOf(language);
-  const q: Quoted = { days: [], starts: [], ends: [], sign: false, otherZone: false };
+  const q: Quoted = { days: [], clocks: [], sign: false, otherZone: false };
   let before: Token | undefined;
   let halfAt = -1_000;
   let half: HalfWord | null = null;
@@ -163,8 +163,7 @@ function readQuote(words: string, language: FoundLanguage, letterDay: PlainDate)
       const halves = clock.eitherHalf
         ? [clock.at, { hour: (clock.at.hour + 12) % 24, minute: clock.at.minute }]
         : [clock.at];
-      q.starts.push(...halves);
-      if (clock.end !== null) q.ends.push(clock.end);
+      q.clocks.push({ starts: halves, end: clock.end });
     }
     const low = t.low;
     if (
@@ -179,7 +178,6 @@ function readQuote(words: string, language: FoundLanguage, letterDay: PlainDate)
     before = r.tokens[next - 1];
     i = next;
   }
-  q.ends.push(...q.starts);
   return q;
 }
 
@@ -220,8 +218,12 @@ export function checkFoundAnswer(
   if (answer.start === "") return drop("no_time");
   const start = clockOf(answer.start);
   if (start === null || quoted.otherZone) return drop("time_not_in_words");
-  if (quoted.starts.length > 0 ? !quoted.starts.some((c) => sameClock(c, start)) : !quoted.sign)
-    return drop("time_not_in_words");
+  // A group's halves stand and fall together: they are one reading, not independent evidence.
+  const matchesStart = (group: { readonly starts: Clock[] }, c: Clock): boolean =>
+    group.starts.some((h) => sameClock(h, c));
+  // The clocks that name this start: an end one of them carries is the meeting's, whatever other time is written.
+  const own = quoted.clocks.filter((g) => matchesStart(g, start));
+  if (quoted.clocks.length > 0 ? own.length === 0 : !quoted.sign) return drop("time_not_in_words");
   const wall = {
     year: day.year,
     month: day.month,
@@ -236,7 +238,9 @@ export function checkFoundAnswer(
   const endGiven =
     given !== null &&
     given.hour * 60 + given.minute > start.hour * 60 + start.minute &&
-    quoted.ends.some((c) => sameClock(c, given));
+    (own.some((g) => g.end !== null && sameClock(g.end, given)) ||
+      (own.every((g) => g.end === null) &&
+        quoted.clocks.some((g) => !own.includes(g) && g.end === null && matchesStart(g, given))));
   const startTime: ZonedTime = { kind: "zoned", wall, tzid: context.zone };
   const end = timedEnd(
     startTime,

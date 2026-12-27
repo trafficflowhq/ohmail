@@ -71,7 +71,12 @@ export function useGridKeys({
       return from < minute + 60 && to > minute;
     });
   };
-  const available = grid && keysHere && route.open === null && route.words.panel !== "new";
+  const available =
+    grid &&
+    keysHere &&
+    route.open === null &&
+    route.words.panel !== "new" &&
+    route.words.panel !== "invitations";
   const event = hit();
   const choice =
     minute === null

@@ -169,6 +169,7 @@ export type { OpeningProps } from "./Pages/Opening.js";
 export { RowsShape } from "./Pages/RowsShape.js";
 export type { RowsShapeProps } from "./Pages/RowsShape.js";
 export { cycleTab, useOverlayFocus } from "./Overlays/overlay-focus.js";
+export { useReplacementFocus } from "./use-replacement-focus.js";
 export { cssRect } from "./ui-zoom.js";
 export { NativeSelect, type NativeSelectProps } from "./Primitives/NativeSelect.js";
 export { CheckLine, type CheckLineProps } from "./Primitives/CheckLine.js";

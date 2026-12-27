@@ -49,6 +49,7 @@ import { installOfflineGuard } from "./offline-guard.js";
 import { openLetterMenu, shutEnginePageMenu } from "./engine-menu.js";
 import { LinkMenu } from "./LinkMenu.js";
 import { claimCalendarFile, onCalendarFile, onLetterMenu, reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
+import { acceptCalendarDrag, isCalendarType } from "./calendar-drag.js";
 
 const secondary = secondaryWindowAt(new URL(window.location.href));
 
@@ -67,7 +68,7 @@ if (!secondary) {
 
 if (!secondary) window.addEventListener("drop", (event) => {
   const files = Array.from(event.dataTransfer?.files ?? []).filter(
-    (file) => /\.(ics|ical)$/i.test(file.name) || file.type.toLowerCase() === "text/calendar",
+    (file) => /\.(ics|ical)$/i.test(file.name) || isCalendarType(file.type),
   );
   if (files.length === 0) return;
   event.preventDefault();
@@ -79,6 +80,8 @@ if (!secondary) window.addEventListener("drop", (event) => {
     void file.text().then(offerCalendarFile, () => offerCalendarFile(""));
   }
 });
+
+if (!secondary) window.addEventListener("dragover", acceptCalendarDrag);
 
 installOfflineGuard();
 /* A right-click no ohmail menu answered opens nothing (no Reload in a mail app); a link or a picture gets
