@@ -762,7 +762,8 @@ export function parseIcsDate(value: string, tzidParam: string | null, valueParam
 
 /** `PT1H30M` / `P1D` / `P1DT2H` → milliseconds. Weeks included; months/years are not durations here. */
 export function parseIcsDuration(value: string): number | null {
-  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(value.trim());
+  // The letters are case insensitive: `pt1h30m` is read as well.
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(value.trim());
   if (!m) return null;
   const [, sign, w, d, h, mi, s] = m;
   if (!w && !d && !h && !mi && !s) return null;
@@ -1036,7 +1037,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
           const parsed = parseIcsDuration(line.value);
           if (parsed !== null) {
             durationMs = parsed;
-            wholeDayDuration = /^\+?P\d+[DW]$/.test(line.value.trim());
+            wholeDayDuration = /^\+?P\d+[DW]$/i.test(line.value.trim());
           }
         }
         break;
@@ -1343,17 +1344,20 @@ export function formatIcsWhen(start: IcsTime, end: IcsTime | null, opts: IcsForm
     return `${first} · ${opts.allDay}`;
   }
   const dayOf = (d: Date, zone: string) => icsFmt(d, locale, zone, { year: "numeric", month: "numeric", day: "numeric" });
-  const label = s.zoneLabel ? ` (${s.zoneLabel})` : "";
   const startDate = icsFmt(s.date, locale, s.zone, ICS_DATE_OPTS);
   const startTime = icsFmt(s.date, locale, s.zone, ICS_TIME_OPTS);
   // An end is comparable only on the same basis (both resolved, or both wall).
   const basis = end && !end.allDay && (end.epochMs !== null) === (start.epochMs !== null) ? displayBasis(end, opts.zone) : null;
   const e = basis && formattable(basis.date) ? basis : null;
-  if (!e) return `${startDate} · ${startTime}${label}`;
+  // Each endpoint names only its own zone; two equal labels stay one suffix at the end.
+  const startLabel = s.zoneLabel && s.zoneLabel !== e?.zoneLabel ? ` (${s.zoneLabel})` : "";
+  const endLabel = e?.zoneLabel ? ` (${e.zoneLabel})` : "";
+  if (!e) return `${startDate} · ${startTime}${startLabel}`;
+  const endTime = icsFmt(e.date, locale, e.zone, ICS_TIME_OPTS);
   if (dayOf(s.date, s.zone) === dayOf(e.date, e.zone)) {
-    return `${startDate} · ${startTime} – ${icsFmt(e.date, locale, e.zone, ICS_TIME_OPTS)}${label}`;
+    return `${startDate} · ${startTime}${startLabel} – ${endTime}${endLabel}`;
   }
-  return `${startDate}, ${startTime} – ${icsFmt(e.date, locale, e.zone, ICS_DATE_OPTS)}, ${icsFmt(e.date, locale, e.zone, ICS_TIME_OPTS)}${label}`;
+  return `${startDate}, ${startTime}${startLabel} – ${icsFmt(e.date, locale, e.zone, ICS_DATE_OPTS)}, ${endTime}${endLabel}`;
 }
 
 /** The calendar-page glyph's two lines, on the when-line's basis. */

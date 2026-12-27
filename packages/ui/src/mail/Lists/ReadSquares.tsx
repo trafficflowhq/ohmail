@@ -76,6 +76,13 @@ function useSquareKeys(count: number, here: number | undefined, on: boolean, pro
   }
   const index = typeof stop === "string" ? props.ids?.indexOf(stop) : stop;
   const at = Math.min(index != null && index >= 0 ? index : (here ?? 0), Math.max(count - 1, 0));
+  /* A remembered id that is gone for good must be retired, or it comes back as the stop when the letter returns. */
+  const notify = props.onFocusSquare;
+  useLayoutEffect(() => {
+    if (index !== -1) return;
+    setStop(null);
+    if (on && count > 0) notify?.(at);
+  }, [index, on, count, at, notify]);
   const keys = (event: KeyboardEvent<HTMLElement>) => {
     const slot = (event.target as HTMLElement).closest<HTMLElement>("[data-square]");
     if (!on || !slot || event.altKey || event.ctrlKey || event.metaKey) return;

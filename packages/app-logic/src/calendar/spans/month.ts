@@ -82,6 +82,31 @@ export interface MonthGridData<T> {
 
 const LINES = 4;
 
+interface Reservation {
+  a: number;
+  z: number;
+  row: number;
+}
+
+/** A reservation counts as displacing when it pushed a run to the count: a run it did not lift. */
+function displacedBy(
+  runs: readonly { a: number; z: number; row: number }[],
+  isLifted: (r: { a: number; z: number; row: number }) => boolean,
+  res: Reservation | null,
+): boolean {
+  return res !== null && runs.some((r) => !isLifted(r) && r.row === res.row && r.a <= res.z && r.z >= res.a);
+}
+
+/** The line a one-column run steps up to after a reservation freed one: the first free line up
+ * to its assigned one, the reserved cell counted taken while the reservation covers its column. */
+function clearUp(row: number, a: number, res: Reservation | null, col: readonly boolean[]): number {
+  if (res === null) return row;
+  const held = res.a <= a && a <= res.z;
+  let s = 0;
+  while (s < row && (col[s] || (held && s === res.row))) s++;
+  return s < row ? s : row;
+}
+
 interface Laid<T> {
   key: string;
   item: T;
@@ -159,7 +184,7 @@ function weekOfItems<T>(
     }
   }
   for (const r of placedRuns) {
-    const row = r === lifted && reservation !== null ? reservation.row : r.row;
+    let row = r === lifted && reservation !== null ? reservation.row : r.row;
     if (
       reservation !== null &&
       r !== lifted &&
@@ -171,6 +196,8 @@ function weekOfItems<T>(
     let hidden = false;
     for (let k = r.a; k <= r.z; k++) if (row >= room[k]!) hidden = true;
     if (hidden) continue;
+    if (r.a === r.z && r !== lifted && displacedBy(placedRuns, (q) => q === lifted, reservation))
+      row = clearUp(row, r.a, reservation, shownSlots[r.a]!);
     for (let k = r.a; k <= r.z; k++) {
       shown[k]!++;
       shownSlots[k]![row] = true;

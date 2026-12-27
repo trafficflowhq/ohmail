@@ -16,7 +16,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Button } from "@ohmail/ui/base";
+import { Button, useSaidOnArrival } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
 
 // Register at construction, including views brought in by another view.
@@ -241,12 +241,15 @@ function LoadingPane({ placeholder }: { placeholder?: ReactNode }): ReactNode {
     return () => clearTimeout(timer);
   }, []);
   const t = useText("viewError");
+  const held = useSaidOnArrival(slow);
   if (!slow) return placeholder ?? null;
   return (
     <>
       {placeholder}
       <div className="oh-empty" role="status">
-        <p className="oh-text oh-display oh-empty-label">{t("loading")}</p>
+        <p className="oh-text oh-display oh-empty-label" aria-hidden={held || undefined}>
+          {t("loading")}
+        </p>
       </div>
     </>
   );

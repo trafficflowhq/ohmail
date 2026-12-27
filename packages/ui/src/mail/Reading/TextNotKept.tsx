@@ -1,7 +1,7 @@
 import { Button, EndDot } from "../../base/index.js";
 import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import "./text-not-kept.css";
-import { WarnRow, type WarnRowProps } from "./WarnRow.js";
+import { keepTheKeys, WarnRow, type WarnRowProps } from "./WarnRow.js";
 
 /** A press on a line of the letter. `busy`: it is being done, and the label says so. */
 interface Act {
@@ -121,7 +121,7 @@ function KeptNotice({
       {act || more ? (
         <div className="oh-notkept-acts">
           {act ? (
-            <Button kind="two" size="s" busy={act.busy} onPress={act.onPress}>
+            <Button kind="two" size="s" busy={act.busy} onPress={act.onPress} ref={keepTheKeys}>
               {act.label}
             </Button>
           ) : null}

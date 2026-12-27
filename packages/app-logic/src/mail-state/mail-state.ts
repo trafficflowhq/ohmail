@@ -32,7 +32,7 @@ import type { FilingRefusalReason } from "@ohmail/wire";
 import { addressKey } from "./address-key.js";
 import { isSignInError, MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "./mailbox-error-key.js";
 import {
-  FILING_REFUSAL_REASONS, IMPORT_FLOOR_MAX_MS, filingRefusalReason, importFloorInWindow,
+  FILING_REFUSAL_REASONS, IMPORT_FLOOR_MAX_MS, filingRefusalReason, importFloorInWindow, mailboxCheckedAt,
 } from "@ohmail/client-engine";
 import { liftedAt, refusalIsStale } from "../session/access-window.js";
 import type { StorageScope } from "../storage/scope.js";
@@ -1165,15 +1165,18 @@ export const INBOUND_QUIET_SHOW_FRESH_MS = 24 * 60 * 60 * 1000;
 export function showInboundQuiet(m: {
   status: string;
   lastSyncAt: string | null;
+  hostedLastSyncAt?: string | null;
   syncBlockedSince?: string | null;
   unreachableSince?: string | null;
   inboundQuietSince?: string | null;
   inboundQuietDismissedAt?: string | null;
 }, now: number): boolean {
   if (!m.inboundQuietSince) return false;
-  if (m.status !== "connected" || m.lastSyncAt === null || m.syncBlockedSince) return false;
+  if (m.status !== "connected" || m.syncBlockedSince) return false;
   if (hasMailboxFailure(m)) return false;
-  const syncedAt = Date.parse(m.lastSyncAt);
+  const checked = mailboxCheckedAt(m);
+  if (checked === null) return false;
+  const syncedAt = Date.parse(checked);
   const sinceAt = Date.parse(m.inboundQuietSince);
   if (!Number.isFinite(syncedAt) || !Number.isFinite(sinceAt)) return false;
   if (now - syncedAt > INBOUND_QUIET_SHOW_FRESH_MS) return false;

@@ -509,7 +509,9 @@ export function pgDialect(): Dialect {
 
       let normalized = "UTC";
       try {
-        normalized = /^[+-]/.test(zone) ? new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone : zone;
+        // Slashless names — short names and offsets alike — go through Intl: PostgreSQL reads
+        // "CET" as a fixed offset where Intl knows its summer time. Regional names stay verbatim.
+        normalized = !zone.includes("/") ? new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone : zone;
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
       }

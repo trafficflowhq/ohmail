@@ -173,6 +173,7 @@ export function ActionPanel({
                 data-note=""
                 data-keep={item.keep ? "" : undefined}
                 data-yield={item.yield ? "" : undefined}
+                aria-hidden={label !== "" && item.note === label ? true : undefined}
               >
                 {item.note}
               </span>
