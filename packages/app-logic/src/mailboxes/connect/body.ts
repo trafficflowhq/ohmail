@@ -124,8 +124,8 @@ function serverOf(
 /**
  * THE BODY OF A TEST AND OF A CONNECT, the same for both: the test dials what the connect dials. The username
  * defaults to the address on both servers; a claim rides only the server it stands for. The name the letters carry
- * rides only where one was typed, as it is stored. Frozen: a press parked behind the second factor is re-sent as
- * this value.
+ * rides as it is stored, none as `null`, and only where the form states one. Frozen: a press parked behind the
+ * second factor is re-sent as this value.
  */
 export function inputOf(
   typed: ConnectTyped,
@@ -137,7 +137,7 @@ export function inputOf(
   const address = typed.address.trim();
   const user = typed.user.trim() || address;
   // A name that cannot be stored never reaches a body: the press refuses it first.
-  const name = senderNameOf(typed.displayName ?? "");
+  const name = typed.displayName === undefined ? undefined : senderNameOf(typed.displayName);
   const block = (of: Leg, field: string, port: string) =>
     Object.freeze({
       ...serverOf(field, preset, of),
@@ -152,7 +152,7 @@ export function inputOf(
     address,
     imap: block("imap", typed.imapHost, typed.imapPort),
     smtp: block("smtp", typed.smtpHost, typed.smtpPort),
-    ...(typeof name === "string" ? { displayName: name } : {}),
+    ...(name === undefined ? {} : { displayName: name }),
   });
 }
 

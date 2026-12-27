@@ -139,6 +139,14 @@ const FIXTURES: { [K in TemplateName]: TemplateDataMap[K] } = {
     addonBytes: 10_000_000_000, currency: "usd", interval: "month",
     settingsUrl: "https://app.ohmail.app/#/settings/storage", supportEmail: "support@ohmail.app",
   },
+  // A refused mailbox sign-in (cloud 0114): the person's own mailbox addresses, each with its preset, its way in and
+  // when its refusal began, the instant the mail is made, and the app's own page of that mailbox. No token.
+  sign_in_refused: {
+    locale: "en", reminder: false, at: Date.UTC(2026, 11, 14, 12, 5),
+    mailboxes: [{ address: "studio@brightloom.example", provider: "gmail", byPassword: true, since: Date.UTC(2026, 11, 14, 10, 58) }],
+    mailboxUrl: "https://app.ohmail.app/login#/settings/mailboxes?mailbox=0a000000-0000-4000-8000-000000000001",
+    supportEmail: "support@ohmail.app",
+  },
 };
 
 const ALL = TEMPLATE_NAMES;
@@ -161,6 +169,15 @@ const lifecycle = (over: Partial<TemplateDataMap["lifecycle_notice"]>) => (lang:
   erasureDate: date(lang, "16 October 2026, 00:00 UTC", "16. Oktober 2026, 00:00 UTC"),
   ...over,
 });
+
+/** A refused sign-in as the mail reads it: `box` of the fixture's day at a UTC hour, by its preset and way in. */
+const DAY_MS = 86_400_000;
+type RefusedBox = TemplateDataMap["sign_in_refused"]["mailboxes"][number];
+const box = (name: string, over: Partial<RefusedBox> = {}): RefusedBox =>
+  ({ ...FIXTURES.sign_in_refused.mailboxes[0]!, address: `${name}@brightloom.example`, ...over });
+const refusedMail = (mailboxes: RefusedBox[], over: Partial<TemplateDataMap["sign_in_refused"]> = {}) => (lang: "en" | "de") =>
+  ({ ...FIXTURES.sign_in_refused, locale: lang, mailboxes, ...over });
+const NOON = FIXTURES.sign_in_refused.mailboxes[0]!.since;
 
 const MAILS: Array<{ id: string; template: TemplateName; langs: Array<"en" | "de">; states: Array<[string, (lang: "en" | "de") => unknown]> }> = [
   { id: "waitlist", template: "waitlist_confirmation", langs: ["en"],
@@ -214,6 +231,16 @@ const MAILS: Array<{ id: string; template: TemplateName; langs: Array<"en" | "de
     ["default", (lang) => ({ ...FIXTURES.storage_full, locale: lang })],
     ["no-month", (lang) => ({ ...FIXTURES.storage_full, locale: lang, keptFrom: null })],
     ["trial", (lang) => ({ ...FIXTURES.storage_full, locale: lang, limitReason: "trial", keptFrom: "2021-06" })],
+  ] },
+  { id: "mailbox-sign-in", template: "sign_in_refused", langs: ["en", "de"], states: [
+    ["default", refusedMail([box("studio")])],
+    ["two", refusedMail([box("studio"), box("orders", { since: NOON + 60_000 })])],
+    ["reminder", refusedMail([box("studio"), box("orders", { since: NOON + 60_000 })], { reminder: true, at: NOON + 3 * DAY_MS })],
+    // Other ways in: a provider's own password, a server nobody knows by name, an ended consent, each on its day.
+    ["mixed", refusedMail([
+      box("studio", { provider: "gmx", since: NOON - DAY_MS }), box("orders", { provider: "imap", since: NOON - 5 * DAY_MS }),
+      box("team", { provider: "microsoft", byPassword: false }),
+    ])],
   ] },
   { id: "operator-alert", template: "operator_alert", langs: ["en"], states: [["default", () => FIXTURES.operator_alert]] },
   { id: "operator-digest", template: "operator_digest", langs: ["en"], states: [["default", () => FIXTURES.operator_digest]] },
@@ -422,7 +449,7 @@ describe("the shared frame loads the app's 2.0 faces", () => {
 });
 
 describe("templates — the set is closed and complete", () => {
-  it("is exactly the fourteen templates — twelve customer mails and two operator mails", () => {
+  it("is exactly the fifteen templates — thirteen customer mails and two operator mails", () => {
     expect(ALL).toEqual([
       "waitlist_confirmation", "invite", "new_device_signin",
       // The sign-in throttle's notices, argued at the definition: a closed kind, a time and the
@@ -447,12 +474,14 @@ describe("templates — the set is closed and complete", () => {
       // Cloud 0057, the storage mails at 90% and when full.
       "storage_near",
       "storage_full",
+      // Cloud 0114: a mailbox whose sign-in its provider refuses, to that mailbox's own person.
+      "sign_in_refused",
     ]);
   });
 
   it("the state table covers every template, and every state the brand kit draws", () => {
     expect([...new Set(STATES.map((s) => s.template))].sort()).toEqual([...ALL].sort());
-    expect(CUSTOMER).toHaveLength(60);
+    expect(CUSTOMER).toHaveLength(68);
   });
 
   it("the closed-set guarantee still holds: no template can carry a free-form body", () => {
@@ -479,7 +508,8 @@ describe("templates — the set is closed and complete", () => {
   it("every state renders a subject naming ohmail, and a text and an html part", () => {
     for (const s of STATES) {
       const out = render(s);
-      expect(out.subject, s.id).toMatch(/ohmail/);
+      // The approved subject of a refused sign-in speaks of the person's mailboxes; its body names ohmail.
+      expect(s.template === "sign_in_refused" ? out.text : out.subject, s.id).toMatch(/ohmail/);
       expect(out.text.length, s.id).toBeGreaterThan(120);
       expect(out.html.length, s.id).toBeGreaterThan(400);
       for (const part of [out.subject, out.text, out.html]) expect(part, s.id).not.toMatch(/OhMail|Ohmail/);
@@ -797,7 +827,7 @@ describe("German says Mail and Konto, never E-Mail, Account or Nachricht", () =>
   const de = STATES.filter((s) => s.lang === "de");
 
   it("in every German mail", () => {
-    expect(de).toHaveLength(27);
+    expect(de).toHaveLength(31);
     for (const s of de) {
       const { subject, text } = render(s);
       for (const part of [subject, text]) {
@@ -1102,5 +1132,71 @@ describe("the storage mails — the numbers, the fitted choice, Settings › Sto
     expect(de).toContain("alles ab März 2019.");
     expect(renderTemplate("storage_full", { ...FIXTURES.storage_full, keptFrom: null }).text)
       .toContain("ohmail Cloud now keeps the text of your newest 4 GB. Your mail server keeps the older mail");
+  });
+});
+
+// ── The mail about a refused mailbox sign-in ─────────────────────────────────
+
+describe("the mail about a refused mailbox sign-in", () => {
+  const mail = (boxes: RefusedBox[], over: Partial<TemplateDataMap["sign_in_refused"]> = {}, lang: "en" | "de" = "de") =>
+    renderTemplate("sign_in_refused", refusedMail(boxes, over)(lang));
+  /** The first line that speaks of `address`. */
+  const line = (text: string, address: string) => text.split("\n").find((l) => l.includes(address))!;
+
+  it("counts the mailboxes in words, and asks for a sign-in where one needs no password", () => {
+    expect(mail([box("a")]).subject).toBe("Ein Postfach braucht ein neues Passwort");
+    expect(mail([box("a"), box("b")]).subject).toBe("Zwei Postfächer brauchen ein neues Passwort");
+    expect(mail([box("a"), box("b")], { reminder: true }).subject).toBe("Erinnerung: Zwei Postfächer brauchen ein neues Passwort");
+    expect(mail([box("a"), box("b", { byPassword: false })]).subject).toBe("Zwei Postfächer brauchen eine neue Anmeldung");
+    expect(mail([box("a")], {}, "en").subject).toBe("One mailbox needs a new password");
+    expect(mail(Array.from({ length: 13 }, (_, i) => box(`b${i}`)), {}, "en").subject).toBe("13 mailboxes need a new password");
+  });
+
+  it("says since when by the date alone: never an hour, a zone or a word like today", () => {
+    const since = (ms: number, lang: "en" | "de" = "de") => line(mail([box("a", { since: ms })], {}, lang).text, "a@brightloom.example");
+    expect(since(NOON)).toBe("Google nimmt das App-Passwort dieses Postfachs seit dem 14. Dezember nicht mehr an: a@brightloom.example.");
+    expect(since(NOON, "en")).toBe("Since 14 December, Google no longer accepts the app password of this mailbox: a@brightloom.example.");
+    expect(since(NOON - DAY_MS)).toContain("seit dem 13. Dezember nicht");
+    // The year is said once it is not this one.
+    expect(since(Date.UTC(2025, 11, 31, 9))).toContain("seit dem 31. Dezember 2025 nicht");
+    for (const s of STATES.filter((x) => x.template === "sign_in_refused")) {
+      expect(render(s).text, s.id).not.toMatch(/UTC|\d:\d|heute|gestern|today|yesterday/i);
+    }
+  });
+
+  it("one sentence for the mailboxes refused on one day, their own where the day differs", () => {
+    const text = (...more: number[]) => mail([box("a"), ...more.map((ms, i) => box(`b${i}`, { since: NOON + ms }))]).text;
+    expect(line(text(60 * 60_000), "a@")).toBe("Google nimmt das App-Passwort dieser Postfächer seit dem 14. Dezember nicht mehr an: a@brightloom.example und b0@brightloom.example.");
+    const days = text(-2 * DAY_MS);
+    expect(line(days, "a@")).not.toContain("b0@");
+    expect(line(days, "b0@")).toContain("seit dem 12. Dezember nicht");
+    expect(line(text(0, 0), "a@")).toContain("a@brightloom.example, b0@brightloom.example und b1@brightloom.example.");
+  });
+
+  it("names a provider only where it is known, and an app password only where the provider takes one", () => {
+    const said = (over: Partial<RefusedBox>) => line(mail([box("a", over)]).text, "a@");
+    expect(said({ provider: "gmx" })).toMatch(/^GMX nimmt das Passwort dieses Postfachs /);
+    expect(said({ provider: "imap" })).toMatch(/^Das Passwort dieses Postfachs wird seit dem 14\. Dezember nicht mehr angenommen: /);
+    expect(said({ provider: "toString" })).toMatch(/^Das Passwort dieses Postfachs wird /);
+    expect(said({ byPassword: false })).toMatch(/^Google lässt ohmail seit dem 14\. Dezember nicht mehr in dieses Postfach: /);
+    expect(mail([box("a", { provider: "imap" })]).text).toContain("Sie liegen weiterhin bei deinem Anbieter und werden danach nachgeholt.");
+    expect(mail([box("a")]).text).toContain("Sie liegen weiterhin bei Google und werden danach nachgeholt.");
+  });
+
+  it("asks for no password, and its one button opens the mailbox in the app", () => {
+    for (const s of STATES.filter((x) => x.template === "sign_in_refused")) {
+      const { html, text } = render(s);
+      expect(text, s.id).toMatch(s.lang === "de" ? /Wir fragen dich nie per Mail/ : /We never ask you/);
+      const capsule = new JSDOM(html).window.document.querySelectorAll("a.k");
+      expect([...capsule].map((a) => [a.textContent, a.getAttribute("href")]), s.id)
+        .toEqual([[s.lang === "de" ? "In ohmail neu anmelden" : "Sign in again in ohmail", FIXTURES.sign_in_refused.mailboxUrl]]);
+      expect(text, s.id).not.toMatch(/token|code=/i);
+    }
+  });
+
+  it("an address is text wherever it stands", () => {
+    const { html } = mail([box("a", { address: "\"<img src=x>\"@brightloom.example" })]);
+    expect(problems(html)).toEqual([]);
+    expect(html).toContain("&lt;img src=x&gt;");
   });
 });

@@ -125,10 +125,16 @@ export interface CalendarInfo {
 }
 
 export function calendarInfo(calendar: CalObject): CalendarInfo {
+  // A blank first line (an escaped newline, an empty value) must not hide the words in a later
+  // one: the first line of the requested names that holds words wins, whatever order they are in.
   const text = (...names: string[]): string | null => {
     for (const name of names) {
-      const p = propertyOf(calendar.tree, name);
-      if (p !== null && p.value.trim() !== "") return unescapeText(p.value).trim();
+      for (const p of calendar.tree.properties) {
+        if (sameName(p.name, name)) {
+          const value = unescapeText(p.value).trim();
+          if (value !== "") return value;
+        }
+      }
     }
     return null;
   };
@@ -141,22 +147,9 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
   const stated = text("REFRESH-INTERVAL") ?? text("X-PUBLISHED-TTL");
   const refresh = usable(text("REFRESH-INTERVAL")) ?? usable(text("X-PUBLISHED-TTL")) ?? (stated === null ? null : parseDuration(stated));
   const zone = text("X-WR-TIMEZONE");
-  // A name or a description is often blank or only an escaped newline in the first line: the
-  // first line of the requested names that holds words wins, whatever order the lines are in.
-  const firstWords = (...names: string[]): string | null => {
-    for (const name of names) {
-      for (const p of calendar.tree.properties) {
-        if (sameName(p.name, name)) {
-          const value = unescapeText(p.value).trim();
-          if (value !== "") return value;
-        }
-      }
-    }
-    return null;
-  };
   return {
-    name: firstWords("NAME", "X-WR-CALNAME"),
-    description: firstWords("DESCRIPTION", "X-WR-CALDESC"),
+    name: text("NAME", "X-WR-CALNAME"),
+    description: text("DESCRIPTION", "X-WR-CALDESC"),
     color: text("COLOR"),
     refreshInterval: refresh !== null && !refresh.negative ? refresh : null,
     source: text("SOURCE"),

@@ -13,6 +13,11 @@ import {
   releaseAcceptedErasure,
 } from "./account-deletion-service.js";
 import type { MailContext } from "./mail/index.js";
+import { readMailSwitch, type MailSwitch } from "./mail-switch.js";
+import {
+  mailRefusedSignIns, readSignInMailSwitch, signInMailTally,
+  type SignInMailMode, type SignInMailTally, type SignInRefusedMailer,
+} from "./sign-in-mail.js";
 
 /**
  * THE ACCOUNT-LIFECYCLE PASS (cloud 0040, the wall) — the reminder mails, and naming the
@@ -27,6 +32,7 @@ import type { MailContext } from "./mail/index.js";
  * also owes one connect reminder per account with no mailbox and a trial begun at or after the
  * switch-on (cloud 0053). The same switch controls expiry of empty unconfirmed signups.
  * Only a valid send configuration writes. Its trial cutoff applies to reminders alone.
+ * Behind a third switch it mails an account whose mailbox sign-in is refused (`sign-in-mail.ts`).
  */
 
 /** How far ahead the trial reminder looks — "two days left", the flow's own words. */
@@ -51,38 +57,9 @@ export const CONNECT_REMINDER_AFTER_MS = 24 * 60 * 60 * 1000;
  */
 export type ConnectReminderMode = "log" | "send";
 
-/**
- * The switch as one pass reads it. `send` carries its cutoff (`TF_CONNECT_REMINDER_SINCE`) and reminds
- * only trials begun at or after it, so a switch-on never reaches the trials that began before. `send`
- * without one that is an instant is `refused`: it reminds nobody, never every trial. `log` keeps a
- * cutoff it can read, for its count.
- */
-export type ConnectReminderSwitch =
-  | { mode: "log"; since: Date | null }
-  | { mode: "send"; since: Date }
-  | { mode: "refused"; why: "not_set" | "not_an_instant" };
-
-/** A full ISO 8601 instant with its zone, as `toISOString` or `date -Iseconds` prints it, each field in range. */
-const ISO_INSTANT =
-  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
-
-/**
- * The switch from the host's two values. The cutoff is read only as a full instant with its zone: a
- * date alone, a number or a local time can name an earlier instant than meant, and an earlier cutoff
- * reaches trials that were to be held. The 30th of February is no day, where `Date.parse` reads the
- * 2nd of March.
- */
-export function readConnectReminderSwitch(
-  mode: ConnectReminderMode | undefined, since: string | null | undefined,
-): ConnectReminderSwitch {
-  const text = since?.trim() ?? "";
-  const m = ISO_INSTANT.exec(text);
-  const ms = m && new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!)).getUTCDate() === +m[3]! ? Date.parse(text) : Number.NaN;
-  const at = Number.isFinite(ms) ? new Date(ms) : null;
-  if (mode !== "send") return { mode: "log", since: at };
-  if (at !== null) return { mode: "send", since: at };
-  return { mode: "refused", why: text === "" ? "not_set" : "not_an_instant" };
-}
+/** That switch as one pass reads it; its cutoff is `TF_CONNECT_REMINDER_SINCE`. */
+export type ConnectReminderSwitch = MailSwitch;
+export const readConnectReminderSwitch = readMailSwitch;
 
 /** Whether a trial that began at `start` is one the cutoff admits: begun at it or after. */
 const fromCutoff = (start: Date, since: Date): boolean => start.getTime() >= since.getTime();
@@ -91,7 +68,7 @@ const fromCutoff = (start: Date, since: Date): boolean => start.getTime() >= sin
  * The one method this pass needs of `MailService` — structural, so the API's dependency bag
  * (compiled by every host) can declare it without naming the hosted mail barrel.
  */
-export interface LifecycleNoticeMailer {
+export interface LifecycleNoticeMailer extends SignInRefusedMailer {
   sendLifecycleNotice(
     ctx: MailContext,
     input: {
@@ -147,6 +124,9 @@ export interface AccountLifecyclePassDeps {
   connectReminder?: ConnectReminderMode;
   /** `TF_CONNECT_REMINDER_SINCE` as the host read it: the instant `send` counts from, judged by the pass. */
   connectReminderSince?: string | null;
+  /** The switch of the mail about a refused mailbox sign-in (`TF_SIGN_IN_MAIL`), and its start date; absent is off. */
+  signInMail?: SignInMailMode;
+  signInMailSince?: string | null;
   /**
    * THE MAILS ALONE. The pass is poked every hour so that a closure's mail reaches a person within the hour;
    * what cannot be taken back keeps the one pass of the day it always had. With this set the pass sends what
@@ -170,6 +150,8 @@ export interface AccountLifecyclePassResult {
    * in `log` mode beside a cutoff: how many of `owed` began at or after it, which `send` would claim.
    */
   connectReminder: { mode: ConnectReminderSwitch["mode"]; since: string | null; owed: number; owedSince: number | null };
+  /** The mail about refused mailbox sign-ins: the switch it ran under and what it counted. */
+  signInMail: SignInMailTally;
   /** Notices claimed and not delivered: every recipient skipped, or none was left. Sent again once stale. */
   skipped: number;
   /** Owed notices left unclaimed because no mailer is configured. */
@@ -313,6 +295,7 @@ export async function runAccountLifecyclePass(
   const started = clock();
   const budgetMs = deps.budgetMs ?? ACCOUNT_LIFECYCLE_BUDGET_MS;
   const reminderSwitch = readConnectReminderSwitch(deps.connectReminder, deps.connectReminderSince);
+  const signInSwitch = readSignInMailSwitch(deps.signInMail, deps.signInMailSince);
   const result: AccountLifecyclePassResult = {
     accounts: 0,
     withLifecycle: 0,
@@ -325,6 +308,7 @@ export async function runAccountLifecyclePass(
       owed: 0,
       owedSince: reminderSwitch.mode === "log" && reminderSwitch.since !== null ? 0 : null,
     },
+    signInMail: signInMailTally(signInSwitch),
     skipped: 0,
     unmailable: 0,
     erasureDue: [],
@@ -336,6 +320,13 @@ export async function runAccountLifecyclePass(
       since: reminderSwitch.why,
       reason: "TF_CONNECT_REMINDER is send but TF_CONNECT_REMINDER_SINCE is not an ISO instant with its zone, " +
         "so no trial is reminded; set it to the switch-on time, and only trials begun at or after it are",
+    });
+  }
+  if (signInSwitch.mode === "refused") {
+    log.error("sign_in_mail_refused", {
+      since: signInSwitch.why,
+      reason: "TF_SIGN_IN_MAIL_SINCE is not an ISO instant with its zone, so no refused sign-in is counted or " +
+        "mailed; set it to the start date, and refusals that began at or after it are",
     });
   }
 
@@ -425,6 +416,9 @@ export async function runAccountLifecyclePass(
           }
           const reminder = connectReminderDue(lc, verdict.trial, now());
           if (reminder) await remindToConnect(ofAccount.db, deps, id, reminder.anchor, reminderSwitch, result, log);
+          if (verdict.ok && lc.state !== "closed" && lc.state !== "erased") {
+            await mailRefusedSignIns(ofAccount.db, deps, id, signInSwitch, result.signInMail, result, log);
+          }
 
           // The refusal above is silent by itself, and a drift nobody sees is a drift nobody
           // fixes. Reported once per pass, never acted on — the hold stays a staff act.

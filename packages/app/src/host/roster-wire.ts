@@ -19,10 +19,13 @@ export function mailboxRosterOver(
   requests: {
     list(options: { counts: boolean }): Promise<readonly (Omit<MailboxRow, "id"> & { id: string })[]>;
     resync(id: string): Promise<ResyncReceipt | void>;
+    /** The answer to "Send as …?" over the host's own door. Left out: this host asks no such question. */
+    answerSenderName?(id: string, use: boolean): Promise<{ displayName?: string | null }>;
   },
   local: boolean,
   out: MailboxesWire["out"],
 ): MailboxesWire {
+  const { answerSenderName } = requests;
   return {
     list: (options) =>
       answer(async () => {
@@ -41,6 +44,11 @@ export function mailboxRosterOver(
     organizeHere: NONE,
     stopOrganizing: NONE,
     dismissForwardingNotice: NONE,
+    answerSenderName:
+      answerSenderName === undefined
+        ? NONE
+        : (id, use) =>
+            answer(async () => ({ displayName: (await answerSenderName(id, use)).displayName ?? null })),
     selfCheck: NONE,
     filings: NONE,
     out,

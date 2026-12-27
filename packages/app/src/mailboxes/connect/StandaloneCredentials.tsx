@@ -7,6 +7,7 @@ import { SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
 import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
+import { SenderName } from "./Fields.js";
 import { Outcome } from "./Lines.js";
 import { PasswordField } from "./PasswordField.js";
 import { GmailPasswordGuide, ProviderHelp } from "./ProviderNote.js";
@@ -21,7 +22,7 @@ export function StandaloneCredentials({ d }: { d: Drawn }): ReactNode {
   const picker = text("providerPicker");
   const { preset } = form;
   const { shown } = form.state;
-  const { address, displayName } = form.state.typed;
+  const { address } = form.state.typed;
   const addressAt = useWantedKeys<HTMLInputElement>(shown, "address");
   const appPassword = preset?.appPassword === true;
   const sentence = credentialSentences[appPassword ? "app" : "ordinary"];
@@ -61,20 +62,6 @@ export function StandaloneCredentials({ d }: { d: Drawn }): ReactNode {
             ),
           })}
         />
-        <SaidWith
-          dot="ink"
-          compact={preset?.manual === true}
-          parts={t.rich("form.seenAs", {
-            name: () => (
-              <SentenceBlank
-                label={t("form.nameLabel")}
-                placeholder={t("form.nameBlank")}
-                value={displayName ?? ""}
-                onChange={(value) => form.type("displayName", value)}
-              />
-            ),
-          })}
-        />
       </div>
       <Outcome d={d} />
       {form.looking ? (
@@ -100,6 +87,9 @@ export function StandaloneCredentials({ d }: { d: Drawn }): ReactNode {
           </div>
         </div>
       ) : null}
+      <FieldStack>
+        <SenderName d={d} />
+      </FieldStack>
       <Consents lines={form.lines} tick={form.tick} words={text("mailboxes")} />
     </>
   );

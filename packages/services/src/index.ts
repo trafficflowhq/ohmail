@@ -365,6 +365,11 @@ export {
   type AccountLifecyclePassDeps, type AccountLifecyclePassResult, type LifecycleNoticeMailer,
   type EraseOneOutcome, type ConnectReminderMode,
 } from "./account-lifecycle-pass.js";
+// The mail about a refused mailbox sign-in (cloud 0114), a step of the lifecycle pass.
+export {
+  signInMailDue, signInMailKind, readSignInMailSwitch, SIGN_IN_MAIL_GAP_MS, SIGN_IN_MAILS_PER_RUN,
+  type StandingRefusal, type SignInMailKind, type SignInMailMode, type SignInRefusedMail,
+} from "./sign-in-mail.js";
 // The storage mails (cloud 0057): at 90% and when full, once per level and cap, a week apart.
 export {
   runStorageMailPass, storageMailLevelOf, addonBytesOf, STORAGE_MAIL_GAP_MS, STORAGE_MAIL_NEAR_RATIO,

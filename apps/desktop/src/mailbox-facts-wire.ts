@@ -31,6 +31,10 @@ interface MailboxWire extends FirstReadProjection {
   erasure?: { remaining: number };
   /** The mailbox's user-facing label — `MailboxDTO.displayName`, null when nobody typed one. */
   displayName?: string | null;
+  /** `MailboxDTO.senderNameOffer`: the person's own name, while nobody was ever asked about this mailbox's. */
+  senderNameOffer?: string;
+  /** `MailboxDTO.senderNameDecidedAt`. */
+  senderNameDecidedAt?: string;
   status: string;
   errorCode?: string | null;
   /** The allowlisted token beside it — one of them changes the row's sentence. */
@@ -244,6 +248,8 @@ function mailboxFactsOf(m: MailboxWire): MailboxFacts & FirstReadProjection {
     ...(typeof m.provider === "string" ? { provider: m.provider } : {}),
     ...(m.service !== undefined ? { service: m.service } : {}),
     ...("displayName" in m ? { displayName: m.displayName } : {}),
+    ...(typeof m.senderNameOffer === "string" ? { senderNameOffer: m.senderNameOffer } : {}),
+    ...(typeof m.senderNameDecidedAt === "string" ? { senderNameDecidedAt: m.senderNameDecidedAt } : {}),
     status: m.status,
     errorCode: m.errorCode ?? null,
     errorDetail: m.errorDetail ?? null,

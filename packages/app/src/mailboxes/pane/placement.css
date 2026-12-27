@@ -9,6 +9,11 @@
   min-width: 0;
 }
 
+/* A note rises towards the line over it. The first of the pane's parts has none, and would rise past the edge. */
+.mbx-pane > [role="status"]:first-child {
+  padding-block-start: var(--s2);
+}
+
 /* The filings heading is a programmatic scroll target, not an interactive control. */
 .mbx-filings-title:focus {
   outline: none;
@@ -32,6 +37,10 @@
   padding: var(--s2) var(--s2) var(--s2) var(--s4);
   border-radius: var(--r-row);
   background: var(--soft-sheet);
+}
+/* A row's form right under its status keeps a form's distance from it. */
+.mbx-status + .mbx-row-form {
+  padding-block-start: var(--s3);
 }
 .mbx-status-said {
   flex: 1 1 10em;

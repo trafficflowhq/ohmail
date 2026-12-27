@@ -8,6 +8,17 @@
   min-width: 0;
 }
 
+/* The provider's own pages: in one row where they fit, and where they do not, their words at one edge with the lines'. */
+.mbx-provider-help {
+  --mbx-help-pull: calc(var(--cap-q) * -1);
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin-inline-start: var(--mbx-help-pull);
+  padding-block-start: var(--s2);
+}
+
 .mbx-standalone-sentences {
   display: grid;
   gap: var(--s3);

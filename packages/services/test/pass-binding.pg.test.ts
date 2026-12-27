@@ -401,9 +401,9 @@ describe.skipIf(!PG_UP)("the lifecycle notices bind each account the walk reads 
     expect(result.connectReminder.owed).toBe(1);
     expect(mailedOn).toEqual([A]);
     expect(flights.filter((f) => f.door === "plain")).toEqual([]);
-    // Both checks on B (its mailbox and whether setup finished) interleave with A's
-    // notice. Every switch must bind the next account on the shared connection.
-    expect(accountsInTurn(flights)).toEqual([A, B, A, B, A]);
+    // The three checks on B (its mailbox, whether setup finished, whether a sign-in is refused)
+    // interleave with A's notice. Every switch must bind the next account on the shared connection.
+    expect(accountsInTurn(flights)).toEqual([A, B, A, B, A, B, A]);
     expect(flights.filter((f) => f.account === A && carries(f, B))).toEqual([]);
     expect(flights.filter((f) => f.account === B && carries(f, A))).toEqual([]);
   });

@@ -157,9 +157,9 @@ describe("the return of a sign-in the wizard started", () => {
     expect(mod.takeJoinOAuthOutcome()).toEqual({ kind: "connected" });
   });
 
-  it("an error return carries no state, and still goes back to /join with its reason", async () => {
+  it("an error return names its start, and goes back to /join with its reason", async () => {
     await startFrom("join");
-    const mod = await loadAt("/?settings=mailboxes&oauth=error&reason=consent_declined#/settings");
+    const mod = await loadAt("/?settings=mailboxes&oauth=error&reason=consent_declined&state=STATE-R#/settings");
     await settle();
     expect(completes()).toHaveLength(0);
     expect(new URL(document.URL).searchParams.get("reason")).toBeNull();

@@ -43,7 +43,7 @@ import {
 } from "./mailbox-filings.js";
 import type { KeyProvider } from "./auth/crypto.js";
 import { holdLiveSession } from "./auth/session-lifecycle.js";
-import { signUpNameFor } from "./sign-up-name.js";
+import { lastDecisionOn, profileNameOf, type StartingName } from "./sign-up-name.js";
 import type { FetchingDTO } from "./dto/types.js";
 // The window's vocabulary, from the one place it is defined (core), so the ceremony that writes
 // `dormancy_days` and `screening_scope` cannot disagree with the two cutlines that read them.
@@ -54,8 +54,8 @@ import {
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
-const validatedDisplayName = (patch: UpdateMailboxBody): UpdateMailboxBody => {
-  if (!("displayName" in patch)) return patch;
+const validatedDisplayName = <B extends { displayName?: string | null }>(patch: B): B => {
+  if (!("displayName" in patch) || patch.displayName === undefined) return patch;
   const raw = patch.displayName;
   if (raw === null) return patch;
   if (typeof raw !== "string") {
@@ -70,6 +70,20 @@ const validatedDisplayName = (patch: UpdateMailboxBody): UpdateMailboxBody => {
   }
   return { ...patch, displayName: displayName === "" ? null : displayName };
 };
+
+/**
+ * The name a new row starts with: the one the form handed over, none included, is the person's own decision; where the
+ * connection says nothing, only an earlier decision about this address stands ({@link lastDecisionOn}).
+ */
+const startingName = async (
+  tx: Tx, ctx: ServiceContext, address: string, given: string | null | undefined,
+): Promise<StartingName> => given === undefined
+  ? lastDecisionOn(tx, ctx, address)
+  : { displayName: given, senderNameDecidedAt: ctx.now() };
+
+/** A mailbox nobody was ever asked about: it sends the bare address, and a new letter may ask once. */
+const asksForName = (m: MailboxRow): boolean =>
+  m.displayName === null && m.senderNameDecidedAt === null && m.status !== "disabled";
 
 /**
  * Where the Agree press reports a settings doorbell that failed after its commit. Module scope and
@@ -320,7 +334,8 @@ const trustClaim = (block: { trustCertificate?: unknown } | undefined): { trustC
 export interface CreateMailboxBody {
   provider: string;
   address: string;
-  displayName?: string;
+  /** The name letters carry, or null for none. Left out by a connection that did not ask: nobody has decided, and a new letter will. */
+  displayName?: string | null;
   /** OAuth rows are written only by {@link connectOAuth}, after a provider grant. */
   authKind?: "password";
   /**
@@ -610,6 +625,20 @@ export interface ConnectOAuthOptions {
   probe: MailboxProbe;
   /** The stored deadline for a device grant, which also requires its starting session. */
   deviceGrantExpiresAt?: Date;
+  /**
+   * The sign-in belongs to the session of this call, and to one mailbox where it was started from one (null for a new
+   * connection). Both are asked again under the write's locks: a session ended meanwhile is the ordinary 401, and a
+   * mailbox that is no longer the one connected at this address is {@link StartedForAnother}. Nothing is written then.
+   */
+  startedFor?: { mailboxId: string | null };
+}
+
+/** The mailbox a sign-in was started for is gone, or another one stands at its address: nothing was written. */
+export class StartedForAnother extends Error {
+  constructor() {
+    super("the mailbox this sign-in was started for is no longer the one connected");
+    this.name = "StartedForAnother";
+  }
 }
 
 /** Rolls back a device connect and lets the poll route return its normal expired result. */
@@ -644,7 +673,31 @@ export interface UpdateMailboxOptions {
   probe: MailboxProbe;
   /** As on {@link CreateMailboxOptions.smtpProbe}: optional, and injected by the hosted routes. */
   smtpProbe?: SmtpProbe;
+  /**
+   * The hosted edit: a new incoming password is the outgoing one too where the mailbox keeps one password for both
+   * servers (heard only beside both probes), and any password it carries rests on {@link PasswordBasis}. Without it an
+   * edit changes what it names and no more.
+   */
+  sendingToo?: true;
 }
+
+type CredentialRow = typeof mailboxCredentials.$inferSelect;
+/**
+ * What a hosted password change rests on, as one statement read it before anything else: the credentials as stored, the
+ * servers to dial, the sign-out stamp. Compared again under the row lock; a mailbox that moved is left as it is.
+ */
+interface PasswordBasis {
+  stored: Partial<Record<ProbeTransport, CredentialRow>>;
+  servers: Record<ProbeTransport, Record<string, unknown> | null>;
+  signedOutAt: Date | null;
+}
+
+/** The edit gives a new incoming password, at most with its login, and says nothing of either server. */
+const namesPasswordAlone = ({ imap, smtp }: UpdateMailboxBody): boolean => smtp === undefined && Boolean(imap?.pass)
+  && Object.entries(imap!).every(([key, value]) => value === undefined || key === "pass" || key === "user");
+
+const sameCredential = (a: CredentialRow | undefined, b: CredentialRow | undefined): boolean =>
+  a?.secretEnc === b?.secretEnc && a?.keyVersion === b?.keyVersion && stableJson(a?.meta ?? null) === stableJson(b?.meta ?? null);
 
 /**
  * The refusal, per taxonomy member. FOUR DISTINCT SENTENCES, because a mistyped host and a wrong
@@ -1311,7 +1364,9 @@ export class MailboxService {
       const now = ctx.now();
       const facts = await this.factsFor(ctx, now, rows.map((r) => r.id), db);
       const firstRead = opts.firstRead ? await readFirstReadCounts(ctx, db, rows, now, opts.firstRead) : null;
-      return { rows, facts, counts, now, firstRead };
+      // Read only while a mailbox still has the question: once each is answered a poll asks nothing more.
+      const ownName = rows.some(asksForName) ? await profileNameOf(bridgeTx(db), ctx) : null;
+      return { rows, facts, counts, now, firstRead, ownName };
     };
     // A hosted pool binds the roster once and can send the binding with its first read.
     const roster = onServerPool(ctx.db)
@@ -1320,7 +1375,7 @@ export class MailboxService {
       )
       : await readRoster(ctx.db);
     if (roster === null) return [];
-    const { rows, facts, counts, now, firstRead } = roster;
+    const { rows, facts, counts, now, firstRead, ownName } = roster;
     const out: (MailboxDTO & FirstReadProjection)[] = [];
     for (const m of rows) {
       /* `?? 0` and not `map.get(id)` bare: a mailbox holding no mail produces NO GROUP ROW, so
@@ -1328,7 +1383,7 @@ export class MailboxService {
          field, which on this wire means "nobody asked" about a mailbox somebody did ask
          about. An empty mailbox has an answer and it is zero. */
       const dto = await this.toDTO(ctx, m, counts ? counts.get(m.id) ?? 0 : undefined,
-        { now, facts: facts.get(m.id) ?? NO_FACTS });
+        { now, facts: facts.get(m.id) ?? NO_FACTS, ownName });
       out.push(firstRead && m.status !== "disabled"
         ? { ...dto, firstReadCounts: firstRead.get(m.id) ?? { imported: 0, screened: 0, history: 0 } }
         : dto);
@@ -1677,6 +1732,7 @@ export class MailboxService {
   async create(
     ctx: ServiceContext, body: CreateMailboxBody, opts: CreateMailboxOptions,
   ): Promise<MailboxDTO> {
+    body = validatedDisplayName(body);
     // Connect a mailbox: insert the row, envelope-encrypt the password(s) per transport; `meta`
     // carries only non-secret params. The limit gate and the insert are ONE transaction, in this
     // order: `assertMayAddMailbox` takes `FOR UPDATE` on the account row before counting, so two
@@ -1808,7 +1864,7 @@ export class MailboxService {
         accountId: ctx.accountId,
         provider: body.provider,
         address,
-        displayName: body.displayName ?? await signUpNameFor(tx, ctx, address),
+        ...await startingName(tx, ctx, address, body.displayName),
         authKind,
         organizerRole: "reader",
         organizeConsentedAt: null,
@@ -1883,6 +1939,7 @@ export class MailboxService {
   async connectOAuth(
     ctx: ServiceContext, input: ConnectOAuthMailboxInput, opts: ConnectOAuthOptions,
   ): Promise<ConnectOAuthResult> {
+    input = validatedDisplayName(input);
     // Connect or reconnect an OAuth2 mailbox — the write end of the consent ceremony. Neither `POST
     // /mailboxes` nor `PATCH` can serve this: nobody typed the address (it comes from the
     // `id_token`'s `preferred_username`, so this method resolves the row itself), and a reconnect
@@ -1980,7 +2037,7 @@ export class MailboxService {
       if (grantDeadline !== undefined) {
         await holdLiveSession(tx, ctx);
         assertDeviceGrantDeadline();
-      }
+      } else if (opts.startedFor) await holdLiveSession(tx, ctx);
       const [existing] = await dialect(ctx.db).forUpdate(tx.select().from(mailboxes)
         .where(and(
           eq(mailboxes.accountId, ctx.accountId),
@@ -1988,6 +2045,8 @@ export class MailboxService {
           sql`${mailboxes.status} <> 'disabled'`,
         ))
         .limit(1));
+      const wanted = opts.startedFor?.mailboxId ?? null;
+      if (wanted !== null && existing?.id !== wanted) throw new StartedForAnother();
 
       if (existing) {
         const row = existing as MailboxRow;
@@ -2004,7 +2063,7 @@ export class MailboxService {
         await tx.update(mailboxes).set({
           status: "connected",
           authKind: "oauth",
-          ...(input.displayName !== undefined ? { displayName: input.displayName ?? null } : {}),
+          ...(input.displayName !== undefined ? { displayName: input.displayName, senderNameDecidedAt: ctx.now() } : {}),
           errorCode: null, errorDetail: null, failedAt: null, retryCount: 0, retryAfter: null,
           ...(row.syncBlockedReason === "organizer_folders_unavailable" || row.organizerFolderBlockSince !== null
             ? {} : { syncBlockedReason: null, syncBlockedSince: null }),
@@ -2044,7 +2103,7 @@ export class MailboxService {
         accountId: ctx.accountId,
         provider: input.provider,
         address,
-        displayName: input.displayName ?? await signUpNameFor(tx, ctx, address),
+        ...await startingName(tx, ctx, address, input.displayName),
         authKind: "oauth",
         organizerRole: "reader",
         organizeConsentedAt: null,
@@ -2088,10 +2147,19 @@ export class MailboxService {
       );
     }
 
+    /* A HOSTED PASSWORD CHANGE rests on one read made before anything else: it decides whether the password is for
+       sending too, it is what is dialled, and it is what the write is compared with under the row lock. */
+    const basis = opts?.sendingToo === true && (patch.imap?.pass || patch.smtp?.pass)
+      ? await this.passwordBasis(asTx(ctx), ctx, id) : null;
+    if (basis && opts?.smtpProbe && namesPasswordAlone(patch) && await this.keepsOnePassword(basis, kp)) {
+      const sameUser = patch.imap!.user !== undefined && basis.servers.smtp?.user === basis.servers.imap?.user;
+      patch = { ...patch, smtp: { pass: patch.imap!.pass!, ...(sameUser ? { user: patch.imap!.user } : {}) } };
+    }
+
     /* THE SIGN-OUT STAMP AS THIS WRITE FOUND IT, read before anything dials. The probes below
        spend seconds on somebody's mail server, and a sign-out can run to completion inside that
        window; `upsertCredOn` re-reads this value under the row lock and refuses when it moved. */
-    const signedOutBefore = (patch.imap?.pass || patch.smtp?.pass)
+    const signedOutBefore = basis ? basis.signedOutAt : (patch.imap?.pass || patch.smtp?.pass)
       ? (await this.signedOutAtOf(ctx, id)) ?? null
       : null;
 
@@ -2106,13 +2174,13 @@ export class MailboxService {
      * never a wrong write.
      */
     const merged = patch.imap?.pass
-      ? await this.probedImapMeta(ctx, id, patch, opts)
+      ? await this.probedImapMeta(ctx, id, patch, opts, basis?.servers.imap)
       : undefined;
 
     // The SMTP sibling, before the transaction for the same two reasons — and only when the
     // host injected a prober; without one the write below stores the plain patch, as ever.
     const mergedSmtp = patch.smtp?.pass && opts?.smtpProbe
-      ? await this.probedSmtpMeta(ctx, id, patch, opts.smtpProbe)
+      ? await this.probedSmtpMeta(ctx, id, patch, opts.smtpProbe, basis?.servers.smtp)
       : undefined;
 
     // The access verdict, read BEFORE the transaction: answering it may be a network hop, and a
@@ -2126,6 +2194,8 @@ export class MailboxService {
       // unless the body could re-enable the mailbox, the gate's one way in (see `lockAccountRow`).
       await lockAccountRow(tx as LedgerTx, dialect(ctx.db), ctx.accountId,
         patch.status !== undefined && patch.status !== "disabled" ? "update" : "share");
+      // The probes can outlast the session that asked: ended meanwhile, it writes nothing.
+      if (basis) await holdLiveSession(tx, ctx);
       // The rule-key lock before the mailbox row, every rules writer's order; unconditional, so the
       // census can match it to the leave's belt ask below.
       await lockAccountRuleKeys(bridgeTx(tx), ctx.accountId);
@@ -2141,7 +2211,10 @@ export class MailboxService {
       const current = await this.ownedRowOn(tx, ctx, id, { forUpdate: true }); // 404 if not owned
 
       const set: Partial<MailboxRow> = {};
-      if ("displayName" in patch) set.displayName = patch.displayName ?? null;
+      if ("displayName" in patch) {
+        set.displayName = patch.displayName ?? null;
+        set.senderNameDecidedAt = ctx.now();
+      }
       if (patch.status) set.status = patch.status;
       const editsMailbox = "displayName" in patch || Boolean(patch.status || patch.imap?.pass || patch.smtp?.pass);
       const resetsRetry = editsMailbox && (current.status === "error" || current.retryAfter !== null);
@@ -2189,6 +2262,11 @@ export class MailboxService {
       }
       // The locked read decides: a row read as a password mailbox before the dial may be OAuth now.
       refuseOAuthPassword(current, patch);
+      if (basis) {
+        await fenceSignedOutMailbox(tx, dialect(ctx.db), id, { row: "already-there", signedOutAt: basis.signedOutAt });
+        const now = await this.passwordBasis(tx, ctx, id);
+        for (const leg of ["imap", "smtp"] as const) if (!sameCredential(basis.stored[leg], now?.stored[leg])) throw configMoved(leg);
+      }
 
       /**
        * The merge is RE-DERIVED under the lock before it is written. The probe ran outside this
@@ -2513,6 +2591,27 @@ export class MailboxService {
     await asTx(ctx).update(mailboxes)
       .set({ inboundQuietDismissedAt: ctx.now() })
       .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
+    return this.toDTO(ctx, await this.ownedRow(ctx, id));
+  }
+
+  /**
+   * The answer to a new letter's one question, "Send as …?", over a mailbox nobody was asked about: yes or no, and no
+   * name ever rides it. The one name a yes writes is the person's own as this server has it, the name it offered, so the
+   * answer needs no second factor. A name or a decision that came first stands: the statement itself names the row
+   * still open, and the reply says how it is.
+   */
+  async answerSenderName(ctx: ServiceContext, id: string, body: { use?: unknown }): Promise<MailboxDTO> {
+    if (typeof body?.use !== "boolean") throw new ServiceError("validation_failed", 400, "use must be true or false");
+    await this.ownedRow(ctx, id); // 404 if not owned
+    await asTx(ctx).transaction(async (tx) => {
+      const displayName = body.use ? await profileNameOf(tx, ctx) : null;
+      if (body.use && displayName === null) throw new ServiceError("conflict", 409, "there is no name to use");
+      await tx.update(mailboxes).set({ displayName, senderNameDecidedAt: ctx.now() })
+        .where(and(
+          eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId),
+          isNull(mailboxes.displayName), isNull(mailboxes.senderNameDecidedAt), ne(mailboxes.status, "disabled"),
+        ));
+    });
     return this.toDTO(ctx, await this.ownedRow(ctx, id));
   }
 
@@ -3226,8 +3325,36 @@ export class MailboxService {
     return answer;
   }
 
+  /** {@link PasswordBasis} as it stands now; null for a mailbox this account does not own. */
+  private async passwordBasis(on: Tx, ctx: ServiceContext, id: string): Promise<PasswordBasis | null> {
+    const rows = await on.select({ credential: mailboxCredentials, signedOutAt: mailboxes.signedOutAt, kept: mailboxes.signedOutMeta })
+      .from(mailboxes).leftJoin(mailboxCredentials, eq(mailboxCredentials.mailboxId, mailboxes.id))
+      .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
+    if (!rows[0]) return null;
+    const { signedOutAt, kept } = rows[0];
+    const of = (leg: ProbeTransport) => rows.find((r) => r.credential?.transport === leg)?.credential ?? undefined;
+    const stored = { imap: of("imap"), smtp: of("smtp") };
+    const server = (leg: ProbeTransport): Record<string, unknown> | null => {
+      const at = stored[leg] ? stored[leg].meta : signedOutTransportMeta(kept, leg);
+      return at ? { ...at } : null;
+    };
+    return { stored, servers: { imap: server("imap"), smtp: server("smtp") }, signedOutAt };
+  }
+
+  /**
+   * Whether this mailbox keeps ONE password for receiving and sending, as a connect stores it: both rows hold the same
+   * secret. Not where the outgoing one is its own, cannot be read, or belongs to a server reached by a consent or a
+   * trusted certificate, which each new password has to claim for itself.
+   */
+  private async keepsOnePassword({ stored: { imap, smtp }, servers }: PasswordBasis, kp: KeyProvider): Promise<boolean> {
+    if (!imap || !smtp || servers.smtp?.insecureConsent === true || servers.smtp?.tlsPin) return false;
+    const [a, b] = await Promise.all([imap, smtp].map((r) =>
+      decryptCredential(kp, r as Parameters<typeof decryptCredential>[1]).catch(() => null)));
+    return a !== null && a === b;
+  }
+
   private async probedImapMeta(
-    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, opts?: UpdateMailboxOptions,
+    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, opts?: UpdateMailboxOptions, base?: Record<string, unknown> | null,
   ): Promise<ProbedMeta> {
     // Resolve the config a credential rotation will be STORED with, having just proved it works.
     // Returns the merged non-secret `meta`; throws on any refusal. The MERGE is the point, not a
@@ -3258,7 +3385,8 @@ export class MailboxService {
     const effectiveStatus = patch.status ?? current.status;
     if (effectiveStatus === "disabled") throw mailboxDisabled();
 
-    const stored = await this.mergeBaseOn(asTx(ctx), id, "imap");
+    // `base`: what the caller decided on, which is then the one configuration this may dial.
+    const stored = base !== undefined ? base : await this.mergeBaseOn(asTx(ctx), id, "imap");
 
     const merged = mergedTransportMeta(stored, patch.imap, undefined, "imap");
 
@@ -3300,7 +3428,7 @@ export class MailboxService {
   }
 
   private async probedSmtpMeta(
-    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, smtpProbe: SmtpProbe,
+    ctx: ServiceContext, id: string, patch: UpdateMailboxBody, smtpProbe: SmtpProbe, base?: Record<string, unknown> | null,
   ): Promise<ProbedMeta & { maxMessageBytes: number | null }> {
     // The SMTP sibling of {@link probedImapMeta}: merge the patch over the stored `smtp` meta,
     // dial the merged config, and return the merge with the PROVEN port/TLS mode applied. Same
@@ -3312,7 +3440,7 @@ export class MailboxService {
     const effectiveStatus = patch.status ?? current.status;
     if (effectiveStatus === "disabled") throw mailboxDisabled();
 
-    const stored = await this.mergeBaseOn(asTx(ctx), id, "smtp");
+    const stored = base !== undefined ? base : await this.mergeBaseOn(asTx(ctx), id, "smtp");
 
     const merged = mergedTransportMeta(stored, patch.smtp, undefined, "smtp");
 
@@ -3495,7 +3623,7 @@ export class MailboxService {
 
   private async toDTO(
     ctx: ServiceContext, m: MailboxRow, messageCount?: number,
-    given?: { now: Date; facts: MailboxFacts },
+    given?: { now: Date; facts: MailboxFacts; ownName?: string | null },
   ): Promise<MailboxDTO> {
     // MailboxDTO — identity + lifecycle + a per-folder sync summary. NEVER credentials.
     //
@@ -3570,6 +3698,8 @@ export class MailboxService {
       // surfaces read the one set the router and the rule refusal read rather than re-deriving it.
       addressIsOwn: mailboxCountsAsOwn(m),
       displayName: m.displayName,
+      ...(given?.ownName && asksForName(m) ? { senderNameOffer: given.ownName } : {}),
+      ...(m.senderNameDecidedAt ? { senderNameDecidedAt: m.senderNameDecidedAt.toISOString() } : {}),
       status: m.status as MailboxDTO["status"],
       authKind: m.authKind as MailboxDTO["authKind"],
       lastSyncAt: m.lastSyncAt ? m.lastSyncAt.toISOString() : null,

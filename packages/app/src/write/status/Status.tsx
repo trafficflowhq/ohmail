@@ -29,6 +29,7 @@ const NO_RETRY = new Set([
   "send_login_refused",
   "send_refused_by_server",
   "draft_changed",
+  "sender_name_changed",
   "validation_failed",
   "from_mailbox_unconfirmed",
   "bcc_unsupported",

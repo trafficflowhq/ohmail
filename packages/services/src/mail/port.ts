@@ -35,12 +35,14 @@ export interface SendOptions {
  * declining to send, and the caller should treat it as "the user is fine, we chose
  * not to mail". `failed.retryable` classifies the provider error for LOGGING and
  * for a future queue; nothing in beta acts on it (see the failure-mode note in
- * `mail-service.ts`).
+ * `mail-service.ts`). `failed.refused` is the provider's own no: it took nothing. A
+ * failure without it may have been taken (a lost answer, a fault after the hand-over),
+ * so a caller that must not send twice counts it as sent.
  */
 export type MailSendResult =
   | { status: "sent"; providerId: string | null }
   | { status: "skipped"; reason: SkipReason }
-  | { status: "failed"; retryable: boolean; error: string };
+  | { status: "failed"; retryable: boolean; error: string; refused?: true };
 
 export type SkipReason =
   /** The per-recipient limiter refused it (`MailService`). */

@@ -80,6 +80,7 @@ async function engineServing(shape: InviteShape): Promise<OhmailEngine> {
 const noChange = () => undefined;
 
 async function openInDesktop(shape: InviteShape): Promise<HTMLElement> {
+  shell.__TAURI_INTERNALS__ = { invoke: shellHolding(shape.parts) };
   const engine = await engineServing(shape);
   const props: DesktopFrameProps = {
     engine, status: { state: "serving", mode: "local" }, session: "live", sessionRefused: false,
@@ -96,6 +97,23 @@ async function openInDesktop(shape: InviteShape): Promise<HTMLElement> {
     <EngineProvider demo={false} engine={engine}><DesktopFrame {...props} /></EngineProvider>
   </ToastHost></ThemeProvider></DesktopLocale>);
   return screen.findByRole("region", { name: "Open message" });
+}
+
+/**
+ * The shell as it answers (`attachment_preview.rs#stage_preview`): it fetches the part itself and holds it under a token,
+ * a text comes with the answer, any other file is read out of the hold.
+ */
+function shellHolding(parts: InviteShape["parts"]) {
+  return async (command: string, payload?: Record<string, unknown>): Promise<unknown> => {
+    const id = payload?.attachmentId ?? payload?.token;
+    const part = parts.find((one) => one.id === id);
+    if (!part) return null;
+    const bytes = Buffer.from(part.bytes);
+    if (command === "read_attachment_preview") return [...bytes];
+    if (command !== "stage_attachment_preview") return null;
+    const held = { token: part.id, size: bytes.length };
+    return part.contentType.startsWith("text/") ? { ...held, text64: bytes.toString("base64") } : held;
+  };
 }
 
 beforeEach(() => {

@@ -141,6 +141,7 @@ function useMailboxAsk(c: JoinCeremony): { ask: ConnectAsk; door: ReturnType<typ
   const ask: ConnectAsk = {
     purpose: { kind: "join" },
     kept: c.mailboxForm,
+    sender: { own: c.displayName, mailboxes: [] },
     guard,
     onDone: (result) => {
       if (result.kind !== "connected") return;

@@ -161,6 +161,8 @@ export const ICS_PARSE_MAX_CHARS = 512 * 1024;
  */
 const SUMMARY_MAX = 1000;
 const LOCATION_MAX = 1000;
+/** DESCRIPTION: the notes field's own limit (the store's `CALENDAR_WRITE_LIMITS.notesChars`), so a folded tail survives. */
+const NOTES_MAX = 32_000;
 /** Each person's CN. */
 const NAME_MAX = 200;
 /** The label of a TZID that does not resolve. */
@@ -1018,7 +1020,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
         if (location === null) location = drawnTextValue(line.value, LOCATION_MAX);
         break;
       case "DESCRIPTION":
-        if (description === null) description = drawnTextValue(line.value, LOCATION_MAX);
+        if (description === null) description = drawnTextValue(line.value, NOTES_MAX);
         break;
       case "DTSTART":
         if (start === null) start = parseIcsDate(line.value, line.params.get("TZID") ?? null, line.params.get("VALUE") ?? null);

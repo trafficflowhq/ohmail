@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.31" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Mending a mailbox whose password is refused</li>
+          <li>A letter that comes back names the right day after midnight</li>
+          <li>Your name on the mail you send</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.30" date="2026-12-26">
       <description>
         <ul>
@@ -113,17 +122,6 @@
         <ul>
           <li>The desktop and phone apps start with less to load</li>
           <li>The Screener opens sooner while a large mailbox is imported</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.26" date="2026-12-26">
-      <description>
-        <ul>
-          <li>Calendar times stay right in series, imported files and other time zones</li>
-          <li>Letters with unusual characters or parts can be read</li>
-          <li>Files with long or unusual names open and save</li>
-          <li>Search finds older letters and near matches again</li>
-          <li>Screen readers hear more, and the keyboard stays where you are</li>
         </ul>
       </description>
     </release>

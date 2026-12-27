@@ -224,6 +224,8 @@ export interface AlertsConfig {
    */
   parkedAccounts?: EvaluateOptions["parkedAccounts"];
   accountsAtCap?: EvaluateOptions["accountsAtCap"];
+  /** The paying accounts with a mailbox refused at sign-in, on the same terms. */
+  refusedSignIns?: EvaluateOptions["refusedSignIns"];
   /**
    * The billing plane's own failures (`POST /v1/ops`), read once per pass through the host's
    * entitlements client. `null` states that this host reads no plane (a self-hosted server); absent

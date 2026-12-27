@@ -132,6 +132,7 @@ async function compose(page, visit) {
     await route(page, "compose");
     await shown(page, ".oh-composer-foot");
     await shown(page, '.write-verbs button[data-id="send"]');
+    await shown(page, ".oh-recipients-ask button");
   });
   await visit("recipients", async () => {
     const input = page.locator('.oh-recipients-line[data-line="people"] input').first();
@@ -452,5 +453,13 @@ export async function tour(page, visit, { state, surface, origin }) {
   await settings(page, visit, false, visited);
   await calendar(page, visit);
   await settings(page, visit, true, visited);
+  if (surface === "web")
+    await visit("mailbox-name", async () => {
+      await route(page, "first-run/add");
+      await page.getByText(/^(Other|Andere) \(IMAP\)$/).click();
+      await page.getByRole("textbox", { name: /^(Your name|Dein Name)$/ }).waitFor();
+      await page.locator('.mbx-connect-form button[type="submit"]').scrollIntoViewIfNeeded();
+      await page.locator(".oh-page-body").evaluate((body) => body.scrollTo(0, body.scrollHeight));
+    });
   await compose(page, visit);
 }

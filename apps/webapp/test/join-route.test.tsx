@@ -256,6 +256,7 @@ describe("the join's mailbox step: the one connect form under the wizard", () =>
     expect(posts().map((s) => s.body)).toEqual([{
       provider: "fastmail",
       address: ADDRESS,
+      displayName: "Pat",
       imap: { host: FASTMAIL.imap.host, port: FASTMAIL.imap.port, secure: FASTMAIL.imap.secure, user: ADDRESS, pass: PASSWORD },
       smtp: { host: FASTMAIL.smtp.host, port: FASTMAIL.smtp.port, secure: FASTMAIL.smtp.secure, user: ADDRESS, pass: PASSWORD },
     }]);

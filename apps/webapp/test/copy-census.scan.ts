@@ -607,7 +607,7 @@ function mountedNamespaces(repo: string, mounted: MountedReader): Set<string | n
       "useShellCompose(inputs.composer)");
     source(`${app}/mail/ground/writing-inputs.ts`, "const t = useCatalogue();",
       "const composer: ShellComposeInput = { engine, reader, t,",
-      "return { composer, engine, scope, replyTo, facts, lists, t };",
+      "return { composer, engine, scope, replyTo, facts, lists, senderNames, t };",
       "return useMemo(() => catalogueOver(textOf), [textOf]);",
       "const textOf = useTextLookup();",
       "textOf(key.slice(0, dot))(key.slice(dot + 1), values as never)");

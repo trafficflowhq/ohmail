@@ -32,10 +32,24 @@ export function browserOnlineNow(): boolean {
   }
 }
 
+/**
+ * Back can restore a cached tab with no `online` event, so the store also watches `pageshow`
+ * and lets the store snapshot the network again. Kept private: the public subscriber must
+ * never hear a made-up network event.
+ */
+function subscribeOnlineSnapshot(changed: () => void): () => void {
+  const dropNetwork = subscribeBrowserNetwork(changed);
+  globalThis.addEventListener("pageshow", changed);
+  return () => {
+    globalThis.removeEventListener("pageshow", changed);
+    dropNetwork();
+  };
+}
+
 export function useBrowserOnline(): boolean {
   const network = useContext(NetworkContext);
   return useSyncExternalStore(
-    network?.subscribe ?? subscribeBrowserNetwork,
+    network?.subscribe ?? subscribeOnlineSnapshot,
     network?.read ?? browserOnlineNow,
     () => true,
   );

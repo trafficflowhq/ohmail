@@ -63,7 +63,7 @@ import {
   cloudNoticeDue, copyRemovedBy, sessionOf, sessionReaders, signInCauseOf, waitForSessionMove, type CloudSessionWire,
 } from "./cloud-session.js";
 import { DoorChooser, focusFirstControl } from "./DoorChooser.js";
-import { readMirrorFreshness } from "./DesktopMailboxes.js";
+import { readMirrorFreshness } from "./mirror-readings.js";
 import { readMailboxFacts } from "./local-mailbox-facts.js";
 import { GateNotice } from "./GateNotice.js";
 import { DOOR_COPY, keyringSentence, machineWord } from "./door-copy.js";

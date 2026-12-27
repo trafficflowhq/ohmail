@@ -100,18 +100,21 @@ export interface RefusalCopyOptions {
   manual?: boolean;
 }
 
+/** The catalogue's sentence for a refusal, in the reader's language; `null` for one it has no words for. */
+export function refusalInWords(err: unknown, opts: RefusalCopyOptions = {}): string | null {
+  const e = (typeof err === "object" && err !== null ? err : {}) as { code?: unknown; details?: unknown };
+  const code = str(e.code);
+  if (code === undefined || !SERVER_REFUSAL_CODES.has(code)) return null;
+  const d = (typeof e.details === "object" && e.details !== null ? e.details : {}) as Details;
+  const line = code === "mailbox_probe_failed" ? probeLine(d, opts) : TABLE[code]!(d);
+  return line === null ? null : activeTranslator("mailboxes")?.(line.key, line.values) || null;
+}
+
 /**
  * The sentence for a refusal: the catalogue's in the reader's language for a code the table reads,
  * else the server's own; `null` when the error carries no sentence at all.
  */
 export function refusalCopy(err: unknown, opts: RefusalCopyOptions = {}): string | null {
   if (typeof err !== "object" || err === null) return null;
-  const e = err as { code?: unknown; message?: unknown; details?: unknown };
-  const said = str(e.message) ?? null;
-  const code = str(e.code);
-  if (code === undefined || !SERVER_REFUSAL_CODES.has(code)) return said;
-  const d = (typeof e.details === "object" && e.details !== null ? e.details : {}) as Details;
-  const line = code === "mailbox_probe_failed" ? probeLine(d, opts) : TABLE[code]!(d);
-  if (line === null) return said;
-  return activeTranslator("mailboxes")?.(line.key, line.values) || said;
+  return refusalInWords(err, opts) ?? str((err as { message?: unknown }).message) ?? null;
 }

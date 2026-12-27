@@ -284,6 +284,19 @@ export const mailboxRoutes: Route[] = [
   },
   {
     method: "POST",
+    pattern: "/mailboxes/:id/sender-name",
+    relay: true,
+    // No step-up: the request says yes or no, and the one name a yes writes is the person's own as the server has it
+    // (`answerSenderName`). Any other name is the PATCH above, which asks for the factor.
+    cost: "work",
+    replay: "state",
+    handler: async (req, deps, params) => {
+      const body = await readBody<{ use?: unknown }>(req);
+      return jsonResponse(await mailbox(deps).answerSenderName(serviceContext(deps, req), params.id!, body));
+    },
+  },
+  {
+    method: "POST",
     pattern: "/mailboxes/:id/organizer-notice/dismiss",
     relay: true,
     // `work`, and no step-up — the `inbound-quiet/dismiss` precedent: one timestamp on the
@@ -622,6 +635,7 @@ export const mailboxRoutes: Route[] = [
       const dto = await mailbox(deps).update(serviceContext(deps, req), params.id!, body, {
         probe: makeImapProbe(deps),
         smtpProbe: makeSmtpProbe(deps),
+        ...(deps.services?.passwordCoversSending ? { sendingToo: true as const } : {}),
       });
       return jsonResponse(dto);
     },

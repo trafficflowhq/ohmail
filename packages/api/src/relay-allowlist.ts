@@ -196,6 +196,7 @@ export const RELAY_ALLOWLIST: readonly RelaySpec[] = [
   { method: "POST", pattern: "/mailboxes/:id/profile-import/replace" },
   { method: "POST", pattern: "/mailboxes/:id/release" },
   { method: "POST", pattern: "/mailboxes/:id/resync" },
+  { method: "POST", pattern: "/mailboxes/:id/sender-name" },
   { method: "POST", pattern: "/mailboxes/oauth/microsoft/complete" },
   { method: "POST", pattern: "/mailboxes/oauth/microsoft/device/poll" },
   { method: "POST", pattern: "/mailboxes/oauth/microsoft/device/start" },

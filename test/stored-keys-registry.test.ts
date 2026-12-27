@@ -347,7 +347,6 @@ function protocolPositions(file: string, raw: string): ReadonlySet<number> {
             owners: [
               '`${path}?${RECONNECT_HINT}=${key}`',
               "url.searchParams.delete(RECONNECT_HINT)",
-              "url.searchParams.get(RECONNECT_HINT)",
             ],
           }
         : undefined;

@@ -240,6 +240,10 @@ export interface MailboxDTO {
     provider: string;
     address: string;
     displayName: string | null;
+    /** The person's own name, where this mailbox sends none and nobody was ever asked: a new letter may offer it once. */
+    senderNameOffer?: string;
+    /** When a person last decided this mailbox's sender name, none included. Absent: nobody did, or an older server. */
+    senderNameDecidedAt?: string;
     status: string;
     lastSyncAt: string | null;
     inboxCheckedAt?: string | null;
@@ -414,7 +418,7 @@ export const auth: {
 export interface CreateMailboxBody {
     provider: string;
     address: string;
-    displayName?: string;
+    displayName?: string | null;
     imap: {
         host: string;
         port?: number;

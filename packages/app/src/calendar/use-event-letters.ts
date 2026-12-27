@@ -49,11 +49,10 @@ export function useCalendarLetter(id: string | undefined, mailboxId: string | un
   const mirror = usePresentedMirror();
   const openLetter = useOpenCalendarLetter();
   if (id === undefined || host.capabilities.products !== "both") return undefined;
-  const letter = mirror
-    ?.list<MessageDTO>("message")
-    .find((message) => message.id === id && message.mailboxId === mailboxId);
-  const open = letter && !isProtected(letter) ? openLetter(letter) : undefined;
-  return open && letter ? { subject: letter.subject, open } : undefined;
+  const letter = mirror?.get<MessageDTO>("message", id);
+  if (!letter || letter.mailboxId !== mailboxId) return undefined;
+  const open = !isProtected(letter) ? openLetter(letter) : undefined;
+  return open ? { subject: letter.subject, open } : undefined;
 }
 
 /** The way to a letter by its id, or nothing where it is not here. */
@@ -61,7 +60,7 @@ export function useLetterWay() {
   const mirror = usePresentedMirror();
   const openLetter = useOpenCalendarLetter();
   return (id: string) => {
-    const letter = mirror?.list<MessageDTO>("message").find((message) => message.id === id);
+    const letter = mirror?.get<MessageDTO>("message", id);
     return letter && openLetter(letter);
   };
 }

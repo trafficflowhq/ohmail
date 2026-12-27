@@ -6,6 +6,7 @@ import {
   noteContextPress,
 } from "../../base/Overlays/menu-place.js";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
+import { rowOpenKey } from "../../base/row-open-key.js";
 import type { RowProps } from "./Row.js";
 
 /** Capture handlers for a list's touch hold. */
@@ -111,12 +112,8 @@ export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
       openKeyMenu(event);
       return;
     }
-    // Shift Space scrolls the list: leave it to the browser, do not open the row.
-    if (event.key === " " && event.shiftKey) return;
-    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
-    event.preventDefault();
-    // A held key is one press: its repeats open nothing again.
-    if (press && !event.repeat) (props.onKeyboardOpen ?? press)();
+    // One press opens the row: not a repeat, not a composing key, not Shift Space.
+    if (rowOpenKey(event) && press) (props.onKeyboardOpen ?? press)();
   };
   return { menu, key, openKeyMenu, captureSelection };
 }

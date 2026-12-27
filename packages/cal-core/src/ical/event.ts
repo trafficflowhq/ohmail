@@ -119,7 +119,8 @@ const moment = (p: Property | null): Instant | null => {
 };
 const upper = (p: Property, name: string): string | null => {
   const v = paramOf(p, name);
-  return v === null ? null : v.toUpperCase();
+  // The word may arrive with spaces around it; the line itself stays as written.
+  return v === null ? null : v.trim().toUpperCase();
 };
 /** Nobody: the list of an invitee who delegates to no one and for no one, one for every invitee and never changed. */
 const NOBODY: readonly string[] = Object.freeze([]);
@@ -171,8 +172,7 @@ function alarmOf(c: Component): Alarm {
   if (p !== null) {
     const at = timeOf(p);
     const duration = parseDuration(p.value);
-    // The word may arrive with spaces around it; the line itself stays as written.
-    const related = (upper(p, "RELATED") ?? "").trim();
+    const related = upper(p, "RELATED") ?? "";
     if (duration !== null) trigger = { kind: "relative", duration, to: related === "END" ? "END" : "START" };
     else if (at !== null && at.kind === "instant") trigger = { kind: "absolute", at };
   }
@@ -180,16 +180,19 @@ function alarmOf(c: Component): Alarm {
 }
 
 function addedOf(p: Property): AddedDate[] {
-  // The word may arrive with spaces around it; the line itself stays as written.
-  const value = paramOf(p, "VALUE") ?? "";
-  if (value.trim().toUpperCase() !== "PERIOD") return timesOf(p).map((start) => ({ start, end: null, duration: null }));
+  // The word may arrive with spaces around it; the line itself stays as written. A line with no word
+  // but a slash in its value is a period list too.
+  const value = (paramOf(p, "VALUE") ?? "").trim().toUpperCase();
+  if (value !== "PERIOD" && !(value === "" && p.value.includes("/")))
+    return timesOf(p).map((start) => ({ start, end: null, duration: null }));
   const tzid = paramOf(p, "TZID");
   const at = (x: { wall: Wall; utc: boolean }): EventTime =>
     x.utc ? { kind: "instant", epochMs: wallSeconds(x.wall) * MS_PER_SECOND } : tzid ? { kind: "zoned", wall: x.wall, tzid } : { kind: "floating", wall: x.wall };
+  const fallbackParams: readonly Param[] = tzid !== null && tzid !== undefined ? [makeParam("TZID", [tzid])] : [];
   return p.value.split(",").flatMap((v) => {
     const period = parsePeriod(v.trim());
     if (period !== null) return [{ start: at(period.start), end: period.end === null ? null : at(period.end), duration: period.duration }];
-    const start = timeOf({ ...p, value: v });
+    const start = timeOf({ ...p, params: fallbackParams, value: v });
     return start === null ? [] : [{ start, end: null, duration: null }];
   });
 }

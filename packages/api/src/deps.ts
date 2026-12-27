@@ -248,6 +248,12 @@ export interface ApiServices {
   /** See {@link ImapAdmissionPort}. */
   imapAdmission: ImapAdmissionPort;
   /**
+   * The mailbox edit exchanges the password for sending too, where the mailbox keeps one for both servers
+   * (`UpdateMailboxOptions.sendingToo`). Said by the servers; a desktop's engine leaves it out, because its own
+   * presses recover receiving alone while a submission server refuses.
+   */
+  passwordCoversSending?: true;
+  /**
    * The SMTP dial the connect-time SMTP probe uses. OPTIONAL with a real default
    * (`verifySmtpLogin`, on the TLS floor) — injected by the test harness so a route test never
    * opens a submission socket, the same way `ImapAdapter.prototype.connect` is spied for the
@@ -1016,6 +1022,13 @@ export interface ApiDeps {
    * and nobody when it is absent or not an ISO instant (the pass judges it).
    */
   connectReminderSince?: string | null;
+  /**
+   * The lifecycle pass's mail about a refused mailbox sign-in (`TF_SIGN_IN_MAIL` on the managed host): `log` counts
+   * what `send` would mail and writes nothing; absent or `off` reads nothing. `TF_SIGN_IN_MAIL_SINCE` as written is
+   * its start date: refusals that began at or after it, and nothing when it is absent or not an ISO instant.
+   */
+  signInMail?: "off" | "log" | "send";
+  signInMailSince?: string | null;
   /**
    * How connecting a mailbox ended (cloud 0054), as a port: only the managed host composes it, and
    * only while `TF_CONNECT_ATTEMPTS=record`. Absent, nothing is recorded. `noteConnectAttempt` calls it.

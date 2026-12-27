@@ -360,6 +360,22 @@ describe("opening the mailbox", () => {
     }
   });
 
+  it("hands the engine the name as the form was left, none included: a blank is an answer, not a silence", async () => {
+    const named = async (name: string) => {
+      let seen: Parameters<StartPhoneEngine>[0] | null = null;
+      await openStandaloneMailbox({ ...filled(), name }, {
+        startEngine: async (deps) => { seen = deps; throw new Error("stopped after composing"); },
+        platform: async () => ({ kind: "ready" as const, exec: {}, keks: {} }),
+        machineName: () => "This phone",
+        installId: async () => "install-7",
+      });
+      return (seen as unknown as Parameters<StartPhoneEngine>[0]).displayName;
+    };
+    expect(await named(" Ada   Lovelace ")).toBe("Ada Lovelace");
+    expect(await named("")).toBeNull();
+    expect(await named("   ")).toBeNull();
+  });
+
   it("hands the engine the login, the name and the install id it was given", async () => {
     let seen: Parameters<StartPhoneEngine>[0] | null = null;
     await openStandaloneMailbox(filled(), {

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { NeededField, Shown } from "@ohmail/app-logic/mailboxes/connect/model";
+import type { Shown, WantedField } from "@ohmail/app-logic/mailboxes/connect/model";
 
-/** The blank a press found empty takes the keys, at each such press; the sentence at the press says why. */
+/** The field a press could not go on with takes the keys, at each such press; the sentence at the press says why. */
 export function useWantedKeys<T extends HTMLElement>(
   shown: Shown | null,
-  field: NeededField,
+  field: WantedField,
   own?: RefObject<T | null>,
 ): RefObject<T | null> {
   const made = useRef<T | null>(null);

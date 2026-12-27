@@ -361,6 +361,28 @@ async function decorateHostedGaps(
 }
 
 /**
+ * WHO IS ASKED FOR A SENDER NAME IS THE ACCOUNT'S TO SAY. This store's own read would work an offer out of the local
+ * user's name, so whatever it says is dropped, and the account's offer (`CloudMirror.hostedNameOffers`) stands on a row
+ * that mirrors neither a name nor a decision: an answer given here writes the row before the next refresh.
+ */
+async function decorateHostedNameOffers(res: Response, offers: ReadonlyMap<string, string>): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await res.clone().json();
+  } catch {
+    return res;
+  }
+  const items = (body as { items?: unknown })?.items;
+  if (!Array.isArray(items)) return res;
+  const decorated = items.map((row: { id?: unknown; displayName?: unknown; senderNameDecidedAt?: unknown }) => {
+    const { senderNameOffer: _own, ...rest } = row as Record<string, unknown>;
+    const offer = typeof row.id === "string" && !row.displayName && !row.senderNameDecidedAt ? offers.get(row.id) : undefined;
+    return offer === undefined ? rest : { ...rest, senderNameOffer: offer };
+  });
+  return json({ ...(body as object), items: decorated }, res.status);
+}
+
+/**
  * Put the ACCOUNT's own scan stamp on every row of a Cloud-door `GET /mailboxes` answer
  * (`CloudMirror.hostedSyncs`): the row's `lastSyncAt` is this mirror's pull, not Cloud's check of
  * the mailbox. The key is set on EVERY row, `null` while the map has nothing for it (before the
@@ -2485,8 +2507,9 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
           // its own cadence (`cloud-mirror.ts`), and it travels under a field whose name says so.
           // Absent when the map has nothing for a row — never 0, which would claim an empty account.
           if (req.method === "GET" && path === "/mailboxes") {
+            const named = await decorateHostedNameOffers(answer, liveMirror.hostedNameOffers());
             const counted = await decorateHostedFetching(await decorateHostedFilings(await decorateHostedSyncs(await decorateHostedGaps(
-              await decorateHostedImports(await decorateHostedCounts(answer, liveMirror.hostedCounts()), liveMirror.hostedImports()),
+              await decorateHostedImports(await decorateHostedCounts(named, liveMirror.hostedCounts()), liveMirror.hostedImports()),
               liveMirror.hostedGaps()), liveMirror.hostedSyncs()), liveMirror.hostedFilings()), liveMirror.hostedFetching());
             // AFTER the counts: the overlay is the louder fact and must not be decorated away.
             return await decorateStoreStuck(counted, liveMirror.quarantined(), liveMirror.storeFault());

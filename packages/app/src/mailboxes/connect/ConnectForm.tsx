@@ -6,16 +6,17 @@ import {
 } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
 import { NONE } from "../../host/contract.js";
 import { useDraftLeave } from "../../host/use-draft-leave.js";
-import { useTextLookup } from "../../text/index.js";
+import { useTextLookup, type Text } from "../../text/index.js";
 import type { ConnectFormProps, ConnectSubject } from "./contract.js";
 import type { Drawn } from "./drawn.js";
 import { DeviceSignIn } from "./DeviceSignIn.js";
 import { Credentials, Head } from "./Fields.js";
 import { Acts, Outcome, WaysOut } from "./Lines.js";
 import { ManualSignIn } from "./ManualSignIn.js";
+import { NameLeftOver } from "./NameLeftOver.js";
 import { ProviderChoice } from "./ProviderChoice.js";
 import { StandaloneCredentials } from "./StandaloneCredentials.js";
-import { FORM_WORDS } from "./words.js";
+import { AGAIN, FORM_WORDS } from "./words.js";
 import "./placement.css";
 
 function editIsDirty(
@@ -41,6 +42,9 @@ function editIsDirty(
   );
 }
 
+/** What the mount hands the form's hook as it stands: the kept words, the guard, and whose letters these are. */
+const handedBy = ({ kept, guard, sender }: ConnectFormProps["ask"]) => ({ kept, guard, sender });
+
 /**
  * THE ONE CONNECT FORM. It stands where five forms stood: the join's mailbox step, the first run's, a further
  * mailbox, an edit of a connected one and its reconnect. What it sends and what it says are what those forms sent
@@ -64,15 +68,14 @@ function Opened({
 }: ConnectFormProps & { subject: ConnectSubject | null }): ReactNode {
   const text = useTextLookup();
   const kind = ask.purpose.kind;
-  const words = FORM_WORDS[kind];
+  const words = useFormWords(kind, subject);
   const form = useConnectForm({
     purpose: kind,
     subject,
     door,
     deviceReady: ask.deviceReady,
     factor: factor !== NONE,
-    kept: ask.kept,
-    guard: ask.guard,
+    ...handedBy(ask),
     onDone: ask.onDone,
     ...(ask.onCodeStarted ? { onCodeStarted: ask.onCodeStarted } : {}),
   });
@@ -103,10 +106,8 @@ function Opened({
   if (subject !== null && door.edit === NONE) return null;
   if (subject?.signsIn === "provider" && kind === "reconnect" && form.way === null) return null;
 
-  if (form.code?.kind === "shown" || form.code?.kind === "checking") {
-    const code = <DeviceSignIn result={form.code} stop={form.stopCode} />;
-    return page ? page(code, form.stopCode) : code;
-  }
+  const instead = insteadOf(form, text("mailboxes"));
+  if (instead !== null) return page ? page(instead.drawn, instead.back) : instead.drawn;
   if (page && step.choosing)
     return <ProviderChoice drawn={d} page={page} onPick={step.pick} returning={step.returning} />;
   const asking = form.asking;
@@ -174,6 +175,30 @@ function Opened({
     </div>
   );
   return page ? page(material, step.back) : material;
+}
+
+/** What stands in place of the form: a sign-in's code while it runs, or a name to settle on the connected mailbox. */
+function insteadOf(
+  form: ConnectModel,
+  words: Text,
+): { readonly drawn: ReactNode; readonly back: () => void } | null {
+  if (form.code?.kind === "shown" || form.code?.kind === "checking")
+    return { drawn: <DeviceSignIn result={form.code} stop={form.stopCode} />, back: form.stopCode };
+  if (form.nameLeft !== null)
+    // The mailbox is connected, so the way back is on from here, the name having been said.
+    return { drawn: <NameLeftOver left={form.nameLeft} words={words} />, back: form.nameLeft.keep };
+  return null;
+}
+
+/**
+ * The form's words, as it was opened: those of a refused password's exchange stay where the mailbox is mended from
+ * another tab meanwhile, so the form is never swapped under what is typed.
+ */
+function useFormWords(kind: ConnectFormProps["ask"]["purpose"]["kind"], subject: ConnectSubject | null) {
+  const [words] = useState(
+    kind === "edit" && subject?.refused === true && subject.signsIn === "password" ? AGAIN : FORM_WORDS[kind],
+  );
+  return words;
 }
 
 function useConnectStep(

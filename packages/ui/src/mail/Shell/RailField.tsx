@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { tagDot } from "../../base/Primitives/hue.js";
+import { isComposingKey } from "../../base/Overlays/composing-key.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./rail-entry.css";
 
@@ -46,8 +47,8 @@ export function RailField({
     field.current?.select();
   }, []);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    /* Enter that ends a word being composed is the input method's; so is any key while a word is open (keyCode 229). */
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    /* A press the page has already refused belongs elsewhere; so does Enter that ends a word being composed (keyCode 229). */
+    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       const name = event.currentTarget.value.trim();

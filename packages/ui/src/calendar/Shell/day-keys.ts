@@ -98,11 +98,20 @@ export function useDayKeys(
   useEffect(() => {
     if (moved) toStop(grid.current)?.focus();
   }, [moved]);
-  /* As it is drawn, once: a picker that opens with the keys on its day. */
+  /* As it is drawn, once: a picker that opens with the keys on its day — unless the keys are already
+     in a field of this same dialog, which is the date field beside the month. */
   const takes = useRef(takesKeys);
   useEffect(() => {
+    if (!takes.current) return;
     const el = grid.current;
-    if (takes.current && el && !onTouch(el)) toStop(el)?.focus({ preventScroll: true });
+    if (!el || onTouch(el)) return;
+    const active = el.ownerDocument.activeElement;
+    const typed =
+      active instanceof HTMLElement &&
+      active.matches("input, textarea, [contenteditable=true]") &&
+      el.closest('[role="dialog"]')?.contains(active);
+    if (typed) return;
+    toStop(el)?.focus({ preventScroll: true });
   }, []);
 
   const go = (way: Way) => {

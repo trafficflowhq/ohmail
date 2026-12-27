@@ -406,6 +406,9 @@ for (const room of ["desktop", "phone"] as const) {
         // A finger's press leaves the keys on the word: there they are put on the chosen day by hand.
         await schedule.getByRole("gridcell", { selected: true }).getByRole("button").focus();
         for (const key of keys) await page.keyboard.press(key);
+        /* The month draws before the keys stand on its day: a slow machine is a frame or two behind. */
+        const day = `\\b${date} ${month ? "February" : "January"}`;
+        await page.waitForFunction((text) => new RegExp(text).test(document.activeElement?.getAttribute("aria-label") ?? ""), day);
         const held = await page.evaluate(() => document.activeElement!.getAttribute("aria-label"));
         expect(held).toMatch(new RegExp(`\\b${date} ${month ? "February" : "January"}`));
         const chosen = schedule.getByRole("gridcell", { selected: true }).getByRole("button");

@@ -4,7 +4,7 @@ import { SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
 import { Consents } from "./Consents.js";
 import type { Drawn } from "./drawn.js";
-import { NewServers, Username } from "./Fields.js";
+import { NewServers, SenderName, Username } from "./Fields.js";
 import { WaysOut } from "./Lines.js";
 import { PasswordField } from "./PasswordField.js";
 import { useOpensFor, useWantedKeys } from "./wanted.js";
@@ -77,6 +77,9 @@ export function ManualSignIn({
           <Username d={d} />
         </FieldStack>
       </details>
+      <FieldStack>
+        <SenderName d={d} />
+      </FieldStack>
       <WaysOut d={d} showLater={false} />
       <Consents lines={form.lines} tick={form.tick} words={text("mailboxes")} />
     </>

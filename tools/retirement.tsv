@@ -528,6 +528,7 @@ apps/sidecar/test/cloud-queue-ahead-of-the-copy.test.ts	data	through apps/sideca
 apps/sidecar/test/cloud-rule-instants.test.ts	data	reads data files (json, test)	none	desktop-engine	
 apps/sidecar/test/cloud-rules-refresh-mid-bootstrap.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-seal-state.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/cloud-sender-name.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-session-durable.test.ts	data	reads data files (marker, seal)	none	desktop-engine	
 apps/sidecar/test/cloud-session-engine.test.ts	data	reads data files (seal, sessionExpired)	none	desktop-engine	
 apps/sidecar/test/cloud-session-expiry.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
@@ -694,6 +695,7 @@ apps/sidecar/test/search-warmup.test.ts	data	through apps/sidecar/test/_datadir.
 apps/sidecar/test/seed-consent-from-its-row.imap.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/seed-password-resupply.imap.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/seed-removed.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/seed-sender-name.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/send-draft-create-is-not-the-send.test.ts	data	reads the data folder its own run wrote	none	desktop-engine	
 apps/sidecar/test/send-gmail-one-sent-copy.imap.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/send-reconcile-drain.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
@@ -921,6 +923,7 @@ apps/webapp/test/news-card-recipients.test.tsx	source-text	reads the live messag
 apps/webapp/test/news-reader-layout.test.tsx	source-text	reads source as text (mjs)	layer 2	reader	
 apps/webapp/test/newsletter-corpus.test.tsx	data	reads data files (html)	none	removals	
 apps/webapp/test/notice-emitter.test.ts	source-text	reads source as text (tsx): the shell's mount, which counts the Devices list as read only in its pane, in a window looked at	layer 2	notices	
+apps/webapp/test/notice-next-mailbox.test.ts	source-text	runs the service worker's own file (js) over a stand-in for the browser: which open tab a pressed notification asks	layer 1	notices	
 apps/webapp/test/notifications-gate-census.test.ts	source-text	reads source as text (js, ts, tsx)	layer 2	doors	
 apps/webapp/test/ohbox-header-counts.test.ts	source-text	the Ohbox's head names what it counts: unread mail, and first-time senders waiting at the Screener, withheld until the mailbox is read through	layer 2: red with the doorbell's name a bare count, the noun left out	ohbox	held:packages/app/test/ohbox/doorbell.test.tsx#says how many wait and leads to the Screener
 apps/webapp/test/ohbox-older-bulk-verbs.test.tsx	behaviour	a row of the Ohbox's Older tail, fetched past what this device keeps: the selection bar's verbs act on it; the tail left the Ohbox, older mail is History's	none	ohbox	gone:packages/app-logic/src/ohbox/groups.ts#const olderRows: OhboxRowGroup[] = folded.older;
@@ -1357,6 +1360,7 @@ packages/app/test/states/streams-read-in-a-browser.test.ts	artifact	builds the s
 packages/app/test/states/touch-in-a-browser.test.ts	artifact	builds the touch layer's page (the feature bundled, the tokens' sheets) and reads its list under a finger in a real browser	none	phone-touch	
 packages/app/test/states/write-discard-in-a-browser.test.ts	artifact	builds Write with its styles and checks Discard's explanation and button in a narrow browser column	none	write	
 packages/app/test/streams/pile-search-in-a-browser.test.tsx	source-text	reads the pile and reader styles through the Chromium browser fixture	layer 2: pile search and reader controls	streams	
+packages/app/test/streams/return-row-in-a-browser.test.tsx	source-text	a Resurface row under the product styles at phone width in Chromium	layer 2	streams	
 packages/app/test/week/time-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium	layer 2	cal-views	
 packages/cal-core/test/calendar.test.ts	data	reads files it wrote itself	none	cal-core	
 packages/cal-core/test/pure.test.ts	artifact	reads what was built: the bundle of its own source; and its manifest	layer 5	cal-core	

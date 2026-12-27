@@ -81,8 +81,8 @@ export interface PaneModel {
   takeover(id: MailboxId): void;
   /** An erasure the worker still sweeps, and what it answered once the mailbox's copies are gone. */
   readonly erasing: { readonly receipt: MailboxErased; readonly address: string } | null;
-  /** A sign-in's last call is on its way. */
-  readonly finishing: boolean;
+  /** What a provider's sign-in started earlier came back with; `running` while its last call is on its way. */
+  readonly back: SignInReturn | null;
   /** The connect form in a row ended with a write the server took. */
   wrote(): void;
 }
@@ -148,12 +148,14 @@ function useReturned(
   list: MailboxesList,
   lines: Lines,
   afterMailboxWrite: () => void,
-): boolean {
+): SignInReturn | null {
   const watched = input.returned === NONE ? NOTHING : input.returned;
   const back = useSyncExternalStore(watched.subscribe, watched.read, watched.read);
   const said = useRef<SignInReturn | null>(null);
   useEffect(() => {
     if (back === null || said.current === back) return;
+    // Whose form it is about is known once the list is.
+    if (back.kind !== "running" && back.mailbox !== undefined && list.rows === null) return;
     said.current = back;
     if (back.kind === "running") return;
     if (back.kind === "connected") {
@@ -165,6 +167,9 @@ function useReturned(
       afterMailboxWrite();
       return;
     }
+    // The form of the mailbox it was started for says it, while that mailbox is one whose form can stand.
+    const formOf = list.rows?.find((m) => m.id === back.mailbox);
+    if (formOf && formOf.status !== "disabled" && !formOf.erasure) return;
     const { said: why, calm } = saidOfReturn(back, "add");
     const line: PaneLine =
       "server" in why
@@ -173,7 +178,7 @@ function useReturned(
     if (calm) lines.tell(line);
     else lines.fail(line);
   }, [afterMailboxWrite, back, lines, list]);
-  return back?.kind === "running";
+  return back;
 }
 
 export function usePane(input: PaneInput): PaneModel {
@@ -229,7 +234,7 @@ export function usePane(input: PaneInput): PaneModel {
   const removal = useRemoval(gated, lines);
   removalRef.current = removal;
   const acts = useActs({ wire, list, lines, refreshMailState: ground.refresh, fold: list.fold, filer });
-  const finishing = useReturned(input, list, lines, afterMailboxWrite);
+  const back = useReturned(input, list, lines, afterMailboxWrite);
 
   // A factor that landed after Cancel ran nothing: said once as it happens, beside the rows.
   const nothingRan = gated.state.nothingRan;
@@ -282,7 +287,7 @@ export function usePane(input: PaneInput): PaneModel {
       gated.tryAct({ verb: "organize", id });
     },
     erasing,
-    finishing,
+    back,
     wrote: () => {
       void list.afterWrite().then(() => afterMailboxWrite());
     },

@@ -124,6 +124,12 @@ function outgoingOf(compose: ShellCompose) {
   };
 }
 
+/** Where the letter on screen comes from: the last session, or a draft row. */
+const begunOf = (compose: ShellCompose, row: string | null) => ({
+  composeResumed: compose.composeResumed,
+  composeStored: row !== null,
+});
+
 /** The composition as `write` reads it: the record's own members, and the ones a caller derives of it. */
 export function writingOf(compose: ShellCompose, ctx: WritingContext) {
   const { engine, scope, t } = ctx;
@@ -162,7 +168,7 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
     composeFrom: compose.composeFrom,
     composeElsewhere: compose.composeElsewhere,
     composeSaveRefused: compose.composeSaveRefused,
-    composeResumed: compose.composeResumed,
+    ...begunOf(compose, row),
     restoreDeletedDraft: compose.restoreDeletedDraft,
     composeWaitNote: compose.composeWaitNote,
     composeCloseRefusal: compose.composeCloseRefusal,

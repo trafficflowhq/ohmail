@@ -188,8 +188,10 @@ describe("the name a mailbox's letters carry", () => {
     const plain = inputOf(TYPED, manual, PASS, NO_CLAIM);
     expect(plain).not.toHaveProperty("displayName");
     expect(Object.keys(plain)).toEqual(["provider", "address", "imap", "smtp"]);
-    expect(inputOf({ ...TYPED, displayName: "   " }, manual, PASS, NO_CLAIM)).not.toHaveProperty(
+    // Emptied on purpose is an answer: none, said as such, so that nobody fills one in.
+    expect(inputOf({ ...TYPED, displayName: "   " }, manual, PASS, NO_CLAIM)).toHaveProperty(
       "displayName",
+      null,
     );
     // A name that cannot be stored is never cut to fit: the press refuses it before a body is built.
     expect(

@@ -9,6 +9,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button, Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
 import { ariaShortcut, chordKeys, useModGlyph } from "@ohmail/app-logic/keys";
 import "./later.css";
+import { returnDayIn } from "@ohmail/app-logic/reader";
+import { useTodayFrom } from "@ohmail/app-logic/session/day-clock";
 import { dayValue } from "@ohmail/app-logic/text/format";
 import {
   LATER_CHOICES,
@@ -34,7 +36,10 @@ function refusalWords(t: Text, r: LaterRefusal): string | undefined {
   }
 }
 
-/** The card anchors its booking floor and presets to the time it opens. */
+/**
+ * The card's floor and presets are worked out from the time it opens, so a press finds the moment its line showed. Only
+ * their words follow the day; once a moment has passed, the card is worked out again and nothing is booked.
+ */
 function LaterCard({
   anchor,
   onClose,
@@ -60,7 +65,7 @@ function LaterCard({
   const { later } = useWriteBeside();
   const customKey = laterChoiceKey("custom");
   const [picking, setPicking] = useState(false);
-  const [openedAt] = useState(() => Date.now());
+  const [openedAt, setOpenedAt] = useState(() => Date.now());
   /* The time a letter taken back to edit had: offered first, while it may still be booked. */
   const [planned] = useState(() => before?.() ?? null);
   const [seed] = useState(() => later.seed(openedAt).split("T"));
@@ -68,7 +73,6 @@ function LaterCard({
   const hour = useHour(seed[1]!);
   const files = later.useFiles(true);
   const floor = later.floor(openedAt);
-  const openedDay = dayValue(new Date(openedAt).toISOString());
   const custom = hour.clock === null ? null : later.compose(`${day}T${hour.clock}`, floor);
   const plan = laterPlan({
     openedAt,
@@ -80,7 +84,19 @@ function LaterCard({
     presets: [...(planned === null ? [] : [{ id: "before", at: planned }]), ...later.options(openedAt)],
     custom,
   });
+  const today = useTodayFrom(new Date(openedAt), later.zone());
+  /* What is over with its day leaves; once the next morning is, the card starts anew from the clock. */
+  const over = (p: { readonly at: string }) => Date.parse(p.at) <= today.getTime();
+  const presets = plan.presets.filter((p) => !over(p));
+  const stale = plan.presets.some((p) => p.id === "tomorrow" && over(p));
+  useEffect(() => {
+    if (stale) setOpenedAt(Date.now());
+  }, [stale]);
   const pick = (at: string): void => {
+    if (Date.parse(at) <= Date.now()) {
+      setOpenedAt(Date.now());
+      return;
+    }
     onClose();
     onPick(at);
   };
@@ -90,7 +106,7 @@ function LaterCard({
   const handleKey = laterKeys(
     plan.refusal === null && !picking,
     picking ? (plan.custom?.at ?? null) : null,
-    plan.presets,
+    presets,
     pick,
     () => setPicking(true),
   );
@@ -129,21 +145,7 @@ function LaterCard({
         />
       ) : (
         <>
-          {plan.presets.map((p) => {
-            const key = laterChoiceKey(p.id);
-            const label = p.id === "tomorrow" && dayValue(p.at) === openedDay ? "thisMorning" : p.id;
-            return (
-              <MenuItem
-                key={p.id}
-                note={later.label(p.at)}
-                keyHint={key}
-                shortcut={key}
-                onPress={() => pick(p.at)}
-              >
-                {t(`later.${label}`)}
-              </MenuItem>
-            );
-          })}
+          <LaterPresets presets={presets} today={today} pick={pick} />
           <MenuItem keyHint={customKey} shortcut={customKey} onPress={() => setPicking(true)}>
             {t("later.pick")}
           </MenuItem>
@@ -151,6 +153,29 @@ function LaterCard({
       )}
     </Menu>
   );
+}
+
+/** The named times. The next morning is this one's from midnight on; the moment booked stays. */
+function LaterPresets({
+  presets,
+  today,
+  pick,
+}: {
+  presets: ReturnType<typeof laterPlan>["presets"];
+  today: Date;
+  pick: (at: string) => void;
+}) {
+  const t = useText("write");
+  const { later } = useWriteBeside();
+  return presets.map((p) => {
+    const key = laterChoiceKey(p.id);
+    const morning = p.id === "tomorrow" && returnDayIn(p.at, today, later.zone()) === "thisMorning";
+    return (
+      <MenuItem key={p.id} note={later.label(p.at)} keyHint={key} shortcut={key} onPress={() => pick(p.at)}>
+        {t(`later.${morning ? "thisMorning" : p.id}`)}
+      </MenuItem>
+    );
+  });
 }
 
 const laterChoiceKey = (choice: string) =>

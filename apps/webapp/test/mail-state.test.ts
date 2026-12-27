@@ -614,6 +614,18 @@ describe("the precedence ladder", () => {
     expect(s).toMatchObject({ key: "mailboxError", errorCode: "connect" });
   });
 
+  it("a refused sign-in says how many mailboxes wait for one, and counts no other fault among them", () => {
+    const failing = (id: string, errorCode: string, over: Partial<MailboxFacts> = {}) =>
+      mailbox({ id, status: "error", errorCode, failedAt: new Date(NOW).toISOString(), ...over });
+    const state = (rows: MailboxFacts[]) => deriveMailState(inputs({ mailboxes: rows }));
+    expect(state([failing("mb1", "auth"), failing("mb2", "connect"), failing("mb3", "auth"), mailbox({ id: "mb4" })]))
+      .toMatchObject({ key: "mailboxError", mailboxId: "mb1", refusedSignIns: 2 });
+    // An ended consent is a sign-in too, and is said at once.
+    expect(state([failing("mb1", "auth", { errorDetail: "OAUTH_INVALID_GRANT" })])).toMatchObject({ key: "mailboxError", refusedSignIns: 1 });
+    // A mailbox this account let go of waits for nothing.
+    expect(state([failing("mb1", "auth"), failing("mb2", "auth", { status: "disabled" })]).refusedSignIns).toBe(1);
+  });
+
   it("mailboxError names the code, and outranks progress", () => {
     const s = deriveMailState(inputs({
       mailboxes: [mailbox({ status: "error", errorCode: "auth" })],

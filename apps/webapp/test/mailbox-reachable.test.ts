@@ -111,7 +111,8 @@ async function fillConnect(closed = false) {
   const copy = messages.onboarding!;
   const pane = within(view.getByRole("region", { name: messages.settings!.mailboxes }));
   expect(pane.getByRole("group", { name: messages.mailboxes!.modeCloud })).toBeTruthy();
-  await click(pane.getByRole("button", { name: messages.mailboxes!.connect }));
+  /* Stands at the foot of the page, beside the list. */
+  await click(view.getByRole("button", { name: messages.mailboxes!.connect }));
   await act(() => vi.dynamicImportSettled());
   type(view.getByLabelText(copy.address!), ADDRESS);
   await click(view.getByRole("button", { name: messages.providerPicker!.otherShort }));

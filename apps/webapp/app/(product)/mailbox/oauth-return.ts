@@ -14,6 +14,7 @@
 import { ApiError, apiConfigured, codeOf, mailboxes as mailboxApi, messageOf, pendApiOwner } from "../../api-client";
 import { readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { durableSessionRemove, durableSessionSet } from "@ohmail/app-logic/storage/durable";
+import { refusalInWords } from "../../shell/server-refusal";
 import { resolveOwnerOutcome } from "../session-outcome";
 
 /**
@@ -26,7 +27,7 @@ import { resolveOwnerOutcome } from "../session-outcome";
  */
 export type OAuthReturn =
   | { kind: "pending"; state: string; code: string; provider: OAuthProvider }
-  | { kind: "error"; reason: string; provider: OAuthProvider }
+  | { kind: "error"; reason: string; provider: OAuthProvider; state?: string }
   | null;
 
 /** Whose sign-in came back. The bounce names Google; one that names nothing is Microsoft's, as every older link. */
@@ -39,9 +40,13 @@ export function readOAuthReturn(search: string): OAuthReturn {
   if (oauth === "pending") {
     const state = q.get("state");
     const code = q.get("code");
-    return state && code ? { kind: "pending", state, code, provider } : { kind: "error", reason: "state_invalid", provider };
+    return state && code ? { kind: "pending", state, code, provider }
+      : { kind: "error", reason: "state_invalid", provider, ...(state ? { state } : {}) };
   }
-  if (oauth === "error") return { kind: "error", reason: q.get("reason") ?? "consent_failed", provider };
+  if (oauth === "error") {
+    const state = q.get("state");
+    return { kind: "error", reason: q.get("reason") ?? "consent_failed", provider, ...(state ? { state } : {}) };
+  }
   return null;
 }
 
@@ -61,29 +66,40 @@ export const OAUTH_REASONS = new Set([
 /**
  * THE OUTCOME, AS FACTS — the copy belongs to the pane.
  *
- * `refused` carries a closed-set reason the pane renders through `oauth_<reason>`; `failed` carries
- * the SERVER'S OWN sentence, because everything `POST …/complete` refuses answers with one and
- * `api-client.ts`'s header is explicit that re-deriving those in the client is how somebody is told
- * they are out of mailbox slots when the real problem is an unpaid subscription.
+ * `refused` carries a closed-set reason the pane renders through `oauth_<reason>`; `failed` carries the reason the
+ * server gave and a sentence: the SERVER'S OWN for Microsoft, because everything `POST …/complete` refuses answers
+ * with one and re-deriving those in the client is how somebody is told they are out of mailbox slots when the real
+ * problem is an unpaid subscription; for Google the catalogue's in the person's language, or none, where the pane
+ * words the reason itself. `mailbox`: whose form started the sign-in, as the start wrote it down.
  */
 export type OAuthOutcome =
   | { kind: "running" }
-  | { kind: "connected"; address: string; created: boolean }
-  | { kind: "refused"; reason: string; provider: OAuthProvider }
-  | { kind: "failed"; message: string; provider: OAuthProvider; calm?: true };
+  | { kind: "connected"; address: string; created: boolean; mailbox?: string }
+  | { kind: "refused"; reason: string; provider: OAuthProvider; mailbox?: string }
+  | { kind: "failed"; message: string; provider: OAuthProvider; mailbox?: string; reason?: string; calm?: true };
 
 /**
  * The one refusal of `complete` that is no fault: this account presents a state it already spent (a reloaded page,
- * a restored tab). The server says so in its own sentence, and the pane says it as a notice, not as an error.
+ * a restored tab), named by how the mailbox stands now. The pane says it as a notice, not as an error.
  */
-const SPENT_REASON = "state_spent";
-const isSpent = (err: unknown): boolean =>
-  err instanceof ApiError && (err.details as { reason?: unknown } | null | undefined)?.reason === SPENT_REASON;
+const SPENT_REASONS: ReadonlySet<string> = new Set(["state_spent", "state_spent_connected"]);
+
+/** Why `complete` failed, in one word: the server's reason, else its code. */
+function failureOf(err: unknown): string {
+  const code = codeOf(err);
+  const stated = err instanceof ApiError ? (err.details as { reason?: unknown } | null | undefined)?.reason : undefined;
+  // The client's refusal for a jar that names another account is the server's mismatch, one step earlier.
+  return code === "owner_mismatch" ? "account_mismatch"
+    : code === "oauth_unconfigured" ? "oauth_unconfigured"
+    : stated === "oauth_address_mismatch" ? "address_mismatch"
+    : typeof stated === "string" ? stated : code;
+}
 
 let outcome: OAuthOutcome | null = null;
 let started = false;
-/** Where this page load's return lands, once {@link beginOAuthReturn} has read it. */
+/** Where this page load's return lands, once {@link beginOAuthReturn} has read it, and at which mailbox. */
 let landing: OAuthLanding | null = null;
+let landingMailbox: string | null = null;
 const listeners = new Set<() => void>();
 
 function publish(next: OAuthOutcome): void {
@@ -107,39 +123,73 @@ export function oauthOutcome(): OAuthOutcome | null {
 
 /**
  * WHERE A RETURN LANDS, a closed set: `settings` (Settings → Mailboxes, the default), `join` (the sign-up
- * wizard's mailbox step) or `first-run` (the setup stage). Microsoft's bounce always comes back to `/`, and
- * an error bounce carries no `state`, so the start writes its landing into this tab before it leaves.
+ * wizard's mailbox step) or `first-run` (the setup stage). A provider's bounce always comes back to `/`, so the start
+ * writes its landing into this tab before it leaves.
  */
 export type OAuthLanding = "settings" | "join" | "first-run";
 const LANDINGS: ReadonlySet<string> = new Set<OAuthLanding>(["settings", "join", "first-run"]);
-const OAUTH_LANDING_KEY = "ohmail.oauth.landing";
+const OAUTH_LANDING_PREFIX = "ohmail.oauth.landing.";
+/** How long a start is remembered: far past the ten minutes the server gives it. */
+const LANDING_KEPT_MS = 60 * 60_000;
 
-/**
- * EVERY START WRITES ITS OWN LANDING, keyed by the `state` it was issued, so a `join` left behind by a
- * wizard start abandoned at Microsoft never takes a later Settings sign-in to `/join`.
- */
-export function rememberOAuthLanding(where: OAuthLanding, state: string): void {
-  if (typeof sessionStorage === "undefined") return;
-  durableSessionSet(OAUTH_LANDING_KEY, JSON.stringify({ landing: where, state }), "oauth.landing");
+/** Every landing this tab holds, by its key: when it was written, and the record as it stands. */
+function landingsHeld(): Array<{ key: string; at: number; record: Record<string, unknown> }> {
+  return Object.keys(sessionStorage).filter((key) => key.startsWith(OAUTH_LANDING_PREFIX)).flatMap((key) => {
+    try {
+      const record = JSON.parse(sessionStorage.getItem(key) ?? "null") as Record<string, unknown> | null;
+      return typeof record === "object" && record !== null ? [{ key, at: Number(record.at) || 0, record }] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /**
- * Read once and removed. A code return lands where the start of THAT ceremony asked; an error return names
- * no ceremony and lands where this tab's last start asked. Anything unreadable, or a removal the jar refused,
- * is Settings.
+ * EVERY START WRITES ITS OWN LANDING, under the `state` it was issued: two sign-ins under way in one tab each come back
+ * to their own place, and a `join` left behind by a wizard start abandoned at Microsoft takes no later one to `/join`.
  */
-function takeOAuthLanding(back: NonNullable<OAuthReturn>): OAuthLanding {
-  if (typeof sessionStorage === "undefined") return "settings";
+export function rememberOAuthLanding(where: OAuthLanding, state: string, mailbox?: string): void {
+  if (typeof sessionStorage === "undefined") return;
+  const at = Date.now();
   try {
-    const raw = sessionStorage.getItem(OAUTH_LANDING_KEY);
-    if (raw === null) return "settings";
-    if (durableSessionRemove(OAUTH_LANDING_KEY, "oauth.landing") === "lost") return "settings";
-    const rec = JSON.parse(raw) as { landing?: unknown; state?: unknown };
-    if (typeof rec.landing !== "string" || !LANDINGS.has(rec.landing)) return "settings";
-    if (back.kind === "pending" && rec.state !== back.state) return "settings";
-    return rec.landing as OAuthLanding;
+    for (const old of landingsHeld()) if (at - old.at > LANDING_KEPT_MS) durableSessionRemove(old.key, "oauth.landing");
+  } catch { /* a jar that cannot be read keeps what it has */ }
+  durableSessionSet(OAUTH_LANDING_PREFIX + state, JSON.stringify({ landing: where, ...(mailbox ? { mailbox } : {}), at }), "oauth.landing");
+}
+
+/** A mailbox's own place in Settings, or the list's where none is named. Only the shape of an id is ever written there. */
+const MAILBOX_ID = /^[A-Za-z0-9-]{1,64}$/;
+const mailboxesHash = (mailbox: string | null): string =>
+  mailbox === null ? "#/settings/mailboxes" : `#/settings/mailboxes?mailbox=${mailbox}`;
+
+/**
+ * A SIGN-IN THAT LEAVES FROM A MAILBOX'S FORM leaves that mailbox in the address, so the browser's Back comes to its
+ * form again. A page the browser kept whole comes back as it was left, waiting: it is loaded afresh instead.
+ */
+export function standAtMailbox(mailbox: string): void {
+  if (!MAILBOX_ID.test(mailbox)) return;
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${mailboxesHash(mailbox)}`);
+  window.addEventListener("pageshow", (event) => { if (event.persisted) window.location.reload(); }, { once: true });
+}
+
+/**
+ * Read once and removed. A return lands where the start of ITS ceremony asked, and takes no other one's landing. One
+ * that names no start, or none of this tab's, anything unreadable, or a removal the jar refused, is Settings.
+ */
+function takeOAuthLanding(back: NonNullable<OAuthReturn>): { where: OAuthLanding; mailbox: string | null } {
+  const list = { where: "settings", mailbox: null } as const;
+  if (typeof sessionStorage === "undefined") return list;
+  try {
+    const mine = landingsHeld().find((l) => back.state !== undefined && l.key === OAUTH_LANDING_PREFIX + back.state);
+    if (mine === undefined || durableSessionRemove(mine.key, "oauth.landing") === "lost") return list;
+    const { landing: where, mailbox } = mine.record;
+    if (typeof where !== "string" || !LANDINGS.has(where)) return list;
+    return {
+      where: where as OAuthLanding,
+      mailbox: where === "settings" && typeof mailbox === "string" && MAILBOX_ID.test(mailbox) ? mailbox : null,
+    };
   } catch {
-    return "settings";
+    return list;
   }
 }
 
@@ -174,12 +224,7 @@ export const JOIN_FAILURE_REASONS: ReadonlySet<string> = new Set([
 const REASON_SHAPE = /^[a-z0-9_]{1,48}$/;
 
 function joinFailureOf(err: unknown): JoinOAuthOutcome {
-  const code = codeOf(err);
-  const stated = err instanceof ApiError ? (err.details as { reason?: unknown } | null | undefined)?.reason : undefined;
-  // The client's refusal for a jar that names another account is the server's mismatch, one step earlier.
-  const reason = code === "owner_mismatch" ? "account_mismatch"
-    : code === "oauth_unconfigured" ? "oauth_unconfigured"
-    : typeof stated === "string" ? stated : code;
+  const reason = failureOf(err);
   if (JOIN_FAILURE_REASONS.has(reason)) return { kind: "failed", reason };
   const message = messageOf(err);
   return {
@@ -237,7 +282,7 @@ function landOn(where: "settings" | "first-run"): void {
   if (where === "settings") url.searchParams.set("settings", "mailboxes");
   else url.searchParams.delete("settings");
   for (const k of ONE_TIME) url.searchParams.delete(k);
-  const hash = where === "settings" ? "#/settings/mailboxes" : "#/first-run";
+  const hash = where === "settings" ? mailboxesHash(landingMailbox) : "#/first-run";
   const changed = url.hash !== hash;
   // Use Next's history integration so the canonical URL loses the one-time inputs too.
   window.history.replaceState(null, "", `${url.pathname}${url.search}${hash}`);
@@ -332,8 +377,10 @@ export function beginOAuthReturn(): OAuthOutcome | null {
   if (!back) return null;
 
   started = true;
-  const where = takeOAuthLanding(back);
+  const { where, mailbox } = takeOAuthLanding(back);
   landing = where;
+  landingMailbox = mailbox;
+  const whose = mailbox === null ? {} : { mailbox };
   const join = where === "join";
   // THE ROUTE FIRST. Whatever happens next — a refusal, a dead network, an exception — the browser is
   // already on the screen the answer belongs to, which is the half of this that was missing.
@@ -342,7 +389,7 @@ export function beginOAuthReturn(): OAuthOutcome | null {
 
   const google = back.provider === "google" ? { provider: "google" as const } : {};
   if (back.kind === "error") {
-    publish({ kind: "refused", reason: back.reason, provider: back.provider });
+    publish({ kind: "refused", reason: back.reason, provider: back.provider, ...whose });
     if (join) handBackToJoin({ kind: "refused", reason: OAUTH_REASONS.has(back.reason) ? back.reason : "consent_failed", ...google });
     return outcome;
   }
@@ -365,10 +412,15 @@ export function beginOAuthReturn(): OAuthOutcome | null {
       const out = back.provider === "google" ? await mailboxApi.googleComplete(body) : await mailboxApi.oauthComplete(body);
       // `created` distinguishes a first connect from a reconnect, and the two are different things to
       // somebody who came here to fix a mailbox that had stopped.
-      publish({ kind: "connected", address: out.mailbox.address, created: out.created });
+      publish({ kind: "connected", address: out.mailbox.address, created: out.created, ...whose });
       handed = { kind: "connected" };
     } catch (err) {
-      publish({ kind: "failed", message: messageOf(err), provider: back.provider, ...(isSpent(err) ? { calm: true as const } : {}) });
+      const reason = failureOf(err);
+      publish({
+        kind: "failed", reason, provider: back.provider, ...whose,
+        message: back.provider === "google" ? refusalInWords(err) ?? "" : messageOf(err),
+        ...(SPENT_REASONS.has(reason) ? { calm: true as const } : {}),
+      });
       handed = { ...joinFailureOf(err), ...google };
     }
     if (join) handBackToJoin(handed);
@@ -381,5 +433,6 @@ export function resetOAuthReturn(): void {
   started = false;
   outcome = null;
   landing = null;
+  landingMailbox = null;
   listeners.clear();
 }

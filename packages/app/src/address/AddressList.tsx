@@ -137,7 +137,11 @@ function ArchiveScope({ model, t }: { model: AddressModel; t: Text }) {
       {reading}
       {senderOnly ? <ListLine fine>{t("archive.bySenderWhy")}</ListLine> : null}
       {archive.total > archive.items.length ? (
-        <ListLine fine>{t("archive.shown", { shown: archive.items.length })}</ListLine>
+        <ListLine fine>
+          {t(model.query.trim() ? "archive.filteredLimit" : "archive.shown", {
+            shown: archive.items.length,
+          })}
+        </ListLine>
       ) : null}
       {archive.importing ? <ListLine fine>{t("archive.importing")}</ListLine> : null}
     </>

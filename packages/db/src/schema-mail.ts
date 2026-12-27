@@ -448,6 +448,8 @@ export const mailboxes = pgTable("mailboxes", {
    * resolved none", and every row attached before this column until its next attach.
    */
   sentFolder: text("sent_folder"),
+  /** Mail 0259: when a person last said what name this mailbox sends under, none included; NULL where nobody was asked. */
+  senderNameDecidedAt: timestamp("sender_name_decided_at", { withTimezone: true }),
 }, (t) => ({
   ixIdAccount: uniqueIndex("mailboxes_id_account_uq").on(t.id, t.accountId),
   // Mail 0161: the list read, the caller's mailboxes in id order. Prebuilt CONCURRENTLY on a server.
@@ -2224,6 +2226,10 @@ export const drafts = pgTable("drafts", {
   attachmentNames: jsonb("attachment_names").$type<string[]>(),
   // Mail 0258: whose save the content is, `<version>.<digest of the save's key>` (`draftSavedAs`); NULL where no key was given.
   savedBy: text("saved_by"),
+  // Mail 0259: the sender name an appointment was made under, as its screen showed it, behind that appointment's key and
+  // mailbox (`sendNameFor`); NULL where none was stated. An older API or worker beside this one during a release sends
+  // under the mailbox's name as it always did.
+  sendName: text("send_name"),
 }, (t) => ({
   ixIdAccount: uniqueIndex("drafts_id_account_uq").on(t.id, t.accountId),
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),

@@ -1,12 +1,41 @@
 import type { NoticeAct } from "@ohmail/ui/base";
+import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 import type { Text } from "../text/index.js";
 import type { ConnectionActs, ConnectionKind } from "./connection.js";
+import type { FrameNotice } from "./contract.js";
 import { routeOf } from "./route.js";
 
+type MailboxKind = "mailServerDown" | "mailboxPassword" | "mailboxSync";
+
+/** More than one mailbox has to be signed in to again: the notice says how many and names none. */
+export const severalSignIns = (kind: MailboxKind, mail: MailState): boolean =>
+  kind === "mailboxPassword" && (mail.refusedSignIns ?? 0) > 1;
+
+/** What the notice of a failing mailbox is called. Its id is the mailbox's, and moves with the count, so a hidden one returns. */
+export function mailboxNotice(kind: MailboxKind, mail: MailState, t: Text): FrameNotice {
+  if (severalSignIns(kind, mail)) {
+    const count = mail.refusedSignIns!;
+    return {
+      kind,
+      id: `${mail.mailboxId}+${count}`,
+      title: t(`connection.${kind}.many`, { count }),
+      hot: true,
+    };
+  }
+  const key = mail.address ? "named" : "title";
+  return {
+    kind,
+    id: mail.mailboxId,
+    title: t(`connection.${kind}.${key}`, mail.address ? { address: mail.address } : undefined),
+    hot: true,
+  };
+}
+
 /**
- * The press of a connection notice that leads to the mailbox it is about. In the frame it opens Mailboxes. On that
- * page itself (`onPage`) it opens the mailbox's own row, with the form that answers a refused password where the page
- * has one (`signsIn`); with no row to open there is none, for it would lead to the page it stands on.
+ * The press of a connection notice that leads to the mailbox it is about. A refused sign-in is answered in the form
+ * that opens with the mailbox's row, where this device has one (`signsIn`), and the press says so. Otherwise it opens
+ * Mailboxes; on that page itself (`onPage`) the mailbox's own row, and with no row to open there is no press, for it
+ * would lead to the page it stands on.
  */
 export function mailboxPress(
   onPage: boolean,
@@ -18,12 +47,13 @@ export function mailboxPress(
   tm: Text,
 ): NoticeAct | null {
   const follow = href === null ? null : () => acts.follow(href);
+  const again = kind === "mailboxPassword" && acts.signsIn === true;
   if (!onPage)
     return {
-      label: t("connection.act.mailboxes"),
+      label: again ? tm("signInAgainAction") : t("connection.act.mailboxes"),
       onPress: follow !== null && !mailbox ? follow : acts.mailboxes,
     };
-  const label = tm(kind === "mailboxPassword" && acts.signsIn ? "signInAgainAction" : "details");
+  const label = tm(again ? "signInAgainAction" : "details");
   if (href !== null && follow !== null && routeOf(href).words.mailbox) return { label, onPress: follow };
   return mailbox ? { label, onPress: acts.mailboxes } : null;
 }

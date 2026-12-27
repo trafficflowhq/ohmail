@@ -562,6 +562,12 @@
       "node": "./dist/mailboxes/connect/use-connect-form.js",
       "default": "./src/mailboxes/connect/use-connect-form.ts"
     },
+    "./mailboxes/connect/name-left": {
+      "types": "./src/mailboxes/connect/name-left.ts",
+      "ohmail-source": "./src/mailboxes/connect/name-left.ts",
+      "node": "./dist/mailboxes/connect/name-left.js",
+      "default": "./src/mailboxes/connect/name-left.ts"
+    },
     "./mailboxes/connect/use-machine": {
       "types": "./src/mailboxes/connect/use-machine.ts",
       "ohmail-source": "./src/mailboxes/connect/use-machine.ts",
@@ -1767,6 +1773,12 @@
       "ohmail-source": "./src/writing/send-line.ts",
       "node": "./dist/writing/send-line.js",
       "default": "./src/writing/send-line.ts"
+    },
+    "./writing/sender-names": {
+      "types": "./src/writing/sender-names.ts",
+      "ohmail-source": "./src/writing/sender-names.ts",
+      "node": "./dist/writing/sender-names.js",
+      "default": "./src/writing/sender-names.ts"
     },
     "./writing/send-release": {
       "types": "./src/writing/send-release.ts",

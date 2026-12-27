@@ -1142,9 +1142,9 @@
     font-size: var(--t-meta);
   }
 
-  /* A finger reaches it at 44: down to the row's edge, and the rest above it. */
+  /* A finger reaches it at 44: down to the row's edge, the rest above it, and a little to either side. */
   :root[data-touch="1"] .oh-row-verb[data-own]::after {
-    --oh-row-own-reach: -12px 0 -6px;
+    --oh-row-own-reach: -12px -6px -6px;
 
     content: "";
     position: absolute;

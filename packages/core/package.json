@@ -58,6 +58,12 @@
       "node": "./dist/screener-acknowledgements.js",
       "default": "./src/screener-acknowledgements.ts"
     },
+    "./sender-name": {
+      "types": "./src/sender-name.ts",
+      "ohmail-source": "./src/sender-name.ts",
+      "node": "./dist/sender-name.js",
+      "default": "./src/sender-name.ts"
+    },
     "./seed-filters": {
       "types": "./src/seed-filters.ts",
       "ohmail-source": "./src/seed-filters.ts",

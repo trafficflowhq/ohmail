@@ -22,7 +22,9 @@
     "TagLine": "SettingsSheet",
     "SettingTiles": "SettingsSheet",
     "SettingTile": "SettingsSheet",
-    "LookPicture": "SettingsSheet"
+    "LookPicture": "SettingsSheet",
+    "AddPanel": "SettingsSheet",
+    "AddPanel": "SettingsSheet"
   },
   "rows": [
     { "component": "Row", "state": "unread", "looks": "all" },

@@ -210,7 +210,18 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   const armedAt = now();
   let stopped = false;
   let release: (() => void) | null = null;
-  let pushes = 0;
+  /** Two order counters: one per read issued, one for the newest read already applied. */
+  let issued = 0;
+  let applied = 0;
+  /**
+   * A read's answer is accepted only when no newer read has been applied since it was issued: a
+   * stale launch read resolving late must never withdraw a newer report. `null` says nothing.
+   */
+  const acceptRead = (order: number, report: UpdateReport | null): report is UpdateReport => {
+    if (stopped || report === null || order <= applied) return false;
+    applied = order;
+    return true;
+  };
   /** When this cadence last asked — the second half of `checkDue`'s floor. */
   let askedAt: number | null = null;
   /**
@@ -368,9 +379,9 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
 
   const tick = async (): Promise<void> => {
     if (stopped) return;
-    const at = pushes;
+    const order = ++issued;
     const report = await read();
-    if (stopped || report === null || pushes !== at) return;
+    if (!acceptRead(order, report)) return;
     note(report);
     say(report);
 
@@ -425,7 +436,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   };
   void (async () => {
     const off = await listen((report) => {
-      pushes += 1;
+      applied = ++issued;
       observe(report);
     });
     if (stopped) {
@@ -434,10 +445,10 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
     }
     release = off;
     // Subscribe before taking a snapshot. A pushed state wins over an older response.
-    const at = pushes;
+    const order = ++issued;
     try {
       const report = await read();
-      if (pushes === at) observe(report);
+      if (acceptRead(order, report)) observe(report);
     } catch {
       /* The next scheduled read can recover a refused snapshot. */
     }

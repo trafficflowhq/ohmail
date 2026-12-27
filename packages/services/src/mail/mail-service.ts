@@ -7,6 +7,7 @@ import { bridgeTx, runInTransaction, type Db, type ServiceContext } from "../con
 import { generateToken, hashToken } from "../auth/crypto.js";
 import { isLoopbackHostname } from "../auth/origins.js";
 import type { ThrottleKeys } from "../auth/throttle-keys.js";
+import type { SignInRefusedMail } from "../sign-in-mail.js";
 import { normalizeRecipient, type MailerPort, type MailSendResult } from "./port.js";
 import { mailLocaleOf, providerClassOf, type MailLocale, type SecurityNoticeData, type WaitlistTier } from "./templates.js";
 
@@ -686,6 +687,28 @@ export class MailService {
         supportEmail: this.cfg.supportEmail,
       }, {
         idempotencyKey: `storage:${hashToken(`${to}|${level}|${String(input.capBytes)}`)}`,
+      }));
+  }
+
+  /**
+   * The mail about refused mailbox sign-ins (cloud 0114), and its one reminder. The DEDUP is the caller's
+   * (`mailbox_sign_in_refusals`, marked before the send); the key here is the backstop for a re-driven request, on the
+   * same mail. The button goes through the sign-in page, which continues to the first mailbox's place in the app, at
+   * once where a session stands: no token rides the mail. `transactional`: the recipient is the account's own user.
+   */
+  async sendSignInRefused(ctx: MailContext, input: SignInRefusedMail): Promise<MailSendResult> {
+    const first = input.mailboxes[0];
+    return this.guarded(ctx, input.to, "transactional", (to) =>
+      this.deps.mailer.send(to, "sign_in_refused", {
+        locale: input.locale,
+        reminder: input.kind === "sign_in_reminder",
+        at: ctx.now().getTime(),
+        mailboxes: input.mailboxes.map((m) =>
+          ({ address: m.address, provider: m.provider, byPassword: m.byPassword, since: m.since.getTime() })),
+        mailboxUrl: `${trimSlash(this.cfg.appUrl)}/login#/settings/mailboxes${first ? `?mailbox=${encodeURIComponent(first.id)}` : ""}`,
+        supportEmail: this.cfg.supportEmail,
+      }, {
+        idempotencyKey: `mailbox-sign-in:${hashToken(`${to}|${input.kind}|${input.markedAt.toISOString()}`)}`,
       }));
   }
 

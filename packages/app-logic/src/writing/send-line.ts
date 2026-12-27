@@ -119,6 +119,10 @@ export function sendLine(send: SendState, longAt: boolean): { tone: SendTone; ke
                */
               : send.code === "draft_changed"
                 ? { tone: "warn", key: "statusDraftChanged" }
+                /* The mailbox sends under another name than the one on screen at the press: nothing left, and the From
+                   line shows the name that stands, for the person to look at before the next press. */
+                : send.code === "sender_name_changed"
+                  ? { tone: "warn", key: "statusSenderNameChanged" }
                 /* The save before the send was refused, or did not confirm the Bcc or the From: nothing
                    went, and the row may not hold these words, so this never says the draft is kept. */
                 : send.code === "validation_failed" || send.code === "from_mailbox_unconfirmed"

@@ -478,6 +478,7 @@ async function alertPass(
       // dropped `null` read as no reader, so the at-cap rule said "unread" on a host with no caps.
       parkedAccounts: cfg.parkedAccounts,
       accountsAtCap: cfg.accountsAtCap,
+      refusedSignIns: cfg.refusedSignIns,
       // The plane's own failures, read once per pass; `null` (a self-hosted server) reads nothing.
       planeOps: cfg.planeOps,
       repeatMs: cfg.repeatMs,
@@ -1135,7 +1136,7 @@ export const internalRoutes: Route[] = [
      * 0040): the trial, closure and erasure-week notices, idempotent by the notices PK on the
      * plane's own anchors, and the connect reminder under `deps.connectReminder` (cloud 0053,
      * log-only unless `send`, which reminds only trials begun at `deps.connectReminderSince` or
-     * after). It names the accounts due for erasure (`erasureDue`) and erases none; with
+     * after), and the mail about a refused mailbox sign-in under `deps.signInMail` (cloud 0114, off by default). It names the accounts due for erasure (`erasureDue`) and erases none; with
      * `only=notices` it sends the mails and nothing else: no unconfirmed signup expires and no account is named;
      * it stops at its 45 s budget and answers `next`, which the caller passes back as `?after=`.
      * The reaper's shape: GET, either secret, 404 unarmed; unmetered hosts answer 200 `{skipped}`.
@@ -1180,6 +1181,8 @@ export const internalRoutes: Route[] = [
           noticesOnly: only === "notices",
           connectReminder: deps.connectReminder === "send" ? "send" : "log",
           connectReminderSince: deps.connectReminderSince ?? null,
+          signInMail: deps.signInMail ?? "off",
+          signInMailSince: deps.signInMailSince ?? null,
         });
         const { erasureDue, next, ...counts } = result;
         const acted =
@@ -1192,6 +1195,10 @@ export const internalRoutes: Route[] = [
           result.sent.closed +
           result.sent.erasure_week;
         if (acted > 0) log.info("account_lifecycle_pass", { ...counts, due: erasureDue.length, capped: next !== null });
+        const { signInMail } = result;
+        if (signInMail.owed + signInMail.older + signInMail.unconfirmed + signInMail.mended > 0) {
+          log.info("sign_in_mail_pass", { ...signInMail });
+        }
         return json(200, { now: deps.now().toISOString(), ...result });
       } catch (err) {
         // `raw` means no error envelope above this handler; it must never throw. Per-account

@@ -1242,6 +1242,15 @@ function LocalDoor({
                   </>
                 ) : null}
 
+                {/* Untouched it stays unsaid: a door opened again over a mailbox keeps the name that mailbox has. */}
+                <Field
+                  label={mailboxes("senderNameLabel")}
+                  hint={mailboxes("senderNameHint")}
+                  id="door-name"
+                  value={fields.displayName ?? ""}
+                  onChange={(value) => set("displayName", value)}
+                />
+
                 {/* THE ADD FORM'S CONSENT, one line per transport the refusal offered it for, and its warning. */}
                 <PlaintextConsent
                   id="door-plaintext"

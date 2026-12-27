@@ -262,15 +262,16 @@ describe("each line, through the loaded settings or the built program", () => {
   });
 
   it("funnel: the waitlist, mailbox discovery and the lifecycle switches are the managed service's", () => {
-    const m = managed({ TF_CONNECT_REMINDER: "send", TF_CONNECT_ATTEMPTS: "record", CRON_SECRET: "c".repeat(32) });
+    const m = managed({ TF_CONNECT_REMINDER: "send", TF_CONNECT_ATTEMPTS: "record", TF_SIGN_IN_MAIL: "send", CRON_SECRET: "c".repeat(32) });
     expect(m.services.waitlist).toBeDefined();
-    expect(managedDeps(m)).toMatchObject({ connectReminder: "send", cronSecret: "c".repeat(32) });
+    expect(managedDeps(m)).toMatchObject({ connectReminder: "send", signInMail: "send", cronSecret: "c".repeat(32) });
     expect(managedDeps(m).mailDns).toBeDefined();
     expect(managedDeps(m).connectAttempts).toBeDefined();
-    const p = plain({ TF_CONNECT_REMINDER: "send", TF_CONNECT_ATTEMPTS: "record" });
+    const p = plain({ TF_CONNECT_REMINDER: "send", TF_CONNECT_ATTEMPTS: "record", TF_SIGN_IN_MAIL: "send" });
     expect(p.services.waitlist).toBeUndefined();
     expect(plainDeps(p).mailDns).toBeUndefined();
     expect(plainDeps(p).connectReminder).toBeUndefined();
+    expect(plainDeps(p).signInMail).toBeUndefined();
     expect(plainDeps(p).connectAttempts).toBeUndefined();
   });
 

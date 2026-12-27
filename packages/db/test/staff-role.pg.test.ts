@@ -32,6 +32,7 @@ import {
   drillKinds,
   evaluateAlertsWithScope,
   accountsAtCapOf,
+  refusedSignInsOf,
   heldStorageLimitOf,
   asCapabilities,
   staffCapabilityExcess,
@@ -825,6 +826,38 @@ describe.skipIf(!PG_UP)("ohmail_admin is content-blind, and the console still wo
     await ownerClient.unsafe(`delete from account_storage_holds where account_id in ('${full}', '${held}');
       delete from account_storage where account_id in ('${full}', '${held}');
       delete from accounts where id in ('${full}', '${held}')`);
+  });
+
+  it("the API arm reads a paying account's refused sign-in as the blind role, and never its address", async () => {
+    const now = new Date(Date.UTC(2026, 11, 14, 12));
+    const account = randomUUID();
+    const [first, last] = [2, 0].map((hours) => new Date(now.getTime() - hours * 3_600_000).toISOString());
+    await ownerClient.unsafe(`insert into accounts (id, name) values ('${account}', 'Refused');
+      insert into mailboxes (account_id, provider, address, status, error_code, failed_at)
+      values ('${account}', 'gmail', 'studio@brightloom.example', 'error', 'auth', '${first}');
+      insert into mailbox_sign_in_refusals (account_id, mailbox_id, first_refused_at, last_refused_at)
+      select account_id, id, '${first}', '${last}' from mailboxes where account_id = '${account}'`);
+    const lifecycle = {
+      state: "active", closedReason: null, trialEndsAt: null, graceUntil: null, closedAt: null, erasureAt: null, erasedAt: null, formerlyPaid: true,
+    };
+    const statements: string[] = [];
+    const logged = brandDialect(drizzle(staffClient, { schema, logger: { logQuery: (q) => { statements.push(q); } } }), "pg");
+    const { alerts, scope } = await evaluateAlertsWithScope(logged as never, {
+      now, driver: "api",
+      refusedSignIns: refusedSignInsOf({
+        access: async () => ({ ok: true, limits: { mailboxes: null, storageBytes: null, canAddMailbox: true, aiEnabled: true }, lifecycle }),
+      } as never),
+    });
+    expect(scope.unreadReasons.get("sign_in_refused")).toBeUndefined();
+    expect(alerts.filter((a) => a.kind === "sign_in_refused").map((a) => [a.key, a.count])).toEqual([[`sign_in_refused:${account}`, 1]]);
+    expect(statements.filter((q) => /"mailboxes"/.test(q) && /"address"/.test(q))).toEqual([]);
+    // What its person was mailed about it is not the operators' to read, nor anything of it theirs to write.
+    for (const denied of ["select mailed_at from mailbox_sign_in_refusals", "select reminded_at from mailbox_sign_in_refusals",
+      "delete from mailbox_sign_in_refusals"]) {
+      await expect(staffClient.unsafe(denied), denied).rejects.toMatchObject({ code: "42501" });
+    }
+    await ownerClient.unsafe(`delete from mailbox_sign_in_refusals where account_id = '${account}';
+      delete from mailboxes where account_id = '${account}'; delete from accounts where id = '${account}'`);
   });
 
   it("the IMAP refusal rule sends the blind role no read of auth_throttle, and says it is refused", async () => {

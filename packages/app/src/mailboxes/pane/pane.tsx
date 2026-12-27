@@ -11,6 +11,7 @@ import { useLocale, useText } from "../../text/index.js";
 import type { CalendarHalfSlot, FactorSlot } from "../connect/contract.js";
 import { MailConnectionDetails } from "../connection.js";
 import type { MailboxesPaneProps, OpenRows } from "./MailboxesPane.js";
+import { signInOnWebOf } from "./sign-in-again.js";
 import { lazyView } from "../../frame/lazy-view.js";
 
 const MailboxesPane = lazyView(() =>
@@ -74,9 +75,7 @@ export type MailboxesParts = Omit<MailboxesSlots, "mailState">;
 export function mailboxesPane(
   slots: MailboxesSlots,
 ): Pick<SettingsPane, "Body" | "useSummary" | "preload" | "hasFoot"> {
-  const SavedSettings = slots.savedSettings;
-  const Head = slots.head;
-  const Operations = slots.operations;
+  const { savedSettings: SavedSettings, head: Head, operations: Operations } = slots;
   function Rows({
     signIn,
     openRows,
@@ -136,6 +135,7 @@ export function mailboxesPane(
           onAnswerable={onAnswerable}
           foot={foot}
           signIn={signIn}
+          signInOnWeb={signInOnWebOf(host)}
           stage={!controls && host.features.stages.firstRun !== NONE}
           subscriptionPane={panesOf(host).billing}
           openPlans={() => commands.go({ place: "settings", sub: "billing" })}
