@@ -8,14 +8,16 @@ const shared = readFileSync("packages/ui/src/mail/Lists/Row.tsx", "utf8");
 
 describe("the Screener's decided piles are dimmed and its queue is not", () => {
   it("the screened-out pile is dimmed, like the spam pile beside it", () => {
-    expect(list).toContain("<Rows view={view} scroller={listScroller}");
+    // One list draws every segment, so what quiets a pile is the segment it is handed.
+    expect(list).toMatch(/<Rows\s+scroller={listScroller}[\s\S]*?view={junkOn \? shelfView : view}/);
+    expect(list.match(/<Rows\b/g)).toHaveLength(1);
     expect(rows).toContain('const waiting = view.segment === "waiting"');
     expect(rows).toContain("decided={!waiting}");
     expect(rows).toContain("const unread = !decided && sender.held.some((h) => h.unread === true)");
   });
 
   it("spam is still dimmed", () => {
-    expect(list).toMatch(/quarantineShelf[\s\S]*?<Rows[\s\S]*?\.\.\.view/);
+    expect(list).toMatch(/const shelfView = \{\s*\.\.\.view/);
     expect(rows).toContain("decided={!waiting}");
     expect(rows).toContain("const unread = !decided");
   });

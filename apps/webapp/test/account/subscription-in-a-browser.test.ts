@@ -100,12 +100,18 @@ it.each(screens)("fits Subscription in a $colorScheme $lang window at $width pix
     expect(await plus.evaluate((row) => row.scrollWidth)).toBeLessThanOrEqual((await plus.boundingBox())!.width + 1);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const mailboxes = page.getByRole("group", { name: t.mailboxes, exact: true });
-    await mailboxes.getByRole("button", { name: t.addMailbox, exact: true }).waitFor();
+    // The page's own presses stand at its foot, and behind More where there is no room for them.
+    const more = page.getByRole("button", { name: t.moreActions, exact: true });
+    const folded = (await more.count()) > 0;
+    expect(folded).toBe(width < 600);
+    if (folded) await more.click();
+    await page.getByRole(folded ? "menuitem" : "button", { name: t.addMailbox, exact: true }).waitFor();
+    if (folded) await page.keyboard.press("Escape");
     await expectWholeText(mailboxes, t.mailboxCount);
     const storage = page.getByRole("group", { name: t.storage, exact: true }).filter({ hasText: t.storageUsed });
     await storage.getByRole("button", { name: t.openStorage, exact: true }).waitFor();
     await expectWholeText(storage, t.storageUsed);
-    const addon = page.getByRole("group", { name: t.storage, exact: true }).filter({ hasText: t.storageAddStorage });
+    const addon = page.getByRole("group", { name: t.storage, exact: true }).filter({ hasText: t.storageTagAddon });
     await expectWholeText(addon, "10 GB");
     await expectWholeText(page.getByRole("group", { name: t.budget, exact: true }), t.credits);
     await expectWholeText(page.getByRole("group", { name: t.setupCredits, exact: true }), t.screening);

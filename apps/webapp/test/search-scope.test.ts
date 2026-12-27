@@ -207,7 +207,7 @@ describe("the sentence under the box is true at every moment", () => {
     } as unknown as Partial<EngineAdapter>);
 
     await render(engine, "ZQXBRIM");
-    expect(hits()).toEqual(["ZQXBRIM in the subject", "ZQXBRIM only on this device"]); // the device paints first
+    expect(hits()).toEqual(["ZQXBRIM only on this device", "ZQXBRIM in the subject"]); // the device paints first, one instant in the archive's order
 
     await settleArchive();
     // The row already on screen stays first; the store's other rows follow in its order; a device

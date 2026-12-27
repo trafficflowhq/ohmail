@@ -130,7 +130,10 @@ function shellAnswer(command: string, payload: Record<string, unknown>): { raw: 
     return {
       json: f.mime.startsWith("image/")
         ? { url: `http://attachment-preview.localhost/${STAGED}`, token: STAGED, size: f.bytes.length }
-        : f.bytes.length > TEXT_CAP ? { size: f.bytes.length, tooLarge: true } : { size: f.bytes.length, text64: f.bytes.toString("base64") },
+        // The shell answers every part it holds with its token and size (`attachment_preview.rs`, `stage`).
+        : f.bytes.length > TEXT_CAP
+          ? { token: STAGED, size: f.bytes.length, tooLarge: true }
+          : { token: STAGED, size: f.bytes.length, text64: f.bytes.toString("base64") },
     };
   }
   return { json: null };

@@ -309,7 +309,7 @@ describe("a mailbox whose new mail is not being fetched, in the desktop window",
   };
   const SINCE = new Date(Date.now() - 50 * 60_000).toISOString();
   /** The time as the pane says it, through the pane's own formatter and register. */
-  const stamp = (): string => waterlineStamp(SINCE, new Date(), activeFormatLocale());
+  const stamp = (locale: string = activeFormatLocale()): string => waterlineStamp(SINCE, new Date(), locale);
   const LATE: MailboxFacts = { ...ORGANIZING, lastSyncAt: SINCE, fetching: { behind: true, since: SINCE } };
   const text = (): string => pane?.textContent ?? "";
   /** The healthy lines' own words, whatever time follows them. */
@@ -348,8 +348,8 @@ describe("a mailbox whose new mail is not being fetched, in the desktop window",
     FACTS = [LATE];
     for (const locale of ["en", "de"] as const) {
       await render({ door: "cloud", flavor: "selfhost" }, locale);
-      expect(text()).toContain(said[locale]("notChecked", { hasSince: "yes", since: stamp() }));
-      expect(text()).toContain(said[locale]("notCheckedNoteServer", { hasSince: "yes", since: stamp() }));
+      expect(text()).toContain(said[locale]("notChecked", { hasSince: "yes", since: stamp(locale) }));
+      expect(text()).toContain(said[locale]("notCheckedNoteServer", { hasSince: "yes", since: stamp(locale) }));
       expect(text(), `${locale}: a self-hosted server was called Cloud`).not.toMatch(/Cloud/);
       await unmountNow();
     }

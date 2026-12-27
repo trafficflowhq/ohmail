@@ -18,7 +18,13 @@ enableDesktopAttachments();
 async function open(id: string, how: "preview" | "bytes"): Promise<Record<string, unknown>> {
   const engine = new OhmailEngine({ adapter: createEngineAdapter() });
   await engine.loadAttachments("m1");
-  if (how === "preview") await ensurePreview(engine, desktopFileShell(), "m1", id);
+  if (how === "preview") {
+    // As the window does at its start: the engine fetches through the shell, which holds the file.
+    const shell = desktopFileShell();
+    if (shell === "none") throw new Error("the rig has no shell");
+    engine.stagePartsWith(shell.stage);
+    await ensurePreview(engine, shell, "m1", id);
+  }
   else await engine.openAttachment("m1", id);
   const held = engine.attachmentsOf("m1", { includeInlineParts: true });
   const item = held.state === "ready" ? held.items.find((i) => i.id === id) : undefined;
