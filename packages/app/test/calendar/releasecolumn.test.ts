@@ -68,18 +68,19 @@ afterEach(() => {
   view?.remove();
 });
 
-describe("releasing on the day under the pointer", () => {
-  it("commits the whole shift to the day of the release", () => {
+describe("a release saves the day that was shown", () => {
+  it("though the pointer stands on another by then, without a movement in between", () => {
     const local = pressDown(100);
     act(() => document.dispatchEvent(pt("pointermove", 200)));
     act(() => document.dispatchEvent(pt("pointerup", 300)));
     expect(local).toHaveBeenCalledTimes(1);
-    expect(local).toHaveBeenCalledWith({ kind: "time", days: 2, minutes: 0 });
+    expect(local).toHaveBeenCalledWith({ kind: "time", days: 1, minutes: 0 });
   });
 
-  it("commits nothing when the pointer returns to the source day", () => {
+  it("and nothing where the pointer was shown back on its own day", () => {
     const local = pressDown(100);
     act(() => document.dispatchEvent(pt("pointermove", 200)));
+    act(() => document.dispatchEvent(pt("pointermove", 100)));
     act(() => document.dispatchEvent(pt("pointerup", 100)));
     expect(local).not.toHaveBeenCalled();
   });

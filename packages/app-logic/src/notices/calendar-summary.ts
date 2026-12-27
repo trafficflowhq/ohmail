@@ -12,7 +12,8 @@ import type { HostNoticeEmitter, NoticeReads } from "./notice-reads.js";
 
 export class CalendarSummary {
   nextAtMs: number | null = null;
-  private lastSummaryDay: string | null = null;
+  /** The day a post was claimed for; cleared again when the post says plainly no. */
+  private claim: { day: string } | null = null;
 
   constructor(
     private readonly emitter: HostNoticeEmitter,
@@ -21,7 +22,7 @@ export class CalendarSummary {
 
   reset(): void {
     this.nextAtMs = null;
-    this.lastSummaryDay = null;
+    this.claim = null;
   }
 
   settle(
@@ -53,8 +54,9 @@ export class CalendarSummary {
       this.nextAtMs = calendar.summary(scope, nowMs, time)?.summary.atMs ?? null;
       if (!summary.agenda) return;
       const day = dayKeyAt(summary.atMs, zone);
-      if (this.lastSummaryDay === day) return;
-      this.lastSummaryDay = day;
+      if (this.claim?.day === day) return;
+      const claim = { day };
+      this.claim = claim;
       const current = () => {
         const held = this.reads.calendar;
         const next = this.reads.choices();
@@ -73,7 +75,12 @@ export class CalendarSummary {
         scope,
         day,
         current,
-        () => (current() ? post(notice, current, { agenda, zone }) : false),
+        async () => {
+          const taken = current() ? post(notice, current, { agenda, zone }) : false;
+          const result = await taken;
+          if (result === false && this.claim === claim) this.claim = null;
+          return result === true;
+        },
         this.emitter.lockSummary,
       ).catch(() => {});
     } catch {

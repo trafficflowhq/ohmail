@@ -50,6 +50,7 @@ export function PhoneInvitation({
   onKeys,
 }: PhoneInvitationProps) {
   const t = useText("invitations");
+  const locale = useLocale();
   const [list, setList] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const rows = GROUPS.flatMap((group) => groups[group]);
@@ -130,6 +131,9 @@ export function PhoneInvitation({
                 <MenuItem
                   key={item.recordId}
                   checked={item === row}
+                  label={
+                    list ? `${item.title} · ${whenOf(item.when, item.day, today, locale, t)}` : undefined
+                  }
                   onPress={() => {
                     setList(false);
                     show(item);

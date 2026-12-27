@@ -55,7 +55,7 @@ export type SearchVerdict =
 
 /** One slot of the one list: a result, a place owed until its page lands, or nothing where a row was deleted. */
 export type SearchSlot =
-  | { readonly kind: "hit"; readonly hit: SearchHit; readonly similar: boolean }
+  | { readonly kind: "hit"; readonly hit: SearchHit; readonly similar: boolean; readonly spokenRank?: number }
   | { readonly kind: "owed" }
   | { readonly kind: "gone" };
 

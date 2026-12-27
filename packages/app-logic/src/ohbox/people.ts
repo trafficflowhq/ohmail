@@ -14,17 +14,19 @@ export interface OhboxPerson {
 }
 
 /**
- * THE VOICES A GROUPED ROW SPEAKS FOR — one message per distinct sender, newest first. The unread members while the
- * conversation is waiting (what is unanswered is what the row is for), else the newest member alone once it has all
- * been read. Returns the MESSAGES rather than their names because two things are derived from this list and they
- * must not drift: the sender line ({@link groupSenders}) and the row's lead circles. A row whose text reads "Ada
- * Lund, Bo Ek" and whose faces are somebody else's would be two answers to one question.
+ * THE VOICES A GROUPED ROW SPEAKS FOR — one message per distinct sender, newest first. The unread
+ * RECEIVED members while the conversation is waiting (what is unanswered is what the row is for; a
+ * Sent copy flagged unread is no incoming voice), else the newest member alone once it has all been
+ * read — or while nothing received is unread. Returns the MESSAGES rather than their names because two
+ * things are derived from this list and they must not drift: the sender line ({@link groupSenders})
+ * and the row's lead circles. A row whose text reads "Ada Lund, Bo Ek" and whose faces are somebody
+ * else's would be two answers to one question.
  */
 export const groupVoices = (g: OhboxRowGroup): EngineMessage[] => {
   const ms = (m: EngineMessage): number => arrivalMs(m) ?? Number.NEGATIVE_INFINITY;
-  const pool = (g.unreadCount > 0 ? g.members.filter((m) => m.unread) : [g.face])
-    .slice()
-    .sort((a, b) => (ms(a) === ms(b) ? 0 : ms(b) - ms(a)));
+  const pool = g.unreadCount > 0 ? g.members.filter((m) => m.unread && !isOwnOutbound(m)) : [g.face];
+  if (pool.length === 0) return [g.face];
+  pool.sort((a, b) => (ms(a) === ms(b) ? 0 : ms(b) - ms(a)));
   const seen = new Set<string>();
   const out: EngineMessage[] = [];
   for (const m of pool) {

@@ -111,20 +111,22 @@ export function useFolderList(input: FolderInput): FolderModel {
     folder === null && seen.current !== null && seen.current.id === folderId ? seen.current.name : null;
   const facts = { settled, count: list.rows.length, pending: owed };
   const surface = listSurface(facts);
-  const path = useMemo(
-    () => (folder === null ? [] : folder.name.split("/").filter((part) => part.length > 0)),
-    [folder],
-  );
+  /* One pass over the name gives both arrays: each segment's label plus its exact ancestor
+     name (slice at the match end), so a leading slash or a doubled one opens that spelling,
+     never a sibling rejoined from the labels. */
   const { folders, openFolder } = input;
-  const way = useMemo(
-    () =>
-      path.slice(0, -1).map((label, index) => {
-        const above = path.slice(0, index + 1).join("/");
-        const held = folders.find((f) => f.mailboxId === folder?.mailboxId && f.name === above);
-        return { label, open: held ? () => openFolder(held.id) : null };
-      }),
-    [path, folders, folder, openFolder],
-  );
+  const { path, way } = useMemo(() => {
+    if (folder === null) return { path: [] as string[], way: [] as FolderModel["way"] };
+    const segments = [...folder.name.matchAll(/[^/]+/g)].map((m) => ({
+      label: m[0],
+      above: folder.name.slice(0, m.index! + m[0].length),
+    }));
+    const way: FolderModel["way"] = segments.slice(0, -1).map((s) => {
+      const held = folders.find((f) => f.mailboxId === folder.mailboxId && f.name === s.above);
+      return { label: s.label, open: held ? () => openFolder(held.id) : null };
+    });
+    return { path: segments.map((s) => s.label), way };
+  }, [folder, folders, openFolder]);
   return {
     list,
     folder,

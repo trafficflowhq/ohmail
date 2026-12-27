@@ -68,13 +68,34 @@ function useLetters(): readonly EngineMessage[] {
 const byDay = (a: InvitationRow, b: InvitationRow) =>
   a.day === b.day ? (a.when?.startMinute ?? -1) - (b.when?.startMinute ?? -1) : a.day < b.day ? -1 : 1;
 
+/** Merges the calendar's rows and the letter rows, each already ordered, keeping the calendar's own order on ties. */
+function mergeOrdered(cal: readonly InvitationRow[], letters: readonly InvitationRow[]): InvitationRow[] {
+  const merged: InvitationRow[] = [];
+  let at = 0;
+  for (const row of cal) {
+    while (at < letters.length && byDay(letters[at], row) < 0) {
+      merged.push(letters[at]);
+      at += 1;
+    }
+    merged.push(row);
+  }
+  while (at < letters.length) {
+    merged.push(letters[at]);
+    at += 1;
+  }
+  return merged;
+}
+
 function withLetters(groups: InvitationGroups, letters: readonly InvitationRow[]): InvitationGroups {
   if (letters.length === 0) return groups;
   const waiting = letters.filter((row) => row.answer === "none");
   return {
     ...groups,
-    toAnswer: [...groups.toAnswer, ...waiting].sort(byDay),
-    answered: [...groups.answered, ...letters.filter((row) => row.answer !== "none")].sort(byDay),
+    toAnswer: mergeOrdered(groups.toAnswer, waiting),
+    answered: mergeOrdered(
+      groups.answered,
+      letters.filter((row) => row.answer !== "none"),
+    ),
     waiting: groups.waiting + waiting.length,
   };
 }

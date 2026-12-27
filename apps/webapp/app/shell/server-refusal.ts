@@ -24,6 +24,9 @@ const FIELDS: ReadonlySet<string> = new Set([
   "address", "imap.host", "imap.pass", "provider", "imap", "imap.server", "imap.port", "smtp.port", "smtp.server",
 ]);
 
+/** Why Microsoft's sign-in for a chosen mailbox changed nothing; each has `refused_microsoft_<reason>`. */
+const MICROSOFT_RETURNS: ReadonlySet<string> = new Set(["mailbox_gone", "session_changed", "oauth_address_mismatch"]);
+
 /** Code → the sentence and the values `details` gives it; `null` is a shape this table does not read. */
 const TABLE: Readonly<Record<string, (d: Details) => Line | null>> = {
   mailbox_limit_reached: (d) => (typeof d.mailboxLimit === "number" && typeof d.mailboxCount === "number"
@@ -45,7 +48,9 @@ const TABLE: Readonly<Record<string, (d: Details) => Line | null>> = {
     : null),
   step_up_required: () => ({ key: "refused_step_up_required" }),
   validation_failed: (d) => (typeof d.field === "string" && FIELDS.has(d.field)
-    ? { key: `refused_field_${d.field.replace(".", "_")}` } : null),
+    ? { key: `refused_field_${d.field.replace(".", "_")}` }
+    : d.provider === "microsoft" && typeof d.reason === "string" && MICROSOFT_RETURNS.has(d.reason)
+      ? { key: `refused_microsoft_${d.reason}` } : null),
 } satisfies Partial<Record<ServiceErrorCode, (d: Details) => Line | null>>;
 
 /** The codes {@link refusalCopy} words itself; any other keeps the server's sentence. */

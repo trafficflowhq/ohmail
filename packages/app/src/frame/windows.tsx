@@ -6,7 +6,8 @@ import type { LinkedDraft } from "../host/signals.js";
 import type { FrameHost, Route } from "./contract.js";
 import { productOf } from "./product.js";
 import type { ReportSlotApi } from "./report-slot.js";
-import { useText } from "../text/index.js";
+import { useText, type Text } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import { FrameContext } from "./commands.js";
 
 export const OPEN_WINDOW_CHORD = "mod+shift+.";
@@ -16,6 +17,11 @@ export const OPEN_WINDOW_CHORD = "mod+shift+.";
  * passes by itself: the press is still there to be pressed again, and a Dismiss would give nothing back.
  */
 export const WINDOW_REFUSED_MS = 6000;
+
+/** The refusal of a window that did not open, in the translator on screen when it lands. */
+function refusalWords(words: Text, web: boolean): string {
+  return words(web ? "windows.popupsBlocked" : "windows.openFailed");
+}
 
 export type WindowTarget =
   | { kind: "settings"; route?: string }
@@ -74,6 +80,7 @@ export function useWindowHost() {
 export function useReaderWindowActions(host: FrameHost, report: ReportSlotApi["report"]) {
   const windows = useWindowHost();
   const t = useText("frame");
+  const resultWords = useResultText(t);
   const scope = host.session.scope;
   const current = windows?.current;
   const desktop = host.device.build.surface === "desktop";
@@ -81,8 +88,7 @@ export function useReaderWindowActions(host: FrameHost, report: ReportSlotApi["r
   const open = useCallback(
     (target: WindowTarget, letter?: LinkedDraft) => {
       if (!windows || scope === null) return false;
-      const refused = () =>
-        report(t(web ? "windows.popupsBlocked" : "windows.openFailed"), { duration: WINDOW_REFUSED_MS });
+      const refused = () => report(refusalWords(resultWords.current, web), { duration: WINDOW_REFUSED_MS });
       const opening = windows.reserve({ ...target, owner: scope });
       if (!opening) {
         refused();
@@ -109,7 +115,7 @@ export function useReaderWindowActions(host: FrameHost, report: ReportSlotApi["r
       }
       return true;
     },
-    [windows, scope, web, report, t],
+    [windows, scope, web, report, t, resultWords],
   );
   return useMemo(
     () =>
@@ -152,6 +158,7 @@ export function useOpenWindow(allowSmall = false) {
   const windows = useWindowHost();
   const frame = useContext(FrameContext)?.api;
   const words = useText("frame");
+  const resultWords = useResultText(words);
   const mod = useModGlyph();
   const supported =
     frame &&
@@ -161,10 +168,9 @@ export function useOpenWindow(allowSmall = false) {
     (frame.host.device.build.surface === "web" || frame.host.device.build.surface === "desktop");
   if (!supported) return null;
   const failed = () =>
-    frame.report(
-      words(frame.host.device.build.surface === "web" ? "windows.popupsBlocked" : "windows.openFailed"),
-      { duration: WINDOW_REFUSED_MS },
-    );
+    frame.report(refusalWords(resultWords.current, frame.host.device.build.surface === "web"), {
+      duration: WINDOW_REFUSED_MS,
+    });
   const reserve = (target: WindowTarget) => {
     const opening = windows.reserve({ ...target, owner: frame.host.session.scope! });
     if (opening === null) failed();

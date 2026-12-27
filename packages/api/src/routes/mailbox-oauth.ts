@@ -11,13 +11,14 @@ import {
   type ResolvedOAuthConfig,
 } from "@trafficflow/db/cloud";
 import type { Tx } from "@trafficflow/db";
-import { defaultOrigin, ServiceError, withAccountTx } from "@trafficflow/services/mail";
+import { defaultOrigin, ServiceError, StartedForAnother, withAccountTx } from "@trafficflow/services/mail";
 import { noteConnectAttempt } from "../connect-attempt-note.js";
 import { serviceContext } from "../context.js";
 import type { ApiDeps } from "../deps.js";
 import { makeImapProbe } from "../imap-probe.js";
 import { jsonResponse } from "../responses.js";
 import type { Route } from "../router.js";
+import { addressMismatch, bindingOf, mailboxGone, sameAddress } from "./oauth-binding.js";
 import { mailbox, readBody } from "./shared.js";
 
 /**
@@ -190,6 +191,12 @@ const unconfigured = (cfg: ResolvedOAuthConfig): ServiceError => new ServiceErro
   { gap: cfg.gap, source: cfg.source },
 );
 
+const invalidState = (): ServiceError => new ServiceError(
+  "oauth_state_invalid", 400,
+  "That Outlook connection link is no longer valid. Start again from Settings.",
+  { reason: "state_invalid" },
+);
+
 /**
  * A same-site RELATIVE path, or null.
  *
@@ -222,12 +229,10 @@ const tokenFetch = (deps: ApiDeps): FetchLike =>
 
 interface StartBody {
   /**
-   * OPTIONAL, and used for ONE thing: the `login_hint` on the consent screen, so somebody
-   * reconnecting an expired mailbox is offered the right Microsoft account first. It is ownership-
-   * checked before it is read, and it does NOT decide which mailbox row the ceremony writes — the
-   * `id_token` claim does. A person who ignores the hint and signs in as somebody else gets that
-   * other mailbox, which is the honest outcome; the alternative (repointing the named row at an
-   * address it does not hold) is the defect cloud 0009's header refuses by omitting `mailbox_id`.
+   * OPTIONAL: the mailbox somebody signs in again for. It is ownership-checked before it is read,
+   * gives the consent screen its `login_hint`, and binds the ceremony: the address still comes from
+   * the `id_token` alone, and one that is not this mailbox's is refused with nothing written, never
+   * stored as another mailbox and never pointed at this row.
    */
   mailboxId?: string;
   /** Where to land afterwards. Validated as a same-site relative path; anything else is ignored. */
@@ -305,11 +310,9 @@ export const mailboxOAuthRoutes: Route[] = [
         // account-scoped and 404s a cross-account id, so a guessed uuid cannot turn this route into a
         // "does this mailbox exist" oracle — the same reason `GET /mailboxes/:id/organizer` does its
         // ownership read before it dials.
-        let loginHint: string | undefined;
-        if (typeof body.mailboxId === "string" && body.mailboxId.length > 0) {
-          const dto = await mailbox(deps).get(ctx, body.mailboxId);
-          loginHint = dto.address;
-        }
+        const bound = typeof body.mailboxId === "string" && body.mailboxId.length > 0
+          ? await mailbox(deps).get(ctx, body.mailboxId) : null;
+        const loginHint = bound?.address;
 
         const state = oauthState(randomBytes);
         const pkce = pkcePair(randomBytes);
@@ -334,6 +337,8 @@ export const mailboxOAuthRoutes: Route[] = [
             codeVerifierEnc: enc.ciphertext,
             codeVerifierKeyVersion: enc.keyVersion,
             returnTo,
+            mailboxId: bound?.id ?? null,
+            sessionId: ctx.sessionId,
             now: deps.now(),
           });
         });
@@ -445,11 +450,7 @@ export const mailboxOAuthRoutes: Route[] = [
           // A `state` that never existed and one already spent are ONE answer, deliberately: telling
           // them apart is an oracle for whether a given 256-bit value was ever issued. 400 rather than
           // 403 — nothing here is a statement about the caller's authorisation, only about the value.
-          throw new ServiceError(
-            "oauth_state_invalid", 400,
-            "That Outlook connection link is no longer valid. Start again from Settings.",
-            { reason: "state_invalid" },
-          );
+          throw invalidState();
         }
         if (spent.outcome === "expired") {
           throw new ServiceError(
@@ -459,6 +460,8 @@ export const mailboxOAuthRoutes: Route[] = [
           );
         }
         const row = spent.row;
+        // A Google ceremony's state is no Microsoft sign-in: burnt, and refused as unknown.
+        if (row.provider !== MICROSOFT_PROVIDER) throw invalidState();
 
         // ── (2) INVARIANT 9 — THE SESSION'S ACCOUNT IS THE CEREMONY'S ACCOUNT. ──────────────────
         //
@@ -475,6 +478,9 @@ export const mailboxOAuthRoutes: Route[] = [
             { reason: "account_mismatch" },
           );
         }
+
+        // (2b) And by the session that started it, for the mailbox it was started for (`oauth-binding.ts`).
+        const bound = await bindingOf(deps, "Microsoft", ctx, row);
 
         const cfg = await resolveConfig(deps);
         const redirectUri = webRedirectUri(cfg);
@@ -549,6 +555,8 @@ export const mailboxOAuthRoutes: Route[] = [
           );
         }
 
+        if (bound !== null && !sameAddress(bound.address, address)) throw addressMismatch("Microsoft");
+
         // ── (5) PROBE, THEN STORE — the service owns the ordering. ──────────────────────────────
         const result = await mailbox(deps).connectOAuth(ctx, {
           provider: MS_MAILBOX_PRESET.provider,
@@ -561,7 +569,9 @@ export const mailboxOAuthRoutes: Route[] = [
             imap: MS_MAILBOX_PRESET.imap,
             smtp: MS_MAILBOX_PRESET.smtp,
           },
-        }, { probe: makeImapProbe(deps) });
+        }, { probe: makeImapProbe(deps), startedFor: { mailboxId: row.mailboxId } }).catch((err: unknown) => {
+          throw err instanceof StartedForAnother ? mailboxGone("Microsoft") : err;
+        });
 
         await noteConnectAttempt(deps, { door: "oauth_complete" });
         return jsonResponse(

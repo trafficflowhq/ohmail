@@ -253,6 +253,11 @@ export interface ScreeningMailboxScope {
   readonly mailboxIds?: ReadonlySet<string>;
 }
 
+/** THE LETTER'S HEADER AUDIENCE, surviving lists only: an older letter may omit one list entirely. */
+export function headerRecipients(m: Pick<EngineMessage, "to" | "cc">) {
+  return [...(m.to ?? []), ...(m.cc ?? [])];
+}
+
 /**
  * Read a sender in the seed message's account, starting from any of their messages. Every list stamps `data-id`
  * with a message id, and the Screener's row id is its representative message id, so one lookup
@@ -340,7 +345,7 @@ export function senderScreening(
   const name =
     senderKey(seed.from.address) === key
       ? seed.from.name
-      : ([...seed.to, ...seed.cc].find((r) => senderKey(r.address) === key)?.name ?? null);
+      : (headerRecipients(seed).find((r) => senderKey(r.address) === key)?.name ?? null);
   const alone =
     screenerWaitingOf(reader)?.senders.some((r) => r.claimsOnly === true && senderKey(r.address) === key) ===
     true;

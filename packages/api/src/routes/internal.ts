@@ -1136,7 +1136,7 @@ export const internalRoutes: Route[] = [
      * 0040): the trial, closure and erasure-week notices, idempotent by the notices PK on the
      * plane's own anchors, and the connect reminder under `deps.connectReminder` (cloud 0053,
      * log-only unless `send`, which reminds only trials begun at `deps.connectReminderSince` or
-     * after), and the mail about a refused mailbox sign-in under `deps.signInMail` (cloud 0114, off by default). It names the accounts due for erasure (`erasureDue`) and erases none; with
+     * after), and the mail about a refused mailbox sign-in under `deps.signInMail` (cloud 0114, on for the managed service). It names the accounts due for erasure (`erasureDue`) and erases none; with
      * `only=notices` it sends the mails and nothing else: no unconfirmed signup expires and no account is named;
      * it stops at its 45 s budget and answers `next`, which the caller passes back as `?after=`.
      * The reaper's shape: GET, either secret, 404 unarmed; unmetered hosts answer 200 `{skipped}`.

@@ -10,10 +10,13 @@ import {
   expandAll,
   localDay,
   eventTimeOf,
+  exactSeconds,
   instantOf,
   keyTimeOf,
   momentOrUtc,
+  nominalDays,
   occurrenceOf,
+  parseDuration,
   storedTimeOf,
   recurrenceKeyString,
   MS_PER_DAY,
@@ -118,16 +121,24 @@ const CLOCKS_APART_DAYS = 2;
 
 /**
  * An event that does not repeat and stands days away from the span, told by the dates written in it. A calendar holds
- * thousands, and a view draws a few of them: only those near it are worked out on the reader's clock.
+ * thousands, and a view draws a few of them: only those near it are worked out on the reader's clock. One that has
+ * only a length and no written end stands near the span while its length still reaches it: a short one that ended
+ * long ago is left out, a long one is kept.
  */
 function farFrom(query: SpanQuery): (record: CalendarEventRecord) => boolean {
   const stamp = (n: number): string => dayIdOfNumber(n).replaceAll("-", "");
   const before = stamp(dayNumber(query.from) - CLOCKS_APART_DAYS);
   const after = stamp(dayNumber(query.to) + CLOCKS_APART_DAYS);
+  const shortBefore = stamp(dayNumber(query.from) - CLOCKS_APART_DAYS - 2);
   return ({ repeat, recurrenceId, start, end, duration }) => {
     if (repeat !== null || recurrenceId !== "") return false;
     if (start.value.slice(0, 8) > after) return true;
-    return duration === null && (end ?? start).value.slice(0, 8) < before;
+    if (duration === null) return (end ?? start).value.slice(0, 8) < before;
+    if (end !== null || start.value.slice(0, 8) >= shortBefore) return false;
+    const written = parseDuration(duration);
+    return (
+      written !== null && !written.negative && nominalDays(written) * 86400 + exactSeconds(written) <= 86400
+    );
   };
 }
 

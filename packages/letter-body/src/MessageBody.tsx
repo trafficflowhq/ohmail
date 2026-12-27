@@ -2826,21 +2826,25 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
       // Words written beside the items, not inside them: a list item's sheet spaces them, but a
       // stray "Gate 4" between two `<li>` is still the sender's prose and must not vanish.
       let loose: InlineNode[] = [];
+      // A numbered list keeps its steps' numbers: loose blocks join the item before them, or —
+      // with none before — go ahead of the list rather than stealing step one.
+      // A sender's list without a single `<li>` numbers its blocks themselves.
+      const numbered = tag === "ol" && [...el.children].some((child) => child.tagName.toLowerCase() === "li");
+      const placeLoose = (blocks: BodyNode[]): void => {
+        if (tag === "ol") {
+          const last = items.at(-1);
+          if (last !== undefined) last.push(...blocks);
+          else out.push(...blocks);
+        } else {
+          items.push(blocks);
+        }
+      };
       const flushLoose = (): void => {
         if (loose.length === 0) return;
         const children = loose;
         loose = [];
         if (drawsNoWords(textOfInline(children)) || !spend(b)) return;
-        const line: BodyNode = { kind: "rich", attribution: false, spacing: "line", children };
-        // A numbered list keeps its steps' numbers: the words join the item before them, or —
-        // with none before — go ahead of the list rather than stealing step one.
-        if (tag === "ol") {
-          const last = items.at(-1);
-          if (last !== undefined) last.push(line);
-          else out.push(line);
-        } else {
-          items.push([line]);
-        }
+        placeLoose([{ kind: "rich", attribution: false, spacing: "line", children }]);
       };
       for (const child of el.childNodes) {
         if (b.left < 0) break;
@@ -2854,7 +2858,10 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
         const item = child as Element;
         if (unseen(item)) continue;
         const blocks = blocksOf(item, depth, b, nest + 1);
-        if (blocks.length > 0) items.push(blocks);
+        if (blocks.length === 0) continue;
+        // Only real `<li>` blocks start a numbered step; anything else between them stays loose.
+        if (numbered && item.tagName.toLowerCase() !== "li") placeLoose(blocks);
+        else items.push(blocks);
       }
       flushLoose();
       if (items.length > 0 && spend(b)) {
@@ -2877,7 +2884,8 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
       if (spend(b)) out.push({ kind: "rule" });
     } else if (/^h[1-6]$/.test(tag)) {
       const children = inlineOf(el, b, nest);
-      if (!drawsNoWords(textOfInline(children)) && spend(b)) {
+      // A heading holding a picture is content even with no words: keep it, like a paragraph does.
+      if ((!drawsNoWords(textOfInline(children)) || holdsImage(children)) && spend(b)) {
         out.push({
           kind: "heading",
           level: Number(tag[1]) as 1 | 2 | 3 | 4 | 5 | 6,

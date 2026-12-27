@@ -276,6 +276,9 @@ function pastHidden(cursor: ReturnType<typeof useSearchCursor>, hitAt: Slots["hi
   return { at: forward < 0 ? firstShown(hitAt, length, cursor.at - 1, -1) : forward, stepTo: cursor.stepTo };
 }
 
+/** A step owed on a slot the list does not hold yet, in either walking mode; a null open id means no preview. */
+type Pending = { index: number; direction: number; question: string; openId: string | null };
+
 function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
   const { open, length, cursor, hitAt, question, win, want, walker, present } = list;
   const { boxRef, onQuery, onExit, query, t } = input;
@@ -314,14 +317,10 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     else win.scrollTo(i);
     want(i, i + 1);
   };
-  const pending = useRef<{ index: number; direction: number; question: string; openId: string } | null>(null);
-  /* An owed row stays the walk's start until the question, the open hit or the list changes under it. */
-  const owed = (next: { index: number; question: string; openId: string }): boolean =>
-    walkPreview === true &&
-    next.question === question &&
-    next.openId === openId &&
-    next.index >= 0 &&
-    next.index < length;
+  const pending = useRef<Pending | null>(null);
+  /* An owed row stays the walk's start until the question, the open id or the list changes under it. */
+  const owed = (next: Pending): boolean =>
+    next.question === question && next.openId === (openId ?? null) && next.index >= 0 && next.index < length;
   const step = (direction: number, start?: number): void => {
     const wait = pending.current;
     const from = start ?? (wait !== null && owed(wait) ? wait.index : cursor.at) + direction;
@@ -330,14 +329,12 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     const target = hitAt(i);
     cursor.stepTo(i);
     reveal(i);
-    if (openId && walkPreview) {
-      if (target === null || target === "gone") {
-        pending.current = { index: i, direction, question, openId };
-      } else {
-        /* Back on a shown hit the request ends; the open one is not opened a second time. */
-        pending.current = null;
-        if (target.message.id !== openId) open(target, false);
-      }
+    if (target === null || target === "gone") {
+      pending.current = { index: i, direction, question, openId: openId ?? null };
+    } else {
+      /* A resolved step ends the owed one; with a preview the open one is not opened a second time. */
+      pending.current = null;
+      if (openId && walkPreview && target.message.id !== openId) open(target, false);
     }
   };
   useEffect(() => {

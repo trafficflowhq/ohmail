@@ -707,7 +707,7 @@
     "deleteQueuedForOrganizer": "Die Mail kommt beim nächsten Abgleich in den Papierkorb.",
     "stillWaitingForOrganizer": "Wartet noch auf das ohmail, das dieses Postfach organisiert.",
     "auditOpen": "Alle ansehen",
-    "auditOpenAria": "Alle {count, plural, one {1 Nachricht} other {# Nachrichten}} ansehen",
+    "auditOpenAria": "Alle Nachrichten an und von dieser Adresse ansehen",
     "auditAria": "Nachrichten von {subject}, und wo jede einzelne liegt",
     "auditTitleDomain": "Alle bei {domain}",
     "auditClose": "Schließen",

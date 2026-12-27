@@ -264,6 +264,7 @@ describe("each line, through the loaded settings or the built program", () => {
   it("funnel: the waitlist, mailbox discovery and the lifecycle switches are the managed service's", () => {
     const m = managed({ TF_CONNECT_REMINDER: "send", TF_CONNECT_ATTEMPTS: "record", TF_SIGN_IN_MAIL: "send", CRON_SECRET: "c".repeat(32) });
     expect(m.services.waitlist).toBeDefined();
+    expect(managedDeps(managed()).signInMail, "on without a word").toBe("send");
     expect(managedDeps(m)).toMatchObject({ connectReminder: "send", signInMail: "send", cronSecret: "c".repeat(32) });
     expect(managedDeps(m).mailDns).toBeDefined();
     expect(managedDeps(m).connectAttempts).toBeDefined();

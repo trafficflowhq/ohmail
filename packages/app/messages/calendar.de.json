@@ -211,7 +211,8 @@
       "remove": "Anruf entfernen",
       "join": "Teilnehmen",
       "copy": "Kopieren",
-      "copied": "Kopiert"
+      "copied": "Kopiert",
+      "copyFailed": "Der Link ließ sich nicht kopieren. Versuche es erneut."
     },
     "location": {
       "placeholder": "Ein Ort",

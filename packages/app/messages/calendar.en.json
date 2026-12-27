@@ -211,7 +211,8 @@
       "remove": "Remove the call",
       "join": "Join",
       "copy": "Copy",
-      "copied": "Copied"
+      "copied": "Copied",
+      "copyFailed": "Couldn’t copy the link. Try again."
     },
     "location": {
       "placeholder": "A place",

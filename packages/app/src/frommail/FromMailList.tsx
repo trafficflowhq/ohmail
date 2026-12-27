@@ -39,14 +39,14 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
   const { add, busy } = useAdd(port, found);
   const create = useNewEvent();
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const [menu, setMenu] = useState<{ row: string; anchor: HTMLButtonElement } | null>(null);
+  const [requested, setMenu] = useState<{ row: string; anchor: HTMLButtonElement } | null>(null);
   const idBase = useId();
+  const phone = plan.device === "phone";
+  const addable = found?.target ? found.rows.filter((r) => r.alreadyOn === null) : [];
+  const menu = phone && requested && addable.some(({ id }) => id === requested.row) ? requested : null;
+  if (requested && !menu) setMenu(null);
   if (found === null) return <RefusalLine>{t("noZone")}</RefusalLine>;
   const { rows, today, target, choices, toneOf, onCalendar } = found;
-  const phone = plan.device === "phone";
-  const destination = (row: string, reading: NonNullable<typeof found>) =>
-    reading.choices.find(({ id }) => id === selected.get(row)) ?? reading.target;
-  const addable = target === null ? [] : rows.filter((r) => r.alreadyOn === null);
   const head = (
     <ListHead
       title={t("title")}
@@ -61,7 +61,7 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
             onPress={() =>
               void add(
                 addable,
-                phone ? (row, reading) => destination(row.id, reading)?.id ?? null : target.id,
+                phone ? (row, reading) => destinationOf(selected, row.id, reading)?.id ?? null : target.id,
               )
             }
           >
@@ -73,7 +73,7 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
   );
   const item = (row: FoundRow, index: number) => {
     const on = row.alreadyOn;
-    const calendar = phone ? destination(row.id, found) : target;
+    const calendar = phone ? destinationOf(selected, row.id, found) : target;
     const time = whenOf(row.when, row.day, today, locale, t);
     const second = on === null ? (row.sourceWords ?? row.place ?? "") : t("onCalendar");
     const label = [row.title, time, second].filter(Boolean).join(" ");
@@ -131,11 +131,11 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
       <Sheet kind="plain" scroll flushBottom>
         {list}
       </Sheet>
-      {menu && addable.some(({ id }) => id === menu.row) ? (
+      {menu ? (
         <DraftCalendarMenu
           anchor={menu.anchor}
           choices={choices}
-          current={destination(menu.row, found)?.id}
+          current={destinationOf(selected, menu.row, found)?.id}
           choose={(id) => {
             setSelected((previous) => new Map(previous).set(menu.row, id));
             setMenu(null);
@@ -151,6 +151,12 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
     </>
   );
 }
+
+const destinationOf = (
+  selected: ReadonlyMap<string, string>,
+  row: string,
+  reading: NonNullable<ReturnType<typeof useFound>>,
+) => reading.choices.find(({ id }) => id === selected.get(row)) ?? reading.target;
 
 function FoundEmpty({ create }: { create: ReturnType<typeof useNewEvent> }) {
   const t = useText("frommail");
