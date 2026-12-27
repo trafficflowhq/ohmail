@@ -106,6 +106,7 @@ export function placeDays<T extends GridItem>(
   days: readonly PlainDate[],
   zone: string,
   zones: ZoneSource,
+  precision: "minute" | "second" = "minute",
 ): PlacedDays<T> {
   const timed: Segment<T>[][] = days.map(() => []);
   const allDay: T[] = [];
@@ -116,7 +117,7 @@ export function placeDays<T extends GridItem>(
       allDay.push(item);
       continue;
     }
-    const span = wallSpanOf(item, zone, zones);
+    const span = wallSpanOf(item, zone, zones, precision);
     if (span === null) {
       unplaced.push(item);
       continue;

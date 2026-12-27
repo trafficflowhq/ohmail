@@ -18,9 +18,9 @@ import { dialect } from "@trafficflow/db/dialect";
  * from the first one's drain. `opts.mailboxIds` is what the caller organizes at the moment of the
  * call, joined through `messages.mailboxId` (`message_states` carries no mailbox of its own).
  * Omitted, it flips nothing and says why in `refused`, never the old account-wide default; an
- * EMPTY set is no mailbox rather than every mailbox (`inArray` renders `false`). The desktop reads
- * its set through a mask that withholds a mailbox whose poll timer is not armed yet, so a booking
- * due at launch comes back on the first poll rather than inside the launch drain. */
+ * EMPTY set is no mailbox rather than every mailbox — the pass answers before it queries. The
+ * desktop reads its set through a mask that withholds a mailbox whose poll timer is not armed yet,
+ * so a booking due at launch comes back on the first poll rather than inside the launch drain. */
 export async function bubbleUpPass(
   db: Tx, now: Date = new Date(),
   opts: { accountId?: string; mailboxIds: readonly string[] },
@@ -35,10 +35,11 @@ export async function bubbleUpPass(
       refused: "no mailbox scope was passed: this pass flips only mailboxes its caller organizes",
     };
   }
+  // Empty set organizes nothing: skip the query, the answer is the same zero.
+  if (opts.mailboxIds.length === 0) return { flipped: 0 };
   const filters: SQL[] = [
     eq(messageStates.state, "bubbled_up"), lte(messageStates.bubbleUpAt, now),
-    // THE MAILBOX TERM, beside the account and never instead of it. Empty renders `false` in this
-    // drizzle, which is the fail-closed direction and the reason the arm is not omitted when empty.
+    // THE MAILBOX TERM, beside the account and never instead of it.
     inArray(messages.mailboxId, [...opts.mailboxIds]),
   ];
   if (opts.accountId) filters.push(eq(messageStates.accountId, opts.accountId));

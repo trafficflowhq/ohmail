@@ -34,9 +34,18 @@ export function useSearchCursor(
   const at = (() => {
     if (count === 0) return -1;
     const i = Math.min(held.i, count - 1);
-    const wanted = openId ?? held.id;
-    if (wanted === null || idAt(i) === wanted) return i;
-    for (let k = 0; k < count; k++) if (idAt(k) === wanted) return k;
+    if (openId !== null) {
+      if (idAt(i) === openId) return i;
+      let keep = -1;
+      for (let k = 0; k < count; k++) {
+        const id = idAt(k);
+        if (id === openId) return k;
+        if (keep < 0 && held.id !== null && id === held.id) keep = k;
+      }
+      return keep < 0 ? i : keep;
+    }
+    if (held.id === null || idAt(i) === held.id) return i;
+    for (let k = 0; k < count; k++) if (idAt(k) === held.id) return k;
     return i;
   })();
   // An empty list, still being read, keeps the hit the cursor holds, unless the row a person opened is the one listed.

@@ -106,18 +106,21 @@ export function useAddressList(input: AddressInput): AddressModel {
     if (participants === null) return letters;
     const words = text.split(/\s+/);
     return letters.filter((letter, i) => {
-      const written = [
-        letter.subject,
-        letter.snippet,
-        letter.body,
-        letter.attachment?.filename,
-        participants[i],
-      ]
+      const written = [letter.subject, letter.snippet, letter.attachment?.filename, participants[i]]
         .join(" ")
         .toLowerCase();
       /* A subject may spell an umlaut as a letter and a mark: both spellings answer, so "cafe" still finds Café. */
       const composed = written.normalize("NFC");
-      return words.every((word) => composed.includes(word) || written.includes(word));
+      /* The body is read only for a word the header does not explain, and only once per row. */
+      let body: string | undefined;
+      let normalizedBody: string | undefined;
+      return words.every(
+        (word) =>
+          composed.includes(word) ||
+          written.includes(word) ||
+          (body ??= (letter.body ?? "").toLowerCase()).includes(word) ||
+          (normalizedBody ??= body.normalize("NFC")).includes(word),
+      );
     });
   }, [letters, query, participants]);
   const counts = archive

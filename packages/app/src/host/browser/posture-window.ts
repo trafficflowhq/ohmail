@@ -8,6 +8,7 @@ import { foldLineOf, type FoldShape } from "@ohmail/app-logic/touch";
 import { NONE, type None } from "../contract.js";
 import type { Posture, WindowFacts } from "../device.js";
 import type { FoldReading, Signal } from "../signals.js";
+import { watchViewport } from "./window-facts.js";
 
 export function postureWindow(
   window: Signal<WindowFacts>,
@@ -98,10 +99,10 @@ export function browserPosture(win: Window): Signal<FoldReading> | None {
     },
     subscribe(changed) {
       const posture = browser.navigator.devicePosture;
-      browser.addEventListener("resize", changed);
+      const stopViewport = watchViewport(browser, changed);
       posture?.addEventListener("change", changed);
       return () => {
-        browser.removeEventListener("resize", changed);
+        stopViewport();
         posture?.removeEventListener("change", changed);
       };
     },
