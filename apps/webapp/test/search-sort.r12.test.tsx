@@ -162,7 +162,10 @@ const pages = (asked: ServerSearchOpts[]) => asked.filter((o) => o.parts === "pa
 
 describe("the search header offers an order", () => {
   it("renders exactly the five options, and only once there is a query", async () => {
-    const engine = await engineWith({ searchServer: async () => ({ items: [], total: 0 }) } as unknown as Partial<EngineAdapter>);
+    // With no letter found there is nothing to order either.
+    const engine = await engineWith({
+      searchServer: async () => ({ items: ROWS, total: ROWS.length, totalExact: true, nextCursor: null }),
+    } as unknown as Partial<EngineAdapter>);
 
     // Nothing to order when nothing has been asked.
     await render(engine, "");

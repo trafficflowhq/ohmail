@@ -66,7 +66,8 @@ async function expectTouchMenuInMore(window: ReturnType<typeof fakeWindow>) {
   const child = folder("Projects/Bids");
   const { address } = mountFolderFrame(projects, window, { children: [child] });
   fireEvent.click(await screen.findByRole("button", { name: "More" }));
-  const menuName = "Folder menu for Projects";
+  // The path and, where there is one, the mailbox: two folders of one name are told apart.
+  const menuName = /^Folder menu for Projects(, |$)/;
   const pressMenu = async (surface: HTMLElement) => {
     const opener = within(surface).getByRole("button", { name: menuName });
     expect(opener.tabIndex).toBe(0);
@@ -258,8 +259,9 @@ describe("an empty folder is a question until the server has answered — the re
     // …and exactly one probe (the empty list IS the ask).
     expect(listOlder).toHaveBeenCalledTimes(1);
     // The way further back is on screen instead (the device sentence went with ARCHIVE-024).
-    expect(within(messagesRegion).getByRole("status", { busy: true }).textContent)
-      .toBe(messages.ohbox.olderLoading);
+    // Said once, by the list's own standing region; the line under the rows is for the eye.
+    expect(messagesRegion.textContent).toContain(messages.ohbox.olderLoading);
+    expect(screen.getAllByRole("status").filter((s) => s.textContent === messages.ohbox.olderLoading)).toHaveLength(1);
     expect(within(messagesRegion).queryByRole("button", { name: messages.ohbox.olderAction })).toBeNull();
     expect(messagesRegion.textContent).not.toMatch(/on your server|this device/);
   });
@@ -569,7 +571,7 @@ describe("stage 2 — the … menu", () => {
     const pending: FolderEntity = { ...folder("Busy"), op: { kind: "create" } };
     const mail = mountRegisteredRail([folder("Projects"), pending], async () => null);
     const places = within(screen.getByRole("navigation", { name: "Places" }));
-    expect(places.queryByRole("button", { name: "Folder menu for Busy" })).toBeNull();
+    expect(places.queryByRole("button", { name: /^Folder menu for Busy/ })).toBeNull();
     fireEvent.contextMenu(await places.findByRole("button", { name: "Busy" }));
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.contextMenu(places.getByRole("button", { name: "Projects" }));

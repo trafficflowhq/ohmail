@@ -5494,7 +5494,8 @@ it("explains an empty time zone search and clears the message on a match", async
   fireEvent.change(field, { target: { value: "Atlantis" } });
   expect(picker.getByRole("status").textContent).toBe("No time zone matches your search.");
   fireEvent.change(field, { target: { value: "London" } });
-  expect(picker.queryByRole("status")).toBeNull();
+  // It stands empty between two messages, so that the next one is announced.
+  expect(picker.getByRole("status").textContent).toBe("");
 });
 
 it("keeps Delete on an attendee's open occurrence local and offers to decline", async () => {

@@ -17,7 +17,8 @@ import ts from "typescript";
 const TRASH = "TrashList.tsx";
 const JUNK = "Junk.tsx";
 const STREAM = "StreamList.tsx";
-const WINDOW_CALLS = new Set(["useListWindow", "useCursorWindow"]);
+/** `useRowsWindow` is the stream's own, over the first: read where it is made, below. */
+const WINDOW_CALLS = new Set(["useListWindow", "useCursorWindow", "useRowsWindow"]);
 const WINDOW_ACCESS = /\b(?:win|window)\./;
 const DRAFTS = "DraftsList.tsx";
 const DRAFTS_SOURCE = resolve(process.cwd(), "packages/app/src/drafts/DraftsList.tsx");
@@ -306,6 +307,7 @@ describe("every list view mounts its window", () => {
       expect(readings.get(f)?.listRows ?? 0, `${f} holds no row list — the census reads nothing there`).toBeGreaterThan(0);
       expect(readings.get(f)?.callsWindow, `${f} calls no useListWindow`).toBe(true);
     }
+    expect(readFileSync("packages/app/src/stream/RowsWindow.ts", "utf8")).toMatch(/const win = useListWindow\(/);
     const tags = readFileSync("packages/app/src/tags/TagsList.tsx", "utf8");
     const tagRows = readFileSync("packages/app/src/place-list/LetterRows.tsx", "utf8");
     expect(tags).toMatch(/const win = useListWindow\(/);
