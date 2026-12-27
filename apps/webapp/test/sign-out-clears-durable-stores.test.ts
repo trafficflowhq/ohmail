@@ -236,6 +236,8 @@ const SWEPT_ELSEWHERE = new Set([
    * storage-owner suffix the four key builders spell: two accounts on one browser must not trade claims.
    */
   "ohmail.intent-windows",
+  // The channel that stands in for the browser's locks between tabs (`screener/channel-locks.ts`): it holds no state.
+  "ohmail.screener.locks.",
   /*
    * `ohmail.signed-out` — the channel a signing-out tab tells the account's other tabs on
    * (`app/signed-out-signal.ts`). Holds no state; where a browser has no `BroadcastChannel` it is a

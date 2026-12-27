@@ -3,7 +3,7 @@
 /**
  * Screener decisions with a real undo window on a real engine. The wire has no inverse for `screener_decide`, so undo is a
  * DELAYED COMMIT: a decision hides the row instantly, the toast carries Undo, and the mutation fires when the window closes;
- * navigating away flushes pending commits. On a Cloud account every row is DERIVED from the message mirror
+ * moving to another place sends what is open, and a frame taken down leaves it on disk for the next. On a Cloud account every row is DERIVED from the message mirror
  * (`sender.derived`): `POST /screener/:id` resolves only mail still held in `ohmail/Screener` and now takes `dest` — all five
  * destinations ride the decision; only `mark_seen` is composed on top. Gate-physical vs past the gate (#116): the queue is
  * built from the PROJECTED mirror, so a rep can merely PRESENT at the gate — `commit` re-reads the RAW mirror, and a

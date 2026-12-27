@@ -99,22 +99,27 @@ function truncateToBytes(s: string, maxBytes: number): string {
 }
 
 /**
- * Replace an oversized folded inline image `src` with {@link STRIPPED_DATA_URI} in place, keeping
- * both quotes, the attribute spelling and the surrounding text. Smaller payloads and payloads
- * with no line break stay exactly as they were.
+ * Replace a folded image `src` the stripper would leave residue in — over the cap, or starting
+ * with a full strip-minimum base64 run — with {@link STRIPPED_DATA_URI} in place, keeping both
+ * quotes and the surrounding text. Payloads with no line break stay exactly as they were.
  */
 function rescueWrappedImageSrcs(html: string): string {
   return html.replace(WRAPPED_DATA_URI_SRC, (match, prefix, quote, payload) => {
-    if (Buffer.byteLength(payload, "utf8") <= STORED_HTML_CAP_BYTES) return match;
+    const run = /^[A-Za-z0-9+/=]+/.exec(payload.slice(0, STRIP_DATA_URI_MIN_CHARS))?.[0] ?? "";
+    const strippable =
+      Buffer.byteLength(payload, "utf8") > STORED_HTML_CAP_BYTES ||
+      run.length >= STRIP_DATA_URI_MIN_CHARS;
+    if (!strippable) return match;
     if (!/[\r\n]/.test(payload)) return match;
     return prefix + quote + STRIPPED_DATA_URI + quote;
   });
 }
 
 /**
- * The only thing that should ever be written to `message_bodies.html`. When the body is past the
- * cap it rescues folded image srcs FIRST — the stripper would replace only the payload's first
- * line and destroy the rescue's prefix — then strips oversized inline payloads, then truncates on
+ * The only thing that should ever be written to `message_bodies.html`. When the body holds a
+ * line break it rescues folded image srcs FIRST, clearing residue an already stripped image
+ * leaves — the stripper would replace only the payload's first line and destroy the rescue's
+ * prefix — then strips oversized inline payloads, then truncates on
  * a character boundary and appends {@link HTML_TRUNCATION_MARKER}. `null` in, `null` out: a body
  * with no html, and a sensitive message whose html is deliberately never stored, both pass unchanged.
  * The result satisfies `octet_length(html) <= STORED_HTML_CAP_BYTES`, the `message_bodies_html_cap`
@@ -123,7 +128,7 @@ function rescueWrappedImageSrcs(html: string): string {
  */
 export function prepareHtmlForStorage(html: string | null): string | null {
   if (html === null) return null;
-  const rescued = html.length > STORED_HTML_CAP_BYTES ? rescueWrappedImageSrcs(html) : html;
+  const rescued = /[\r\n]/.test(html) ? rescueWrappedImageSrcs(html) : html;
   const stripped = stripInlineDataUris(rescued);
   if (Buffer.byteLength(stripped, "utf8") <= STORED_HTML_CAP_BYTES) return stripped;
   const budget = STORED_HTML_CAP_BYTES - Buffer.byteLength(HTML_TRUNCATION_MARKER, "utf8");

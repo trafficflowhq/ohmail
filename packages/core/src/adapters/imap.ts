@@ -258,6 +258,13 @@ function serverRoleFlag(flags: ReadonlySet<string> | undefined): string | null {
   return null;
 }
 
+/** The read flag under any server spelling: \SEEN, \seen, \Seen — the fast path is the canonical one. */
+function hasSeenFlag(flags: ReadonlySet<string> | undefined): boolean {
+  if (flags?.has("\\Seen")) return true;
+  for (const f of flags ?? []) if (String(f).toLowerCase() === "\\seen") return true;
+  return false;
+}
+
 
 /**
  * THE ANNOUNCEMENTS OF A SERVER THAT FILES EVERY SMTP SUBMISSION INTO SENT ITSELF. Gmail's IMAP
@@ -3649,7 +3656,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           from: { name: ingestDisplayName(from?.name), address: from?.address?.trim().toLowerCase() ?? "" },
           date: date?.toISOString() ?? null,
           messageIdHeader: m.envelope?.messageId ?? null,
-          seen: m.flags?.has("\\Seen") ?? false,
+          seen: hasSeenFlag(m.flags),
         });
       }
       // Newest first — by sequence, which IS the folder's arrival order.
@@ -3746,7 +3753,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           from: { name: ingestDisplayName(from?.name), address: from?.address?.trim().toLowerCase() ?? "" },
           date: date?.toISOString() ?? null,
           messageIdHeader: m.envelope?.messageId ?? null,
-          seen: m.flags?.has("\\Seen") ?? false,
+          seen: hasSeenFlag(m.flags),
         });
       }
       rows.sort((a, b) => b.seq - a.seq);
@@ -5304,7 +5311,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         if (got === undefined && askedRow(m, asked, "source")) {
           got = {
             folder, uidValidity: curUidValidity, uid, raw,
-            seen: m.flags?.has("\\Seen") ?? false,
+            seen: hasSeenFlag(m.flags),
             messageId: envelope ? normalizeMessageId(m.envelope?.messageId ?? null) : messageIdFromRaw(raw),
             ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
               ? { internalDate: m.internalDate }
@@ -5437,7 +5444,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       creates.push({
         folder, uidValidity: curUidValidity, uid, raw: body,
         rfc822Size: sizes?.get(uid),
-        seen: m.flags?.has("\\Seen") ?? false,
+        seen: hasSeenFlag(m.flags),
         messageId,
         ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime()) ? { internalDate: m.internalDate } : {}),
         structure, attachments,
@@ -5585,7 +5592,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         folder, uidValidity: curUidValidity, uid: m.uid,
         raw: sourceBytes(m),
         rfc822Size: declared,
-        seen: m.flags?.has("\\Seen") ?? false,
+        seen: hasSeenFlag(m.flags),
         messageId: messageIds.get(m.uid) ?? normalizeMessageId(m.envelope?.messageId ?? null),
         // The fetch already asks for `internalDate` (it is in the field list above, for the
         // ordering key); this carries it to the pipeline instead of discarding it. Guarded on the
@@ -5673,7 +5680,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             folder, uidValidity: curUidValidity, uid: m.uid,
             raw,
             rfc822Size: declaredRetry,
-            seen: m.flags?.has("\\Seen") ?? false,
+            seen: hasSeenFlag(m.flags),
             // From the RAW HEADERS, because the envelope is the field this retry exists to avoid.
             messageId: messageIdFromRaw(raw),
             ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
@@ -5755,7 +5762,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       answered.add(m.uid);
       heads.push({
         folder, uidValidity: curUidValidity, uid: m.uid, raw: head,
-        seen: m.flags?.has("\\Seen") ?? false,
+        seen: hasSeenFlag(m.flags),
         messageId: messageIdFromRaw(head),
         oversizeBytes: size,
         ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
@@ -7249,7 +7256,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
               if (windowed && !flagRanges.some(({ from, through }) => m.uid >= from && m.uid <= through)) continue;
               const known = effectiveKnown.get(m.uid);
               if (!known) { lastFlagUid = m.uid; continue; }
-              const seen = m.flags?.has("\\Seen") ?? false;
+              const seen = hasSeenFlag(m.flags);
               // Agreement with the baseline is not a change, on BOTH paths. A baseline the repo
               // could not state (`seen` null) is the only split: the fallback skips it — inventing
               // a divergence adopts a value nobody observed; the fast path reports it — CONDSTORE
@@ -7868,7 +7875,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             type: "create",
             locator: { folder, ref: makeRef(curUidValidity, m.uid), ...(sizes.has(m.uid) ? { rfc822Size: sizes.get(m.uid) } : {}) },
             raw: sourceBytes(m),
-            seen: m.flags?.has("\\Seen") ?? false,
+            seen: hasSeenFlag(m.flags),
             // Same stamp, same guard as `changesSince` — a re-read must reach the gate with the
             // same age evidence the first read did, or a retry would route differently.
             ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
@@ -7901,7 +7908,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             type: "create",
             locator: { folder, ref: makeRef(curUidValidity, m.uid), ...(sizes.has(m.uid) ? { rfc822Size: sizes.get(m.uid) } : {}) },
             raw: sourceBytes(m),
-            seen: m.flags?.has("\\Seen") ?? false,
+            seen: hasSeenFlag(m.flags),
             ...(m.internalDate instanceof Date && Number.isFinite(m.internalDate.getTime())
               ? { internalDate: m.internalDate }
               : {}),

@@ -829,8 +829,11 @@ function leadOf(L: Line[], s: number): string {
 export function isForwardSubject(subject: string | null | undefined): boolean {
   if (typeof subject !== "string") return false;
   // A direction mark before the prefix or after a tag is whitespace to the reader, not part of the token.
-  const plain = subject.slice(0, MAX_LINE).replace(/\p{Bidi_Control}/gu, " ");
-  return opensWithForwardPrefix(plain.replace(/^\s*(?:\[[^\]]{0,40}\]\s*)+/, ""));
+  const plain = subject.slice(0, MAX_LINE).replace(/\p{Bidi_Control}/gu, " ").trim();
+  // A leading tag peels only when real text follows; a lone bracketed subject survives whole.
+  const rest = plain.replace(/^(?:\[[^\]]{0,40}\]\s*(?=\S))+/, "");
+  const whole = /^\[([^\[\]]+)\]$/.exec(rest);
+  return opensWithForwardPrefix(whole ? whole[1]! : rest);
 }
 
 /** The Subject value of the header block starting at line `h`, or null. */

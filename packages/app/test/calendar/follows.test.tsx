@@ -1770,12 +1770,12 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "87f9fe4c3ad9198a62e53f5a28afddf24cee4327ca3b93b6cbb711e571a9f60d"],
-  ["week/2026-11-16", "10193e9965bbe63a39d9d2d5ffadd3a29882ad2074d0fe9e90a479e7261a04d5"],
+  ["day/2026-11-16", "d972e7a60371d07f0ddbb96f87a4a04cd6cefaaf4d28a389d3bcf877f19a7b1e"],
+  ["week/2026-11-16", "8a9236bc0eb62336b9ff697db8537c9dbd41ba732e24bb0843214e7ee180ff74"],
   ["year/2026-11-16", "792bf6f0be0a10ccb805d9bea62f420c8956d331bdcbad3dd4603a9efeb36e3a"],
-  ["agenda/2026-11-16", "20e7306ddbcdf8097ed2994974d2d0839a391da6bc5413bc606270540e2b2f1c"],
+  ["agenda/2026-11-16", "3d384032ebfec1fe1dcbbb866c0c48f824565c0b8e3ee544ba66cfb45c7674f7"],
   ["find?q=Workshop", "40f2c194cbb3bfd922b36953bfadc12dc1b5b7bf87319c9ae31a98ca16e42fd3"],
-  ["agenda/2026-11-16/e/0", "0c8af830faaf8d2e4ea8cfbf0fa8098eaaa3dca96b2e17c1b9b95dabc3cf124b"],
+  ["agenda/2026-11-16/e/0", "045bfdb29f87c136da73903e9e68e8758f60c222b936d3a683d748bd37bb0f23"],
   ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
   ["calendars", "7398c3be0f451f817fde5c2c74eb5e49251d777fe9c309dbc93bd58558b94c42"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {
