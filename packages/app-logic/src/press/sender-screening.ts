@@ -304,12 +304,14 @@ export function senderScreening(
           (options?.mailbox === "rule-covered" && !isOrganizedFolder(m.physicalFolder ?? m.folder))))
     )
       continue;
-    if (relay ? m.id !== seed.id : isRelayShare(m.from.address, m.from.name, m.subject, m.snippet)) continue;
     const k = senderKey(m.from.address);
-    if (k === key) mine.push(m);
     // `domain !== ""` guards the malformed-address case: without it every address with no `@`
     // would be grouped with every other one under the empty domain.
-    if (domain !== "" && domainOf(m.from.address) === domain && !self.has(k)) theirs.push(m);
+    const inDomain = domain !== "" && domainOf(m.from.address) === domain && !self.has(k);
+    if (k !== key && !inDomain) continue;
+    if (relay ? m.id !== seed.id : isRelayShare(m.from.address, m.from.name, m.subject, m.snippet)) continue;
+    if (k === key) mine.push(m);
+    if (inDomain) theirs.push(m);
   }
   // The queue's clock as a number; a date STRING cannot compare instants (a missing date, another
   // offset). Both sorts order the SAME letters, so one cache per call: a letter is asked once.

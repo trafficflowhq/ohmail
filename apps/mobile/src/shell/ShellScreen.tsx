@@ -11,7 +11,7 @@ import * as Crypto from "expo-crypto";
 import { router, useFocusEffect } from "expo-router";
 import * as SQLite from "expo-sqlite";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, Keyboard, Linking, Platform, StyleSheet, View } from "react-native";
+import { Alert, AppState, BackHandler, Linking, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Copy } from "../copy";
@@ -36,6 +36,7 @@ import { answerWakePane, wakePaneState } from "./wake-pane";
 import { usePageGround } from "./page-ground";
 import { nativePosture } from "../ui/posture/posture-native";
 import { foldReading, pageKeyboardHeight, watchFolds } from "./glass-facts";
+import { watchKeyboardHeight } from "../ui/keyboard-lift";
 import { buildCommit } from "../build-info";
 import { appBuildNumber, appRelease } from "../net/app-release";
 import { BridgeHost } from "./bridge-host";
@@ -422,13 +423,9 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
     }
   }, [host, insets.bottom]);
   useEffect(() => {
-    const shown = Keyboard.addListener("keyboardDidShow", (e) => {
-      keyboard.current = e.endCoordinates.height;
-      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, edges.current.bottom) } });
-    });
-    const hidden = Keyboard.addListener("keyboardDidHide", () => {
-      keyboard.current = 0;
-      host.send({ type: "keyboard", reading: { height: 0 } });
+    const stopKeys = watchKeyboardHeight((height) => {
+      keyboard.current = height;
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, height, edges.current.bottom) } });
     });
     const net = onNetworkChange((s) => host.send({ type: "network", online: s !== "offline" }));
     const app = AppState.addEventListener("change", (s) => {
@@ -445,7 +442,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
     });
     /* A push for this pairing, from the root's wake provider: the page drains now. */
     const pushed = onShellWake((why) => host.send({ type: "wake", why }));
-    return () => { shown.remove(); hidden.remove(); net(); app.remove(); pushed(); arrivals(); };
+    return () => { stopKeys(); net(); app.remove(); pushed(); arrivals(); };
   }, [host, switcher, session]);
 
   useFocusEffect(useCallback(() => {

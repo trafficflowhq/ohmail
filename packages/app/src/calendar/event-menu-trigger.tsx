@@ -99,16 +99,17 @@ export function useCalendarMenu() {
 function available(event: KeyboardEvent | MouseEvent): boolean {
   if (event.defaultPrevented || !(event.target instanceof Element)) return false;
   if (event.target.closest("input, textarea, select, [contenteditable], a[href], [data-drag]")) return false;
-  // The shortened title hides itself from speech on purpose; start from its parent so only the
-  // chip itself counts as hidden.
+  // Marks inside the chip hide themselves from speech on purpose; start from the chip so only the
+  // chip itself counts as hidden. Resize grips keep their own hidden state.
   const from =
     event.nativeEvent.type === "contextmenu" &&
-    event.target.classList.contains("oh-ev-tt") &&
     event.currentTarget instanceof Element &&
-    event.currentTarget.classList.contains("oh-ev")
-      ? event.target.parentElement
+    event.currentTarget.classList.contains("oh-ev") &&
+    event.currentTarget.contains(event.target) &&
+    !event.target.closest("[data-cal-resize]")
+      ? event.currentTarget
       : event.target;
-  return from !== null && !from.closest("[aria-hidden=true]");
+  return !from.closest("[aria-hidden=true]");
 }
 
 export function SlotMenu({

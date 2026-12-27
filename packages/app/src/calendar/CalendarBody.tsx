@@ -107,6 +107,8 @@ function CalendarOn({
     zone,
     zones,
   );
+  const weekdaysOnly =
+    where?.place === "week" && settings.weekends === false && !weekLayout(plan, panelOn).one;
   const openAgendaRow = useEventBrowse({
     where,
     route,
@@ -115,8 +117,7 @@ function CalendarOn({
     zones,
     events: (panelOn ? beside : found)?.events ?? [],
     panelOn,
-    weekdaysOnly:
-      where?.place === "week" && !panelOn && settings.weekends === false && !weekLayout(plan, panelOn).one,
+    weekdaysOnly: weekdaysOnly && !panelOn,
   });
   const cursor = useGridKeys({
     create,
@@ -127,6 +128,7 @@ function CalendarOn({
     zone,
     zones,
     open: commands.event,
+    weekdaysOnly,
   });
   if (where === null || found === null)
     return (

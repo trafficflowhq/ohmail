@@ -7,6 +7,7 @@
  * Enter and Space press the day.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
 import { onTouch } from "../../base/Overlays/overlay-focus.js";
 import type { MiniMonthDay, MiniMonthProps } from "./MiniMonth.js";
 
@@ -177,6 +178,7 @@ export function useDayKeys(
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = days.findIndex((d) => d.id === stopId);
     const row = at - (at % 7);
+    const press = e.key === "Enter" || e.key === " ";
     const moves: Record<string, () => void> = {
       ArrowLeft: () => walk(at - 1, -1, { to: "before", land: last, carry: { id: stopId!, stride: -1 } }),
       ArrowRight: () => walk(at + 1, 1, { to: "after", land: first, carry: { id: stopId!, stride: 1 } }),
@@ -188,15 +190,16 @@ export function useDayKeys(
       End: () => walk(Math.min(row + 6, days.length - 1), -1),
       PageUp: () => page("before"),
       PageDown: () => page("after"),
-      Enter: () => stopId && onDayPress?.(stopId),
-      " ": () => stopId && onDayPress?.(stopId),
     };
     const move = moves[e.key];
-    if (at < 0 || !move || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (at < 0 || e.altKey || e.ctrlKey || e.metaKey || (!move && !press)) return;
+    if (press && !consumeFirstPress(e)) return;
     e.preventDefault();
     e.stopPropagation();
     beyond.current = null;
-    move();
+    if (press) {
+      if (stopId) onDayPress?.(stopId);
+    } else move();
   };
   return { grid, before, after, stopId, hold: setHeld, keys };
 }

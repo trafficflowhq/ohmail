@@ -260,6 +260,7 @@ export {
   type AheadWhen, type NoticedEvent,
 } from "./notices/make.js";
 export { readAhead, readAheadSet, readCalendarSnapshot, readLabel } from "./notices/closed.js";
+export { idOf as noticeIdOf } from "./notices/shapes.js";
 export { leadWords, type LeadWords } from "./notices/lead.js";
 export {
   NOTICE_PRESSES, NOTICE_PRESS_WRITES, decidePress, pressWrites, type NoticePress, type NoticePressAnswer, type PressedOn,

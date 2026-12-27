@@ -18,10 +18,12 @@ import { walkKey } from "../ohbox/staging.js";
  * the open one or the current one.
  */
 export function stepOf(model: StreamModel, by: 1 | -1, ahead: string | null = null): string | null {
-  const from = ahead ?? model.openId ?? model.current ?? model.standingId;
-  const at = from === null ? -1 : model.items.findIndex((m) => m.id === from);
-  if (at < 0) return by === 1 ? (model.items[0]?.id ?? null) : null;
-  return model.items[at + by]?.id ?? null;
+  for (const id of [ahead, model.openId, model.current, model.standingId]) {
+    if (id === null) continue;
+    const at = model.items.findIndex((m) => m.id === id);
+    if (at >= 0) return model.items[at + by]?.id ?? null;
+  }
+  return by === 1 ? (model.items[0]?.id ?? null) : null;
 }
 
 export function useStreamKeys(

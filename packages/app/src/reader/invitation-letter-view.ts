@@ -373,10 +373,12 @@ function overlapping(
     const span = boundariesOf(other, zone, zones);
     return span && at.first < span.last && span.first < at.last;
   });
-  const visible = faces.flatMap((other) => {
-    if (other.recordId === exclude || !countsForOverlap(other)) return [];
+  const found: { tone: CalendarEventFace["tone"]; tag: string; text: string }[] = [];
+  if (hiddenOverlap) found.push({ tone: null, tag, text: busy });
+  for (const other of faces) {
+    if (other.recordId === exclude || !countsForOverlap(other)) continue;
     const span = boundariesOf(other, zone, zones);
-    if (!span || !(at.first < span.last && span.first < at.last)) return [];
+    if (!span || !(at.first < span.last && span.first < at.last)) continue;
     const when = eventWhen(
       { start: storedTimeOf(other.start), end: storedTimeOf(other.end) },
       zone,
@@ -384,9 +386,10 @@ function overlapping(
       locale,
       severalDays ? "dated" : true,
     );
-    return [{ tone: other.tone, tag, text: [when, other.title].filter(Boolean).join(" ") }];
-  });
-  return (hiddenOverlap ? [{ tone: null, tag, text: busy }, ...visible] : visible).slice(0, 2);
+    found.push({ tone: other.tone, tag, text: [when, other.title].filter(Boolean).join(" ") });
+    if (found.length === 2) break;
+  }
+  return found;
 }
 
 function utcDay(day: string): Date {

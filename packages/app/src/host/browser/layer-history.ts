@@ -69,6 +69,34 @@ function forwardOver(history: History, ours: () => boolean) {
   };
 }
 
+/** Pushes one entry for each open layer, from the depth the entry that stands carries, and gives back the top. */
+function pushEntries(
+  window: Window,
+  history: History,
+  position: ReturnType<typeof historyPosition>,
+  open: number,
+  top: number,
+) {
+  for (let { page, depth } = entryOf(window); depth < open; depth++) {
+    const previous = position.current();
+    if (page === null) {
+      page = Math.random().toString(36).slice(2);
+      markEntry(window, { ohmailPage: page, ohmailLayer: 0 });
+      position.returned(previous);
+    }
+    // The page's words go with it, but not its place in the history: it has its own, known again on the way back.
+    const { ohmailPosition: _, ...words } = history.state;
+    history.pushState({ ...pageMarks(window), ...words, ohmailLayer: depth + 1 }, "");
+    const own = position.pushed(previous);
+    top = own.index;
+    if (own.sequence !== "browser") {
+      markEntry(window, { ohmailPosition: own });
+      position.returned(own);
+    }
+  }
+  return top;
+}
+
 export function layerHistory(
   window: Window,
   position: ReturnType<typeof historyPosition>,
@@ -103,23 +131,10 @@ export function layerHistory(
   function settle() {
     // An earlier list on this window keeps its timer but pushes nothing: the last one to stand answers.
     if (hearing.get(window) !== token || stack === null || travelling()) return;
-    for (let { page, depth } = entryOf(window); depth < stack.open(); depth++) {
-      const previous = position.current();
-      if (page === null) {
-        page = Math.random().toString(36).slice(2);
-        markEntry(window, { ohmailPage: page, ohmailLayer: 0 });
-        position.returned(previous);
-      }
-      // The page's words go with it, but not its place in the history: it has its own, known again on the way back.
-      const { ohmailPosition: _, ...words } = history.state;
-      history.pushState({ ...pageMarks(window), ...words, ohmailLayer: depth + 1 }, "");
-      const own = position.pushed(previous);
-      top = own.index;
-      if (own.sequence !== "browser") {
-        markEntry(window, { ohmailPosition: own });
-        position.returned(own);
-      }
-    }
+    // A layer open now owns this window's entry: a step that leads nowhere must not take it back.
+    const open = stack.open();
+    if (open > 0) onward.cancelWait();
+    top = pushEntries(window, history, position, open, top);
     note();
   }
 

@@ -58,5 +58,19 @@ export async function heldOutByResurfacedFolds(
   // scoped-by: eq(mailboxes.accountId, accountId)
   const sent = new Map((await db.select({ id: mailboxes.id, sentFolder: mailboxes.sentFolder }).from(mailboxes)
     .where(eq(mailboxes.accountId, accountId))).map((r) => [r.id, r.sentFolder]));
-  return heldOutByFolds(members.map((m) => foldMemberOf(m, sent.get(m.mailboxId) ?? null)));
+  /* The read hit its bound: older members of the pinned conversation are cut off, so the page's own
+     letters of that thread join the fold. Materialized copies first, each missing id once. */
+  let folded = members;
+  if (rows.length === FOLD_MEMBERS_MAX) {
+    const seen = new Set(members.map((m) => m.id));
+    const extra: MessageDTO[] = [];
+    for (const m of items) {
+      if (m.threadId !== null && !seen.has(m.id)) {
+        seen.add(m.id);
+        extra.push(m);
+      }
+    }
+    if (extra.length > 0) folded = [...members, ...extra];
+  }
+  return heldOutByFolds(folded.map((m) => foldMemberOf(m, sent.get(m.mailboxId) ?? null)));
 }

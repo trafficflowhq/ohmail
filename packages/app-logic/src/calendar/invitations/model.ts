@@ -34,8 +34,6 @@ export interface InvitationGroups {
   readonly waiting: number;
 }
 
-const ANSWERED = new Set(["accepted", "tentative", "declined"]);
-
 /** The answer the provider has reported, including a mailed answer on a personal copy. */
 export function shownAnswerOf(record: CalendarEventRecord): CalendarEventRecord["myAnswer"] {
   if (record.myAnswer !== null && record.myAnswer !== "none") return record.myAnswer;
@@ -136,7 +134,7 @@ export function invitationsOf(input: InvitationsInput): InvitationGroups {
     toAnswer,
     unsupported: unanswered.filter((r) => r.repliesUnsupported),
     changed: rows.filter((r) => r.cancelled),
-    answered: rows.filter((r) => !r.cancelled && ANSWERED.has(r.answer)),
+    answered: rows.filter((r) => !r.cancelled && r.answer !== "none"),
     waiting: toAnswer.length,
   };
 }

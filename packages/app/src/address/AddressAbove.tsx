@@ -3,17 +3,14 @@ import type { ReactNode } from "react";
 import { AddressModelContext, type AddressModel } from "@ohmail/app-logic/address";
 import { PlaceMeeting } from "../place-list/index.js";
 import { useText } from "../text/index.js";
+import { addressEmpty } from "./empty-label.js";
 
 export function AddressAbove({ model, children }: { model: AddressModel; children: ReactNode }) {
   const t = useText("address");
   const search = useText("search");
   /* A filter narrows the list, so its count is what the list holds; without one, the direction's total. */
   const count = model.query.trim() ? model.list.rows.length : model.counts[model.side];
-  const label = model.empty
-    ? model.query.trim()
-      ? search("nothingMatched")
-      : t(`empty.${model.side}`)
-    : t("count", { count });
+  const label = model.empty ? addressEmpty(model, t, search, false) : t("count", { count });
   return (
     <AddressModelContext.Provider value={model}>
       <PlaceMeeting

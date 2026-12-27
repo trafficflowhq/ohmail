@@ -13,6 +13,12 @@ export function calendarFileDay(time: IcsTime): string {
   return dayOfIcs(time);
 }
 
+/** The last day an event covers; an all-day end counts back one day. Null without an end. */
+export function calendarFileEndDay(event: IcsEventPreview): string | null {
+  const allDay = event.start.allDay;
+  return event.end ? (allDay ? addDays(dayOfIcs(event.end), -1) : dayOfIcs(event.end)) : null;
+}
+
 export function calendarFileSeed(event: IcsEventPreview): CalendarDraftSeed {
   const guests = [event.organizer, ...event.attendees].flatMap((person: IcsPerson | null) =>
     person?.email ? [{ address: person.email, name: person.name }] : [],
@@ -37,7 +43,7 @@ export function calendarFileSeed(event: IcsEventPreview): CalendarDraftSeed {
     guests: uniqueGuests,
     event: {
       day: dayOfIcs(event.start),
-      endDay: event.end ? (allDay ? addDays(dayOfIcs(event.end), -1) : dayOfIcs(event.end)) : null,
+      endDay: calendarFileEndDay(event),
       from: allDay ? "09:00" : clockOfIcs(event.start),
       to: allDay ? "10:00" : event.end ? clockOfIcs(event.end) : "10:00",
       allDay,

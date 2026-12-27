@@ -124,26 +124,26 @@ export function retryAfterMs(res: HttpResponse, clock: Clock, ceiling = MAX_RETR
   const text = raw.trim();
   const now = clock.now();
   const list = listOfDelays(text, now);
-  let ms: number;
-  if (list !== null) ms = list;
-  else if (SECONDS.test(text)) ms = Number(text) * 1000;
-  else ms = Date.parse(text) - now;
+  const ms = list !== null ? list : Date.parse(text) - now;
   return Number.isNaN(ms) ? null : Math.min(Math.max(ms, 0), ceiling);
 }
 
 /**
  * Several delays asked for at once: comma-separated values, each seconds or a whole date, a bare
- * weekday field belonging to the date that follows it. The longest wait is returned only when every
- * value reads and there are at least two; `null` leaves the whole line to the reading it had.
+ * weekday field belonging to the date that follows it. Empty fields are set aside before pairing.
+ * The longest wait is returned when every value reads, one complete delay included; `null` leaves
+ * the whole line to the reading it had.
  */
 function listOfDelays(text: string, now: number): number | null {
-  const fields = text.split(",");
+  const fields = text
+    .split(",")
+    .map((field) => field.trim())
+    .filter((field) => field !== "");
   let longest: number | null = null;
-  let count = 0;
   for (let at = 0; at < fields.length; at++) {
-    let field = fields[at]!.trim();
+    let field = fields[at]!;
     if (WEEKDAY.test(field) && at + 1 < fields.length) {
-      field = `${field}, ${fields[at + 1]!.trim()}`;
+      field = `${field}, ${fields[at + 1]!}`;
       at++;
     }
     let ms: number;
@@ -153,10 +153,9 @@ function listOfDelays(text: string, now: number): number | null {
       if (!Number.isFinite(parsed)) return null;
       ms = parsed - now;
     } else return null;
-    count++;
     if (longest === null || ms > longest) longest = ms;
   }
-  return count >= 2 ? longest : null;
+  return longest;
 }
 
 /** A body as text: UTF-8, a byte-order mark taken off. No other character set is honoured. */

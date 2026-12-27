@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useEngine } from "@ohmail/app-logic/engine";
+import { cssRect } from "@ohmail/app-logic/geometry";
 import { useStreamNear } from "@ohmail/app-logic/lists/stream-near";
 import { afterPaint } from "@ohmail/app-logic/lists/visit";
 import { useStreamWindow } from "@ohmail/app-logic/lists/stream-window";
@@ -187,10 +188,7 @@ function useStreamPosition(
       );
       const top =
         anchor && saved.offset !== null
-          ? scroller.scrollTop +
-            anchor.getBoundingClientRect().top -
-            scroller.getBoundingClientRect().top -
-            saved.offset
+          ? scroller.scrollTop + cssRect(anchor).top - cssRect(scroller).top - saved.offset
           : saved.top;
       scrollProgrammatically(scroller, top);
     }
@@ -200,17 +198,17 @@ function useStreamPosition(
     if (!scroller || !positions) return;
     return () => {
       if (!restoredPosition.current) return;
-      const portTop = scroller.getBoundingClientRect().top;
+      const portTop = cssRect(scroller).top;
       const anchor =
         scroller.clientHeight > 0
           ? Array.from(scroller.querySelectorAll<HTMLElement>("[data-stream-item]")).find(
-              (card) => card.getBoundingClientRect().bottom > portTop,
+              (card) => cssRect(card).bottom > portTop,
             )
           : undefined;
       positions.set(place, {
         top: scroller.scrollTop,
         id: anchor?.dataset.streamItem ?? null,
-        offset: anchor ? anchor.getBoundingClientRect().top - portTop : null,
+        offset: anchor ? cssRect(anchor).top - portTop : null,
       });
     };
   }, [positions, place, scroller]);

@@ -276,12 +276,17 @@ function close(w: Walk, s: Sentence): void {
     s.refusal = { why: "ambiguous_day", said: s.best!.said };
     s.best = null;
   }
-  const particle = w.lex.dueVerbParticle;
-  if (s.dueVerb && particle !== null && s.last >= s.first && look(w.r, s.last)?.low === particle[1])
-    s.due = true;
-  const cancelled = w.lex.cancelParticle;
-  if (s.cancelVerb && cancelled !== null && s.last >= s.first && look(w.r, s.last)?.low === cancelled)
-    s.past = true;
+  // A quotation mark or an emoji can stand after the verb; the particle is read from the last word
+  // before those marks, never past a word, a number or an opaque token.
+  if (s.cancelVerb || s.dueVerb) {
+    let last = s.last;
+    while (last > s.first && look(w.r, last)?.kind === "mark") last -= 1;
+    const final = last >= s.first ? look(w.r, last) : undefined;
+    const particle = w.lex.dueVerbParticle;
+    if (s.dueVerb && particle !== null && final?.low === particle[1]) s.due = true;
+    const cancelled = w.lex.cancelParticle;
+    if (s.cancelVerb && cancelled !== null && final?.low === cancelled) s.past = true;
+  }
   if (s.past || (s.best === null && s.refusal === null && !s.twoDates)) return;
   const words = s.spans;
   if (s.twoDates) return void w.notOffered.push({ why: "two_dates", words });

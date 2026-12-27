@@ -123,13 +123,19 @@ const clockOfDay = (s: string): boolean => {
   return true;
 };
 
-/** A name line a mail program wrapped onto its own: letters and spaces, within the name's own limit. */
+/**
+ * A name line a mail program wrapped onto its own: letters (with marks or in any script, as the
+ * token's own class says), spaces, and hyphens that stand between two letters, within the name's
+ * own limit.
+ */
 const nameLine = (s: string): boolean => {
   if (s.length < 1 || s.length > 80) return false;
   for (let i = 0; i < s.length; i += 1) {
     const c = s.charCodeAt(i);
-    const letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
-    if (c !== 32 && !letter) return false;
+    if (classOf(c) === LETTER || c === 32) continue;
+    if (c !== 45) return false;
+    if (i === 0 || classOf(s.charCodeAt(i - 1)) !== LETTER) return false;
+    if (i + 1 >= s.length || classOf(s.charCodeAt(i + 1)) !== LETTER) return false;
   }
   return true;
 };

@@ -166,8 +166,9 @@ export function watchStreamBand(
   mark: () => void,
 ) {
   let frame = 0;
+  let stopped = false;
   const read = (): void => {
-    if (suspended()) return;
+    if (stopped || suspended()) return;
     if (!unstable()) {
       mark();
     } else if (!frame) {
@@ -187,6 +188,7 @@ export function watchStreamBand(
     : null;
   let observed = new Set<Element>();
   const sync = (): void => {
+    if (stopped) return;
     const cards = new Set<Element>(el.querySelectorAll("[data-stream-item]"));
     for (const card of observed) if (!cards.has(card)) observer?.unobserve(card);
     for (const card of cards) if (!observed.has(card)) observer?.observe(card);
@@ -198,6 +200,7 @@ export function watchStreamBand(
   return {
     read,
     stop(): void {
+      stopped = true;
       if (frame) cancelAnimationFrame(frame);
       changes?.disconnect();
       observer?.disconnect();

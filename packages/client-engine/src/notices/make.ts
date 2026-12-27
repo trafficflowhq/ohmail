@@ -60,7 +60,11 @@ export function movedNotice(
   const who = named("cal_change", event, showTitles);
   const at = clockOf(when.at);
   if (who === null || at === null) return null;
-  return { kind: "cal_change", change: "moved", ...who, at, was: clockOf(when.was), allDay: when.allDay === true };
+  const was = clockOf(when.was);
+  // clockOf rebuilds both in a fixed field order, so equal JSON means the same day and hour: the
+  // former clock adds nothing and the wording that names only the new time applies.
+  if (was !== null && JSON.stringify(was) === JSON.stringify(at)) return { kind: "cal_change", change: "moved", ...who, at, was: null, allDay: when.allDay === true };
+  return { kind: "cal_change", change: "moved", ...who, at, was, allDay: when.allDay === true };
 }
 
 /** An event that was called off. */

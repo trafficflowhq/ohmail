@@ -227,9 +227,13 @@ export function eventOf(component: Component): CalEvent {
   const prop = (name: string): Property | null => lines.get(name)?.[0] ?? null;
   // A caption repeated by the writer may hold blanks first; the view shows the first with a word.
   const displayText = (name: string): string | null => text(all(name).find((p) => p.value.trim() !== "") ?? prop(name));
+  // A broken time line before the real one must not blind the reader: first line that reads wins.
   const time = (name: string): EventTime | null => {
-    const p = prop(name);
-    return p === null ? null : timeOf(p);
+    for (const p of all(name)) {
+      const t = timeOf(p);
+      if (t !== null) return t;
+    }
+    return null;
   };
   const recurrence = prop("RECURRENCE-ID");
   const sequenceText = prop("SEQUENCE")?.value.trim() ?? "";

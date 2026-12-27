@@ -84,14 +84,17 @@ export function deferCss(el: Element, images: ReadonlyMap<string, boolean>): voi
 
 /** Each `failed` url out of a live css text, as the sanitizer wrote it (`url("…")`), as `none`. */
 function without(css: string, failed: ReadonlySet<string>, resolved: ReadonlyMap<string, string>): string {
-  for (const [url, data] of resolved) {
-    if (!failed.has(url)) css = css.replaceAll(`url("${url}")`, `url("${data}")`);
-  }
   for (const url of failed) {
     const written = url.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, ""); // MessageBody's `cssString`
     css = css.replaceAll(`url("${written}")`, "none");
   }
-  return css;
+  if (resolved.size === 0) return css;
+  // One pass over the sheet: per-url replaceAll cost grows with the picture count of a newsletter.
+  return css.replace(/url\("([^"\\]*)"\)/g, (match, address: string) => {
+    if (failed.has(address)) return match;
+    const data = resolved.get(address);
+    return data === undefined ? match : `url("${data}")`;
+  });
 }
 
 function cssTasks(el: Element): Task[] {

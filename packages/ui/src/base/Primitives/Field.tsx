@@ -1,5 +1,6 @@
 import { useId, type KeyboardEvent, type Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
+import { isComposingKey } from "../Overlays/composing-key.js";
 import "./field.css";
 import { useBox } from "./secret.js";
 
@@ -39,7 +40,7 @@ interface FieldShared {
   /**
    * Enter was pressed in a field of one line, and not to end an input method's composition. The key is not
    * cancelled: a form around the field is still sent by it. A field of several lines never says it: Enter there
-   * is a new line.
+   * is a new line. It reports the first keydown: a held key says nothing more.
    */
   onEnter?: () => void;
   id?: string;
@@ -132,7 +133,7 @@ export function Field({
     onBlur: onLeave,
   } as const;
   const enter = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) onEnter?.();
+    if (e.key === "Enter" && !e.repeat && !isComposingKey(e.nativeEvent)) onEnter?.();
   };
   const urgent = Boolean(refusal && refusalAlert);
   return (
