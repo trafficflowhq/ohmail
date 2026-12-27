@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Counters, Page, Tag, type Counter } from "@ohmail/ui/base";
+import { Button, Counters, Page, Sentence, Tag, type Counter } from "@ohmail/ui/base";
 import "../../doors/stage/placement.css";
 import { useLocale } from "../../text/index.js";
 import { StepForm, stepTop, type StepProps } from "./parts.js";
@@ -41,12 +41,15 @@ export function Pull({ run, say }: StepProps): ReactNode {
           </Button>
         }
       >
-        <h1 className="way-unseen">{say("onboarding.pullTitle")}</h1>
+        <Sentence level={1} size="xl" end="hot">
+          {say("onboarding.pullTitle")}
+        </Sentence>
         <div
+          className="mbx-run-under"
           role="group"
           aria-label={say(about.pull.whole ? "onboarding.pullTitle" : "onboarding.pullLocal")}
         >
-          <Counters size="xl" rows={counts} />
+          <Counters rows={counts} />
         </div>
         <div className="mbx-run-under">
           {pull.remaining === null ? null : (

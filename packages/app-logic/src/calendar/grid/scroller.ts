@@ -102,6 +102,68 @@ function clearTop(
   return Math.max(0, top - room);
 }
 
+type PlacementState = {
+  placedFor: RefObject<{ key: string; hourPx: number; pendingTop?: number } | null>;
+  topMinute: RefObject<number | null>;
+  heldTop: RefObject<number | undefined>;
+  pressed: RefObject<string | null>;
+};
+
+/** Where the hours stand for a span, an open block or the person's own scroll: the hook's placement, moved out whole. */
+function placeHours(
+  el: HTMLDivElement,
+  input: HoursScrollerInput,
+  hourPx: number,
+  key: string,
+  state: PlacementState,
+): void {
+  const { placedFor, topMinute, heldTop, pressed } = state;
+  if (input.temporarySpan) {
+    heldTop.current ??= el.scrollTop;
+    return;
+  }
+  const direct = input.openId !== null && input.openId === pressed.current && !input.revealOpen;
+  const rememberedTop = direct ? el.scrollTop : heldTop.current;
+  const placed = placedFor.current;
+  let top: number | null = null;
+  let pendingTop: number | undefined;
+  if (rememberedTop === undefined && placed?.key === key) {
+    pendingTop = placed.pendingTop;
+    // An open block may not be measured yet; once it is, stand the hours on it once.
+    if (pendingTop !== undefined) {
+      if (el.scrollTop === pendingTop) top = input.openTop();
+      else pendingTop = undefined;
+    }
+    if (top === null && placed.hourPx !== hourPx) {
+      // Fitting a different row height keeps the time at the top of the same span.
+      const minute = topMinute.current ?? (el.scrollTop / placed.hourPx) * 60;
+      el.scrollTop = (minute * hourPx) / 60;
+      if (pendingTop !== undefined) pendingTop = el.scrollTop;
+    }
+    if (top === null) {
+      placedFor.current = { key, hourPx, pendingTop };
+      return;
+    }
+  }
+  const open = top !== null ? top : input.openTop();
+  if (input.revealOpen && input.openId && open === null) return;
+  placedFor.current = { key, hourPx };
+  pressed.current = null;
+  heldTop.current = undefined;
+  el.scrollTop = homeTop({
+    from: input.hours.from,
+    hourPx,
+    viewPx: gridRoom(el).view,
+    openTop: open,
+    revealOpen: input.revealOpen,
+    rememberedTop,
+  });
+  topMinute.current = (el.scrollTop / hourPx) * 60;
+  // A block still unmeasured keeps its home place pending, so a later measurement can move the hours once.
+  if (input.openId !== null && open === null && rememberedTop === undefined)
+    placedFor.current = { key, hourPx, pendingTop: el.scrollTop };
+}
+
 export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   const { hours, room, fitBehindDock, fixedHourHeight, hourDefault } = input;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -128,47 +190,16 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
     return () => observer.disconnect();
   }, [room, spanHours, fitBehindDock, fixedHourHeight]);
 
-  const placedFor = useRef<{ key: string; hourPx: number } | null>(null);
+  const placedFor = useRef<{ key: string; hourPx: number; pendingTop?: number } | null>(null);
   /* The minute at the top, as last placed or scrolled to. A shorter grid's offset is clamped by the browser before
      anything here reads it, so a new hour height is placed from this minute, never from the live offset. */
   const topMinute = useRef<number | null>(null);
   const heldTop = useRef<number | undefined>(undefined);
   const pressed = useRef<string | null>(null);
   const key = `${input.spanKey} ${hours.from} ${input.openId ?? ""}`;
-  const openTop = input.openTop;
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el === null) return;
-    if (input.temporarySpan) {
-      heldTop.current ??= el.scrollTop;
-      return;
-    }
-    const direct = input.openId !== null && input.openId === pressed.current && !input.revealOpen;
-    const rememberedTop = direct ? el.scrollTop : heldTop.current;
-    const placed = placedFor.current;
-    if (rememberedTop === undefined && placed?.key === key) {
-      // Fitting a different row height keeps the time at the top of the same span.
-      if (placed.hourPx !== hourPx) {
-        const minute = topMinute.current ?? (el.scrollTop / placed.hourPx) * 60;
-        el.scrollTop = (minute * hourPx) / 60;
-        placedFor.current = { key, hourPx };
-      }
-      return;
-    }
-    const top = openTop();
-    if (input.revealOpen && input.openId && top === null) return;
-    placedFor.current = { key, hourPx };
-    pressed.current = null;
-    heldTop.current = undefined;
-    el.scrollTop = homeTop({
-      from: hours.from,
-      hourPx,
-      viewPx: gridRoom(el).view,
-      openTop: top,
-      revealOpen: input.revealOpen,
-      rememberedTop,
-    });
-    topMinute.current = (el.scrollTop / hourPx) * 60;
+    if (el !== null) placeHours(el, input, hourPx, key, { placedFor, topMinute, heldTop, pressed });
   });
 
   // A draw or another height can change the room the hours have; a scroll cannot.

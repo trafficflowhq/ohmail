@@ -1,4 +1,4 @@
-import { parseCssColor } from "@ohmail/client-engine";
+import { parseCssColor } from "@ohmail/client-engine/letter-layout";
 
 // WebKit can lose the entire filtered layer on repaint near 4096 squared device pixels.
 // Leave room for rounding and the edges of the layer.

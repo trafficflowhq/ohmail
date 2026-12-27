@@ -1681,6 +1681,8 @@ test/attachment-open-ceiling.test.ts	source-text	reads source as text (rs, ts, t
 test/attachment-url-revocation-census.test.ts	source-text	reads source as text (ts, tsx)	layer 5	unassigned	
 test/auth-verdict-one-definition.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/auto-reply-engagement-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
+test/browser-approval-return.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+test/browser-signin.pg.test.ts	artifact	reads the built web routes and follows sign-in through the desktop engine	layer 5	desktop-engine	
 test/bubble-up-scope-census.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
 test/build-workflow-cargo-locked.test.ts	data	reads data files (sh, yml)	none	unassigned	
 test/build-workflow-flatpak-permissions.test.ts	data	reads data files (sh, yml)	none	unassigned	

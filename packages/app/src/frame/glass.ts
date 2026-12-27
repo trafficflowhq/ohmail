@@ -126,7 +126,8 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
             commands.closeAddress();
             return true;
           case "calsearch":
-            // Back on a calendar search leaves it for the calendar, as tapping the product does.
+          case "frommail":
+            // Back on a calendar search or its from-mail list leaves for the calendar, as tapping the product does.
             if (route.words.panel === undefined) {
               commands.switchProduct("cal");
               return true;

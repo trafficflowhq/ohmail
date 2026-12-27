@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { describe, expect, it, vi } from "vitest";
+import { redirectSystemPath } from "../app/+native-intent";
 import { EN } from "../src/copy.en";
 import { DE } from "../src/copy.de";
 import { BearerRegistry } from "../src/net/bearer-registry";
@@ -23,7 +24,8 @@ function attemptAt(target: string, ...responses: (Response | Error)[]) {
   const close = vi.fn();
   const showCode = vi.fn(async (_code: string) => {});
   const enterCode = vi.fn(async (_incorrect: boolean) => "6".repeat(6));
-  const run = (calendarOnly = false) => awaitBrowserApproval({
+  const run = (calendarOnly = false, proofReturn?: string) => awaitBrowserApproval({
+    proofReturn,
     fetchImpl, showCode, enterCode, open, close, kind: "mobile-android", label: "Android",
     calendarOnly,
     pkce: async () => ({ verifier: "fake-verifier", challenge: "fake-challenge" }),
@@ -35,6 +37,65 @@ function attemptAt(target: string, ...responses: (Response | Error)[]) {
 const attempt = (...responses: (Response | Error)[]) => attemptAt(MANAGED_ORIGIN, ...responses);
 
 describe("phone browser sign-in", () => {
+  it("keeps sign-in returns out of navigation on a running app and a cold start", () => {
+    for (const scheme of ["ohmail", "ohcal"]) {
+      const path = scheme + "://browser-approval#" + id + "." + "7".repeat(6);
+      expect(redirectSystemPath({ path, initial: false }) === "").toBe(true);
+      expect(redirectSystemPath({ path, initial: true }) === "/").toBe(true);
+      const pair = scheme + "://pair";
+      expect(redirectSystemPath({ path: pair, initial: false })).toBe(pair);
+    }
+  });
+
+  it.each([["malformed", "bad"], ["other request", id.replace(/^1/, "2") + "." + "6".repeat(6)]])(
+    "reopens the same sheet and keeps polling after an unrelated return (%s)", async (_label, suffix) => {
+      const prefix = "ohmail://browser-approval#";
+      const proof = "7".repeat(6);
+      const pending = () => Response.json({ status: "pending" }, { status: 202 });
+      const phone = attempt(Response.json({ approvalId: id, expiresIn: 120, returnsProof: true }),
+        pending(), pending(), Response.json({ tokens }));
+      let latest: Parameters<BrowserApprovalDeps["open"]>[2];
+      phone.open.mockImplementationOnce(async (_url, _signal, close) => { close({ url: prefix + suffix }); return true; })
+        .mockImplementationOnce(async (_url, _signal, close) => { latest = close; return true; });
+      const fetch = phone.fetchImpl.getMockImplementation()!;
+      phone.fetchImpl.mockImplementation(async (url, init) => {
+        if (phone.fetchImpl.mock.calls.length === 3) latest({ url: prefix + id + "." + proof });
+        return fetch(url, init);
+      });
+      expect((await phone.run(false, "ohmail")).ok).toBe(true);
+      expect(phone.open).toHaveBeenCalledTimes(2);
+      expect(phone.open.mock.calls[1]![0] === phone.open.mock.calls[0]![0]).toBe(true);
+      const claims = phone.fetchImpl.mock.calls.slice(1).map(([, init]) => JSON.parse((init as RequestInit).body as string));
+      expect(claims.length === 3 && claims.every(c => c.approvalId === id && c.verifier === claims[0].verifier)).toBe(true);
+      expect(claims[0].browserCode === undefined && claims[1].browserCode === undefined && claims[2].browserCode === proof).toBe(true);
+      expect(phone.enterCode).not.toHaveBeenCalled();
+    },
+  );
+
+  it("claims with the return of this system sheet and ignores a different request or app", async () => {
+    const proof = "7".repeat(6);
+    const launched = () => Response.json({ approvalId: id, expiresIn: 120, returnsProof: true });
+    const result = (suffix: string) => "ohmail://browser-approval#" + suffix + "." + proof;
+    const wrong = id.replace(/^1/, "2");
+    for (const url of [result(wrong), result(id).replace("ohmail:", "ohcal:"), result(id) + "extra", result(id)]) {
+      const phone = attempt(launched(), new Response(null, { status: 403 }));
+      phone.open.mockImplementation(async (_url, _signal, close) => { close({ url }); return true; });
+      await phone.run(false, "ohmail");
+      const sent = phone.fetchImpl.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+      expect(sent[0].proofReturn).toBe("ohmail");
+      expect(sent[1].browserCode === (url === result(id) ? proof : undefined)).toBe(true);
+      expect(phone.enterCode).not.toHaveBeenCalled();
+    }
+    const phone = attempt();
+    phone.fetchImpl.mockImplementationOnce(async () => launched()).mockImplementationOnce(async () => {
+      phone.open.mock.calls[0]![2]({ url: result(id) });
+      return Response.json({ browserCodeRequired: true }, { status: 202 });
+    }).mockImplementationOnce(async () => Response.json({ tokens }));
+    expect((await phone.run(false, "ohmail")).ok).toBe(true);
+    expect(phone.enterCode).not.toHaveBeenCalled();
+    expect(JSON.parse((phone.fetchImpl.mock.calls[2]![1] as RequestInit).body as string).browserCode === proof).toBe(true);
+  });
+
   it("asks for the browser code on return and retries a mistyped code only after entry", async () => {
     const prompt = () => Response.json({ status: "pending", browserCodeRequired: true }, { status: 202 });
     const phone = attempt(start(), prompt(), prompt(), Response.json({ tokens }));
@@ -112,6 +173,13 @@ describe("phone browser sign-in", () => {
     expect(good.open.mock.calls.map(([url]) => url)).toEqual([page]);
     expect(good.open.mock.calls[0]?.[3]).toBe(launch);
     expect(good.fetchImpl.mock.calls.map(([url]) => url).join("\n")).not.toContain(launch);
+  });
+
+  it("names ohcal on a self-hosted request without a return scheme", async () => {
+    const phone = attemptAt(origin, start());
+    await phone.run(true);
+    const first = phone.fetchImpl.mock.calls[0]![1] as RequestInit;
+    expect(JSON.parse(String(first.body))).toMatchObject({ scope: "calendar", label: "ohcal · Android" });
   });
 
   it("requests calendar scope before the browser opens and carries the claimed scope to pairing", async () => {

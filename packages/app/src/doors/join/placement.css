@@ -35,8 +35,14 @@
 }
 
 .way-join-legal-link {
+  display: inline-flex;
+  align-items: center;
   color: inherit;
   text-decoration: underline;
+}
+
+:root[data-touch="1"] .way-join-legal-link {
+  min-height: var(--h-s);
 }
 
 /* The authenticator's picture, on the sheet's ground, and its key read off under it. */
@@ -79,4 +85,10 @@
   letter-spacing: 0.04em;
   white-space: nowrap;
   list-style: none;
+}
+
+:root[data-device="phone"] .way-join-back {
+  --oh-button-padding: var(--s1);
+
+  gap: var(--s1);
 }

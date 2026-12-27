@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SignedOutDoor, SignedOutState } from "@ohmail/app/doors";
+import { PANE_IDS } from "@ohmail/app/settings/contract";
 import { REFRESH_REUSE_CAUSE } from "@ohmail/client-engine";
 import { lastRefreshReport, resumeSession, type RefreshReport } from "../../session-refresh";
 import { revokedWipeSettled } from "../../revoked-door";
@@ -29,6 +30,16 @@ import { RESUME_ROUTE } from "../../session-gate";
 import {
   isSignedOutReason, leaveSignedOutNote, shareSignedOutNote, takeSharedSignedOutNote, type SignedOutReason,
 } from "./signed-out-note";
+
+/** Carry only a known Settings destination through sign-in, never a raw query or return address. */
+function loginFragment(): string {
+  const { hash, search } = window.location;
+  const root = "#/settings";
+  const query = hash === root ? new URLSearchParams(search).get("settings") : null;
+  const pane = PANE_IDS.find((id) => hash === `${root}/${id}` || query === id);
+  if (pane) return `${root}/${pane}`;
+  return hash === root ? root : "";
+}
 
 /**
  * Survives the reload a successful resume performs; scoped to this tab AND to the account, so a
@@ -191,13 +202,13 @@ export function useResumeDoor({ initialOwner = null, staleJar }: { initialOwner?
 
   /** The jar is not this splash's: a pending sign-out goes to `/login`, anything else to the edge again. */
   const leave = useCallback((): void => {
-    if (signOutPending()) { window.location.replace("/login"); return; }
+    if (signOutPending()) { window.location.replace("/login" + loginFragment()); return; }
     // The edge saw this account and the jar names none: another tab heard the door. Straight to the
     // sign-in form with that tab's sentence; the gate would show the landing, or this splash again.
     if (initialOwner !== null && readOwnerCookie() === null) {
       const heard = takeSharedSignedOutNote();
       if (heard !== null) leaveSignedOutNote(heard);
-      window.location.replace("/login");
+      window.location.replace("/login" + loginFragment());
       return;
     }
     backToTheEdge(initialOwner);
@@ -245,12 +256,10 @@ export function useResumeDoor({ initialOwner = null, staleJar }: { initialOwner?
       return;
     }
     if (answer !== "unavailable") {
-      // The server cleared the jar (or held none). No `?next=`: nothing to pass that is not
-      // already in the fragment, and a redirect parameter is an open-redirect surface.
       writeStamp(answer);
       // An account the erased door took: the sign-in form alone, no sentence about a session.
       if (report?.code !== ACCOUNT_ERASED) leaveSignedOutNote(answer);
-      window.location.replace("/login");
+      window.location.replace("/login" + loginFragment());
       return;
     }
     // A renewal that met its own deadline already waited longer than the whole ladder would: the

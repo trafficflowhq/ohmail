@@ -50,10 +50,11 @@ import type { ReportSlotApi } from "./report-slot.js";
 import { useFrameReportSlot } from "./WindowReports.js";
 import { attributesOf } from "./root-attributes.js";
 import { useArrivalPress } from "./arrival-press.js";
-import { MAIL_HOME, calendarOf, eventRefString, isCalendarPlace, productOf } from "./product.js";
+import { MAIL_HOME, calendarOf, eventRefString, isCalendarPlace, productOf, takesEvent } from "./product.js";
 import {
   calendarDraftHomeOf,
   calendarHome,
+  eventViewFrom,
   routeSpot,
   useKeptReader,
   useListReturn,
@@ -157,7 +158,7 @@ function useCommands(
         const { calendarView, lastCalendar, lastMail } = memory.current;
         const home = setupHome === undefined ? null : { place: setupHome };
         if (productOf(here) === to) {
-          if (here === "calsettings" || here === "frommail" || here === "calsearch")
+          if (to === "cal" && (!takesEvent(here) || here === "calsearch"))
             go(home ?? calendarView ?? calendarHome(layout.current));
           return;
         }
@@ -180,12 +181,12 @@ function useCommands(
           return;
         }
         const open = eventRefString(ref);
-        if (isCalendarPlace(here.place)) {
+        if (takesEvent(here.place)) {
           const fragment = fragmentOf({ ...here, open });
           if (fragment !== host.device.address.read()) host.device.address.write(fragment, "push");
           return;
         }
-        const there = memory.current.lastCalendar ?? calendarHome(layout.current);
+        const there = eventViewFrom(memory.current, layout.current);
         go({ place: there.place, sub: ref.day, open, words: there.words });
       },
     }),

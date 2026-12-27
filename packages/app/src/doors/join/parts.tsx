@@ -27,7 +27,7 @@ export function JoinBack({
   children?: ReactNode;
 }): ReactNode {
   return (
-    <span className="way-join-row">
+    <span className="way-join-row way-join-back">
       <WayButton way={door.leave} kind="quiet">
         {join("leave")}
       </WayButton>

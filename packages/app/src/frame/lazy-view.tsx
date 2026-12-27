@@ -108,12 +108,13 @@ export function lazyView<T extends ComponentType<any>>(
   };
   function LazyView(props: ComponentProps<T>): ReactElement {
     const remedy = useContext(ChunkLoadContext);
-    useSyncExternalStore(subscribe, loaded, loaded);
+    const arrived = useSyncExternalStore(subscribe, loaded, loaded);
     /* `current` is read inside the boundary's render, so a retry renders the replacement. The
        Suspense sits INSIDE the boundary: a retry that suspended at one above it was never
        committed, and the failure after it went past this boundary to the view's crash card. */
     return (
       <LoadBoundary
+        arrived={arrived}
         failed={(retry) => failed(retry, props)}
         shown={renew}
         present={(delta) => {
@@ -159,6 +160,8 @@ export class ViewLoadFailed extends Error {
 }
 
 type BoundaryProps = {
+  /** The code is here after all, brought by another open or a preload: a failure still on screen is over. */
+  arrived: boolean;
   render: () => ReactNode;
   failed: (retry: () => void) => ReactNode;
   /** Told once the failure is on screen, which is when the door may be replaced. */
@@ -193,6 +196,7 @@ class LoadBoundary extends Component<BoundaryProps, { caught: { error: unknown }
     const { caught } = this.state;
     if (caught == null) return this.props.render();
     if (!(caught.error instanceof ViewLoadFailed)) throw caught.error;
+    if (this.props.arrived) return this.props.render();
     return (
       <BuildReplaced.Provider value={caught.error.updated}>
         {this.props.failed(() => this.setState({ caught: null }))}

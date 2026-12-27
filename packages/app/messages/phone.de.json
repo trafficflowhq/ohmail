@@ -9,7 +9,7 @@
       "ring": "Klingeln",
       "scan": "QR scannen",
       "signIn": "Anmelden",
-      "signInSelfHosted": "Bei eigenem Server anmelden"
+      "signInSelfHosted": "Eigenen Server verwenden"
     },
     "scan": {
       "camera": "Kamera",
@@ -24,7 +24,9 @@
       "notACode": "Kein ohmail-Code."
     },
     "signIn": {
-      "waiting": "Schließe die Anmeldung im Browser ab.",
+      "confirm": "Bestätige die Anmeldung im Browser.",
+      "other": "Andere Anmeldeoptionen",
+      "waiting": "Warte auf deinen Browser …",
       "finishing": "Anmeldung wird abgeschlossen…"
     },
     "server": {

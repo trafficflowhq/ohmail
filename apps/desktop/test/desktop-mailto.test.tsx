@@ -4,7 +4,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { TextProvider } from "@ohmail/app/text";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate } from "../src/DesktopGate.js";
@@ -196,15 +196,17 @@ describe("a mailto activation becomes the compose form", () => {
     await settle();
 
     expect(window.location.hash).toBe("#/compose");
-    const text = el.textContent ?? "";
-    expect(text).toContain("ada@example.test");
-    /* RE-POINTED: Write's letter names its subject field "Subject"; the field is found by role and
-       name and read by its value (the new letter's field may be a line that grows: an input or a text area). */
-    const subject = [...el.querySelectorAll<HTMLInputElement>('input[aria-label="Subject"], textarea[aria-label="Subject"]')]
-      .find((f) => f.value === "Loom plans") ?? null;
-    expect(subject, "the subject did not reach its field").not.toBeNull();
-    expect(text).toContain("First line");
-    expect(text).toContain("Second");
+    await waitFor(() => {
+      const text = el.textContent ?? "";
+      expect(text).toContain("ada@example.test");
+      /* RE-POINTED: Write's letter names its subject field "Subject"; the field is found by role and
+         name and read by its value (the new letter's field may be a line that grows: an input or a text area). */
+      const subject = [...el.querySelectorAll<HTMLInputElement>('input[aria-label="Subject"], textarea[aria-label="Subject"]')]
+        .find((f) => f.value === "Loom plans") ?? null;
+      expect(subject, "the subject did not reach its field").not.toBeNull();
+      expect(text).toContain("First line");
+      expect(text).toContain("Second");
+    });
   });
 
   it("cold: a link held before the window existed is claimed at mount", async () => {
@@ -240,7 +242,7 @@ describe("a mailto activation becomes the compose form", () => {
   it("not connected: the chooser stays the surface and no compose is faked", async () => {
     const shell = fakeShell({ state: "not_configured", credentialState: "absent" } as EngineStatus);
     const el = await render();
-    expect(el.textContent ?? "").toContain("Which mailbox is this?");
+    expect(el.textContent ?? "").toContain("Where should ohmail organize your mail?");
 
     shell.hold("mailto:waiting@example.test");
     await act(async () => shell.poke());
@@ -248,7 +250,7 @@ describe("a mailto activation becomes the compose form", () => {
     // The claim happened — the draft is parked in the window, not dropped shell-side —
     // and the surface stays the honest one: connecting comes first.
     expect(shell.claims()).toBeGreaterThanOrEqual(1);
-    expect(el.textContent ?? "").toContain("Which mailbox is this?");
+    expect(el.textContent ?? "").toContain("Where should ohmail organize your mail?");
     expect(window.location.hash).not.toBe("#/compose");
   });
 

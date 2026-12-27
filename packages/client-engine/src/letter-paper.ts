@@ -8,7 +8,7 @@
  * `@supports` block is unwrapped (it matches the frame) or dropped (it does not), `<style media>` is
  * read by the same rule, and the page is then read from the sheets as the frame draws them, so painting
  * and reading agree at every width. The frame's width is an input; a letter is resolved again when the
- * width crosses one of its own thresholds ({@link letterBand}).
+ * width crosses one of its own thresholds (`letterBand`).
  *
  * Mail is hostile input: every pass is one loop over its text or tree, bounded and counted by a
  * {@link Meter}, never by a clock. Pure: no DOM, no React, no Node built-in, no Intl.
@@ -243,13 +243,6 @@ export interface LetterMedia {
   sheet(css: string, attrs?: { media?: string | null; type?: string | null }): string | null;
   /** Every threshold compared so far, deduplicated and sorted (at most {@link LETTER_BREAKS_MAX}). */
   readonly breaks: readonly LetterBreak[];
-}
-
-/** Which band of `breaks` a width falls in: two widths in the same band resolve every condition alike. */
-export function letterBand(width: number, breaks: readonly LetterBreak[]): number {
-  let n = 0;
-  for (const b of breaks) if (b.strict ? width > b.px : width >= b.px) n++;
-  return n;
 }
 
 const PX_PER: Record<string, number> = {

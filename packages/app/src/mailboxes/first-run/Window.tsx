@@ -168,9 +168,6 @@ export function Window({ run, say }: StepProps): ReactNode {
       <Page
         {...stepTop(run, say, { back: true })}
         columns={2}
-        trail={
-          run.bulk || run.mailbox === null ? undefined : <Tag wrap>{displayAddress(run.mailbox.address)}</Tag>
-        }
         refusal={refusalOf(run, say)}
         material={
           run.bulk ? (
@@ -229,6 +226,11 @@ export function Window({ run, say }: StepProps): ReactNode {
             </MenuItem>
           ))}
         </Menu>
+        {!run.bulk && run.mailbox !== null ? (
+          <div className="mbx-run-row mbx-run-address">
+            <Tag wrap>{displayAddress(run.mailbox.address)}</Tag>
+          </div>
+        ) : null}
         <WindowCounts
           lead={run.bulk ? say("onboarding.organizeConnectedNote") : undefined}
           bulkCount={bulkCount}

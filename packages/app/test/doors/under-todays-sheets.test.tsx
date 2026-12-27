@@ -593,6 +593,25 @@ describe("a door's one act stands inside the kit's smaller windows", () => {
       }),
     );
   }, 120_000);
+  it.each(["code", "passkey"])("keeps the approval details in place when %s opens", async (factor) => {
+    const tab = await browser!.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await tab.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: LIVE }));
+      await tab.goto(`http://doors.test/?approval=${factor}&pointer=coarse&lang=de&zoom=2`);
+      await tab.getByRole("button", { name: doorsDe.stepUp.useRecovery }).waitFor();
+      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      expect(await tab.getByText("Mila's laptop").count()).toBe(1);
+      expect(await tab.getByText("mila@lichtgrat.example", { exact: false }).count()).toBe(1);
+      expect(await tab.getByRole("alert").textContent()).toContain(doorsDe.approve.otherNetwork);
+      const scrolled = await tab.evaluate(() =>
+        [...document.querySelectorAll("*")].some((el) => el.scrollTop > 0),
+      );
+      expect(scrolled).toBe(false);
+    } finally {
+      await tab.close();
+    }
+  });
+
   it("separates the password underline from the length dots on a phone", async () => {
     const tab = await browser!.newPage({ viewport: { width: 390, height: 844 } });
     try {

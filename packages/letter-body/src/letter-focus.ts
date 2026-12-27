@@ -194,8 +194,16 @@ function copyFrom(doc: Document, inner: Document): boolean {
     event.preventDefault();
   };
   doc.addEventListener("copy", supply);
+  // A page command may be absent or refuse (a sandboxed frame): the letter's own still gets a turn.
+  const attempt = (target: Document): boolean => {
+    try {
+      return target.execCommand("copy");
+    } catch {
+      return false;
+    }
+  };
   try {
-    return doc.execCommand("copy") || inner.execCommand("copy");
+    return attempt(doc) || attempt(inner);
   } finally {
     doc.removeEventListener("copy", supply);
   }

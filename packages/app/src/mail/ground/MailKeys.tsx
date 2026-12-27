@@ -29,6 +29,7 @@ import { listWalkHelp } from "@ohmail/app-logic/place-list";
 import { useAccountDisplay } from "../../mail-state/account-display.js";
 import { useOptionalTheme } from "@ohmail/ui/theme";
 import { useFrame, usePaletteOffers, useSignal } from "../../frame/index.js";
+import { freshPress } from "../../frame/chords.js";
 import { canCycleMailLayout } from "../../frame/layout-plan.js";
 import { productOf } from "../../frame/product.js";
 import { NONE } from "../../host/index.js";
@@ -142,6 +143,8 @@ export function MailKeys(): null {
       label: t("layout"),
       disabled: !canCycle,
       disabledReason: canCycle ? undefined : "layout_same",
+      /* A held key switches the layout once: a repeat falls through to nothing. */
+      when: freshPress,
       run: cycleLayout.run,
     });
   if (search !== NONE) {

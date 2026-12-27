@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAccountDisplay } from "../mail-state/account-display.js";
-import { localStorageDoor } from "@ohmail/app-logic/storage/durable";
+import { localStorageDoor, onLocalStorageChanged } from "@ohmail/app-logic/storage/durable";
 import { threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 
@@ -21,6 +21,15 @@ export function useThreadOrder(scope: StorageScope) {
   const preferences = useAccountDisplay();
   const [, show] = useState(0);
   const shared = preferences?.values.threadOrder;
+  /** One way to reread the jar: this window's own write and another window's change both use it. */
+  const reread = useCallback(() => show((revision) => revision + 1), []);
+  useEffect(() => {
+    // The account's answer stands above this device's, so no listener while it gives one.
+    if (shared === "top" || shared === "bottom") return;
+    return onLocalStorageChanged((key) => {
+      if (key === threadOrderKey(scope) || key === null) reread();
+    });
+  }, [scope, shared, reread]);
   const order: ThreadOrder = shared === "top" || shared === "bottom" ? shared : readThreadOrder(scope);
   return [
     order,
@@ -28,7 +37,7 @@ export function useThreadOrder(scope: StorageScope) {
       if (preferences) preferences.change({ member: "threadOrder", mode: "edit", action: "set", value });
       else {
         writeThreadOrder(scope, value);
-        show((revision) => revision + 1);
+        reread();
       }
     },
   ] as const;

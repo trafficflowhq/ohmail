@@ -283,7 +283,9 @@ describe("the browser handoff, across the same refusal", () => {
     const { el } = await mount();
     await signIn(el, "second@ohmail.app");
 
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Type a code instead"));
     await type(el, "cloud-address", "second@ohmail.app");
     await click(buttonSaying(el, "Open ohmail.app"));
@@ -301,6 +303,7 @@ describe("the browser handoff, across the same refusal", () => {
     refusalsLeft = 1;
     const { el } = await mount();
     await signIn(el, "second@ohmail.app");
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
     // The switch is a configure, and a configure needs the address: the field is back on screen.
     await type(el, "cloud-address", "second@ohmail.app");
@@ -318,7 +321,9 @@ describe("the browser handoff, across the same refusal", () => {
     const { el } = await mount();
     await signIn(el, "second@ohmail.app");
 
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Sign in with browser"));
+    await click(buttonSaying(el, "Other ways to sign in"));
     await click(buttonSaying(el, "Type a code instead"));
     await type(el, "cloud-address", "second@ohmail.app");
     await click(buttonSaying(el, "Open ohmail.app"));

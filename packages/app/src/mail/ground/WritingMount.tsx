@@ -37,7 +37,7 @@ import { writeBesideOf, writingOf } from "@ohmail/app-logic/writing/writing-of";
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useFrame } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
-import { useScreenerBeside } from "../../screener/index.js";
+import { useScreenerBeside } from "../../screener/contract.js";
 import { WriteAbove, type WriteBeside, type Writing } from "../../write/index.js";
 import { useWritingInputs } from "./writing-inputs.js";
 import { AskingSends } from "./AskingSends.js";

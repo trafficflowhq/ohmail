@@ -909,6 +909,7 @@ export default defineConfig({
          over in the web app. `tsconfig.json`'s `paths` carries the same pair. */
       { find: "@ohmail/imap-admission-policy", replacement: r("../../packages/imap-admission-policy/src/index.ts") },
       { find: "@ohmail/client-engine/diagnostics", replacement: r("../../packages/client-engine/src/diagnostics.ts") },
+      { find: "@ohmail/client-engine/letter-layout", replacement: r("../../packages/client-engine/src/letter-layout.ts") },
       { find: "@ohmail/client-engine/durable", replacement: r("../../packages/client-engine/src/durable.ts") },
       { find: "@ohmail/client-engine/send-fingerprint", replacement: r("../../packages/client-engine/src/send-fingerprint.ts") },
       { find: "@ohmail/client-engine/html-tree-budget", replacement: r("../../packages/client-engine/src/html-tree-budget.ts") },

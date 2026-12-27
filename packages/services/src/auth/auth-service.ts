@@ -293,6 +293,20 @@ function pendingNetworkKey(raw: unknown): string {
   return typeof key === "string" && /^[0-9a-f]{32}$/.test(key) ? key : "";
 }
 
+/** A closed set of phone schemes or a loopback port and random path. Never accept a URL. */
+function proofDestination(value: unknown, phone: boolean): value is string {
+  if (typeof value !== "string") return false;
+  if (phone) return /^(ohmail|ohcal)(-preview)?$/.test(value);
+  if (value === "manual") return true;
+  const match = /^([1-9]\d{3,4})\/[a-f0-9]{32}$/.exec(value);
+  return !!match && Number(match[1]) >= 1024 && Number(match[1]) <= 65535;
+}
+
+function pendingReturn(raw: unknown): string | undefined {
+  return raw && typeof raw === "object" && "proofReturn" in raw && typeof raw.proofReturn === "string"
+    ? raw.proofReturn : undefined;
+}
+
 function approvalCodeHash(raw: unknown): string | null {
   return typeof raw === "object" && raw && "codeHash" in raw && typeof raw.codeHash === "string" ? raw.codeHash : null;
 }
@@ -1818,9 +1832,9 @@ export class AuthService extends SessionLifecycle {
    * signed-in browser's confirm AND the verifier.
    */
   async issueDesktopApproval(
-    ctx: ServiceContext, b: { challenge?: unknown; kind?: unknown; label?: unknown; scope?: unknown; approvalCodes?: unknown },
+    ctx: ServiceContext, b: { challenge?: unknown; kind?: unknown; label?: unknown; scope?: unknown; approvalCodes?: unknown; proofReturn?: unknown },
     launchOrigin?: string, managed = false,
-  ): Promise<{ approvalId: string; expiresIn: number; launch?: string; deviceCode?: string; bindingCode?: string }> {
+  ): Promise<{ approvalId: string; expiresIn: number; launch?: string; deviceCode?: string; bindingCode?: string; returnsProof?: true }> {
     const db = asTx(ctx);
     const now = ctx.now();
     const challenge = typeof b?.challenge === "string" ? b.challenge.trim() : "";
@@ -1830,7 +1844,10 @@ export class AuthService extends SessionLifecycle {
     if (b?.scope !== undefined && (!calendarOnly || !PHONE_APPROVAL_KINDS.has(kind))) {
       throw new ServiceError("validation_failed", 400, "only phone approvals can request calendar scope");
     }
-    if (b.approvalCodes !== undefined && b.approvalCodes !== true) {
+    const proofReturn = b.proofReturn;
+    if ((b.approvalCodes !== undefined && b.approvalCodes !== true) ||
+        (proofReturn !== undefined && (!managed || b.approvalCodes !== true ||
+          !proofDestination(proofReturn, PHONE_APPROVAL_KINDS.has(kind))))) {
       throw new ServiceError("validation_failed", 400, "Invalid approval capability.");
     }
     const label = approvalLabel(b?.label);
@@ -1846,11 +1863,11 @@ export class AuthService extends SessionLifecycle {
     const approvalId = randomUUID();
     const digest = hashToken(approvalId);
     const unit = addressUnitOf(ip);
-    const deviceCode = managed && b.approvalCodes === true ? String(randomInt(100000, 1000000)) : undefined;
+    const deviceCode = managed && !proofReturn && b.approvalCodes === true ? String(randomInt(100000, 1000000)) : undefined;
     // Self-hosted phones need proof only if the browser turns out to be on another network.
     const bindingCode = !managed && unit && PHONE_APPROVAL_KINDS.has(kind) ? String(randomInt(100000, 1000000)) : undefined;
     const meta = {
-      ...(managed && !deviceCode ? { legacyApproval: true } : {}),
+      ...(proofReturn ? { proofReturn } : managed && !deviceCode ? { legacyApproval: true } : {}),
       ...(bindingCode ? { bindingHash: hashToken(approvalId + bindingCode) } : {}),
       ...(deviceCode ? { codeHash: hashToken(approvalId + deviceCode) } : {}),
       ...(unit !== "" ? { networkKey: this.keys.approvalNetwork(approvalId, unit) } : {}),
@@ -1875,6 +1892,7 @@ export class AuthService extends SessionLifecycle {
       ? `${expiresAt}.${this.keys.approvalLaunch(approvalId, launchOrigin, String(expiresAt))}`
       : undefined;
     return { approvalId, expiresIn: Math.floor(this.cfg.desktopApprovalTtlMs / 1000),
+      ...(proofReturn ? { returnsProof: true as const } : {}),
       ...(bindingCode ? { bindingCode } : {}), ...(deviceCode ? { deviceCode } : {}), ...(launch ? { launch } : {}) };
   }
 
@@ -1909,9 +1927,9 @@ export class AuthService extends SessionLifecycle {
   async readDesktopApproval(
     ctx: ServiceContext, approvalId: string, recover = false,
   ): Promise<{
-    label: string; platform: string; requestedAt: string; ipClass: string; network: NetworkVerdict;
+    scope?: "calendar"; label: string; platform: string; requestedAt: string; ipClass: string; network: NetworkVerdict;
     expiresIn: number; approved: boolean; legacyApproval?: boolean; codeRequired?: boolean; browserCodeAvailable?: boolean;
-    bindingRequired?: boolean; browserCodePending?: boolean; browserCode?: string; totpProof?: string;
+    bindingRequired?: boolean; confirmedElsewhere?: boolean; browserCodePending?: boolean; browserCode?: string; totpProof?: string; proofReturn?: string;
   }> {
     const userId = this.requireUser(ctx);
     const now = ctx.now();
@@ -1926,14 +1944,17 @@ export class AuthService extends SessionLifecycle {
     );
     // Recovery is explicit and restricted to the original live session, even within one account.
     const proof = row.challengeHash?.split(":");
-    const pending = row.approvedAt && proof?.[0] === "browser" && proof[3] &&
-      ctx.sessionId && readDesktopGrantMeta(row.oauthMeta)?.sessionId === ctx.sessionId;
+    const sameSession = ctx.sessionId && readDesktopGrantMeta(row.oauthMeta)?.sessionId === ctx.sessionId;
+    const pending = row.approvedAt && sameSession && proof?.[0] === "browser" && proof[3];
     const code = pending && recover ? this.keys.approvalCode(row.id, ctx.sessionId!, proof[3]!) : undefined;
     // Only clients that can receive a return code can offer an authenticator instead.
     const totpProof = !row.approvedAt && ctx.sessionId && network !== "unknown" && approvalCodeHash(row.oauthMeta)
       && await this.hasActiveTotp(asTx(ctx), userId) ? this.keys.approvalTotp(row.id, ctx.sessionId) : undefined;
     return {
+      ...(calendarApproval(row.oauthMeta) ? { scope: "calendar" as const } : {}),
+      ...(pendingReturn(row.oauthMeta) ? { proofReturn: pendingReturn(row.oauthMeta) } : {}),
       ...(totpProof ? { totpProof } : {}),
+      ...(row.approvedAt && !sameSession ? { confirmedElsewhere: true } : {}),
       ...(pending ? { browserCodePending: true } : {}),
       ...(code && hashToken(row.id + code) === proof?.[2] ? { browserCode: code } : {}),
       label: row.label, platform: row.platform, ipClass: row.ipClass, network,
@@ -1973,8 +1994,16 @@ export class AuthService extends SessionLifecycle {
         (unit) => this.keys.approvalNetwork(row.id, unit));
       const expected = requestBrowserCode ? bindingCodeHash(row.oauthMeta) : approvalCodeHash(row.oauthMeta);
       const legacy = managed && legacyApproval(row.oauthMeta);
-      if (totp) {
-        if (!managed || !expected || network === "unknown" || requestBrowserCode || deviceCode !== undefined
+      const automatic = pendingReturn(row.oauthMeta);
+      if (managed && network === "unknown") {
+        throw new ServiceError("approval_network", 403, "Cannot verify this network.");
+      }
+      if (automatic) {
+        // The request chose both proofs. A press can neither opt out nor substitute a device code.
+        if (!managed || !ctx.sessionId || totp || requestBrowserCode ||
+            deviceCode !== undefined || bindingCode !== undefined) throw approvalNotFound();
+      } else if (totp) {
+        if (!managed || !expected || requestBrowserCode || deviceCode !== undefined
             || bindingCode !== undefined || !ctx.sessionId || typeof totp.proof !== "string"
             || !/^[0-9a-f]{32}$/.test(totp.proof)
             || !timingSafeEqual(Buffer.from(totp.proof), Buffer.from(this.keys.approvalTotp(row.id, ctx.sessionId)))) {
@@ -1997,7 +2026,7 @@ export class AuthService extends SessionLifecycle {
             || (legacy && deviceCode !== undefined)
             || (requestBrowserCode && (!expected || !ctx.sessionId || deviceCode !== undefined || bindingCode === undefined))
             || (!requestBrowserCode && bindingCode !== undefined)
-            || (managed && (network === "unknown" || (!legacy && !approvalCodeHash(row.oauthMeta))))) {
+            || (managed && !legacy && !approvalCodeHash(row.oauthMeta))) {
           throw new ServiceError("approval_network", 403, "Cannot verify this network.");
         }
         if (expected) {
@@ -2012,8 +2041,8 @@ export class AuthService extends SessionLifecycle {
       }
       let browserCode: string | undefined;
       let nonce: string | undefined;
-      // A phished request must never be claimable on the verifier alone after a TOTP.
-      if ((requestBrowserCode || totp) && ctx.sessionId) {
+      // A forwarded request must never be claimable on the verifier alone.
+      if ((automatic || requestBrowserCode || totp) && ctx.sessionId) {
         do {
           nonce = randomUUID();
           browserCode = this.keys.approvalCode(row.id, ctx.sessionId, nonce);

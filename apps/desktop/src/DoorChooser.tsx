@@ -42,6 +42,7 @@ import {
   hostLinkProblem,
   pairAgainWithHost,
   pairThroughDoor,
+  pendingApprovalId,
   pollBrowserApproval,
   proveHostLink,
   readApprovalVerdict,
@@ -50,6 +51,7 @@ import {
   signInToCloudWithCode,
   standingEngine,
   stopBrowserApproval,
+  type ApprovalWait,
   type DoorConsent,
   type DoorResult,
   type HostLinkRefusal,
@@ -392,6 +394,16 @@ export function DoorChooser({
     onEntered(done);
   };
 
+  const reopen = (): void => {
+    const run = approvalRun.current;
+    setProblem(null);
+    void pendingApprovalId().then((id) => {
+      if (approvalRun.current === run && approvalHeld.current) return openApprovalPage(id);
+    }).catch(() => {
+      if (approvalRun.current === run && approvalHeld.current) setProblem(DOOR_COPY.cloudApprovalNoBrowser);
+    });
+  };
+
   /**
    * ASK, OPEN, WAIT. The engine makes the request (the door configured first on a fresh install,
    * for `startHandoff`'s reason); the page opens by the request id; the loop polls at the server's
@@ -423,7 +435,7 @@ export function DoorChooser({
       // A code typed afterwards must keep using the engine holding this request.
       if ((begun.approvalId || begun.resume) && address.trim()) setHandedOff(address.trim());
       if (begun.resume) {
-        setApprovalWait({ note: begun.resume.note });
+        setApprovalWait({ note: begun.resume.note, reopen });
         await awaitApproval(run, begun.resume.expiresAt);
         return;
       }
@@ -433,11 +445,11 @@ export function DoorChooser({
         return;
       }
       const ends = Date.now() + begun.expiresIn * 1000;
-      setApprovalWait({ note: null, ...(begun.deviceCode ? { deviceCode: begun.deviceCode } : {}) });
+      setApprovalWait({ note: null, reopen, ...(begun.deviceCode ? { deviceCode: begun.deviceCode } : {}) });
       try {
         await openApprovalPage(begun.approvalId);
       } catch {
-        if (run === approvalRun.current) setProblem(DOOR_COPY.noBrowser(machineWord()));
+        if (run === approvalRun.current) setProblem(DOOR_COPY.cloudApprovalNoBrowser);
       }
       if (run !== approvalRun.current) return;
       await awaitApproval(run, ends);
@@ -457,7 +469,7 @@ export function DoorChooser({
     const enterCode = (code: string) => {
       if (run !== approvalRun.current || queuedCode) return;
       queuedCode = code;
-      setApprovalWait({ note: null });
+      setApprovalWait({ note: null, reopen });
     };
     while (run === approvalRun.current) {
       await new Promise<void>((resolve) => { setTimeout(resolve, wait); });
@@ -476,11 +488,11 @@ export function DoorChooser({
         if (queuedCode) continue;
         if (sent && !step.browserCodeRequired) {
           queuedCode = sent;
-          setApprovalWait({ note: step.note });
+          setApprovalWait({ note: step.note, reopen });
           continue;
         }
         if (step.browserCodeRequired) {
-          setApprovalWait({ note: null, enterCode, incorrect: !!sent });
+          setApprovalWait({ note: null, reopen, enterCode, incorrect: !!sent });
         } else setApprovalWait((previous) => ({ ...previous, note: step.note }));
         continue;
       }
@@ -517,7 +529,7 @@ export function DoorChooser({
           await stopBrowserApproval();
           return;
         }
-        setApprovalWait({ note: verdict.note });
+        setApprovalWait({ note: verdict.note, reopen });
         await awaitApproval(run, verdict.expiresAt);
       } finally {
         if (run === approvalRun.current) holdApproval(false);
@@ -822,14 +834,20 @@ function approvalRefusal(code: string | null, fallback: string | null): string |
   }
 }
 
-function Details({ children }: { children: React.ReactNode }) {
+function Details({ children, label }: { children: React.ReactNode; label?: string }) {
   const mailboxes = useText("mailboxes");
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div className="setup-details">
+    <div className="setup-details" onKeyDown={(event) => {
+      if (open && event.key === "Escape") {
+        event.stopPropagation();
+        setOpen(false);
+        event.currentTarget.querySelector("button")?.focus();
+      }
+    }}>
       <Button kind="quiet" size="s" mark={open ? "down" : "fwd"} expanded={open} controls={id} onPress={() => setOpen(!open)}>
-        {mailboxes("details")}
+        {label ?? mailboxes("details")}
       </Button>
       <div id={id} hidden={!open}>{children}</div>
     </div>
@@ -856,6 +874,8 @@ function Back({
 function Doors(
   { onPick, onCancel, notice = null }: { onPick: (step: Step) => void; onCancel?: () => void; notice?: string | null },
 ) {
+  const [compare, setCompare] = useState(false);
+  const choices = useId();
   return (
     <Page
       back={
@@ -863,10 +883,8 @@ function Doors(
           <EndDot kind="hot">ohmail</EndDot>
         </span>
       }
-      columns={2}
-      high
       material={
-        <div className="door-grid" role="group" aria-label={DOOR_COPY.chooserGroupAria}>
+        <div id={choices} className="door-grid" role="group" aria-label={DOOR_COPY.chooserGroupAria}>
           {/* Focused on mount so a keyboard reaches the choice without tabbing through the chrome
             above it. Native buttons: Tab moves between the four, Enter and Space open one, and
             nothing here claims a chord the shared keymap has spoken for. */}
@@ -877,7 +895,8 @@ function Doors(
             onClick={() => onPick("local")}
           >
             <span className="door-name">{DOOR_COPY.doorLocalName(machineWord())}</span>
-            <span className="door-say">{DOOR_COPY.doorLocalSay}</span>
+            {!compare && <span className="door-say">{DOOR_COPY.doorLocalShort}</span>}
+            <span className="door-say" hidden={!compare}>{DOOR_COPY.doorLocalSay}</span>
             <Icon name="fwd" size={16} />
           </button>
           {/* SECOND, and the order is still "nearest first": this computer, then another of yours,
@@ -895,7 +914,8 @@ function Doors(
             onClick={() => onPick("host")}
           >
             <span className="door-name">{DOOR_COPY.doorHostName}</span>
-            <span className="door-say">{DOOR_COPY.doorHostSay(machineWord())}</span>
+            <span className="door-say" hidden={!compare}>{DOOR_COPY.doorHostSay(machineWord())}</span>
+            {!compare && <span className="door-say">{DOOR_COPY.doorHostShort}</span>}
             {PAIRED_DOOR_AVAILABLE ? null : (
               <span className="door-unavailable">{DOOR_COPY.doorHostUnavailable}</span>
             )}
@@ -907,14 +927,16 @@ function Doors(
             onClick={() => onPick("server")}
           >
             <span className="door-name">{DOOR_COPY.doorServerName}</span>
-            <span className="door-say">
+            {!compare && <span className="door-say">{DOOR_COPY.doorServerShort}</span>}
+            <span className="door-say" hidden={!compare}>
               <em>{DOOR_COPY.doorServerLead}</em> {DOOR_COPY.doorServerSay}
             </span>
             <Icon name="fwd" size={16} />
           </button>
           <button type="button" className="door-tile oh-control oh-menu-item" onClick={() => onPick("cloud")}>
             <span className="door-name">{DOOR_COPY.doorCloudName}</span>
-            <span className="door-say">{DOOR_COPY.doorCloudSay}</span>
+            {!compare && <span className="door-say">{DOOR_COPY.doorCloudShort}</span>}
+            <span className="door-say" hidden={!compare}>{DOOR_COPY.doorCloudSay}</span>
             <Icon name="fwd" size={16} />
           </button>
         </div>
@@ -927,9 +949,13 @@ function Doors(
         )
       }
       afterLine={
-        <Details>
-          <p className="door-travel">{DOOR_COPY.doorsTravel}</p>
-        </Details>
+        <>
+          <Button kind="quiet" size="s" controls={choices} expanded={compare}
+            mark={compare ? "down" : "fwd"} onPress={() => setCompare(!compare)}>
+            {DOOR_COPY.doorCompare}
+          </Button>
+          {compare && <p className="door-travel">{DOOR_COPY.doorsTravel}</p>}
+        </>
       }
     >
       <Sentence size="xl" level={1} end="hot">
@@ -1559,7 +1585,6 @@ function HostDoor({
       }}
     >
       <Page
-        columns={proved ? 2 : 1}
         high={proved !== null}
         material={
           <FieldStack>
@@ -1751,12 +1776,9 @@ export { shortPin };
  * may claim and which authenticates nobody. THE FIELD STAYS: a scheme handler can be missing
  * or silent, and the page shows the code as well as the button — both paths reach one request.
  */
-type ApprovalWait = {
-  note: "busy" | "unreachable" | null;
-  deviceCode?: string;
-  enterCode?: (code: string) => void;
-  incorrect?: boolean;
-};
+function focusSignInField(field: HTMLInputElement | HTMLTextAreaElement | null) {
+  field?.focus();
+}
 
 function CloudDoor({
   busy,
@@ -1816,6 +1838,11 @@ function CloudDoor({
   const [handoff, setHandoff] = useState("");
   const [browserCode, setBrowserCode] = useState("");
   const enterCode = approvalWait?.enterCode;
+  const openAgain = approvalWait?.reopen && (
+    <Button kind="quiet" size="l" type="button" onPress={approvalWait.reopen} disabled={busy}>
+      {DOOR_COPY.cloudReopen}
+    </Button>
+  );
   useEffect(() => { if (!enterCode) setBrowserCode(""); }, [enterCode]);
   /** The sign-up press could not open a browser: said with the page's address. */
   const [joinProblem, setJoinProblem] = useState<string | null>(null);
@@ -1840,8 +1867,8 @@ function CloudDoor({
    * mounted-time version would take the first, restart the engine and discard the verifier
    * the code is bound to — the handoff fails with nothing on screen saying why.
    */
-  const live = useRef({ address, viaBrowser, onSubmitCode });
-  live.current = { address, viaBrowser, onSubmitCode };
+  const live = useRef({ address, viaBrowser, approvalActive, onSubmitCode });
+  live.current = { address, viaBrowser, approvalActive, onSubmitCode };
   const form = useRef<HTMLFormElement | null>(null);
   /* A sign-in asked for again stands where the window was: the keyboard starts in it. */
   useEffect(() => {
@@ -1862,7 +1889,7 @@ function CloudDoor({
       /* Only on the branch that asked for it. A person who switched back to the password form has
          a password half-typed in front of them, and submitting a sign-in under them would be this
          screen acting on an event from another application. */
-      if (!live.current.viaBrowser) return;
+      if (!live.current.viaBrowser || live.current.approvalActive) return;
       setHandoff(code);
       live.current.onSubmitCode(live.current.address, code);
     };
@@ -1894,6 +1921,7 @@ function CloudDoor({
           !signInOnly &&
           !problem &&
           !joinProblem &&
+          !approvalActive &&
           !approvalWait &&
           !adopting &&
           canCreateAccount
@@ -1902,126 +1930,83 @@ function CloudDoor({
         }
         back={<Back onBack={onBack} disabled={busy || adopting} />}
         acts={
-          <>
-            {byApproval ? (
-              <>
-                {enterCode ? (
-                  <Button kind="ink" size="l" type="submit" disabled={browserCode.length !== 6}>
+          adopting ? null : (
+            <>
+              {byApproval ? (
+                enterCode ? (
+                  <Button size="l" type="submit" disabled={browserCode.length !== 6}>
                     {DOOR_COPY.cloudBrowserVerify}
                   </Button>
-                ) : (
-                  <Button
-                    kind="ink"
-                    size="l"
-                    type="button"
-                    onPress={() => onApprove?.(address)}
-                    disabled={busy || adopting || approvalActive}
-                  >
+                ) : openAgain ?? (
+                  <Button size="l" onPress={() => onApprove?.(address)} disabled={busy || approvalActive}>
                     {addressless ? DOOR_COPY.cloudUseBrowser : DOOR_COPY.cloudOpenBrowser}
                   </Button>
-                )}
-
-                <Button
-                  kind="quiet"
-                  size="l"
-                  type="button"
-                  disabled={adopting}
-                  onPress={() => {
-                    onStopApproval?.();
-                    setWantsCode(true);
-                  }}
-                >
-                  {addressless ? DOOR_COPY.cloudSignInWithCode : DOOR_COPY.cloudTypeCodeInstead}
+                )
+              ) : (
+                <Button size="l" type="submit" disabled={busy}>
+                  {busy ? DOOR_COPY.signingIn : DOOR_COPY.signIn}
                 </Button>
-              </>
-            ) : (
-              <Button kind="ink" size="l" type="submit" disabled={busy}>
-                {busy ? DOOR_COPY.signingIn : DOOR_COPY.signIn}
-              </Button>
-            )}
-            {viaBrowser && !byApproval && (
-              <>
+              )}
+              {viaBrowser && !byApproval && (
                 <Button kind="two" size="l" onPress={() => onOpenBrowser(address)} disabled={busy}>
                   {DOOR_COPY.cloudOpenBrowser}
                 </Button>
-                {approvalOffered && onApprove ? (
-                  <Button kind="quiet" size="l" type="button" onPress={() => setWantsCode(false)}>
-                    {DOOR_COPY.cloudApproveInstead}
+              )}
+              <Details key={byApproval ? "browser" : viaBrowser ? "code" : "password"} label={DOOR_COPY.cloudOtherWays}>
+                <div className="cloud-ways">
+                  {byApproval ? (
+                    <Button kind="quiet" onPress={() => {
+                      onStopApproval?.();
+                      setWantsCode(true);
+                    }}>
+                      {addressless ? DOOR_COPY.cloudSignInWithCode : DOOR_COPY.cloudTypeCodeInstead}
+                    </Button>
+                  ) : viaBrowser && approvalOffered && onApprove ? (
+                    <Button kind="quiet" onPress={() => setWantsCode(false)}>
+                      {DOOR_COPY.cloudApproveInstead}
+                    </Button>
+                  ) : null}
+                  <Button kind="quiet" disabled={busy} onPress={() => {
+                    setPassword("");
+                    setTotp("");
+                    setHandoff("");
+                    if (onBrowserPath) onStopApproval?.();
+                    setViaBrowser(!onBrowserPath);
+                  }}>
+                    {onBrowserPath ? DOOR_COPY.cloudUsePassword : DOOR_COPY.cloudUseBrowser}
                   </Button>
-                ) : null}
-              </>
-            )}
-            {/* The switch CLEARS the fields of the form being left. Otherwise a password typed and
-            then abandoned sits in this component's state for as long as the window is open, and
-            the whole argument for the browser path is that it never holds one. */}
-            <Button
-              kind="quiet"
-              size="l"
-              type="button"
-              disabled={busy || adopting}
-              onPress={() => {
-                setPassword("");
-                setTotp("");
-                setHandoff("");
-                if (onBrowserPath) onStopApproval?.();
-                setViaBrowser(!onBrowserPath);
-              }}
-            >
-              {onBrowserPath ? DOOR_COPY.cloudUsePassword : DOOR_COPY.cloudUseBrowser}
-            </Button>
-
-            {onCancel ? (
-              <Button kind="quiet" size="l" type="button" onPress={onCancel} disabled={busy}>
-                {DOOR_COPY.cancel}
-              </Button>
-            ) : null}
-
-            {/* A NEW PERSON'S WAY TO AN ACCOUNT, on a door being chosen and never on a sign-in again.
-          The page holds the purchase step, so a store build says where setup happens instead. */}
-            {!signInOnly && !canCreateAccount && <p className="join-hint">{DOOR_COPY.cloudSetupOnWeb}</p>}
-            {(canCreateAccount || !onBrowserPath) && (
-              <>
-                {canCreateAccount && (
-                  <>
-                    {!addressless && DOOR_COPY.cloudNoAccount}
-                    <Button
-                      kind="quiet"
-                      size="l"
-                      type="button"
-                      onPress={() => {
+                  {canCreateAccount && (
+                    <div>
+                      {DOOR_COPY.cloudNoAccount}{" "}
+                      <Button kind="quiet" onPress={() => {
                         setJoinProblem(null);
-                        void openWeb("join").catch(() =>
-                          setJoinProblem(DOOR_COPY.cloudJoinNoBrowser(machineWord())),
-                        );
-                      }}
-                    >
-                      {DOOR_COPY.cloudCreateAccount}
-                    </Button>{" "}
-                  </>
-                )}
-                {!onBrowserPath && (
-                  <Button
-                    kind="quiet"
-                    size="l"
-                    type="button"
-                    disabled={busy}
-                    onPress={() => {
+                        void openWeb("join").catch(() => setJoinProblem(DOOR_COPY.cloudJoinNoBrowser(machineWord())));
+                      }}>
+                        {DOOR_COPY.cloudCreateAccount}
+                      </Button>
+                    </div>
+                  )}
+                  {!onBrowserPath && (
+                    <Button kind="quiet" disabled={busy} onPress={() => {
                       setJoinProblem(null);
-                      void openWeb("forgot-password").catch(() =>
-                        setJoinProblem(DOOR_COPY.resetBrowserFailed),
-                      );
-                    }}
-                  >
-                    {DOOR_COPY.forgotPassword}
-                  </Button>
-                )}
-              </>
-            )}
-          </>
+                      void openWeb("forgot-password").catch(() => setJoinProblem(DOOR_COPY.resetBrowserFailed));
+                    }}>
+                      {DOOR_COPY.forgotPassword}
+                    </Button>
+                  )}
+                </div>
+              </Details>
+              {onCancel ? (
+                <Button kind="quiet" size="l" type="button" onPress={onCancel} disabled={busy}>
+                  {DOOR_COPY.cancel}
+                </Button>
+              ) : null}
+            </>
+          )
         }
       >
         <Sentence size="xl" level={1} end="hot">
-          {DOOR_COPY.cloudTitle}
+          {byApproval && approvalWait && !enterCode && !adopting ? DOOR_COPY.cloudConfirm : DOOR_COPY.cloudTitle}
         </Sentence>
         <div className="setup-fields">
           <FieldStack>
@@ -2032,6 +2017,9 @@ function CloudDoor({
               </div>
             ) : null}
 
+            {!signInOnly && !canCreateAccount && !adopting && (
+              <p className="join-hint">{DOOR_COPY.cloudSetupOnWeb}</p>
+            )}
             <HostedDoorProblem problem={problem} />
             {joinProblem ? (
               <DoorRefusal>{joinProblem}</DoorRefusal>
@@ -2045,6 +2033,7 @@ function CloudDoor({
                 <Field
                   label={byApproval ? DOOR_COPY.cloudAddressForDoor(machineWord()) : DOOR_COPY.cloudAddress}
                   id="cloud-address"
+                  ref={focusSignInField}
                   type="email"
                   autoComplete="username"
                   value={address}
@@ -2066,12 +2055,14 @@ function CloudDoor({
                     <Field
                       label={DOOR_COPY.cloudBrowserCode}
                       id="cloud-browser-code"
+                      ref={focusSignInField}
                       inputMode="numeric"
                       autoComplete="off"
                       maxLength={6}
                       value={browserCode}
                       onChange={(value) => setBrowserCode(value.replace(/\D/g, ""))}
                     />
+                    {openAgain}
                     {approvalWait?.incorrect && <DoorRefusal>{DOOR_COPY.cloudBrowserRetry}</DoorRefusal>}
                   </>
                 ) : approvalWait ? (
@@ -2088,6 +2079,8 @@ function CloudDoor({
                         ? DOOR_COPY.cloudApproveUnreachable
                         : DOOR_COPY.cloudApproveWaiting}
                   </p>
+                ) : approvalActive ? (
+                  <p className="join-hint" role="status">{DOOR_COPY.cloudOpening}</p>
                 ) : null}
               </>
             ) : viaBrowser ? (

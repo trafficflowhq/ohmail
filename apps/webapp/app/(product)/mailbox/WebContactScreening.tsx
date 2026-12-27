@@ -22,7 +22,7 @@ import { placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress, displayDomain } from "@ohmail/app-logic/text/idn";
 import { useMailboxWord, usePress, useReport, useScopeHere } from "@ohmail/app/frame";
 import type { ContactScreeningProps } from "@ohmail/app/reader";
-import { useScreener } from "@ohmail/app/screener";
+import { useScreener } from "@ohmail/app/mail";
 import {
   FOLDER_OF_VIEW, PRESS_VISIBLE_ROWS, autoUnsubscribeConfirms, consentPartition, cutlineFor, inverseMutations, inverseOfPress, outrankCoveringDomains,
   pressForecast, pressGained, pressRuleId, ruleFingerprint, ruleMatchKey, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, unsubscribeMayAsk,

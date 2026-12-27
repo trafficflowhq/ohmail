@@ -128,6 +128,10 @@ export function keepDraining(opts: KeepDraining): () => void {
   let again = false;
   const open = opts.listen ? phoneChangeWait(opts.listen, true) : null;
   let retryAt = 0;
+  /* ONE EARLY PULL PER BACKOFF: a return while a round runs is remembered for its settlement, and
+     retryAfter is the earliest the next early pull may run — a wobbling network gets no free rounds. */
+  let returning = false;
+  let retryAfter = 0;
   function listen(): void {
     if (!open || stopped || stream || clock() < retryAt || !foreground(opts.lifecycle.now())
       || opts.network?.now() === "offline") return;
@@ -153,6 +157,7 @@ export function keepDraining(opts: KeepDraining): () => void {
     stream?.close();
     stream = undefined;
     again = false;
+    returning = false;
   };
 
   const disarm = (): void => {
@@ -176,8 +181,20 @@ export function keepDraining(opts: KeepDraining): () => void {
       .catch(() => 1)
       .then((failures) => {
         running = false;
+        const remembered = returning;
+        returning = false;
         failing = failures > 0;
-        if (failing) { disconnect(); arm(nextDrainDelay(failures, every, cap)); return; }
+        if (failing) {
+          const delay = nextDrainDelay(failures, every, cap);
+          const back = remembered && foreground(opts.lifecycle.now()) && opts.network?.now() !== "offline"
+            && clock() >= retryAfter;
+          disconnect();
+          // A remembered return pulls once now; the wait is then held until it would have ended.
+          if (back) { retryAfter = clock() + delay; tick(); return; }
+          arm(delay);
+          return;
+        }
+        retryAfter = 0;
         if (again) { again = false; tick(); return; }
         if (opts.changes) {
           const stamp = opts.changes();
@@ -202,9 +219,14 @@ export function keepDraining(opts: KeepDraining): () => void {
      backoff of up to a minute, so "As of …" stood for 30-50 s after the phone was back. */
   const unwatch = opts.network?.subscribe((state) => {
     if (state === "offline") disconnect();
-    if (state !== "online") return;
+    if (state !== "online" || stopped || !foreground(opts.lifecycle.now())) return;
+    // Suppressed inside the backoff hold — the armed timer stays untouched.
+    if (clock() < retryAfter) return;
     idle = 0;
     woke = true;
+    if (running) { returning = true; return; }
+    // An early pull during a failing wait is spent: no further return counts until its due time.
+    if (failing) retryAfter = dueAt;
     disarm();
     tick();
   });

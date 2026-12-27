@@ -13,11 +13,11 @@ import doors from "../../messages/doors.en.json" with { type: "json" };
 import doorsDe from "../../messages/doors.de.json" with { type: "json" };
 import mailboxes from "../../messages/mailboxes.en.json" with { type: "json" };
 import mailboxesDe from "../../messages/mailboxes.de.json" with { type: "json" };
-import { PAGES } from "./doors-pages.js";
+import { approvalPage, PAGES } from "./doors-pages.js";
 
 const q = new URLSearchParams(location.search);
 const lang = q.get("lang") === "de" ? "de" : "en";
-const page = PAGES[q.get("door") ?? ""];
+const page = q.has("approval") ? () => approvalPage(q.get("approval")!) : PAGES[q.get("door") ?? ""];
 const zoom = Number(q.get("zoom") ?? "");
 const root = document.documentElement;
 root.setAttribute("lang", lang);

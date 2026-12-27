@@ -7,7 +7,7 @@
  */
 
 import type { StepUpDoor, StepUpFactor, StepUpRefusal } from "@ohmail/app/doors/step-up";
-import { auth, assertPasskey, webauthnAvailable } from "../../api-client";
+import { ApiError, auth, assertPasskey, webauthnAvailable } from "../../api-client";
 import { isOwnerAbsent } from "../approve/settle-owner";
 import { serverAnswered } from "../refusal-sentence";
 
@@ -38,6 +38,15 @@ export function stepUpRefusalOf(
 
 /** The web's step-up door. `say` is the one renderer for a refusal this client raised, in the reader's language. */
 export function webStepUp(say: (err: unknown) => string, expectedOwner?: string | null): StepUpDoor {
+  // A factor belongs to the account that opened it. If that binding is lost, close the
+  // form and let the page check the session again, just as for a missing marker.
+  const refusal = (err: unknown, tried?: StepUpFactor): StepUpRefusal => {
+    if (expectedOwner && err instanceof ApiError && err.status === 0 &&
+      (err.code === "owner_mismatch" || err.code === "owner_signed_out" || err.code === "response_not_owner_bound")) {
+      return { word: "owner_absent", said: say(err) };
+    }
+    return stepUpRefusalOf(err, tried, say);
+  };
   return {
     async factors() {
       try {
@@ -50,7 +59,7 @@ export function webStepUp(say: (err: unknown) => string, expectedOwner?: string 
         return { ok: true, factors: { passkey: e.webauthn && webauthnAvailable(), code: e.totp, recovery: e.recoveryCodes } };
       } catch (err) {
         if (isOwnerAbsent(err)) return { ok: false, refusal: { word: "owner_absent", said: say(err) } };
-        return { ok: false, refusal: stepUpRefusalOf(err, undefined, say) };
+        return { ok: false, refusal: refusal(err) };
       }
     },
     async verify(factor, code) {
@@ -59,7 +68,7 @@ export function webStepUp(say: (err: unknown) => string, expectedOwner?: string 
         return { ok: true };
       } catch (err) {
         if (isOwnerAbsent(err)) return { ok: false, refusal: { word: "owner_absent", said: say(err) } };
-        return { ok: false, refusal: stepUpRefusalOf(err, factor, say) };
+        return { ok: false, refusal: refusal(err, factor) };
       }
     },
   };

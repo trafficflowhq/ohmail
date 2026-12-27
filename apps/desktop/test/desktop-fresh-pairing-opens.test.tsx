@@ -247,7 +247,7 @@ describe("a fresh pairing opens the mail the moment the paired engine serves it"
     shell = standInShell(dataDir, startMs);
     const el = await render();
 
-    await until(el, "the first-run chooser", () => text(el).includes("Which mailbox is this?"), 30_000);
+    await until(el, "the first-run chooser", () => text(el).includes("Where should ohmail organize your mail?"), 30_000);
     const tile = [...el.querySelectorAll(".door-tile")].find((b) => b.querySelector(".door-name")?.textContent === DOOR_COPY.doorHostName);
     await act(async () => { tile!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     await type(el, "host-link", LINK);

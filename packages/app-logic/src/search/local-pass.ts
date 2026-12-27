@@ -195,7 +195,7 @@ export function useDevicePaint(
   // The closest words never draw a conversation the matches already drew.
   const shownSimilar = useMemo(
     () =>
-      storeReady
+      storeReady || mergedSimilar.length === 0
         ? NO_HITS
         : foldHits(
             applyNarrowing(applyFilter(mergedSimilar, pressed), narrowing, exemptId),
@@ -203,6 +203,10 @@ export function useDevicePaint(
           ),
     [mergedSimilar, pressed, storeReady, narrowing, exemptId, shownExact],
   );
-  const shown = useMemo(() => [...shownExact, ...shownSimilar], [shownExact, shownSimilar]);
+  // With no second tier the matches ARE the rows: the same array, no fresh copy.
+  const shown = useMemo(
+    () => (shownSimilar.length === 0 ? shownExact : [...shownExact, ...shownSimilar]),
+    [shownExact, shownSimilar],
+  );
   return { merged, mergedSimilar, shownExact, shown, similarOn };
 }

@@ -32,7 +32,7 @@
 import { Fragment, memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BODY_PAGE_CHARS, pageEnd, pageEnds, type TagHueName } from "@ohmail/ui/body-parts";
 import { LetterHistoryHandle } from "@ohmail/ui/mail";
-import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
+import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine/letter-layout";
 import { externalLinksEnabled, mailtoTargetOf, proseDestination, writeMailto } from "@ohmail/app-logic/session/open-external";
 import { contactRuns } from "./contact-runs";
 import { bodyCopy } from "./words";

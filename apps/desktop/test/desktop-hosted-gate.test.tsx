@@ -285,6 +285,34 @@ describe("the hosted auth gate", () => {
     expect(signInSurface(el)).toBe(true);
   });
 
+  it("leaves the switch chooser when the new account signs in before the waiting form answers", async () => {
+    const shell = fakeShell(CLOUD_SERVING);
+    const invoke = host.__TAURI_INTERNALS__!.invoke;
+    let notify: () => void;
+    host.__TAURI_INTERNALS__!.invoke = async (command, payload) => {
+      if (command === "engine_request" && String(payload?.url).startsWith("/cloud/session/wait?")) {
+        return new Promise((resolve) => {
+          notify = () => resolve(encode(200, JSON.stringify({ changed: true })));
+        });
+      }
+      return invoke(command, payload);
+    };
+    window.location.hash = "#/settings/desktop";
+    const el = await render();
+    await waitFor(() => expect(buttonSaying(el, messages.desktopDoor.installSwitchAction)).toBeTruthy());
+    await act(async () => buttonSaying(el, messages.desktopDoor.installSwitchAction).click());
+    expect(el.querySelector(".door-tile")).not.toBeNull();
+    shell.health({ signedIn: false });
+    await act(async () => notify());
+    await settle();
+    expect(signInSurface(el)).toBe(true);
+    shell.health({ signedIn: true });
+    await act(async () => notify());
+    await settle();
+    expect(mounted(el)).toBe(true);
+    expect(el.querySelector(".door-tile")).toBeNull();
+  });
+
   it("an in-place sign-in mounts ONLY AFTER a fresh /health says signed in", async () => {
     const shell = fakeShell(CLOUD_SERVING);
     shell.health({ signedIn: false });

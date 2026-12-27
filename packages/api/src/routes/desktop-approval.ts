@@ -1,5 +1,6 @@
 import { serviceContext } from "../context.js";
 import { presentedResumeMarker } from "../cookies.js";
+import { stepUpRefusal } from "../middleware.js";
 import type { Route } from "../router.js";
 import { json, readBody } from "./shared.js";
 import { auth } from "./shared-cloud.js";
@@ -29,7 +30,7 @@ const approvalRoutes = (phoneOnly: boolean): Route[] => [
     cost: "ceremony",
     options: { public: true },
     handler: async (req, deps) => {
-      const body = await readBody<{ challenge?: unknown; kind?: unknown; label?: unknown; launchOrigin?: unknown; scope?: unknown; approvalCodes?: unknown }>(req);
+      const body = await readBody<{ challenge?: unknown; kind?: unknown; label?: unknown; launchOrigin?: unknown; scope?: unknown; approvalCodes?: unknown; proofReturn?: unknown }>(req);
       if (phoneOnly && !isPhone(body?.kind)) return unavailable();
       if (body?.scope === "calendar" && !deps.services?.calendar) return unavailable();
       const origin = phoneOnly ? launchOrigin(body?.launchOrigin) : undefined;
@@ -63,7 +64,9 @@ const approvalRoutes = (phoneOnly: boolean): Route[] => [
     cost: "read",
     handler: async (req, deps, params) => {
       const recover = new URL(req.url).searchParams.get("recover") === "1";
-      const response = json(await auth(deps).readDesktopApproval(serviceContext(deps, req), params.id!, recover), 200);
+      const facts = await auth(deps).readDesktopApproval(serviceContext(deps, req), params.id!, recover);
+      const response = json(facts.proofReturn || facts.codeRequired
+        ? { ...facts, stepUpRequired: stepUpRefusal(deps) !== null } : facts, 200);
       response.headers.set("cache-control", "no-store");
       return response;
     },
@@ -84,7 +87,9 @@ const approvalRoutes = (phoneOnly: boolean): Route[] => [
       const result = await auth(deps).confirmDesktopApproval(serviceContext(deps, req), params.id!,
         body?.deviceCode, deps.hello?.flavor === "managed", body?.requestBrowserCode === true, body?.bindingCode,
         body?.totpCode !== undefined || body?.totpProof !== undefined ? { code: body.totpCode, proof: body.totpProof } : undefined);
-      return json(result, 200);
+      const response = json(result, 200);
+      response.headers.set("cache-control", "no-store");
+      return response;
     },
   },
   {

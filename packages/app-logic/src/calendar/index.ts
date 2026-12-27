@@ -44,7 +44,7 @@ export {
 } from "./window.js";
 export { FAULT_KEYS, REFUSAL_KEYS, TAKEN_KEYS, type CalendarSentenceKey } from "./sentences.js";
 export { calendarRefusalSentence, pressAndHear, sentenceOf, type Heard } from "./press.js";
-export { moveTime, reschedule, resizeSlot, resizeTime } from "./reschedule.js";
+export { moveTime, reschedule, resizeSlot, resizeTime, snappedMinute } from "./reschedule.js";
 export * from "./grid/index.js";
 export * from "./spans/index.js";
 export { readDateQuery, readQuickEntry, weekdayDateQuery } from "./quick-entry.js";

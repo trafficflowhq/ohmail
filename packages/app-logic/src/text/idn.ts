@@ -5,6 +5,7 @@
  * A-label form for ever. The decode is one-way, and the two places an address is both shown and
  * typed (compose recipients, the connect form) are left alone — their content IS the wire value.
  */
+import { drawsNoWords } from "@ohmail/client-engine";
 
 /**
  * The LOCAL PART is never touched: SMTPUTF8 local parts arrive as UTF-8 already. Hand-rolled
@@ -188,9 +189,7 @@ export function displayAddress(address: string): string {
  * hand; centralised so the decode cannot be forgotten at the next one.
  */
 export function displayAddressee(name: string | null | undefined, address: string): string {
-  // The trim is only a presence check: a whitespace-only name shows as a gap in a sentence,
-  // but a real name is returned verbatim, spaces included.
-  return name?.trim() ? name : displayAddress(address);
+  return name && !drawsNoWords(name) ? name : displayAddress(address);
 }
 
 /**

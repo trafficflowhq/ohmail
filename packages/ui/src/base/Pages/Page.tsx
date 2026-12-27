@@ -10,6 +10,7 @@ import {
 import { Icon } from "../../icons/Icon.js";
 import { Tag } from "../Primitives/Tag.js";
 import "./page.css";
+import "./onboarding.css";
 
 /** A part of a page's line: what matters (heavy), a small fact as a tag, what explains it (plain), or a new row. */
 export type PageLinePart = { heavy: string } | { tag: string } | { note: string } | { break: true };

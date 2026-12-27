@@ -578,6 +578,7 @@ export async function redeemPairingToken(
  * hosted service predates the door, and the window falls back to the code path by name.
  */
 interface ApprovalRequestOptions extends CloudSignInOptions {
+  proofReturn?: string;
   /** This computer's name as the page will show it; the engine passes its own hostname. */
   label: string;
   /** Injected for tests; the retry waits otherwise. */
@@ -586,6 +587,7 @@ interface ApprovalRequestOptions extends CloudSignInOptions {
 
 /** What the window gets back: the id it puts in the page's URL and the request's lifetime. */
 interface ApprovalStart {
+  returnsProof?: true;
   approvalId: string;
   expiresIn: number;
   deviceCode?: string;
@@ -627,7 +629,7 @@ export async function requestDesktopApproval(
   const base = opts.baseUrl.replace(/\/+$/, "");
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => { setTimeout(r, ms); }));
   const body = JSON.stringify({
-    challenge, label: opts.label, approvalCodes: true, ...(opts.deviceKind ? { kind: opts.deviceKind } : {}),
+    challenge, label: opts.label, approvalCodes: true, proofReturn: opts.proofReturn, ...(opts.deviceKind ? { kind: opts.deviceKind } : {}),
   });
   for (let attempt = 1; ; attempt += 1) {
     let res: Response;
@@ -661,6 +663,9 @@ export async function requestDesktopApproval(
       opts.log?.("cloud_signin_refused", { status: res.status, reason: "the hosted service refused the approval request" });
       const code = res.status >= 500 ? "approval_start_unavailable" : "hosted_refused";
       throw new CloudSignInError(code, 502, `the hosted service answered HTTP ${res.status} to the approval request`);
+    }
+    if (opts.proofReturn && (answer as { returnsProof?: unknown }).returnsProof === true) {
+      return { approvalId, expiresIn, returnsProof: true };
     }
     const deviceCode = (answer as { deviceCode?: unknown } | null)?.deviceCode;
     return { approvalId, expiresIn, ...(typeof deviceCode === "string" && /^\d{6}$/.test(deviceCode) ? { deviceCode } : {}) };

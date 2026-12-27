@@ -2,15 +2,15 @@
  * EVERY LINK THE SYSTEM HANDS THE ROUTER PASSES HERE FIRST. A link on the switch's path is native's alone: the switch
  * module takes it up before the router is asked, so the router is answered with the app's root and the link (its
  * fragment holds the payload) never enters navigation state, history or a log. A widget with nothing to show links to
- * the door: that opens the app as its icon does, never the list of servers. Every other link is left as it came.
+ * the door: that opens the app as its icon does, never the list of servers. Only the sign-in sheet handles browser approval returns.
  */
 import { captureWidgetLink } from "../src/calendar/opened";
 import { isSwitchPath } from "../src/switch/link";
 
-const DOOR = /^(?:[a-z][a-z0-9+.-]*:)?\/{0,3}door(?:[/?#]|$)/i;
+const SKIP_NAVIGATION = /^(?:[a-z][a-z0-9+.-]*:)?\/{0,3}(?:door|browser-approval)(?:[/?#]|$)/i;
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string {
-  if (DOOR.test(path) || captureWidgetLink(path, initial)) return initial ? "/" : "";
+  if (SKIP_NAVIGATION.test(path) || captureWidgetLink(path, initial)) return initial ? "/" : "";
   return switchPathOf(path) ? "/" : path;
 }
 
