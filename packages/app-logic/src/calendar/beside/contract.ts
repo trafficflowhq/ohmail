@@ -31,4 +31,6 @@ export interface ReaderNow {
   readonly minute: number;
   readonly zone: string;
   readonly zones: ZoneSource;
+  /** The moment behind the wall clock, where the caller keeps it: a repeated hour's halves part only by this. */
+  readonly nowMs?: number;
 }

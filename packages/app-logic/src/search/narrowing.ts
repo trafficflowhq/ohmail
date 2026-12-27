@@ -4,7 +4,8 @@
  * store's page is on its way.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { shownDateOf, type SearchHit } from "@ohmail/client-engine";
+import type { SearchHit } from "@ohmail/client-engine";
+import { letterStampInstant } from "../reader/head-model.js";
 import { dayBounds, narrowed, upperDate, type SearchNarrowing } from "./question.js";
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -42,7 +43,7 @@ export function narrowingMatch(
     if (n.person !== null && !onSide(m, n.person.address, n.person.dir)) return false;
     if (m.id !== openId && n.unread && !m.unread) return false;
     if (from !== null || to !== null) {
-      const date = shownDateOf(m);
+      const date = letterStampInstant(m);
       if (date === null) return false;
       const at = Date.parse(date);
       if (!Number.isFinite(at)) return false;

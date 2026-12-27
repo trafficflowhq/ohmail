@@ -447,6 +447,9 @@ function textRows(q: string): SQL {
 /** GLOB does not case-fold. Spell the lower and upper letters of this bounded literal. */
 function compoundGlob(text: string): string {
   return [...text].map((c) => {
+    // ß and either sigma have no single-codepoint pair; GLOB gets the whole class instead.
+    if (c === "ß") return "[ßẞ]";
+    if (c === "ς" || c === "σ") return "[ςσΣ]";
     const upper = c.toUpperCase();
     return upper !== c && [...upper].length === 1 ? `[${c}${upper}]` : c;
   }).join("");

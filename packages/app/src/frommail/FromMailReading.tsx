@@ -15,6 +15,7 @@ import { eventRefString } from "../frame/product.js";
 import { useEventPlacement } from "../calendar/use-event-placement.js";
 import { useMaps } from "../calendar/use-place-suggestions.js";
 import { useCalendarLetter } from "../calendar/use-event-letters.js";
+import { letterLabel } from "../calendar/letter-label.js";
 import { whenOf } from "../invitations/index.js";
 import { useAdd, useDismissFound, useFound } from "./use-found.js";
 import "./from-mail-card.css";
@@ -98,7 +99,7 @@ function ReadingOn({ port, route, plan }: PaneProps & { readonly port: CalendarP
           ? [
               {
                 label: cal("letters", { count: 1 }),
-                link: { label: letter.subject || cal("actions.openLetter"), onPress: letter.open },
+                link: { label: letterLabel(letter.subject, cal), onPress: letter.open },
               },
             ]
           : []),

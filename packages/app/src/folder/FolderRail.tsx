@@ -238,12 +238,16 @@ function shelfLabelOf(
   const parent = folderParentOf(folder.name);
   const path = folder.name.normalize("NFC");
   const twin =
-    parent !== null &&
     folder.mailbox.trim() !== "" &&
     shelf.some((g) => g !== folder && g.mailboxId !== folder.mailboxId && g.name.normalize("NFC") === path);
-  if (twin && parent !== null) {
-    const above = hint ?? parent.split("/").join(" › ");
-    return `${name || folderLeafOf(folder.name)}, ${above}, ${folder.mailbox}`;
+  if (twin) {
+    return [
+      name || folderLeafOf(folder.name),
+      parent === null ? undefined : (hint ?? parent.split("/").join(" › ")),
+      folder.mailbox,
+    ]
+      .filter(Boolean)
+      .join(", ");
   }
   return hint && name ? `${name}, ${hint}` : name;
 }

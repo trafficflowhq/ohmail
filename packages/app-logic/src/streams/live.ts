@@ -121,18 +121,17 @@ function readableText(body: MessageBody | undefined): string | null {
 }
 
 /** The stream's own field narrows it: each side of the line keeps the letters the words find. */
-function useQuickPartition(place: StreamPlace, partition: FeedPartition): FeedPartition {
+export function useQuickPartition(place: StreamPlace, partition: FeedPartition): FeedPartition {
   const both = useMemo(() => [...partition.fresh, ...partition.seen], [partition.fresh, partition.seen]);
-  useQuickLetters(place, both);
-  const fresh = useQuickLetters(place, partition.fresh, false);
-  const seen = useQuickLetters(place, partition.seen, false);
-  return useMemo(
-    () =>
-      fresh === partition.fresh && seen === partition.seen
-        ? partition
-        : { ...partition, fresh: fresh as EngineMessage[], seen: seen as EngineMessage[] },
-    [partition, fresh, seen],
-  );
+  const matched = useQuickLetters(place, both);
+  return useMemo(() => {
+    if (matched === both) return partition;
+    /* The halves were in order, so the match keeps that order: cut it at the first letter not above the line. */
+    const above = new Set(partition.fresh);
+    const firstBelow = matched.findIndex((letter) => !above.has(letter));
+    const boundary = firstBelow < 0 ? matched.length : firstBelow;
+    return { ...partition, fresh: matched.slice(0, boundary), seen: matched.slice(boundary) };
+  }, [partition, both, matched]);
 }
 
 export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: StreamLiveOwn): StreamModel {

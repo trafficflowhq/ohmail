@@ -4,7 +4,7 @@
  * out), on the reader's clock; what has ended, was cancelled or was declined is not listed.
  */
 import { senderAddressOf } from "@trafficflow/core/mailbox-address";
-import { daySpanOf, type DaySpan } from "../spans/days.js";
+import { boundariesOf, daySpanOf, type DaySpan } from "../spans/days.js";
 import { hueOf } from "../offers.js";
 import { shownAnswerOf } from "../invitations/model.js";
 import type { ShownOccurrence } from "../window.js";
@@ -13,17 +13,40 @@ import type { ReaderNow, TodayRow } from "./contract.js";
 interface Placed {
   readonly o: ShownOccurrence;
   readonly span: DaySpan;
+  readonly begun: boolean;
+  readonly ended: boolean;
 }
 
 /** Placed on the reader's days, neither cancelled nor declined, mailed one too; null where the zone cannot be read. */
 function placed(o: ShownOccurrence, now: ReaderNow): Placed | null {
   if (o.record.status === "cancelled" || shownAnswerOf(o.record) === "declined") return null;
   const span = daySpanOf(o.occurrence, now.zone, now.zones);
-  return span === null ? null : { o, span };
+  if (span === null) return null;
+  const touching = span.first <= now.day && span.last >= now.day;
+  const moment = now.nowMs;
+  const at =
+    !span.allDay &&
+    touching &&
+    moment !== undefined &&
+    (o.occurrence.start.kind === "instant" || o.occurrence.start.kind === "zoned") &&
+    (o.occurrence.end.kind === "instant" || o.occurrence.end.kind === "zoned")
+      ? boundariesOf(o.occurrence, now.zone, now.zones)
+      : null;
+  return at === null || moment === undefined
+    ? { o, span, begun: begunByWall(span, now), ended: endedByWall(span, now) }
+    : { o, span, begun: at.first <= moment, ended: at.last <= moment };
 }
 
-/** Whether it is over by now: its end is today and not after this minute. */
-function ended({ span }: Placed, now: ReaderNow): boolean {
+/** Whether the wall clock says it has begun: today's event from its start, or one begun before today. */
+function begunByWall(span: DaySpan, now: ReaderNow): boolean {
+  return (
+    !span.allDay &&
+    (span.first < now.day || (span.first === now.day && (span.startMinute ?? 0) <= now.minute))
+  );
+}
+
+/** Whether the wall clock says it is over by now: its end is today and not after this minute. */
+function endedByWall(span: DaySpan, now: ReaderNow): boolean {
   if (span.allDay || span.last > now.day) return false;
   if (span.last < now.day) return true;
   const end = span.endMinute ?? 0;
@@ -33,9 +56,6 @@ function ended({ span }: Placed, now: ReaderNow): boolean {
 function rowOf(p: Placed, now: ReaderNow): TodayRow {
   const { o, span } = p;
   const startMinute = span.allDay || span.first < now.day ? null : span.startMinute;
-  const begun =
-    !span.allDay &&
-    (span.first < now.day || (span.first === now.day && (span.startMinute ?? 0) <= now.minute));
   /* As the views name it: the series' event, and a single changed day by the key our server stored. */
   const event = (o.series ?? o.record).id;
   const key = o.occurrence.source === "override" && !o.record.thisAndFuture ? o.record.recurrenceId : o.key;
@@ -47,7 +67,7 @@ function rowOf(p: Placed, now: ReaderNow): TodayRow {
     day: span.first,
     startMinute,
     allDay: span.allDay,
-    now: begun && !ended(p, now),
+    now: p.begun && !p.ended,
     toAnswer:
       o.calendar.access !== "busy" &&
       o.calendar.access !== "writer" &&
@@ -72,9 +92,7 @@ function earlier(a: TodayRow, b: TodayRow): number {
 export function todayRowsOf(occurrences: readonly ShownOccurrence[], now: ReaderNow): readonly TodayRow[] {
   return occurrences
     .map((o) => placed(o, now))
-    .filter(
-      (p): p is Placed => p !== null && p.span.first <= now.day && p.span.last >= now.day && !ended(p, now),
-    )
+    .filter((p): p is Placed => p !== null && p.span.first <= now.day && p.span.last >= now.day && !p.ended)
     .map((p) => rowOf(p, now))
     .sort((a, b) => Number(b.allDay) - Number(a.allDay) || earlier(a, b));
 }
@@ -105,7 +123,7 @@ export function comingUpOf(
   return occurrences
     .filter((o) => o.calendar.access !== "busy" && named(o, who))
     .map((o) => placed(o, now))
-    .filter((p): p is Placed => p !== null && p.span.last >= now.day && !ended(p, now))
+    .filter((p): p is Placed => p !== null && p.span.last >= now.day && !p.ended)
     .map((p) => rowOf(p, now))
     .sort(earlier)
     .slice(0, most);

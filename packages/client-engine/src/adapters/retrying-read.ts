@@ -60,23 +60,41 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeo
  */
 export const RATE_LIMIT_WAIT_MAX_MS = 60_000;
 
+const WEEKDAY = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/;
+const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
 /**
  * Two proxies or gates can each add a `Retry-After`, and the answer arrives joined
- * ("5, 5", "1.5, 3"). The shared parser would read that string as a date and find no
- * interval, so a joined list of seconds — whole or fractional — is read here as its
- * longest field.
+ * ("5, 5", "1.5, 3", or seconds beside a whole date). The shared parser would read that
+ * string as a date and find no interval, so a joined list is read here: each field is
+ * seconds — whole or fractional — or a complete IMF-fixdate whose weekday, held before a
+ * comma, belongs to the date that follows. One reading of the clock serves the whole
+ * list; any field that does not read, or fewer than two values, hands the line back to
+ * the whole-header parse.
  */
 function joinedRetryAfterMs(raw: string | null): number | null {
   if (raw === null || !raw.includes(",")) return null;
   const fields = raw.split(",");
   if (fields.length < 2) return null;
+  const now = Date.now();
   let best = 0;
-  for (const field of fields) {
-    const ms = secondsMs(field.trim());
+  let count = 0;
+  for (let at = 0; at < fields.length; at++) {
+    let field = fields[at]!.trim();
+    if (WEEKDAY.test(field) && at + 1 < fields.length) {
+      field = `${field}, ${fields[at + 1]!.trim()}`;
+      at++;
+    }
+    let ms: number | null = secondsMs(field);
+    if (ms === null && HTTP_DATE.test(field)) {
+      const when = Date.parse(field);
+      ms = Number.isNaN(when) ? null : when - now;
+    }
     if (ms === null) return null;
     best = Math.max(best, ms);
+    count++;
   }
-  return best;
+  return count >= 2 ? best : null;
 }
 
 /** The wait this answer asks for before the same read, or null when it is handed back as it is. */

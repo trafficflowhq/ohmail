@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Avatar, Button, mailContextTrigger, type Point } from "../../base/index.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { Icon } from "../../icons/Icon.js";
 import { HeadStamp } from "./MessageHeadStamp.js";
 import { MessageHeadPerson, type HeadPerson } from "./MessageHeadPerson.js";
@@ -309,11 +310,10 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
     if (!capped || !el || typeof ResizeObserver !== "function") return;
     let width = el.clientWidth;
     const resize = new ResizeObserver(() => {
-      if (width !== el.clientWidth) {
-        width = el.clientWidth;
-        setFits({});
-        setSingleDisclosure(false);
-      }
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      setFits({});
+      setSingleDisclosure(false);
     });
     resize.observe(el);
     return () => resize.disconnect();
@@ -327,7 +327,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
       preventScroll: true,
     });
   }, [open]);
-
+  const place = useReplacementFocus(line, "button[data-details]"); // a cut name passes its place on
   function disclosure(event: MouseEvent<HTMLButtonElement>) {
     pressed.current = event.currentTarget;
     if (!open) returnTo.current = event.currentTarget.dataset.details ?? null;
@@ -341,6 +341,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
       className="oh-text oh-messagehead-to"
       data-folded={capped ? "" : undefined}
       data-single-disclosure={combined ? "" : undefined}
+      {...place}
     >
       {groups.map((group, index) => {
         const people = shown[index]!;

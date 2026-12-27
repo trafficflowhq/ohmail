@@ -2587,8 +2587,7 @@ export const TRIED: readonly Tried[] = [
   {
     language: "en",
     body: "Court 14 - 7pm-9:30 on Saturday, 21 November 2026.",
-    right: "dated 2026-11-21",
-    lost: PASSED,
+    right: "dated 2026-11-21T19:00-21:30",
   },
   {
     language: "en",

@@ -99,16 +99,10 @@ export function verdictModel(
   return {
     verdict,
     counts,
-    /* The device's own question needs no store pass: once its walk answered, the list is settled. A store pass
-       left unanswered and a device that never answered has no answer at all: not settled empty. */
+    /* Settled empty only when something answered: the device's own walk, or a verdict that says no answer exists
+       (no store, store silent). A store verdict already uses nothingMatched for confirmed zero. */
     settledEmpty:
-      verdict.kind === "device"
-        ? answered
-        : passState !== "idle" &&
-          passState !== "searching" &&
-          passState !== "unfinished" &&
-          !(passState === "unanswered" && !answered) &&
-          !counts,
+      answered && (verdict.kind === "device" || verdict.kind === "noStore" || verdict.kind === "unanswered"),
     nothingMatched: counts && ready?.totalExact === true && ready.total === 0,
     storeIndexing: ready?.indexed ? Math.floor((100 * ready.indexed.done) / ready.indexed.total) : null,
     syncing: ready?.importing === true && !ready.fromMirror,

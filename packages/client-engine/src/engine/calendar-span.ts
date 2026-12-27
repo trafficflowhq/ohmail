@@ -83,10 +83,11 @@ export function spanFactsOf(entity: unknown): SpanFacts | null {
 
 /** An ordinary stored override and a series share a calendar and the provider's series identity. */
 function seriesKey(entity: unknown): { family: string; master: boolean } | null {
-  const e = entity as { calendarId?: unknown; uid?: unknown; recurrenceId?: unknown; repeat?: { rules?: unknown } } | null;
+  const e = entity as { calendarId?: unknown; uid?: unknown; recurrenceId?: unknown; repeat?: { rules?: unknown; added?: unknown } } | null;
   if (typeof e?.calendarId !== "string" || typeof e.uid !== "string" || !e.uid || typeof e.recurrenceId !== "string") return null;
+  const nonempty = (v: unknown): boolean => Array.isArray(v) && v.length > 0;
   const master = e.recurrenceId === "";
-  if (master && (!Array.isArray(e.repeat?.rules) || e.repeat.rules.length === 0)) return null;
+  if (master && !nonempty(e.repeat?.rules) && !nonempty(e.repeat?.added)) return null;
   return { family: JSON.stringify([e.calendarId, e.uid]), master };
 }
 

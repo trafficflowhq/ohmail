@@ -74,7 +74,8 @@ const RFC3339_MAX_CHARS = 38;
 /** The moment an RFC 3339 time names, in epoch milliseconds to the second, or `null`. No clock and no `Date` is asked. */
 export function instantOfRfc3339(value: string): number | null {
   if (value.length > RFC3339_MAX_CHARS) return null;
-  const m = RFC3339.exec(value);
+  // Padding a server may write around the time is not part of it: the trim reads the time itself.
+  const m = RFC3339.exec(value.trim());
   if (m === null || Number(m[6]) > 60) return null;
   const wall = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hour: Number(m[4]), minute: Number(m[5]), second: Math.min(Number(m[6]), 59) };
   if (!isValidWall(wall)) return null;
