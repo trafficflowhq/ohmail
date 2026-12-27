@@ -110,7 +110,8 @@ export async function collectionWriteAccess(s: Session, id: string, principal: s
 /** The zone a calendar is meant to be read in: by its name where the server gives one (RFC 7809), else the name of the definition it keeps. */
 function zoneOf(response: DavResponse): string | null {
   const named = textOf(response, CALDAV, "calendar-timezone-id");
-  if (named !== "") return named.length <= MAX_ZONE_NAME_CHARS ? named : null;
+  // A name too long to keep falls through to the definition, which still names a usable zone.
+  if (named !== "" && named.length <= MAX_ZONE_NAME_CHARS) return named;
   const definition = propOf(response, CALDAV, "calendar-timezone")?.text ?? "";
   if (definition.trim() === "") return null;
   const read = readCalendar(definition, DEFAULT_LIMITS);

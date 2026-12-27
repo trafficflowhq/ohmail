@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "A letter always goes out under the name you see.\nA mailbox whose password was refused is signed in again with one field.\nResurface says \"This morning\" when it means today.\nMany small corrections for search, lists and the calendar."
+    "text": "The calendar keeps its last day, its room and its hour across clock changes.\nA meeting declined by mail rings no reminder.\nThe keyboard stays where it was when something on screen goes away.\nMany small corrections for lists, letters and search."
   },
   {
     "language": "de-DE",
-    "text": "Ein Brief geht immer unter dem Namen hinaus, den du siehst.\nEin Postfach mit abgelehntem Passwort ist mit einem Feld wieder angemeldet.\nWieder auftauchen sagt „Heute Morgen“, wenn es heute meint.\nViele kleine Korrekturen für Suche, Listen und Kalender."
+    "text": "Der Kalender behält seinen letzten Tag, den Raum und die Stunde über die Zeitumstellung.\nEin per E-Mail abgesagter Termin erinnert nicht mehr.\nDie Tastatur bleibt an ihrem Platz, wenn etwas vom Bildschirm verschwindet.\nViele kleine Korrekturen für Listen, Briefe und Suche."
   }
 ]

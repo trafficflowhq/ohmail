@@ -113,6 +113,9 @@ export function isRealFile(a: AttachmentMeta): boolean {
 /** A quote or a closing bracket written as an entity: what may end an id in a style's `url(…)`. */
 const CLOSING_ENTITY = /^&(?:quot|apos|gt|#0*(?:34|39|62)|#x0*(?:22|27|3e));/i;
 
+/** An opening quote written as an entity: what may START a cid token (`&quot;cid:…`), same quote forms. */
+const OPENING_ENTITY = /&(?:quot|apos|#0*(?:34|39)|#x0*(?:22|27));$/i;
+
 /**
  * Does this html body reference the part carrying this `Content-ID`, as a `cid:` URL? A literal,
  * case-sensitive scan for `cid:<contentId>` where the id runs to a boundary — end of input or one
@@ -121,10 +124,10 @@ const CLOSING_ENTITY = /^&(?:quot|apos|gt|#0*(?:34|39|62)|#x0*(?:22|27|3e));/i;
  * reclassifies a REAL file as inline — data loss; a missed match only leaves a logo listed as a
  * file beside a blank box — cosmetic. Case-sensitive because RFC 5322 makes `id-left`
  * case-significant and the two error directions are not symmetric. The id must also START at a
- * boundary: one character of a letter, digit, `+`, `.`, `-`, `/`, `#` or `?` right before `cid:`
- * means the token is the tail of something longer — a URL path (`https://files.invalid/cid:logo`),
- * a URL fragment or query (`https://files.invalid/#cid:logo`), a different scheme's id
- * (`acid:logo`) — not a reference, so a skipped match advances the scan.
+ * token start: only start of input, whitespace, a quote, `>`, `(` or an opening quote entity
+ * precedes it, or an unquoted assignment whose attribute name (walked back over spaces, nonempty)
+ * is preceded by whitespace or start — a `?ref=` or `&ref=` inside a URL is a tail of that URL,
+ * not a reference, so a skipped match advances the scan.
  * No regular expression over the id: ids are
  * attacker-controlled and `contentId` arrives with its angle brackets already stripped.
  */
@@ -133,11 +136,7 @@ export function referencesCid(html: string | null, contentId: string | null): bo
   const token = `cid:${contentId}`;
   let at = html.indexOf(token);
   while (at !== -1) {
-    const before = at === 0 ? undefined : html[at - 1];
-    if (
-      before === undefined
-      || !/[A-Za-z0-9+\.\-\/#?]/.test(before)
-    ) {
+    if (cidTokenStarts(html, at)) {
       const next = html[at + token.length];
       if (
         next === undefined
@@ -151,6 +150,23 @@ export function referencesCid(html: string | null, contentId: string | null): bo
     at = html.indexOf(token, at + token.length);
   }
   return false;
+}
+
+/** May a `cid:` token start at this position? The one positive rule {@link referencesCid} applies. */
+function cidTokenStarts(html: string, at: number): boolean {
+  if (at === 0) return true;
+  const before = html[at - 1];
+  if (before === '"' || before === "'" || before === ">" || before === "(") return true;
+  if (/\s/.test(before)) return true;
+  if (OPENING_ENTITY.test(html.slice(Math.max(0, at - 10), at))) return true;
+  if (before !== "=") return false;
+  // An unquoted assignment: walk back over spaces then the name, and require a nonempty name
+  // preceded by whitespace or the start, so `?ref=` and `&ref=` inside a URL stay tails.
+  let i = at - 1;
+  while (i > 0 && /\s/.test(html[i - 1]!)) i--;
+  const nameStart = i;
+  while (i > 0 && /[A-Za-z0-9_:.-]/.test(html[i - 1])) i--;
+  return i !== nameStart && (i === 0 || /\s/.test(html[i - 1]));
 }
 
 /** How many of `attachments` the user could download. See {@link isRealFile}. */
@@ -230,6 +246,25 @@ export function withCalendarMethod(baseType: string, method: unknown): string {
 }
 
 /**
+ * ONE PART'S TEXT. UTF-8 first, one UTF-8 mark removed, as the card's `Blob.text()` decodes it. A UTF-16
+ * mark at the start with no calendar inside the UTF-8 reading means the bytes are UTF-16: re-decode the
+ * whole Buffer as utf-16le (FF FE) or utf-16be (FE FF), and take it only when it opens with BEGIN:VCALENDAR;
+ * on any failure keep the UTF-8 text, so one bad part never costs the letter.
+ */
+function calendarPartText(bytes: Buffer): string {
+  const text = bytes.toString("utf8");
+  const plain = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const hasBom = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  if (!hasBom || !text.includes(NUL) || /begin:(vcalendar|vevent)/i.test(text)) return plain;
+  try {
+    const decoded = new TextDecoder(bytes[0] === 0xff ? "utf-16le" : "utf-16be", { fatal: true }).decode(bytes);
+    return /^BEGIN:VCALENDAR/i.test(decoded.trimStart()) ? (decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded) : plain;
+  } catch {
+    return plain;
+  }
+}
+
+/**
  * WHAT THE LETTER'S CALENDAR PARTS SAY, read here because here their decoded bytes are in hand and
  * nowhere later (the bytes are never stored). The parts the card reads, chosen BEFORE any is
  * decoded: calendar parts by their stored type, none over the byte bound, the first few in rank
@@ -249,8 +284,8 @@ function letterCalendarOf(raw: readonly Attachment[], metas: readonly Attachment
       .sort((a, b) => calendarPartRank(a.contentType) - calendarPartRank(b.contentType))
       .slice(0, INVITATION_PARTS_MAX)
       .map((c) => {
-        const text = c.bytes.toString("utf8");
-        return { id: String(c.i), contentType: c.contentType, text: text.charCodeAt(0) === 0xfeff ? text.slice(1) : text };
+        const text = calendarPartText(c.bytes);
+        return { id: String(c.i), contentType: c.contentType, text };
       });
     const invitation = parts.length === 0 ? undefined : readLetterInvitation(parts);
     return invitation === undefined ? undefined : { invitation };

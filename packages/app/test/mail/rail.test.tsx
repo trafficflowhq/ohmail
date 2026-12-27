@@ -439,7 +439,7 @@ describe("sync activity", () => {
       .replace(/«r[0-9a-z]+»/g, "id")
       .replace(/_r_[a-z0-9]+_/g, "id");
     expect(createHash("sha256").update(stable).digest("hex")).toMatchInlineSnapshot(
-      `"dbc55821a0ed2d32026a2ba8b02ac0258f58d707ef4d2ffcf7425d05c679f342"`,
+      `"0e91b214bec2a61de3ef49f0875d9e1856140691c6f0fe6f5d583646d592b588"`,
     );
   });
 

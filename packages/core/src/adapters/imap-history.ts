@@ -100,7 +100,17 @@ export function historyPolicy(host: string, condstore: boolean) {
 }
 
 export const MAX_PROVIDER_WAIT_MS = 15 * 60 * 1000;
-const QUOTA_ALERT = /exceeded[ \t]+(?:command|bandwidth)|bandwidth[ \t]+limits|too[ \t]+many[ \t]+(?:(?:simultaneous|concurrent)[ \t]+)?connections/i;
+/** Provider bandwidth and connection refusals come in many wordings; match plain phrases. */
+function quotaAlert(message: string): boolean {
+  const text = message.toLowerCase().replace(/[ \t]+/g, " ");
+  return (
+    text.includes("exceeded command") ||
+    text.includes("exceeded bandwidth") ||
+    text.includes("bandwidth limits") ||
+    text.includes("bandwidth limit exceeded") ||
+    /too many (?:(?:simultaneous|concurrent|open) )?connections/.test(text)
+  );
+}
 
 export function providerRefusal(error: unknown): { wait: number; alert?: true } | undefined {
   // Wrapped refusals may hide the longer wait deeper in the cause chain; keep the largest one.
@@ -119,7 +129,7 @@ export function providerRefusal(error: unknown): { wait: number; alert?: true } 
     const rawStatus = serverResponseCode ?? response?.attributes?.[0]?.section?.[0]?.value;
     const status = typeof rawStatus === "string" ? rawStatus.toUpperCase().trim() : undefined;
     const message = status === "ALERT" ? responseText : code === "NoConnection" ? reason : undefined;
-    if (typeof message === "string" && QUOTA_ALERT.test(message)) return { wait: MAX_PROVIDER_WAIT_MS, alert: true };
+    if (typeof message === "string" && quotaAlert(message)) return { wait: MAX_PROVIDER_WAIT_MS, alert: true };
     const hopWait = typeof throttleReset === "number" && Number.isSafeInteger(throttleReset) && throttleReset > 0
       ? Math.min(throttleReset, MAX_PROVIDER_WAIT_MS) : 0;
     if (hopWait || code === "ETHROTTLE" || status === "LIMIT" || status === "UNAVAILABLE") {

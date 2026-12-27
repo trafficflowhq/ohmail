@@ -52,6 +52,11 @@ export function invitationsRoute(route: Route): RouteTarget {
   };
 }
 
+export function calendarSearchRoute(route: Route): RouteTarget {
+  // Search keeps the chosen day, so a switch back to Day lands on that day and not on today.
+  return { place: "calsearch", sub: dayOfIso(route.sub) === null ? null : route.sub };
+}
+
 export function CalendarKeys() {
   const { commands, route, host } = useFrame();
   const t = useText("calendar");
@@ -73,7 +78,7 @@ export function CalendarKeys() {
     }),
     ...(check ? [calendarKey(CALENDAR_KEYS.check, ts("accounts.checkNow"), check.run)] : []),
     {
-      ...calendarKey(CALENDAR_KEYS.search, t("search"), () => commands.go({ place: "calsearch" })),
+      ...calendarKey(CALENDAR_KEYS.search, t("search"), () => commands.go(calendarSearchRoute(route))),
       when: route.open === null ? undefined : fromCalendarReadCard,
     },
     calendarKey(CALENDAR_KEYS.fromMail, t("fromMail"), () => commands.go({ place: "frommail" })),

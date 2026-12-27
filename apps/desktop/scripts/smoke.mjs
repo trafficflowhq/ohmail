@@ -787,6 +787,12 @@ check(
   "the desktop sign-in gate is available without a dynamic import",
   [...startup].some((url) => moduleSources.get(url)?.includes('"join-note"')),
 );
+/* Settings asks for a row's way to the web at every start; an import beside it once brought the whole page along. */
+check(
+  "the mailboxes page and its connect form are outside the startup module graph",
+  [...moduleSources].some(([url, code]) => !startup.has(url) && code.includes("mbx-manual-ports")) &&
+    [...startup].every((url) => !moduleSources.get(url)?.includes("mbx-manual-ports")),
+);
 check(
   "the rich editor is outside the startup module graph",
   [...moduleSources].some(([url, code]) => !startup.has(url) && code.includes("ProseMirror")) &&

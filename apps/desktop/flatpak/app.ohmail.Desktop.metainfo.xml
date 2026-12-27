@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.32" date="2026-12-27">
+      <description>
+        <ul>
+          <li>A mail server without encryption asks for your permission when you open its form</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.31" date="2026-12-27">
       <description>
         <ul>
@@ -114,14 +121,6 @@
           <li>The calendar is right on special days</li>
           <li>Letters from unusual mail programs are read whole</li>
           <li>Search goes on where it stopped</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.27" date="2026-12-26">
-      <description>
-        <ul>
-          <li>The desktop and phone apps start with less to load</li>
-          <li>The Screener opens sooner while a large mailbox is imported</li>
         </ul>
       </description>
     </release>

@@ -32,6 +32,8 @@ const POLICY =
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 /** The one file of the engine the door's page holds: the provider table the connect form reads, a leaf. */
 const PROVIDER_LEAF = "packages/client-engine/src/providers.ts";
+/** What the connect form reads to offer a sender's name: rules of words alone, the first importing the other two. */
+const NAME_RULES = ["sender-name", "rule-order", "seed-filters"].map((name) => `packages/core/src/${name}.ts`);
 
 const STATE: DoorState = {
   session: "none", migrating: null, said: null, openId: null, syncing: false, syncSaid: null, syncStopped: null, pinned: false, total: null, paired: [], after: null,
@@ -72,8 +74,9 @@ describe("the door's page, built", () => {
     const scoped = /^apps\/mobile\/web\/src\/(boot|engine|engine-package|kept-storage|kept-store|owner|old-copy|bridge-fetch|account-guard|host|page|main|bench)\.tsx?$/;
     expect(doorInputs.filter((p: string) => scoped.test(p))).toEqual([]);
     expect(doorInputs.filter((p: string) => /^apps\/(webapp|desktop|paired-page|sidecar|worker|server)\//.test(p))).toEqual([]);
-    // Of the engine, the provider table alone: the connect form reads it, and the next case holds that it imports nothing.
-    expect(doorInputs.filter((p: string) => /^packages\/(client-engine|core|db|db-mail|services|api|testing)\//.test(p) && p !== PROVIDER_LEAF)).toEqual([]);
+    // Of the engine, the provider table alone, and of the core, the name rules: the connect form reads both, and the
+    // next cases hold that neither brings anything along.
+    expect(doorInputs.filter((p: string) => /^packages\/(client-engine|core|db|db-mail|services|api|testing)\//.test(p) && p !== PROVIDER_LEAF && !NAME_RULES.includes(p))).toEqual([]);
     // The census reads a real list: the door's own files and the doors' stage are in it, and the scoped page's has the engine.
     expect(doorInputs).toContain("apps/mobile/web/src/door/main.tsx");
     expect(doorInputs).toContain("apps/mobile/web/src/device-zone.ts");
@@ -100,6 +103,14 @@ describe("the door's page, built", () => {
     });
     expect(metafile.inputs[PROVIDER_LEAF]?.imports, "the provider table imports something: the door's page would carry it").toEqual([]);
     expect(Object.keys(metafile.inputs)).toEqual([PROVIDER_LEAF]);
+  });
+
+  it("may hold the name rules because they are all there is: built alone, the three files are the bundle's inputs", async () => {
+    const { metafile } = await build({
+      absWorkingDir: ROOT, entryPoints: [NAME_RULES[0]!], bundle: true, write: false, metafile: true,
+      format: "esm", platform: "browser", conditions: ["ohmail-source"], logLevel: "silent",
+    });
+    expect(Object.keys(metafile.inputs).sort()).toEqual([...NAME_RULES].sort());
   });
 
   /**

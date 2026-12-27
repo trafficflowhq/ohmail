@@ -80,7 +80,7 @@ export function todayRowsOf(occurrences: readonly ShownOccurrence[], now: Reader
 }
 
 /** The one key two spellings of an address are compared under: folded, and a non-ASCII host as punycode. */
-const keyOf = (address: string | null | undefined): string | null => {
+export const keyOf = (address: string | null | undefined): string | null => {
   if (address == null) return null;
   const folded = address.trim().toLowerCase();
   const at = folded.lastIndexOf("@");

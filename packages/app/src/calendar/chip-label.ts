@@ -3,9 +3,22 @@ import type { Text } from "../text/index.js";
 import { elapsedWords } from "./event-words.js";
 import type { CalendarEventView } from "./view.js";
 
+/** The word a state asks to have said after the name: struck, or a question no letter already speaks. */
+export const spokenState = (
+  state: CalendarEventView["state"],
+  hasLetter: boolean,
+  t: Text,
+): string | null => {
+  if (state === "off") return t("edit.cancelled");
+  if (state === "to-answer" && !hasLetter) return t("toAnswer");
+  return null;
+};
+
 /** A cancelled event is struck for the eye; its button's name says it for the ear. */
-const withState = (words: string, { state, letter }: CalendarEventView, calendar: Text): string =>
-  state === "off" ? `${words}, ${calendar("edit.cancelled")}` : letter ? `${words}, ${letter.text}` : words;
+const withState = (words: string, { state, letter }: CalendarEventView, calendar: Text): string => {
+  const tail = spokenState(state, Boolean(letter), calendar) ?? letter?.text;
+  return tail ? `${words}, ${tail}` : words;
+};
 
 export const allDayLabel = (item: CalendarEventView, view: Text, calendar: Text): string =>
   withState(view("chipAllDay", { title: item.title }), item, calendar);

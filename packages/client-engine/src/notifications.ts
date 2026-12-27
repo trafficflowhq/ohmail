@@ -194,13 +194,20 @@ function calendarNotices(
     }
   }
 
-  // Events letters seem to propose, new since the last turn: one notice for all of them, at the first one's start.
+  // Events letters seem to propose, new since the last turn: one notice for all of them, at the first one's
+  // start. A start already on a past day is not the person's news, however late the sync; all ids stay in samples.
   if (may("cal_found")) {
-    const fresh = [...now.found].filter((id) => !was.found.has(id));
-    if (fresh.length > 0) {
-      const starts = fresh.map((id) => look.found(id)).filter((ms): ms is number => typeof ms === "number" && Number.isFinite(ms));
-      keep(foundNotice(fresh, starts.length === 0 ? null : clock(Math.min(...starts))));
+    const fresh: string[] = [];
+    let earliest = Infinity;
+    for (const id of now.found) {
+      if (was.found.has(id)) continue;
+      const start = look.found(id);
+      const known = typeof start === "number" && Number.isFinite(start);
+      if (known && look.beforeToday?.(start) === true) continue;
+      fresh.push(id);
+      if (known) earliest = Math.min(earliest, start);
     }
+    if (fresh.length > 0) keep(foundNotice(fresh, earliest === Infinity ? null : clock(earliest)));
   }
 
   return out;

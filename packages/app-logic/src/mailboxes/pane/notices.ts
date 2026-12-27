@@ -157,7 +157,9 @@ export interface GapNoticesInput {
 type GapSaid = "gapChanged" | "gapOffline" | "gapFailed";
 
 export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
-  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
+  // By mailbox, holding the latest answered count pair: an answer covers that pair only, so a
+  // different pair is a new offer.
+  const [answered, setAnswered] = useState<ReadonlyMap<string, string>>(() => new Map());
   // By mailbox, not by the counts: what changed in the meantime is the reason for the word.
   const [said, setSaid] = useState<ReadonlyMap<string, GapSaid>>(() => new Map());
   // One object per mailbox's pending answer; a settlement counts only while its object is still current.
@@ -182,23 +184,21 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
       }
       return next ?? m;
     });
-    setAnswered((s) => {
-      let next: Set<string> | null = null;
-      for (const k of s) {
-        const at = k.lastIndexOf("@");
-        if (at >= 0 && retired.has(k.slice(0, at))) {
-          (next ??= new Set(s)).delete(k);
+    setAnswered((m) => {
+      let next: Map<string, string> | null = null;
+      for (const id of retired) {
+        if (m.has(id)) {
+          (next ??= new Map(m)).delete(id);
         }
       }
-      return next ?? s;
+      return next ?? m;
     });
   }, [input.facts]);
   const { answer } = input;
   const offers = gapOffers(input.facts);
   if (answer === NONE || offers.length === 0) return [];
-  const key = (o: GapOffer): string => `${o.id}@${o.count}+${o.strangers}`;
+  const pairOf = (o: GapOffer): string => `${o.count}+${o.strangers}`;
   const reply = (o: GapOffer, file: boolean): void => {
-    const k = key(o);
     const life: object = {};
     lifetimes.current.set(o.id, life);
     void answer(o.id, { file, count: o.count, strangers: o.strangers })
@@ -210,7 +210,7 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
             next.delete(o.id);
             return next;
           });
-          setAnswered((s) => new Set([...s, k]));
+          setAnswered((m) => new Map(m).set(o.id, pairOf(o)));
         },
         (err: unknown) => {
           if (lifetimes.current.get(o.id) !== life) return;
@@ -230,7 +230,7 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
       .finally(() => input.refresh());
   };
   return offers
-    .filter((o) => !answered.has(key(o)))
+    .filter((o) => answered.get(o.id) !== pairOf(o))
     .map((o): PaneNotice => {
       const why = said.get(o.id);
       return {

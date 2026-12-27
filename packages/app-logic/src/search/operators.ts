@@ -48,20 +48,16 @@ export function parseOperators(text: string): TypedText {
     if (i >= text.length) break;
     const at = i;
     const startsQuoted = quoted;
-    /* A quote opens the span only at the token's start: opening parens and one minus at most before it. */
+    /* The query allows a run of marks and dashes before an operand: a quote right after them still opens the span. */
     let p = at;
-    let minus = false;
-    while (text[p] === "(" || (text[p] === "-" && !minus)) {
-      if (text[p] === "-") minus = true;
-      p++;
-    }
+    while (p < text.length && "!&|()<:-".includes(text[p]!)) p++;
     while (i < text.length && !isSpace(text[i]!)) {
       if (text[i] === '"') quoted = quoted ? false : i === p;
       i++;
     }
     const token = text.slice(at, i);
     /* A token inside a phrase, or the one that opens it, stays words, whatever it looks like. */
-    const op = startsQuoted || /^-?"/.test(token) ? null : operatorOf(token, at);
+    const op = startsQuoted ? null : operatorOf(token, at);
     if (op === null) words.push(token);
     else if (i >= text.length) open = op;
     else if (op.value !== "") done.push(op);

@@ -16,15 +16,15 @@ function paramsOf(v: unknown): Record<string, string> {
     .map(([k, val]) => [k.toLowerCase(), val]));
 }
 
-/** One pair of double quotes around a charset token is a label some servers add; strip that pair only. */
-const QUOTED_CHARSET = /^[ \t]*"([A-Za-z0-9._:-]+)"[ \t]*$/;
+/** A matching pair of single or double quotes around a charset token is a label some servers add; strip that pair only. */
+const QUOTED_CHARSET = /^[ \t]*(['"])[ \t]*([A-Za-z0-9._:-]+)[ \t]*\1[ \t]*$/;
 
 /** A server may pad the charset parameter key and wrap the value in quotes; canonical wins, else adopt the padded one. */
 function charsetOf(params: Record<string, string>): Record<string, string> {
   const found = params.charset ?? Object.entries(params)
     .find(([k]) => k.replace(/^[ \t]+|[ \t]+$/g, "") === "charset")?.[1];
   if (found === undefined) return params;
-  return { ...params, charset: QUOTED_CHARSET.exec(found)?.[1] ?? found };
+  return { ...params, charset: QUOTED_CHARSET.exec(found)?.[2] ?? found };
 }
 
 /** A server may pad a token with spaces or tabs; trim, lowercase, and blank means absent. */

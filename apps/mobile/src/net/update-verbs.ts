@@ -34,9 +34,15 @@ export interface UpdateVerb {
 }
 
 /** The store page for this platform, or `null` where there is none to name. */
-export function storeUrlOf(os: string, appStoreId: string = APP_STORE_ID): string | null {
-  if (os === "android") return `${PLAY_STORE_PAGE}${PLAY_PACKAGE}`;
-  if (os === "ios" && APP_STORE_ID_SHAPE.test(appStoreId)) return `${APP_STORE_PAGE}${appStoreId}`;
+export function storeUrlOf(os: string, appStoreId?: string, app: AppId = "ohmail"): string | null {
+  if (os === "android") {
+    const packageId = app === "ohcal" ? VARIANTS.ohcal.id : PLAY_PACKAGE;
+    return `${PLAY_STORE_PAGE}${packageId}`;
+  }
+  if (os === "ios") {
+    const id = appStoreId ?? (app === "ohcal" ? "6839193574" : APP_STORE_ID);
+    if (APP_STORE_ID_SHAPE.test(id)) return `${APP_STORE_PAGE}${id}`;
+  }
   return null;
 }
 
@@ -65,18 +71,14 @@ export function updateVerbs(input: {
   /** The server this session is paired with; `null` where there is none. */
   server: PairedServer | null;
   appStoreId?: string;
-  /** Which product this build is, so the Play listing named is the one installed. Absent is the mail app's. */
+  /** Which product this build is, so the store listing named is the one installed. Absent is the mail app's. */
   app?: AppId;
 }): UpdateVerb[] {
   const out: UpdateVerb[] = [];
   if (input.distribution === "sideload") {
     out.push({ id: "download", url: DOWNLOAD_PAGE });
   } else {
-    // The calendar's Play listing is its own package, not the mail app's: name it from the shared table.
-    const store =
-      input.os === "android" && input.app === "ohcal"
-        ? `${PLAY_STORE_PAGE}${VARIANTS.ohcal.id}`
-        : storeUrlOf(input.os, input.appStoreId);
+    const store = storeUrlOf(input.os, input.appStoreId, input.app);
     if (store !== null) out.push({ id: "store", url: store });
   }
   const web = input.server === null ? null : webAddressOf(input.server);

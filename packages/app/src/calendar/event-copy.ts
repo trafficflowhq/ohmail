@@ -43,8 +43,9 @@ export function slotShift(
     // Two instants advance by their exact length; wall minutes drift across a clock change.
     if (face.start.kind === "instant" && face.end.kind === "instant" && face.end.epochMs > face.start.epochMs)
       return { days: 0, minutes: 0, next: true };
-    const wall = wallSpanOf(face, zone, zones);
-    return wall && { days: 0, minutes: wall.to - wall.from };
+    // Seconds matter here: the copy should start at the second the original ends.
+    const wall = wallSpanOf(face, zone, zones, "second");
+    return wall && { days: 0, minutes: Math.round((wall.to - wall.from) * 60) / 60 };
   }
   return {
     days: dayDelta(span.first, slot.day),

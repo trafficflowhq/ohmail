@@ -165,8 +165,12 @@ export function letterUnder(
   at: Point | null,
 ): { frame: HTMLIFrameElement; target: Element | null; point: Point } | null {
   const hit = at !== null && typeof doc.elementFromPoint === "function" ? doc.elementFromPoint(at.x, at.y) : null;
-  const hovered = hoveredIn(doc);
-  const frame = [hit, doc.activeElement, hovered?.closest(LETTER_FRAME)].find(isLetter);
+  /* For the menu key (no point) only the focus picks the letter and its target: selected text keeps Copy, and a
+     hover the pointer rests on offers no menu over a letter that holds no focus. */
+  const frame =
+    at === null
+      ? (isLetter(doc.activeElement) ? doc.activeElement : null)
+      : [hit, doc.activeElement, hoveredIn(doc)?.closest(LETTER_FRAME)].find(isLetter);
   const inner = frame?.contentDocument;
   if (!frame || !inner) return null;
   const box = frame.getBoundingClientRect();
@@ -175,10 +179,7 @@ export function letterUnder(
     return { frame, target: pick, point: at };
   }
   const focused = inner.activeElement !== inner.body ? inner.activeElement : null;
-  /* For the menu key (no point) the frame comes from the focus: only the focus picks the target, so selected text
-     keeps Copy and a hover the pointer has moved off is not offered. */
-  const target =
-    at === null && doc.activeElement === frame ? focused : (focused ?? hoveredIn(inner));
+  const target = at === null ? focused : (focused ?? hoveredIn(inner));
   const r = target?.getBoundingClientRect();
   return { frame, target, point: r ? { x: box.left + r.left, y: box.top + r.bottom } : { x: box.left, y: box.top } };
 }

@@ -4,25 +4,8 @@ import type { MailboxRow } from "@ohmail/app-logic/mailboxes/pane/types";
 import type { PaneModel } from "@ohmail/app-logic/mailboxes/pane/use-pane";
 import type { PaneVerbs } from "@ohmail/app-logic/mailboxes/pane/verbs";
 import type { SignInReturn } from "@ohmail/app-logic/mailboxes/connect/types";
-import { NONE, type ConnectWire, type HostContract, type None } from "../../host/index.js";
+import { NONE, type ConnectWire, type None } from "../../host/index.js";
 import { answersSignIn, formOf, signInRefused, type MailboxActions, type RowProps } from "./Row.js";
-
-/**
- * A mailbox's own form on the web, for a copy of a managed account, which changes no mailbox itself. Through the
- * sign-in page, which continues there at once where the browser is signed in.
- */
-export function mailboxOnTheWeb(id: string): string {
-  /* The page is added to the origin here: a packaged app names the origin alone, as its list of addresses says. */
-  const page = new URL("/login", "https://ohmail.app");
-  page.hash = `/settings/mailboxes?mailbox=${encodeURIComponent(id)}`;
-  return page.href;
-}
-
-/** Whether this host's rows link there: a copy of a managed account, on a device that opens links. */
-export function signInOnWebOf({ capabilities, device }: HostContract): typeof mailboxOnTheWeb | undefined {
-  const copied = capabilities.service === "managed" && capabilities.mailboxes !== "here";
-  return copied && device.openLink !== NONE ? mailboxOnTheWeb : undefined;
-}
 
 /** What the walk reads of the pane it stands in. */
 export interface SignInAgainInput {

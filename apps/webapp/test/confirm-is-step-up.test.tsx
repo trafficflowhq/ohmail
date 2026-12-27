@@ -51,6 +51,7 @@ vi.mock("@ohmail/app-logic/mail-state/mail-state-binding", () => ({
     state: { mailboxes: null, mirrored: 0, freshness: { state: "unknown", asOf: null } } as unknown as MailState,
     refresh: () => {},
   }),
+  useMailboxFacts: () => null,
 }));
 
 vi.mock("../app/hello", () => ({

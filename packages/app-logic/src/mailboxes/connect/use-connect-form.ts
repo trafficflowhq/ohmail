@@ -188,7 +188,12 @@ function pressOf(
     if (facts.subject === null) return null;
     const body = patchOf(typed, usablePass, claims, facts.subject.displayName);
     if (body.imap === undefined && body.smtp === undefined && body.displayName === undefined) return null;
-    const sent = Object.freeze({ imap: body.imap ? hosts.imap : null, smtp: body.smtp ? hosts.smtp : null });
+    // A password for receiving can be the one for sending too: the server then dials both and says which one refused.
+    const smtpDialled = body.smtp !== undefined || body.imap !== undefined;
+    const sent = Object.freeze({
+      imap: body.imap ? hosts.imap : null,
+      smtp: smtpDialled ? hosts.smtp : null,
+    });
     return Object.freeze({ verb, subject: facts.subject.id, mode: null, body, sent });
   }
   if (usablePass === undefined) return null;

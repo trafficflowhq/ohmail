@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { Button } from "../../base/Primitives/Button.js";
+import { isComposingKey } from "../../base/Overlays/composing-key.js";
 import { cssPoint } from "../../base/ui-zoom.js";
 import { Icon } from "../../icons/Icon.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
@@ -384,6 +385,7 @@ function CardRow({ row: r, marked }: { row: EventCardRow; marked: boolean }) {
 }
 
 function cardKeys(p: EventCardProps, event: KeyboardEvent<HTMLDivElement>) {
+  if (isComposingKey(event.nativeEvent)) return;
   p.onKeyDown?.(event);
   if (event.defaultPrevented || event.key !== "Escape") return;
   event.stopPropagation();

@@ -7,6 +7,7 @@
  * with an arrow) is a flight, not a hand: what it carries past is never read. A hidden tab reads nothing.
  */
 import { measureStream, bottomOf } from "./stream-measure.js";
+import { verticalReadingWheel } from "../keys/scroll-keys.js";
 export { measureStream, streamReadView } from "./stream-measure.js";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { documentHidden } from "../session/document-hidden.js";
@@ -325,7 +326,7 @@ function bindReadScroller(
   };
   const onWheel = (e: WheelEvent): void => {
     // A Ctrl wheel is a zoom in the browser's own hands: it reads nothing and stays uncancelled.
-    if (e.ctrlKey || e.deltaY === 0) return;
+    if (!verticalReadingWheel(e)) return;
     hand();
     rule.hand("wheel", now());
     still("wheel");

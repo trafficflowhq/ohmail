@@ -4,6 +4,7 @@ import { toneStyle } from "@ohmail/ui/calendar";
 import { GroupHeading } from "@ohmail/ui/mail";
 import type { CalendarAnswer, CalendarInvitee } from "@ohmail/wire";
 import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
+import { displayAddressee, displayAddress } from "@ohmail/app-logic/text/idn";
 import { useText } from "../text/index.js";
 import { sentInvitees } from "./edit-draft.js";
 import "./event-invitees.css";
@@ -40,6 +41,19 @@ function GuestAvatar({
   );
 }
 
+/** The name and address of one guest row, read with the decoded domain. */
+function GuestWords({ person, optional }: { person: Person; optional?: string }) {
+  return (
+    <span className="cal-guest-person">
+      <b>{displayAddressee(person.name, person.address)}</b>
+      {optional !== undefined && <span className="oh-vh"> {optional}</span>}
+      {person.name?.trim() && person.name.toLowerCase() !== person.address.toLowerCase() && (
+        <small className="cal-guest-meta">{displayAddress(person.address)}</small>
+      )}
+    </span>
+  );
+}
+
 /** The rooms and resources booked for an event, each with its answer, under a heading of their own. */
 function RoomList({
   rows,
@@ -56,12 +70,7 @@ function RoomList({
         {rows.map(({ person, answer }) => (
           <li className="cal-guest-row" key={person.address}>
             <GuestAvatar person={person} answer={groupOf(answer ?? "none")} />
-            <span className="cal-guest-person">
-              <b>{person.name || person.address}</b>
-              {person.name && person.name.toLowerCase() !== person.address.toLowerCase() && (
-                <small className="cal-guest-meta">{person.address}</small>
-              )}
-            </span>
+            <GuestWords person={person} />
             <span className="cal-guest-answer">{t("edit.guestAnswer", { answer: answer ?? "none" })}</span>
           </li>
         ))}
@@ -155,13 +164,7 @@ export function EventInvitees({
                   {members.map(({ person, answer, organizer, optional }) => (
                     <li className="cal-guest-row" key={person.address}>
                       <GuestAvatar person={person} answer={groupOf(answer ?? "none")} />
-                      <span className="cal-guest-person">
-                        <b>{person.name || person.address}</b>
-                        {optional && <span className="oh-vh"> {t("edit.optional")}</span>}
-                        {person.name && person.name.toLowerCase() !== person.address.toLowerCase() && (
-                          <small className="cal-guest-meta">{person.address}</small>
-                        )}
-                      </span>
+                      <GuestWords person={person} optional={optional ? t("edit.optional") : undefined} />
                       <span className="cal-guest-answer">
                         {group === "pending" ? label : t("edit.guestAnswer", { answer: answer ?? "none" })}
                         {organizer && <small className="cal-guest-meta">{t("edit.guestOrganizer")}</small>}

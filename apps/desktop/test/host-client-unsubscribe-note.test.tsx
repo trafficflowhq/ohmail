@@ -163,7 +163,7 @@ describe("the browser a desktop host serves says where a screen-out's unsubscrib
     const pane = within(within(el!).getByRole("region", { name: en.settings.general }));
     expect(pane.queryByRole("group", { name: en.settings.images.title })).toBeNull();
     expect(pane.queryByRole("group", { name: en.settings.pixels.title })).toBeNull();
-    await act(async () => { pane.getByRole("button", { name: "Deutsch" }).click(); });
+    await act(async () => { pane.getByRole("radio", { name: "Deutsch" }).click(); });
     expect(setLocale.mock.calls).toEqual([["de"]]);
   });
 });

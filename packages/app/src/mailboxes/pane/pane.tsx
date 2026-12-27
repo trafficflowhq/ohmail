@@ -11,7 +11,7 @@ import { useLocale, useText } from "../../text/index.js";
 import type { CalendarHalfSlot, FactorSlot } from "../connect/contract.js";
 import { MailConnectionDetails } from "../connection.js";
 import type { MailboxesPaneProps, OpenRows } from "./MailboxesPane.js";
-import { signInOnWebOf } from "./sign-in-again.js";
+import { signInOnWebOf } from "./web-form.js";
 import { lazyView } from "../../frame/lazy-view.js";
 
 const MailboxesPane = lazyView(() =>

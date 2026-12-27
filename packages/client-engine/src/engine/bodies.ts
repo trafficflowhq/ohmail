@@ -268,6 +268,10 @@ export abstract class EngineBodies extends EngineWindowed {
      * thread open): the desktop's held preview read "Couldn't load" for a whole session over a body its store held,
      * from one deadline an hour earlier (2026-09-24). The background pass keeps the session rule, since nobody is
      * looking and a refusing route would be re-asked for a thousand ids per drain.
+     *
+     * ONE AGE, read only when a surface renders and a stamp exists — no extra clock reads for background mail. A
+     * negative age is a failure stamped AFTER `now`: the device clock moved back during an outage, and the hold would
+     * otherwise outlast the mistake. Such a stamp counts with the earlier-session records and is re-asked once.
      */
 
     /**
@@ -278,10 +282,11 @@ export abstract class EngineBodies extends EngineWindowed {
      */
     if (held?.state === "failed" && !retry) {
       const at = held.failedAt;
-      if (at === undefined || at < this.bootedAt) {
+      const age = rendered && at !== undefined ? this.now().getTime() - at : 0;
+      if (at === undefined || at < this.bootedAt || age < 0) {
         if (this.bodyHealed.has(messageId)) return { kind: "skip" };
         this.bodyHealed.add(messageId);
-      } else if (!rendered || this.now().getTime() - at < FAILED_BODY_HOLD_MS) {
+      } else if (!rendered || age < FAILED_BODY_HOLD_MS) {
         return { kind: "skip" };
       }
     }

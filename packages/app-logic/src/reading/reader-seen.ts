@@ -8,6 +8,7 @@ import {
 } from "@ohmail/client-engine";
 import { cssRect } from "../geometry/index.js";
 import { SCROLL_KEYS } from "../keys/index.js";
+import { verticalReadingWheel } from "../keys/scroll-keys.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { pageModal } from "../session/modal-gate.js";
 import { stampLive } from "../session/programmatic-scroll.js";
@@ -425,6 +426,10 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
     lastEvidence = now();
     enter();
   };
+  /* A zoom or a sideways wheel is no reading hand: only a vertical wheel enters. */
+  const onWheel = (e: WheelEvent): void => {
+    if (verticalReadingWheel(e)) onHand();
+  };
   /* Bubbling on the window, after the app's own key map: a key it took is not a native scroll. */
   const onKeyFree = (e: KeyboardEvent): void => {
     // Only a key this adapter saw begin: the key that made the landing renders it mid-dispatch.
@@ -489,7 +494,7 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
   const onDrag = (): void => { lastEvidence = now(); };
 
   const passive = { passive: true } as const;
-  scroller.addEventListener("wheel", onHand, passive);
+  scroller.addEventListener("wheel", onWheel, passive);
   scroller.addEventListener("touchstart", onTouch, passive);
   scroller.addEventListener("touchmove", onDrag, passive);
   scroller.addEventListener("pointerdown", onPress, passive);
@@ -549,7 +554,7 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
       stay = null;
       resized?.disconnect();
       mutated?.disconnect();
-      scroller.removeEventListener("wheel", onHand);
+      scroller.removeEventListener("wheel", onWheel);
       scroller.removeEventListener("touchstart", onTouch);
       scroller.removeEventListener("touchmove", onDrag);
       scroller.removeEventListener("pointerdown", onPress);

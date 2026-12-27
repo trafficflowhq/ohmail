@@ -82,6 +82,8 @@ export interface ResumeLane {
 interface Lead {
   reserved: boolean;
   since: number;
+  /** The same bound on the elapsed clock: whichever clock reaches it first ends the wait. */
+  due: number;
   for: ReadonlySet<string> | null;
   alongsideHello: boolean;
 }
@@ -91,6 +93,7 @@ interface Waiter {
   rank: number;
   asked: boolean;
   at: number;
+  due: number;
   go: (lead: Lead | null) => void;
   off: () => void;
 }
@@ -102,6 +105,8 @@ export interface ResumeLaneOptions {
 
 export function createResumeLane(opts: ResumeLaneOptions = {}): ResumeLane & { dispose(): void } {
   const now = opts.now ?? (() => Date.now());
+  // The waits run on the elapsed clock: a wall correction must not stretch the bound.
+  const elapsed = opts.now ?? (() => performance.now());
   const slots = opts.slots ?? LANE_SLOTS;
   let lastAnswerAt = Number.NEGATIVE_INFINITY;
   let lead: Lead | null = null;
@@ -131,24 +136,29 @@ export function createResumeLane(opts: ResumeLaneOptions = {}): ResumeLane & { d
   function arm(): void {
     if (timer !== null) { clearTimeout(timer); timer = null; }
     if (disposed) return;
-    let next = Number.POSITIVE_INFINITY;
-    if (lead !== null) next = lead.since + LANE_BOUND_MS;
-    for (const w of queue) next = Math.min(next, w.at + LANE_BOUND_MS);
-    // The window's end lifts the cap for whoever still waits.
-    if (queue.length > 0 && windowUntil > now()) next = Math.min(next, windowUntil);
-    if (next === Number.POSITIVE_INFINITY) return;
-    const delay = Math.min(Math.max(0, next - now()), LANE_BOUND_MS);
-    timer = setTimeout(sweep, delay);
+    const n = now();
+    const e = elapsed();
+    // Each clock's own remaining, never mixed; the sooner bound arms the sweep. A backward wall
+    // correction leaves the elapsed one counting, so the wait ends at the bound either way.
+    let delay = Number.POSITIVE_INFINITY;
+    if (lead !== null) delay = Math.min(lead.since + LANE_BOUND_MS - n, lead.due - e);
+    for (const w of queue) delay = Math.min(delay, w.at + LANE_BOUND_MS - n, w.due - e);
+    if (queue.length > 0 && windowUntil > n) delay = Math.min(delay, windowUntil - n);
+    if (delay === Number.POSITIVE_INFINITY) return;
+    timer = setTimeout(sweep, Math.min(Math.max(0, delay), LANE_BOUND_MS));
   }
 
   function sweep(): void {
     timer = null;
     const n = now();
-    if (lead !== null && overdue(lead.since, n)) { leadOver(); return; }
+    const e = elapsed();
+    // Overdue on either clock: the bound is the lane's promise whichever way the wall stepped.
+    const past = (wallAt: number, due: number): boolean => overdue(wallAt, n) || e >= due;
+    if (lead !== null && past(lead.since, lead.due)) { leadOver(); return; }
     // Overdue waiters go whatever holds them: the bound is the lane's promise.
     for (let i = 0; i < queue.length;) {
       const w = queue[i]!;
-      if (overdue(w.at, n)) { queue.splice(i, 1); release(w, null); } else i += 1;
+      if (past(w.at, w.due)) { queue.splice(i, 1); release(w, null); } else i += 1;
     }
     pump();
   }
@@ -176,7 +186,13 @@ export function createResumeLane(opts: ResumeLaneOptions = {}): ResumeLane & { d
     const at = kept === null ? -1 : queue.findIndex((w) => kept.has(w.path));
     if (at >= 0) {
       const [w] = queue.splice(at, 1);
-      lead = { reserved: false, since: now(), for: null, alongsideHello: lead?.alongsideHello ?? false };
+      lead = {
+        reserved: false,
+        since: now(),
+        due: elapsed() + LANE_BOUND_MS,
+        for: null,
+        alongsideHello: lead?.alongsideHello ?? false,
+      };
       release(w!, lead);
     }
     // In rank order; a capped waiter stays, one its cap still admits goes past it.
@@ -218,7 +234,7 @@ export function createResumeLane(opts: ResumeLaneOptions = {}): ResumeLane & { d
   }
 
   const startLead = (alongsideHello = false): Lead => {
-    lead = { reserved: false, since: now(), for: null, alongsideHello };
+    lead = { reserved: false, since: now(), due: elapsed() + LANE_BOUND_MS, for: null, alongsideHello };
     inFlight += 1;
     arm();
     return lead;
@@ -226,7 +242,13 @@ export function createResumeLane(opts: ResumeLaneOptions = {}): ResumeLane & { d
 
   /** Keep the lead for `paths` (none in the air): the reads that come first wait for them. */
   const reserve = (paths: ReadonlySet<string>, alongsideHello = false): (() => void) => {
-    const mine: Lead = { reserved: true, since: now(), for: paths, alongsideHello };
+    const mine: Lead = {
+      reserved: true,
+      since: now(),
+      due: elapsed() + LANE_BOUND_MS,
+      for: paths,
+      alongsideHello,
+    };
     lead = mine;
     pump();
     return () => { if (lead === mine) leadOver(); };
@@ -271,6 +293,7 @@ export function createResumeLane(opts: ResumeLaneOptions = {}): ResumeLane & { d
           rank,
           asked,
           at: now(),
+          due: elapsed() + LANE_BOUND_MS,
           go: (asLead) => resolve(ticket(true, true, asLead)),
           off: () => signal?.removeEventListener("abort", onAbort),
         };

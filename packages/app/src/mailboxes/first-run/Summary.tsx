@@ -12,6 +12,7 @@ import { useSetupPort } from "../../calsetup/use-setup-port.js";
 import { useSharedCalendarSettings } from "../../calsettings/settings-read.js";
 import { useFrame, useReport } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
+import { useResultText } from "../../text/use-result-text.js";
 import { NONE } from "../../host/index.js";
 import { holderLines } from "./Elsewhere.js";
 import { Next, refusalOf, StepForm, stepTop, type StepProps } from "./parts.js";
@@ -60,6 +61,7 @@ export function Summary(props: StepProps): ReactNode {
   const { commands, host } = useFrame();
   const report = useReport();
   const t = useText("calsettings");
+  const words = useResultText(t);
   const pending = useRef(false);
   const [enabling, setEnabling] = useState(false);
   const save = settings?.save ?? NONE;
@@ -83,7 +85,7 @@ export function Summary(props: StepProps): ReactNode {
     setEnabling(false);
     if (address.read() !== current) return;
     if (!enabled) {
-      report(t("notSaved"));
+      report(words.current("notSaved"));
       return;
     }
     run.acts.finish(() => {

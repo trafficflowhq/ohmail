@@ -30,7 +30,7 @@ const ROW = new RegExp(String.raw`[+(]?\d[\d ().${SPACE_CLASS}/-]*`, "g");
 /** What stands right before a row that is part of something else. */
 const JOINED = /(?:[\p{L}\p{N}_#/,=*+\u00AD\u200B\u200C\u200D\u2060\uFEFF-]|\d[.: ])$/u;
 /** What goes on right after a row that is part of something else: more letters, a decimal, an extension, a range. */
-const GOES_ON = /^(?:[\p{L}\p{N}_%‰°\u00AD\u200B\u200C\u200D\u2060\uFEFF]|[.,:][\d\p{L}-]|[/–-]| *(?:[+*=]|[–-] *\d|x\b|ext))/u;
+const GOES_ON = /^(?:[\p{L}\p{N}_%‰°\u00AD\u200B\u200C\u200D\u2060\uFEFF]|[.,:][\d\p{L}-]|[/–-]| *(?:[+*=]|[–-] *\d|(?:x|ext(?:ension)?)(?=\b|[0-9])))/iu;
 /** A sum or a measure around a number with a plus. */
 const MONEY = String.raw`[€$£¥]|EUR|CHF|USD|GBP|SEK|NOK|DKK|PLN|Fr\b|SFr|Franken|Euro|Dollar|Pfund|Rappen|Cent`;
 const SUM_BEFORE = new RegExp(String.raw`(?:^|[^\p{L}])(?:${MONEY})\.? *$`, "iu");

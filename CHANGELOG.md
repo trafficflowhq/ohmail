@@ -21,6 +21,18 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.32] — 2026-12-27
+
+### A mail server without encryption asks for your permission when you open its form
+
+Some mail servers at home offer no encryption. When you gave such a mailbox a new password, ohmail first refused it and
+only then showed the switch that allows it. The switch now stands there from the start, with its warning, for the
+incoming and the outgoing server each. It is off every time: each new password asks for the permission again, and ohmail
+checks again that the server really has no encryption to offer.
+
+A new password for a mailbox like this can now reach its outgoing server too, without typing that server again. This
+holds on the web and on the desktop. A screen reader says the warning with the switch.
+
 ## [2.2.31] — 2026-12-27
 
 ### Mending a mailbox whose password is refused
@@ -26080,7 +26092,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.31...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.32...HEAD
+[2.2.32]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.32
 [2.2.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.31
 [2.2.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.30
 [2.2.29]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.29

@@ -246,7 +246,8 @@ export function measuredCosts(root, reports) {
     let prevEnd = rows.length ? rows[0].startTime : 0;
     for (const r of rows) {
       const rel = relative(root, r.name).split("\\").join("/");
-      const ms = Math.max(0, r.endTime - Math.min(prevEnd, r.startTime));
+      // A row that ran beside others carries its share of that run (side-by-side.mjs).
+      const ms = r.cost ?? Math.max(0, r.endTime - Math.min(prevEnd, r.startTime));
       prevEnd = Math.max(prevEnd, r.endTime);
       cost.set(rel, ms);
     }

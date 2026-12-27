@@ -108,7 +108,9 @@ export function changeFromDrag(
   const timeRange = timedResize && wallSpanOf(face, zone, zones);
   return (days: number, delta: number | null) => {
     let minutes = timedResize ? days * dayMinutes : 0;
-    if (delta !== null) {
+    // A pure horizontal move keeps an off-quarter start; only a vertical drag (or a timed resize)
+    // snaps it to the quarter hour, and there delta zero still means a resize back to the grip.
+    if (delta !== null && (delta !== 0 || timedResize !== undefined)) {
       if (timedResize && span && segment && timeRange) {
         minutes = resizeTimedRange(span.first, timeRange, timedResize, segment, delta, days).minutes;
       } else if (span && span.first !== span.last && span.startMinute !== null) {

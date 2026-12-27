@@ -12,26 +12,10 @@ import { KeymapContext, SCROLL_KEYS, useKeyBindings, type BoundKey } from "@ohma
 import { useFrame, usePaletteOffers } from "../../frame/commands.js";
 import type { OverProps } from "../../frame/contract.js";
 import { useText } from "../../text/index.js";
+import { MODIFIER_KEYS } from "../modifier-keys.js";
 import { sheetColumns } from "./rows.js";
 
 import { SHEET_CHORD, useKeyboardHelpAvailable } from "../../frame/keyboard/availability.js";
-
-const MODIFIER_KEYS: ReadonlySet<string> = new Set([
-  "Shift",
-  "Control",
-  "Alt",
-  "Meta",
-  "AltGraph",
-  "CapsLock",
-  "NumLock",
-  "ScrollLock",
-  "Fn",
-  "FnLock",
-  "Hyper",
-  "Super",
-  "Symbol",
-  "SymbolLock",
-]);
 
 /** The browser's zoom keys: with Ctrl or Meta the page zooms, so the sheet leaves them be. */
 const ZOOM_KEYS: ReadonlySet<string> = new Set(["+", "=", "-", "0"]);

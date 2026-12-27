@@ -638,7 +638,7 @@ describe("FolderFold", () => {
       />,
     );
     const tree = screen.getByRole("tree", { name: "All folders" });
-    expect(within(tree).getByText("lichtgrat.example")).toBeTruthy();
+    expect(within(tree).getByText("lichtgrat.example", { selector: "p" })).toBeTruthy();
     fireEvent.click(within(tree).getByRole("button", { name: "Kunden, 2 unread" }));
     expect(onOpen).toHaveBeenCalledWith("kunden");
     fireEvent.click(within(tree).getByRole("button", { name: "New folder" }));

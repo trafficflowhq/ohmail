@@ -32,6 +32,7 @@ export function findCalendarEvents(
     textOf: (event) => [
       event.title,
       event.second,
+      event.searchPlace,
       ...event.people,
       event.notes,
       ...(event.searchAddresses ?? []),

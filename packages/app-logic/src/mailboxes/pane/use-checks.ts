@@ -81,7 +81,15 @@ export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMail
       /* A trigger that moved (or a wire gone to NONE) strands any read still in flight. */
       latest.current += 1;
     };
-  }, [load, f?.stuck, f?.deferred, f?.stuckRefusalClass, f?.lastRefusalClass, m.pendingMoves]);
+  }, [
+    load,
+    f?.stuck,
+    f?.deferred,
+    f?.nextAttemptAt,
+    f?.stuckRefusalClass,
+    f?.lastRefusalClass,
+    m.pendingMoves,
+  ]);
 
   const pressed = (act: () => Promise<FilingsNote>): void => {
     setBusy(true);

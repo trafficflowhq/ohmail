@@ -1,10 +1,11 @@
 import { useMailPatterns } from "./patterns.js";
+import { useMemo } from "react";
 import { agendaDays, dayNumberOf, dayOfIso, weekdayOfDay, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame } from "../frame/commands.js";
 import { findCalendarEvents } from "../calsearch/find.js";
 import { asLetterSays } from "./later-letters.js";
-import type { FrameCommands, PaneProps } from "../frame/contract.js";
+import type { PaneProps } from "../frame/contract.js";
 import { useText } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
 import type { Where } from "./where.js";
@@ -31,6 +32,16 @@ export function useEventBrowse({
   const agenda = panelOn || where?.place === "agenda";
   const patterns = useMailPatterns();
   const list = patterns && (agenda || where?.place === "calsearch");
+  // The hits are searched once per version of the events and kept for the steps, as useFacesLater does.
+  const today = where?.place === "calsearch" ? where.today : null;
+  const query = route.words.q ?? "";
+  const hitsInSearch = useMemo(() => {
+    let result: ReturnType<typeof findCalendarEvents> | undefined;
+    return () => {
+      if (today === null) return [];
+      return (result ??= findCalendarEvents(query, events.map(asLetterSays), today, zone, zones)).hits;
+    };
+  }, [query, events, today, zone, zones]);
   useCloseEvent(route, patterns);
   const openAgendaRow = (id: string, day: string) => {
     if (!where) return;
@@ -42,36 +53,14 @@ export function useEventBrowse({
   const walk = (n: number) => {
     if (!where) return;
     // Inside the search results the steps follow the hits, as Search opens them.
-    if (list && !panelOn && where.place === "calsearch" && route.open !== null)
-      return walkHits(n, route, where, events, zone, zones, commands);
-    const span = agenda ? where.agenda : where.span;
-    const days = dayNumberOf(span.last)! - dayNumberOf(span.first)! + 1;
-    const sorted = agendaDays({
-      from: span.first,
-      days,
-      today: where.today,
-      zone,
-      zones,
-      items: events,
-      keyOf: (event) => event.id,
-    }).days;
-    const placed = new Map<string, { id: string; day: string; upcoming: boolean }>();
-    for (const day of sorted) {
-      if (day.day > span.last) break;
-      if (weekdaysOnly && weekdayOfDay(dayOfIso(day.day)!) >= 5) continue;
-      for (const row of day.rows) {
-        if (placed.has(row.item.id)) continue;
-        const upcoming =
-          day.day > where.anchor ||
-          (day.day === where.anchor &&
-            (day.day !== where.today ||
-              row.allDay ||
-              row.lastDay > day.day ||
-              (row.endMinute ?? row.startMinute ?? 0) > where.now.minutes));
-        placed.set(row.item.id, { id: row.item.id, day: day.day, upcoming });
-      }
+    if (list && !panelOn && where.place === "calsearch" && route.open !== null) {
+      const hits = hitsInSearch();
+      const index = hits.findIndex((hit) => hit.item.id === route.open);
+      const next = index === -1 ? undefined : hits[index + n];
+      if (next) commands.event(next.item.ref);
+      return;
     }
-    const rows = [...placed.values()];
+    const rows = placedRows({ where, agenda, weekdaysOnly, events, zone, zones });
     const current = rows.findIndex(({ id }) => id === route.open);
     const first = agenda ? -1 : rows.findIndex(({ upcoming }) => upcoming);
     const start = first === -1 ? (n === 1 ? 0 : rows.length - 1) : Math.max(0, first + Math.min(0, n));
@@ -147,25 +136,50 @@ function useCloseEvent(route: PaneProps["route"], patterns: boolean) {
   );
 }
 
-function walkHits(
-  n: number,
-  route: PaneProps["route"],
-  where: Where,
-  events: readonly CalendarEventFace[],
-  zone: string,
-  zones: ZoneSource,
-  commands: FrameCommands,
-) {
-  const { hits } = findCalendarEvents(
-    route.words.q ?? "",
-    events.map(asLetterSays),
-    where.today,
+/** The events placed on their days across the span, in order, with whether each is still upcoming. */
+function placedRows({
+  where,
+  agenda,
+  weekdaysOnly,
+  events,
+  zone,
+  zones,
+}: {
+  where: Where;
+  agenda: boolean;
+  weekdaysOnly: boolean;
+  events: readonly CalendarEventFace[];
+  zone: string;
+  zones: ZoneSource;
+}) {
+  const span = agenda ? where.agenda : where.span;
+  const days = dayNumberOf(span.last)! - dayNumberOf(span.first)! + 1;
+  const sorted = agendaDays({
+    from: span.first,
+    days,
+    today: where.today,
     zone,
     zones,
-  );
-  const index = hits.findIndex((hit) => hit.item.id === route.open);
-  const next = index === -1 ? undefined : hits[index + n];
-  if (next) commands.event(next.item.ref);
+    items: events,
+    keyOf: (event) => event.id,
+  }).days;
+  const placed = new Map<string, { id: string; day: string; upcoming: boolean }>();
+  for (const day of sorted) {
+    if (day.day > span.last) break;
+    if (weekdaysOnly && weekdayOfDay(dayOfIso(day.day)!) >= 5) continue;
+    for (const row of day.rows) {
+      if (placed.has(row.item.id)) continue;
+      const upcoming =
+        day.day > where.anchor ||
+        (day.day === where.anchor &&
+          (day.day !== where.today ||
+            row.allDay ||
+            row.lastDay > day.day ||
+            (row.endMinute ?? row.startMinute ?? 0) > where.now.minutes));
+      placed.set(row.item.id, { id: row.item.id, day: day.day, upcoming });
+    }
+  }
+  return [...placed.values()];
 }
 
 function walkList(event: KeyboardEvent, chord: string, n: number) {

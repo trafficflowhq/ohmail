@@ -60,6 +60,10 @@ function FolderColumn({
     name: model.path.at(-1) ?? t("way.all"),
     pending: model.find.pending,
   });
+  /* The quiet status says the wait once, whichever read holds it: the search's or the older mail's. */
+  const speaksOlder = find.filtering
+    ? model.find.loading && rows.length === 0
+    : Boolean(older?.available && !older.pending && older.error === null && older.loading);
   return (
     <ListColumn
       foot={
@@ -106,7 +110,7 @@ function FolderColumn({
       {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} /> : null}
       {model.loading ? <Empty label={t("loading")} /> : null}
       <div role="status" className="oh-vh">
-        {find.filtering && model.find.loading && rows.length === 0 ? moveWord("olderLoading") : null}
+        {speaksOlder ? moveWord("olderLoading") : null}
       </div>
       {find.filtering ? (
         <FolderFindMore find={model.find} shown={rows.length} />
@@ -147,9 +151,7 @@ function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["olde
             {olderWords("olderFailed", { reason: older.error })}
           </RefusalLine>
         ) : older.loading ? (
-          <p role="status" aria-busy="true">
-            {olderWords("olderLoading")}
-          </p>
+          <p aria-hidden="true">{olderWords("olderLoading")}</p>
         ) : (
           <>
             {older.items.length > 0 ? (

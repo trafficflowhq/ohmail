@@ -9,11 +9,10 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  * the place is the stream itself.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { useCallback, useContext, useRef, useState, type RefObject, type ReactNode } from "react";
+import { useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { useZoneNav } from "@ohmail/app-logic/keys";
 import { PileNoteContext } from "@ohmail/app-logic/lists/pile-note";
-import { useListWindow } from "@ohmail/app-logic/lists";
-import { useStagedRowReveal } from "@ohmail/app-logic/ohbox";
+import { letterStampInstant } from "@ohmail/app-logic/reader";
 import { lineStampOf, presentsUnread, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
 import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
@@ -23,7 +22,6 @@ import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { ListActions, ListColumn, useListPull } from "../place-list/index.js";
-import { cursorRowOf } from "../place-list/ListColumn.js";
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
@@ -34,6 +32,7 @@ import { PileNote } from "./PileNote.js";
 import { StreamBackToTop } from "./StreamBackToTop.js";
 import { StreamColumn } from "./StreamColumn.js";
 import { StreamReplyContext, useStagedRow, useStreamStaged } from "./StreamAbove.js";
+import { useRowsWindow } from "./RowsWindow.js";
 import { useStreamKeys } from "./keys.js";
 import { receiptAmount, senderOf, stampOf, useStreamText } from "./words.js";
 import "./stream.css";
@@ -43,6 +42,16 @@ import { useRowContact, type RowContact } from "../place-list/use-row-contact.js
 import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
 import { RowSlice } from "../place-list/WindowRows.js";
 
+const oneSpace = (text: string) => text.replace(/\s+/g, " ");
+/** Whether the words carry this very total, not the first figures of a larger one. */
+function saysTotal(words: string, total: string): boolean {
+  const text = oneSpace(words);
+  const sought = oneSpace(total);
+  for (let at = text.indexOf(sought); at !== -1; at = text.indexOf(sought, at + 1))
+    if (!/^[.,'’ ]?\d/.test(text.slice(at + sought.length)) && !/\d[.,'’ ]?$/.test(text.slice(0, at)))
+      return true;
+  return false;
+}
 function ItemRow({
   m,
   index,
@@ -77,10 +86,12 @@ function ItemRow({
   /* "Me → name" says the one it went to by address too, as a sender's row does; not for several. */
   const sentAddress = recipient?.extra === 0 && answered?.to?.[0]?.name ? recipient.address : undefined;
   const byline = sent?.label ?? who.name;
-  const stamp = stampOf(shown.date, t, locale);
+  /* The row dates itself by the reader's date: the header while it is no later than the sort instant, else the sort instant. */
+  const instant = letterStampInstant(shown);
+  const stamp = stampOf(instant, t, locale);
   /* The total rides with the row's words when the subject does not already carry it, so a reader hears it once. */
   const amount = model.place === "receipts" ? receiptAmount(m, model.textOf(m.id)) : undefined;
-  const amountSaid = amount && !m.subject?.includes(amount) ? amount : null;
+  const amountSaid = amount && !saysTotal(m.subject ?? "", amount) ? amount : null;
   const pick = selection.rowProps(m.id);
   const { selected, press } = useStagedRow(m.id, (model.openId ?? model.standingId) === m.id);
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(
@@ -101,7 +112,7 @@ function ItemRow({
       {...rowPeople(m, recipient ?? who)}
       subject={m.subject || ""}
       preview={shown.snippet ?? undefined}
-      when={shown.date ? model.stamp(shown.date) : ""}
+      when={instant ? model.stamp(instant) : ""}
       whenTitle={stamp.full}
       amount={amount}
       file={m.hasAttachments ? t("item.file") : undefined}
@@ -187,26 +198,6 @@ export function StreamList({ plan, route, keysHere }: PaneProps) {
       elsewhere={elsewhere}
     />
   );
-}
-
-function useRowsWindow(model: StreamModel, rowsRef: RefObject<HTMLDivElement | null>, line: number) {
-  const cursor = model.openId === null ? -1 : model.items.findIndex((item) => item.id === model.openId);
-  const slot = cursor + (line === 1 && cursor >= model.freshCount ? 1 : 0);
-  const win = useListWindow({
-    scrollerRef: rowsRef,
-    count: model.items.length + line,
-    slotOf: (id) => {
-      const at = model.items.findIndex((item) => item.id === id);
-      return at >= model.freshCount ? at + line : at;
-    },
-    cursor: model.openId === null ? undefined : { id: model.openId, index: slot },
-    listKey: useQuickState(model.place).words,
-  });
-  useStagedRowReveal(useStreamStaged(), rowsRef, cursorRowOf, (id) => {
-    const index = model.items.findIndex((item) => item.id === id);
-    if (index >= 0) win.scrollTo(index >= model.freshCount ? index + line : index);
-  });
-  return win;
 }
 
 interface StreamRowsListProps {

@@ -12,7 +12,7 @@ import { useFound } from "../frommail/index.js";
 import { useInvitations } from "../invitations/index.js";
 import { useMonthViewport } from "../month/MonthRunScope.js";
 import { useCalendarCheck } from "./check.js";
-import { invitationsRoute } from "./CalendarKeys.js";
+import { calendarSearchRoute, invitationsRoute } from "./CalendarKeys.js";
 import { CalendarMiniMonth } from "./CalendarMiniMonth.js";
 import { useNewEvent } from "./use-new-event.js";
 import { isView, useNow } from "./where.js";
@@ -211,7 +211,7 @@ function CalendarRailContents({
                     id: "search",
                     label: t("search"),
                     icon: "search",
-                    onPress: () => commands.go({ place: "calsearch" }),
+                    onPress: () => commands.go(calendarSearchRoute(route)),
                   }),
                 ]}
             {entry(places[0]!)}

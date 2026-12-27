@@ -621,7 +621,7 @@ function renderInline(nodes: InlineNode[], keyBase: string, own: ReadonlySet<str
             <span
               key={key}
               className="msg-img msg-img-placeholder"
-              aria-hidden="true"
+              {...(node.alt.trim() ? { role: "img", "aria-label": node.alt } : { "aria-hidden": "true" })}
               style={{
                 width: node.size?.width ?? IMAGE_PLACEHOLDER_PX,
                 height: node.size ? undefined : IMAGE_PLACEHOLDER_PX,

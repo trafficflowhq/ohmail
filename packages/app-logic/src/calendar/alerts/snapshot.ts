@@ -255,13 +255,24 @@ function summaryOf(
     Number.isInteger(input.summaryAt) && input.summaryAt >= 0 && input.summaryAt <= 1439
       ? input.summaryAt
       : SUMMARY_AT_START;
-  const which = at > nowMinutes ? 0 : 1;
-  const day = shownDays[which]!;
-  const atMs = resolveWall(
-    wall(day.year, day.month, day.day, Math.floor(at / 60), at % 60),
+  // Compare against today's real instant, not the wall clock's minutes: a repeated morning hour that has passed
+  // falls to tomorrow, and a skipped one still names the morning it lands in.
+  const today = shownDays[0]!;
+  const todayMs = resolveWall(
+    wall(today.year, today.month, today.day, Math.floor(at / 60), at % 60),
     input.zone,
     input.zones,
   );
+  const which = todayMs === null ? (at > nowMinutes ? 0 : 1) : todayMs > input.nowMs ? 0 : 1;
+  const day = shownDays[which]!;
+  const atMs =
+    which === 0
+      ? todayMs
+      : resolveWall(
+          wall(day.year, day.month, day.day, Math.floor(at / 60), at % 60),
+          input.zone,
+          input.zones,
+        );
   if (atMs === null) return null;
   const listed = days[which]!;
   const firstMs = firstTimedStarts[which] ?? null;

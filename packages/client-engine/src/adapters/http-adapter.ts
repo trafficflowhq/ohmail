@@ -2104,7 +2104,8 @@ export class HttpAdapter implements EngineAdapter {
   private wholeFile(res: Response): Response {
     if (res.status === 200) return res;
     void res.body?.cancel?.().catch(() => {});
-    throw new MutationRejectedError(`the answer is not the whole file (${res.status})`, { status: res.status, code: "network", retryable: true });
+    throw new MutationRejectedError(`the answer is not the whole file (${res.status})`,
+      { status: res.status, code: "network", retryable: true, retryAfterMs: retryAfterMsOf(res) });
   }
 
   /**

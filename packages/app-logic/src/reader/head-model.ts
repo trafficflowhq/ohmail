@@ -47,11 +47,15 @@ function yearNow(now: Date, zone: string, locale: string): string {
 const dayMonthOf = (at: Date, zone: string, locale: string, time: string): string =>
   dateClock(at, zone, locale).slice(0, -(time.length + 2));
 
-/** The instant on the letter's stamp, using arrival when a copy has no sort instant. */
+/** The instant on the letter's stamp, using arrival when a copy has no usable sort instant. */
 export function letterStampInstant(
   message: Pick<EngineMessage, "date" | "sortAt" | "arrivedAt">,
 ): string | null {
-  return shownDateOf({ date: message.date, sortAt: message.sortAt ?? message.arrivedAt });
+  const sortAt =
+    message.sortAt != null && Number.isFinite(Date.parse(message.sortAt))
+      ? message.sortAt
+      : message.arrivedAt;
+  return shownDateOf({ date: message.date, sortAt });
 }
 
 /**

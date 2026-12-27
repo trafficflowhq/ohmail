@@ -541,8 +541,14 @@ describe("Spam from an authenticated sender", () => {
       expect(res.suggestions[0]).toMatchObject({ ...held, modelSpam: true });
       const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
       expect(readScreenerAdvice(row!.senderReason)).toMatchObject({ senderReason: "spam_hold", snapshot: { modelSpam: true } });
-      expect((await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion).toMatchObject({ ...held, modelSpam: true });
-      expect(await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id)).toMatchObject({ ...held, modelSpam: true });
+      /* The row waits for its person and does not call a letter of somebody known spam. */
+      for (const shown of [
+        (await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion,
+        await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id),
+      ]) {
+        expect(shown).toMatchObject(held);
+        expect(shown).not.toHaveProperty("modelSpam");
+      }
     },
   );
 });

@@ -13,6 +13,7 @@ import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
 import { useFiltering, useQuickLetters, useQuickState } from "../lists/quick-find.js";
 import { useListWindow } from "../lists/list-window.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
+import { listTime } from "../place-list/place-list.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { useDayClock } from "../session/day-clock.js";
@@ -35,7 +36,7 @@ export interface HistoryLiveOwn extends PlaceListLiveOwn {
 function newestFirstSorted(rows: Iterable<EngineMessage>): EngineMessage[] {
   const decorated = [...rows].map((message) => {
     const iso = message.sortAt ?? message.date;
-    return { message, at: iso === null ? Number.NEGATIVE_INFINITY : Date.parse(iso) || 0 };
+    return { message, at: listTime(iso) };
   });
   decorated.sort(
     (a, b) => b.at - a.at || (a.message.id < b.message.id ? -1 : a.message.id > b.message.id ? 1 : 0),
@@ -55,11 +56,18 @@ function useFilteredTimeline(
   const available = useMemo(() => {
     if (!filtering || archive.state !== "ready") return mirrorRows;
     const rows = new Map(mirrorRows.map((m) => [m.id, m]));
+    /* A changed size means a new row (or a mirror row that deduplicated away). Inside the loop, a
+       different object at the same id means the row moved. When neither happens the mirror's own
+       array already reads newest first — hand that back instead of sorting a copy of it again. */
+    let changed = rows.size !== mirrorRows.length;
     for (let i = page.current.start; i < Math.min(page.current.end, archive.length); i++) {
       const row = archive.rowAt(i);
-      if (row && row !== "gone") rows.set(row.id, row);
+      if (row && row !== "gone") {
+        changed ||= rows.get(row.id) !== row;
+        rows.set(row.id, row);
+      }
     }
-    return newestFirstSorted(rows.values());
+    return changed ? newestFirstSorted(rows.values()) : mirrorRows;
   }, [filtering, archive, mirrorRows]);
   const local = useQuickLetters("history", available);
   // The same list window and rail walk either the archive or the local result.
