@@ -50,7 +50,7 @@ export function BlockedImages({
         data-tip={sentence}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-describedby={describe && chip ? description : undefined}
+        aria-describedby={!open && describe && chip ? description : undefined}
         onClick={onOpen}
       >
         <Icon name="shield" size={16} />

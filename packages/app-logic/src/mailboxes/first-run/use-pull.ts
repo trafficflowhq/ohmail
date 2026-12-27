@@ -36,10 +36,21 @@ export interface Pull {
   readonly cameBack: boolean;
 }
 
+interface Reading {
+  readonly key: string;
+  readonly samples: PullSample[];
+}
+
+/** Samples stay comparable only while the mailbox has not dropped below the latest count seen. */
+function comparableSamples(reading: Reading | undefined, key: string, pulled: number): PullSample[] {
+  if (reading?.key !== key) return [];
+  return pulled >= (reading.samples.at(-1)?.count ?? 0) ? reading.samples : [];
+}
+
 export function usePull({ pulled, mailboxId, serverMessageCount, unreachable, importOver }: PullInput): Pull {
   // The provider total can grow as more folders are opened. Compare only observations over the same range.
   const key = JSON.stringify([mailboxId, serverMessageCount]);
-  const [reading, setReading] = useState<{ key: string; samples: PullSample[] }>();
+  const [reading, setReading] = useState<Reading>();
   const active = !importOver && !unreachable && serverMessageCount !== undefined;
   useEffect(() => {
     if (!active) {
@@ -49,10 +60,10 @@ export function usePull({ pulled, mailboxId, serverMessageCount, unreachable, im
     // The monotonic clock: a corrected wall clock must not turn one burst into a full two-minute span.
     const now = performance.now();
     setReading((prev) => {
-      const same = prev?.key === key ? prev.samples : [];
+      const same = comparableSamples(prev, key, pulled);
       const last = same.at(-1);
       if (last?.count === pulled) return prev;
-      return { key, samples: pullSampleStep(last && pulled < last.count ? [] : same, pulled, now) };
+      return { key, samples: pullSampleStep(same, pulled, now) };
     });
   }, [active, key, pulled]);
   const wasUnreachable = useRef(false);
@@ -62,7 +73,7 @@ export function usePull({ pulled, mailboxId, serverMessageCount, unreachable, im
     else if (wasUnreachable.current) setCameBack(true);
     wasUnreachable.current = unreachable;
   }, [unreachable]);
-  const rate = active && reading?.key === key ? pullRate(reading.samples) : null;
+  const rate = active ? pullRate(comparableSamples(reading, key, pulled)) : null;
   const remaining = importOver ? null : pullRemaining(serverMessageCount, pulled);
   const etaMs = pullEtaMs(remaining, rate);
   useEffect(() => {

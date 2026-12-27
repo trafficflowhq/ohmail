@@ -84,24 +84,42 @@ export function useAddressList(input: AddressInput): AddressModel {
     () => newestName([...all, ...letters].sort(newestFirst), address),
     [all, letters, address],
   );
+  const active = query.trim() !== "";
+  /* Each row's participant words are read once per set of letters, not once per keystroke of the query. */
+  const participants = useMemo(
+    () =>
+      active
+        ? letters.map((letter) =>
+            /* Each participant also answers under the domain the screen shows, so the shown spelling finds it. */
+            [letter.from, ...recipientsOf(letter)]
+              .flatMap(({ name, address }) => {
+                const shown = displayAddress(address);
+                return shown === address ? [name, address] : [name, address, shown];
+              })
+              .join(" "),
+          )
+        : null,
+    [letters, active],
+  );
   const rows = useMemo(() => {
     const text = query.trim().normalize("NFC").toLowerCase();
-    if (!text) return letters;
+    if (participants === null) return letters;
     const words = text.split(/\s+/);
-    return letters.filter((letter) => {
-      /* Each participant also answers under the domain the screen shows, so the shown spelling finds it. */
-      const people = [letter.from, ...recipientsOf(letter)].flatMap(({ name, address }) => {
-        const shown = displayAddress(address);
-        return shown === address ? [name, address] : [name, address, shown];
-      });
-      const written = [letter.subject, letter.snippet, letter.body, letter.attachment?.filename, ...people]
+    return letters.filter((letter, i) => {
+      const written = [
+        letter.subject,
+        letter.snippet,
+        letter.body,
+        letter.attachment?.filename,
+        participants[i],
+      ]
         .join(" ")
         .toLowerCase();
       /* A subject may spell an umlaut as a letter and a mark: both spellings answer, so "cafe" still finds Café. */
       const composed = written.normalize("NFC");
       return words.every((word) => composed.includes(word) || written.includes(word));
     });
-  }, [letters, query]);
+  }, [letters, query, participants]);
   const counts = archive
     ? { all: archive.counts.any, from: archive.counts.from, to: archive.counts.to }
     : { all: all.length, from: from.length, to: to.length };

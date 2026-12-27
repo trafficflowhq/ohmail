@@ -336,10 +336,14 @@ export function DockRail({
           })),
   );
   const tabs = all.filter((p) => DOCK_TABS.includes(p.id));
-  const menu = usePlaceContextMenu();
-  const shown = (upright ? all : tabs).map((place) => ({
+  const visible = upright ? all : tabs;
+  const menu = usePlaceContextMenu((id) => {
+    const place = visible.find((p) => p.id === id);
+    return place ? { label: place.label, onPress: place.onPress } : undefined;
+  });
+  const shown = visible.map((place) => ({
     ...place,
-    onMenu: place.onPress ? menu.show(place.label, place.onPress) : undefined,
+    onMenu: place.onPress ? menu.show(place.id) : undefined,
   }));
   /* Where the app stands: the place an entry is marked current for, or else the address's. */
   const here = all.find((p) => p.current)?.id ?? route.place;

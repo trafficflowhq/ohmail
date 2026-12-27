@@ -7,6 +7,8 @@
  * (`reader-seen.ts`). `reader-programmatic-scroll-census` refuses a raw scroll write here.
  */
 
+import { verticalReadingWheel } from "../keys/scroll-keys.js";
+
 const stamps = new WeakMap<Element, { top: number; token: number }>();
 let tokens = 0;
 
@@ -39,6 +41,14 @@ export function scrollIntoViewProgrammatically(el: Element, opts?: ScrollIntoVie
 export function scrollByHand(el: Element, dy: number, wheel: { deltaY: number; deltaMode: number }): void {
   el.dispatchEvent(new WheelEvent("wheel", wheel));
   el.scrollTop += dy;
+}
+
+/** Is this the person's own reading scroll? A zoom or sideways wheel is not, so it must not let the place go. */
+export function releasesReaderPosition(event: Event): boolean {
+  if (event.type !== "wheel") return true;
+  const wheel = event as WheelEvent;
+  if (!wheel.deltaX && !wheel.deltaY) return true; // No direction stated: the handover's old signal, unchanged.
+  return verticalReadingWheel(wheel);
 }
 
 /** Is `el` still where the app last put it, within a pixel, inside that write's stamp? */
