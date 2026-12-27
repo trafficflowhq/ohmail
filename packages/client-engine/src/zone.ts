@@ -52,6 +52,22 @@ function fieldFormatter(zone: string): Intl.DateTimeFormat {
 }
 
 /**
+ * Milliseconds of a UTC wall clock, month zero-based. `Date.UTC` remaps integer years 0-99 to
+ * 1900+year, which would put an imported letter dated in year one on the wrong century; for those
+ * years the setters do not remap, every other year takes the direct path.
+ */
+function utcMillis(
+  year: number, month: number, day: number, hour = 0, minute = 0, second = 0,
+): number {
+  if (Number.isInteger(year) && year >= 0 && year <= 99) {
+    const d = new Date(0);
+    d.setUTCFullYear(year, month, day);
+    return d.setUTCHours(hour, minute, second, 0);
+  }
+  return Date.UTC(year, month, day, hour, minute, second, 0);
+}
+
+/**
  * The wall clock an instant shows in `zone`.
  *
  * Throws for an unknown zone (`Intl`'s own `RangeError`) and for an invalid instant, and both are
@@ -60,8 +76,8 @@ function fieldFormatter(zone: string): Intl.DateTimeFormat {
 export function zonedFields(instant: Date, zone: string): ZonedFields {
   const ms = instant.getTime();
   if (Number.isFinite(ms)) {
-    /* A UTC reader needs no offset lookup: its wall clock is the instant itself. Bounded to the
-       full years Date.UTC does not remap; every other zone keeps its cached offset read. */
+    /* A UTC reader needs no offset lookup: its wall clock is the instant itself, read back directly
+       for the years the direct getters name exactly; every other zone keeps its cached offset read. */
     let offset: number | null = null;
     if (zone === "UTC") {
       const y = new Date(ms).getUTCFullYear();
@@ -107,7 +123,7 @@ function hourOffset(ms: number, zone: string): number | null {
 
 function formattedOffsetAt(utcMs: number, zone: string): number {
   const f = formattedFields(new Date(utcMs), zone);
-  return Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) - utcMs;
+  return utcMillis(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) - utcMs;
 }
 
 /** The wall clock as the platform formats it — the reading every cached answer must equal. */
@@ -141,13 +157,13 @@ export function formattedFields(instant: Date, zone: string): ZonedFields {
  */
 export function zonedDayNumber(instant: Date, zone: string): number {
   const f = zonedFields(instant, zone);
-  return Math.round(Date.UTC(f.year, f.month - 1, f.day) / 86_400_000);
+  return Math.round(utcMillis(f.year, f.month - 1, f.day) / 86_400_000);
 }
 
 /** The instant's weekday in `zone`, `0` = Sunday — the same numbering as `Date#getUTCDay`. */
 export function zonedWeekday(instant: Date, zone: string): number {
   const f = zonedFields(instant, zone);
-  return new Date(Date.UTC(f.year, f.month - 1, f.day)).getUTCDay();
+  return new Date(utcMillis(f.year, f.month - 1, f.day)).getUTCDay();
 }
 
 /** How far `zone` is ahead of UTC at `utcMs`, in milliseconds. */
@@ -155,8 +171,7 @@ function offsetAt(utcMs: number, zone: string): number {
   /* Floored to the second because `formatToParts` cannot report milliseconds: comparing a
      sub-second instant against a whole-second reading would report an offset up to 999 ms out. */
   const whole = Math.floor(utcMs / 1000) * 1000;
-  const f = formattedFields(new Date(whole), zone);
-  return Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) - whole;
+  return formattedOffsetAt(whole, zone);
 }
 
 /** A wall clock to mint an instant from. Out-of-range fields normalize, as `Date.UTC` does. */
@@ -195,12 +210,12 @@ interface WallClockInstants {
  * exported doors below differ only in which occurrence they answer with.
  */
 function wallClockInstants(wall: ZonedWallClock, zone: string): WallClockInstants {
-  const naive = Date.UTC(
+  const naive = utcMillis(
     wall.year, wall.month - 1, wall.day, wall.hour ?? 0, wall.minute ?? 0, wall.second ?? 0,
   );
   const readsAsRequested = (t: number): boolean => {
     const f = zonedFields(new Date(t), zone);
-    return Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) === naive;
+    return utcMillis(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) === naive;
   };
   /* The pre-transition offset first: on a missing wall clock it is the one that lands AFTER the
      gap, which is the instant the clock jumps to. */

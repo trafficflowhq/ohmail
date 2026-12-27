@@ -234,12 +234,17 @@ function shelfLabelOf(
   hint: string | undefined,
   shelf: readonly FolderEntity[],
 ): string | undefined {
+  // Accents may be composed one way on one box, decomposed on the other; compare the paths in NFC.
+  const parent = folderParentOf(folder.name);
+  const path = folder.name.normalize("NFC");
   const twin =
-    hint !== undefined &&
+    parent !== null &&
     folder.mailbox.trim() !== "" &&
-    folderParentOf(folder.name) !== null &&
-    shelf.some((g) => g !== folder && g.mailboxId !== folder.mailboxId && g.name === folder.name);
-  if (twin) return `${name || folderLeafOf(folder.name)}, ${hint}, ${folder.mailbox}`;
+    shelf.some((g) => g !== folder && g.mailboxId !== folder.mailboxId && g.name.normalize("NFC") === path);
+  if (twin && parent !== null) {
+    const above = hint ?? parent.split("/").join(" › ");
+    return `${name || folderLeafOf(folder.name)}, ${above}, ${folder.mailbox}`;
+  }
   return hint && name ? `${name}, ${hint}` : name;
 }
 

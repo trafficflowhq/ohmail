@@ -28,10 +28,26 @@ type PeopleFacts = Pick<MessageDTO, "replyTo" | "replyToUnclear" | "authors" | "
  * the author named nobody else, and ABSENT where the block is not here to say (a letter gone from its server, a
  * mirror of an older server): a client then asks once and otherwise answers the author. `replyToUnclear` where the line
  * holds an address and still names nobody for certain. `authors` only for several.
+ *
+ * `cache` is a per-page map: one sync page repeats the same From line many times, and the key is the
+ * whole unchanged line. A hit with several authors is cloned so every letter gets its own objects.
  */
-export function headerFacts(facts: HeaderFacts): PeopleFacts {
-  const from = headerPeople(facts.from);
-  if (from === null) return {};
+export function headerFacts(facts: HeaderFacts, cache?: Map<string, EmailAddress[]>): PeopleFacts {
+  const lines = linesOf(facts.from);
+  if (lines.length === 0) return {};
+  let from: EmailAddress[];
+  if (lines.length === 1 && cache !== undefined) {
+    const line = lines[0]!;
+    const hit = cache.get(line);
+    if (hit === undefined) {
+      from = peopleOfHeader(lines);
+      cache.set(line, from);
+    } else {
+      from = hit.length > 1 ? hit.map((p) => ({ ...p })) : hit;
+    }
+  } else {
+    from = peopleOfHeader(lines);
+  }
   const answersId = answersIdOf(facts.answers);
   const replyTo = headerPeople(facts.replyTo) ?? [];
   const unclear = replyTo.length === 0 && linesOf(facts.replyTo).some((line) => line.includes("@"));

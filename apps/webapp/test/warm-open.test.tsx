@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/* @beside: never — its setup draws the whole shell within ten seconds, and a shared core takes longer. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";

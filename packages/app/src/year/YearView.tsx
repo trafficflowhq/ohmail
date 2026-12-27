@@ -33,6 +33,7 @@ const keyOf = (e: ViewEvent): string => e.id;
 
 export function YearView({ input, acts, edge }: YearViewProps) {
   const t = useText("year");
+  const st = useText("calsearch");
   const locale = useLocale();
   const year = Number(yearOf(input.anchor));
   const pickedMonth = monthOfDay(input.anchor);
@@ -97,6 +98,7 @@ export function YearView({ input, acts, edge }: YearViewProps) {
                   ...miniDay(d, input.anchor, locale, thisYear),
                   weekend: (input.weekStart + index) % 7 >= 5,
                   busy: d.busy,
+                  description: d.count > 0 ? st("count", { count: d.count }) : undefined,
                   run: d.run
                     ? { tone: tones.get(d.run.key) ?? "neutral", first: d.run.first, last: d.run.last }
                     : undefined,

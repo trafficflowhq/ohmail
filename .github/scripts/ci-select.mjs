@@ -333,6 +333,7 @@ const judgeOf = (closure) => (p, admitted = false) => p === ".github/workflows/c
   || p === CORE || p === SAFETY
   || p === "test/support/ci-shards.mjs"
   || p === "test/support/service-needs.mjs"
+  || p === "test/support/side-by-side.mjs"
   || (p === "vitest.config.ts" && !admitted)
   || /^vitest\.(?:workspace|projects)\.(?:[cm]?[jt]s|json)$/.test(p)
   || p.startsWith("test/setup/") || closure.has(p);
