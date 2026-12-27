@@ -619,6 +619,12 @@ describe("replyRecipients — the correspondent, not yourself", () => {
     expect(replyRecipients(parent, MINE)).toEqual([addr("me@example.test")]);
   });
 
+  it("an own letter that lacks its To line altogether is answered like one that names nobody", () => {
+    const parent = { from: addr("me@example.test"), to: undefined as never, cc: [] };
+    expect(replyRecipients(parent, MINE)).toEqual([addr("me@example.test")]);
+    expect(replyAllRecipients({ ...parent, cc: [addr("lena@atelier.example"), addr("ben@atelier.example")] }, MINE)).not.toBeNull();
+  });
+
   it("returns null when the account's addresses cannot be seen (demo, Desktop, no provider)", () => {
     const parent = { from: addr("me@example.test"), to: [addr("lena@atelier.example")] };
     expect(replyRecipients(parent, [])).toBeNull();

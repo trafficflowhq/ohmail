@@ -7,7 +7,7 @@
  * STREAM_HOLD_QUIET_MS after the last; never while the document is hidden. The card the reader opened is its own
  * anchor while it grows.
  */
-import { cssRect } from "../geometry/index.js";
+import { cssRect, type CssRect } from "../geometry/index.js";
 import type { StreamScrollCore } from "./stream-scroll-core.js";
 
 /** How long the anchor-hold loop keeps running after the last thing that could move the content. */
@@ -41,6 +41,28 @@ function holdSelection(
   return true;
 }
 
+/**
+ * The topmost card that has fully entered the scrollport; a card spanning the whole scrollport is its own anchor
+ * before a later card, unless its id is the exclusion. With no card starting in view, the last one still showing: its
+ * end and the footer are what the person sees.
+ */
+function cardInView(
+  core: StreamScrollCore,
+  el: HTMLElement,
+  root: CssRect,
+  exclude?: string,
+): HTMLElement | null {
+  let showing: HTMLElement | null = null;
+  for (const c of core.all(el)) {
+    const r = cssRect(c);
+    if (r.top >= root.top - 0.5) return c;
+    if (core.idOf(c) === exclude) continue;
+    if (r.bottom > root.bottom) return c;
+    if (r.bottom > root.top) showing = c;
+  }
+  return showing;
+}
+
 /** The hold on one scroller; returns what lets it go. */
 export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void {
   if (typeof requestAnimationFrame === "undefined") return () => {};
@@ -51,8 +73,9 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
   const pending = (c: Element | null | undefined): boolean =>
     !!c?.classList.contains(core.inputs.card.pending);
 
-  /** The topmost card that has fully entered the scrollport; the opened card while it grows and straddles the top. */
-  const pick = (rootTop: number): HTMLElement | null => {
+  /** The opened card while it grows and straddles the top, else {@link cardInView}. */
+  const pick = (rootRect: CssRect, exclude?: string): HTMLElement | null => {
+    const rootTop = rootRect.top;
     const opened = state.opened;
     if (opened) {
       const c = core.one(el, opened.sid);
@@ -60,14 +83,13 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
       const live = performance.now() <= opened.until || pending(c);
       if (live && c && r && r.top < rootTop - 0.5 && r.bottom > rootTop) return c;
     }
-    for (const c of core.all(el)) {
-      if (cssRect(c).top >= rootTop - 0.5) return c;
-    }
-    return null;
+    return cardInView(core, el, rootRect, exclude);
   };
-  const remember = (rootTop: number): void => {
-    const c = pick(rootTop);
-    core.holdAt = c ? { sid: core.idOf(c), offset: cssRect(c).top - rootTop, scrollTop: el.scrollTop } : null;
+  const remember = (rootRect: CssRect, exclude?: string): void => {
+    const c = pick(rootRect, exclude);
+    const r = c ? cssRect(c) : null;
+    core.holdAt =
+      c && r ? { sid: core.idOf(c), offset: r.top - rootRect.top, scrollTop: el.scrollTop } : null;
   };
 
   const frame = (): void => {
@@ -83,7 +105,7 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
     /* No anchor yet, or it left the pile or unmounted under the sliding window: take a new one. */
     if (core.inputs.seam?.edgeLanding?.() || !held || !card) {
       core.holdAcc = 0;
-      remember(rootRect.top);
+      remember(rootRect);
       return;
     }
     const offset = cssRect(card).top - rootRect.top;
@@ -99,7 +121,7 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
     }
     followOpened();
     /* Re-anchor every frame, from the state after any correction. */
-    remember(rootRect.top);
+    remember(rootRect);
   };
   const followOpened = (): void => {
     const opened = state.opened;
@@ -135,7 +157,8 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
       state.opened = null;
     }
     core.holdAcc = 0;
-    remember(rootRect.top);
+    /* A close re-anchors below the closing card: the spanning pick must not hold that card. */
+    remember(rootRect, open ? undefined : sid);
     arm();
   };
 

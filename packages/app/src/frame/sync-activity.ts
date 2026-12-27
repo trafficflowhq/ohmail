@@ -14,6 +14,7 @@ import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { SYNC_FAILURE_STREAK, syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 import { cssRect, type Point } from "@ohmail/ui/base";
 import { NONE, type HostContract } from "../host/index.js";
+import { useCheckDeadline } from "./use-check-deadline.js";
 
 const POLL_MS = 5000;
 
@@ -228,7 +229,6 @@ export type ActivityRow = ReturnType<typeof mailboxActivity>[number];
 
 // Checks keep aging when reads fail. A closed rail only needs to know when Live expires.
 export function useCheckClock(rows: ActivityRow[], open: boolean, now: number) {
-  const [, tick] = useState(0);
   let next = Infinity;
   for (const { live, age, issue, loading, due } of rows) {
     if (!live && (!open || issue || loading || due)) continue;
@@ -240,9 +240,5 @@ export function useCheckClock(rows: ActivityRow[], open: boolean, now: number) {
     }
     next = Math.min(next, now + 60_000 - (age % 60_000));
   }
-  useEffect(() => {
-    if (!Number.isFinite(next)) return;
-    const timer = setTimeout(() => tick((n) => n + 1), next - Date.now());
-    return () => clearTimeout(timer);
-  }, [next]);
+  useCheckDeadline(next);
 }

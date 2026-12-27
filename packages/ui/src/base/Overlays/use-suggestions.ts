@@ -9,6 +9,7 @@ import {
   type SuggestionRow,
   type SuggestionVia,
 } from "./SuggestionList.js";
+import { isComposingKey } from "./composing-key.js";
 
 /* What a field waits for, in ms, and how much must be typed before a source is asked. A pause is no motion. */
 const MIN = 3;
@@ -196,10 +197,6 @@ function useUnseen(self: string | null, answers: readonly unknown[]): () => bool
   return () => performance.now() - put.current.at < SEEN;
 }
 
-/** The key belongs to an input method: it composes, or the browser reports the method's own Enter (keyCode 229). */
-const midKey = (event: KeyboardEvent<HTMLElement>): boolean =>
-  event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-
 /** The row an arrow goes to. `null`: the typed text, a stop of its own where it is an answer. */
 function stepped<R extends SuggestionRow>(
   rows: readonly R[],
@@ -297,9 +294,11 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
     onTake(row, via);
   };
   const keys = (event: KeyboardEvent<HTMLElement>): boolean => {
-    if (midKey(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+    if (isComposingKey(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey) return false;
     const { key } = event;
     if (key === "ArrowDown" || key === "ArrowUp") {
+      /* A shifted arrow selects the text the browser shows; the list leaves it alone. */
+      if (event.shiftKey) return false;
       if (shown) setAt(stepped(rows, active, key === "ArrowDown", free));
       else if (key === "ArrowDown") show(true);
       else return false;

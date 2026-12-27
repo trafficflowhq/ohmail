@@ -185,18 +185,46 @@ export function letterUnder(
 }
 
 /**
+ * Does the press land on the letter's selected text? The keyboard press (no point) has only the held selection;
+ * a pointer subtracts the frame box (as {@link letterUnder} does) and matches the half-open bounds of the
+ * selection's nonempty client rectangles. A range without geometry never matches the pointer.
+ */
+function selectionAtPress(frame: HTMLIFrameElement, at: Point | null): boolean {
+  if (!letterHoldsSelection(frame)) return false;
+  if (at === null) return true;
+  const inner = frame.contentDocument;
+  const selection = inner ? inner.getSelection() : null;
+  if (!selection) return false;
+  const box = frame.getBoundingClientRect();
+  const x = at.x - box.left;
+  const y = at.y - box.top;
+  for (let i = 0; i < selection.rangeCount; i += 1) {
+    const range = selection.getRangeAt(i);
+    /* A range without geometry (older engines) gives the pointer no match to take. */
+    const rects = typeof range.getClientRects === "function" ? range.getClientRects() : [];
+    for (let j = 0; j < rects.length; j += 1) {
+      const rect = rects[j];
+      if (rect.width > 0 && rect.height > 0 && x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * THE MENU OVER A LETTER, where the shell shut the engine's (`onLetterMenu`). A link or a picture in the letter gets the
- * menu a link or a picture gets in the page. Anything else is offered to the surface around the letter as its own
- * right-click there, so the reader opens its letter menu (with Copy and Select all for the letter); where no surface
- * answers, the letter gets Copy and Select all.
+ * menu a link or a picture gets in the page, unless the press sits on the letter's selected text. Anything else is
+ * offered to the surface around the letter as its own right-click there, so the reader opens its letter menu (with
+ * Copy and Select all for the letter); where no surface answers, the letter gets Copy and Select all.
  */
 export function openLetterMenu(doc: Document, at: Point | null): void {
   const found = letterUnder(doc, at);
   const View = doc.defaultView;
   if (found === null || View === null) return;
   const { frame, target, point } = found;
-  // A held selection wins over the focus: the letter keeps its Copy and Select all, as the page's own text does.
-  const link = at === null && letterHoldsSelection(frame) ? null : linkMenuOf(target);
+  // A selection under the press wins over the link: the letter keeps its Copy and Select all, as the page's own text does.
+  const link = selectionAtPress(frame, at) ? null : linkMenuOf(target);
   if (link !== null) {
     asked?.({ at: point, ...link });
     return;

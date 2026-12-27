@@ -375,6 +375,19 @@ export function dayValue(iso: string, zone = activeFormatZone()): string {
 }
 
 /**
+ * ONE PERSON, AS ONE LINE NAMES THEM: their name, else their address readably.
+ *
+ * A mailer that writes an address into the name field (`"sam@xn--bcher-kva.example"`) would otherwise
+ * print the encoded domain beside the very same address decoded a line below. Comparing against the
+ * RAW address is the test: only a name that says nothing but the address gives way to {@link
+ * displayAddress}; a genuinely different name — however address-shaped — stays as written.
+ */
+function addresseeOf(a: EmailAddress): string {
+  const name = cleanDisplayName(a.name);
+  return name === "" || name === a.address ? displayAddress(a.address) : name;
+}
+
+/**
  * WHO WROTE IT: their display name, else their address in readable form.
  *
  * The address is passed through {@link displayAddress}, so a sender on an internationalized
@@ -384,7 +397,7 @@ export function dayValue(iso: string, zone = activeFormatZone()): string {
  * untouched, which is why THIS function is safe to decode inside and that field is not.
  */
 export function senderName(m: EngineMessage): string {
-  return cleanDisplayName(m.from.name) || displayAddress(m.from.address);
+  return addresseeOf(m.from);
 }
 
 /**
@@ -394,9 +407,7 @@ export function senderName(m: EngineMessage): string {
  * sentence that ends in nothing.
  */
 export function forwardedToNames(m: Pick<EngineMessage, "to">): string | null {
-  const names = m.to
-    .map((a) => cleanDisplayName(a.name) || displayAddress(a.address))
-    .filter((n) => n.length > 0);
+  const names = m.to.map(addresseeOf).filter((n) => n.length > 0);
   return names.length > 0 ? names.join(", ") : null;
 }
 
@@ -441,9 +452,8 @@ export const initialsOf = avatarLetter;
  * been guarding against it by hand since it was written.
  */
 export function rowAddress(m: EngineMessage): string | undefined {
-  const name = cleanDisplayName(m.from.name);
-  if (name === "" || name === displayAddress(m.from.address)) return undefined;
-  return displayAddress(m.from.address);
+  const address = displayAddress(m.from.address);
+  return senderName(m) === address ? undefined : address;
 }
 
 /** The circle for a message row, in one call. */
@@ -487,7 +497,7 @@ export function sentRowRecipient(m: EngineMessage): SentRowRecipient | null {
   if (!isOwnSent(m)) return null;
   const to = m.to ?? [];
   const first = to[0];
-  const name = first ? cleanDisplayName(first.name) || displayAddress(first.address) : "";
+  const name = first ? addresseeOf(first) : "";
   if (!name) return null;
   return { name, address: first!.address, extra: to.length - 1 };
 }

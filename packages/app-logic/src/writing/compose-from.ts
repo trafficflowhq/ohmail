@@ -355,7 +355,7 @@ export function replyRecipients(
   const mine = ownOver(parent, ownAddresses, mailboxAddress);
   const asked = askedToAnswer(parent, mine);
   if (mine.has(foldAddress(parent.from.address))) {
-    const others = parent.to.filter((r) => r.address !== "" && !mine.has(foldAddress(r.address)));
+    const others = (parent.to ?? []).filter((r) => r.address !== "" && !mine.has(foldAddress(r.address)));
     return others.length > 0 ? others : [...asked];
   }
   const plain = asked.length === 1 && foldAddress(asked[0]!.address) === foldAddress(parent.from.address);
@@ -379,7 +379,7 @@ export function answeredBefore(
 ): LetterPeople | null {
   const mine = ownOver(parent, ownAddresses, mailboxAddress);
   if (!mine.has(foldAddress(parent.from.address)) || opensWithForwardPrefix(parent.subject ?? "")) return null;
-  const wentTo = [...parent.to, ...(parent.cc ?? []), ...(parent.sentBcc ?? [])];
+  const wentTo = [...(parent.to ?? []), ...(parent.cc ?? []), ...(parent.sentBcc ?? [])];
   const byId = new Map(
     threadOf(reader, parent.id).flatMap((m) => (m.messageIdHeader ? [[messageIdKey(m.messageIdHeader), m] as const] : [])),
   );
@@ -417,6 +417,8 @@ export function replyAllRecipients(
 ): ReplyAllRecipients | null {
   const mine = ownOver(parent, ownAddresses, mailboxAddress);
   const cc = parent.cc ?? [];
+  /** An older letter can lack the whole To line; treat it as empty, as above for Cc. */
+  const listed = parent.to ?? [];
   const plain = replyRecipients(parent, ownAddresses, mailboxAddress) ?? [parent.from];
   /** One appearance per address across BOTH lines, the plain reply's people and the reader excluded. */
   const seen = new Set(plain.map((p) => foldAddress(p.address)));
@@ -427,14 +429,14 @@ export function replyAllRecipients(
       seen.add(a);
       return true;
     });
-  const toOthers = others(parent.to);
+  const toOthers = others(listed);
   const ccOthers = others(cc);
-  const toBefore = answered ? others([...askedToAnswer(answered, mine), ...answered.to]) : [];
+  const toBefore = answered ? others([...askedToAnswer(answered, mine), ...(answered.to ?? [])]) : [];
   const ccBefore = answered ? others(answered.cc ?? []) : [];
   if (toOthers.length + ccOthers.length + toBefore.length + ccBefore.length === 0) return null;
   // Reader unknown: one listed PERSON is (almost always) the reader — see the header. Folded
   // across both lines, so one address in To and Cc counts once instead of filling the quota.
-  if (mine.size === 0 && new Set([...parent.to, ...cc].map((r) => foldAddress(r.address))).size < 2) return null;
+  if (mine.size === 0 && new Set([...listed, ...cc].map((r) => foldAddress(r.address))).size < 2) return null;
   // A note to oneself has nobody of its own to lead the line; whoever it answered does.
   const lead = plain.filter((p) => !mine.has(foldAddress(p.address)));
   const to = [...lead, ...toOthers, ...toBefore];

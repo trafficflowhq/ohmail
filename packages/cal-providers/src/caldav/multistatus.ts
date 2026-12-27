@@ -94,6 +94,16 @@ function statusOf(line: string): number {
 }
 
 /**
+ * A 200 the server separates with tabs or wraps across a line break; a truncated one stays 0.
+ * Only a complete success is allowed once the text holds line breaks, nothing else is widened.
+ */
+function wrappedStatusOf(line: string): number {
+  const trimmed = line.trim();
+  if (/[\r\n]/.test(trimmed)) return /^HTTP\/\d+(?:\.\d+)?[ \t\r\n]+200(?:[ \t\r\n]+OK)?$/.test(trimmed) ? 200 : 0;
+  return statusOf(trimmed.replace(/\t/g, " ")) === 200 ? 200 : 0;
+}
+
+/**
  * Does the text declare a document type or an entity? Read outside comments and outside sections
  * of plain text only: there the same letters are data for every reader of XML, and a calendar
  * object a server carries in such a section may hold them (a description written as a web page
@@ -196,10 +206,13 @@ export function errorConditions(body: Uint8Array): readonly string[] {
   return readDav(body, MULTISTATUS_LIMITS, "inventory", conditions).ok ? conditions : [];
 }
 
-/** A byte order mark at the front names the byte order; the XML declaration is never read for it. */
+/** A byte order mark at the front, or the "<?" the XML declaration opens with in UTF-16, names the byte order; the declaration itself is never read for it. */
 function decodeMarked(body: Uint8Array): string {
   const order =
-    body[0] === 0xff && body[1] === 0xfe ? "utf-16le" : body[0] === 0xfe && body[1] === 0xff ? "utf-16be" : "utf-8";
+    body[0] === 0xff && body[1] === 0xfe ? "utf-16le" : body[0] === 0xfe && body[1] === 0xff ? "utf-16be"
+    : body[0] === 0x3c && body[1] === 0x00 && body[2] === 0x3f && body[3] === 0x00 ? "utf-16le"
+    : body[0] === 0x00 && body[1] === 0x3c && body[2] === 0x00 && body[3] === 0x3f ? "utf-16be"
+    : "utf-8";
   return new TextDecoder(order, { fatal: true }).decode(body);
 }
 
@@ -370,8 +383,8 @@ function readDav(body: Uint8Array, limits: MultistatusLimits, complete?: Complet
           case "blockStatus": {
             if (at.block!.status !== 0) at.incomplete = true;
             at.block!.status = statusOf(own);
-            // A server that separates the digits with tabs: its 200 reads as the plain 200, and nothing else.
-            if (at.block!.status === 0 && statusOf(own.replace(/\t/g, " ")) === 200) at.block!.status = 200;
+            // Servers that wrap a propstat status across a line, or separate it with tabs: only the plain 200 reads through.
+            if (at.block!.status === 0) at.block!.status = wrappedStatusOf(own);
             if (at.block!.status === 0) at.incomplete = true;
             break;
           }

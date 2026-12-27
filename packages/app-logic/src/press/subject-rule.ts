@@ -115,7 +115,9 @@ function candidatesOf(line: string, labels: boolean): string[] {
   // The leading label, if the line opens with one. The body scan asks for no labels: prose's first
   // colon is a greeting, not a label. A label with unbalanced brackets is a fragment cut from an
   // unclosed or oversized tag — `[Order` from `[Order-123` — and would offer every order.
-  const sep = labels ? line.search(/[:–—|»-]/) : -1;
+  // A line opening with a URI scheme (`https://...`) is a pasted address: its colon is no label.
+  const scheme = labels && /^\s*[a-z][a-z0-9+.-]*:\/\//i.test(line);
+  const sep = labels && !scheme ? line.search(/[:–—|»-]/) : -1;
   if (sep > 0) {
     const label = line.slice(0, sep).trim();
     if (

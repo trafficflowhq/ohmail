@@ -65,8 +65,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
        standing, it took the copy key once the keys came back to the app: the letter's highlighted text stayed behind and
        the clipboard got the app's old selection, often one invisible word or space (a double-click on a heading, the
        word macOS picks for a context click). Shift with an arrow extended it instead of the letter's, too. */
-    const own = doc.getSelection();
-    if (own && !own.isCollapsed) own.removeAllRanges();
+    clearPageSelection(doc);
     if (!doc.hasFocus()) {
       timer = win.setTimeout(look, AWAY_POLL_MS);
       return;
@@ -165,7 +164,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
     }
     if (a && a !== doc.body && a !== doc.documentElement) return;
     e.preventDefault();
-    inner.getSelection()?.selectAllChildren(inner.body);
+    selectWholeLetter(last);
   };
   /** The app's menu over a letter makes it the letter last pressed, after the press on the menu. */
   const pick = (frame: HTMLIFrameElement): void => {
@@ -219,7 +218,16 @@ export function copyLetterSelection(frame: HTMLIFrameElement): boolean {
 export function selectWholeLetter(frame: HTMLIFrameElement): void {
   const inner = frame.contentDocument;
   pickLetter(frame);
-  if (inner?.body) inner.getSelection()?.selectAllChildren(inner.body);
+  const own = inner?.getSelection();
+  if (!inner?.body || !own) return;
+  own.selectAllChildren(inner.body);
+  // Only once the letter really holds the selection: a later page selection is the page's own.
+  if (!own.isCollapsed) clearPageSelection(frame.ownerDocument);
+}
+
+function clearPageSelection(doc: Document): void {
+  const own = doc.getSelection();
+  if (own && !own.isCollapsed) own.removeAllRanges();
 }
 
 function pickLetter(frame: HTMLIFrameElement): void {

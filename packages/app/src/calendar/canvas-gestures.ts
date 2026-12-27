@@ -19,7 +19,12 @@ export function canvasClickHandler(
     if (event.defaultPrevented || !open) return;
     const target = event.target as Element;
     if (!event.currentTarget.contains(target)) return;
-    if (target.closest(".oh-ecard, .oh-over, .cal-event-panel, button, a, input, select, textarea")) return;
+    if (
+      target.closest(
+        ".oh-ecard, .oh-over, .cal-event-panel, button, [role=button], a, input, select, textarea",
+      )
+    )
+      return;
     event.stopPropagation();
     close(event.detail > 1);
   };

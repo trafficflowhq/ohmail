@@ -6,6 +6,7 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  * under the title as every list's does: the words narrow what is read at once and are asked of all of Trash.
  */
 import { trashLiveKeyOf, useTrashModel, type TrashModel } from "@ohmail/app-logic/trash";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, ListLine } from "@ohmail/ui/mail";
 import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
@@ -76,7 +77,7 @@ export function TrashList({ plan, route }: PaneProps) {
           {(r, index) => {
             const open = model.cursor === r.id;
             const pick = selection.rowProps(r.id);
-            const who = r.from.name ?? r.from.address;
+            const who = displayAddressee(r.from.name, r.from.address);
             const deleted = r.trashedAt ? t("deletedAt", { when: model.stamp(r.trashedAt) }) : undefined;
             const to = model.placeOf(r.restoreTo || "INBOX");
             /* Where Restore puts it, as the design writes it: the arrow back, then the place (a sign, the same in
@@ -196,7 +197,7 @@ function LiveSection({
         >
           {(i, index) => {
             const key = trashLiveKeyOf(i);
-            const who = i.from.name ?? i.from.address;
+            const who = displayAddressee(i.from.name, i.from.address);
             const open = model.cursor === key;
             return (
               <MailRow

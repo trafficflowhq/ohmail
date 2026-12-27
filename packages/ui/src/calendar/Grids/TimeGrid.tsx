@@ -10,6 +10,7 @@ import type {
 } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cx } from "../tone.js";
+import { useDescriptionWords } from "../DescriptionWords.js";
 import { NowLine } from "./NowLine.js";
 import { dayColumn, hourGivesWay, minuteTop } from "./time-grid-layout.js";
 import "./grid-sheet.css";
@@ -177,6 +178,11 @@ function Column({
   }, [hasCursor]);
   const at = (minutes: number): number => minuteTop(minutes, frame.firstHour, frame.hourHeight);
   const { onDayPointerDown, onDayContextMenu, onDayMenuKey } = props;
+  const { attrs, words } = useDescriptionWords(
+    day.cursor
+      ? `${String(Math.floor(day.cursor.minutes / 60)).padStart(2, "0")}:${String(day.cursor.minutes % 60).padStart(2, "0")}`
+      : undefined,
+  );
   return (
     <div
       className="oh-tg-col"
@@ -192,11 +198,7 @@ function Column({
         data-cal-drop-kind="time"
         role="group"
         aria-label={day.label}
-        aria-description={
-          day.cursor
-            ? `${String(Math.floor(day.cursor.minutes / 60)).padStart(2, "0")}:${String(day.cursor.minutes % 60).padStart(2, "0")}`
-            : undefined
-        }
+        {...attrs}
         tabIndex={onDayContextMenu ? (day.cursor ? 0 : -1) : undefined}
         onKeyDown={
           day.cursor && onDayMenuKey ? (e) => onDayMenuKey(day.id, day.cursor!.minutes, e) : undefined
@@ -232,6 +234,7 @@ function Column({
             style={{ top: at(day.cursor.minutes), height: (day.cursor.length * frame.hourHeight) / 60 - 2 }}
           />
         ) : null}
+        {words}
       </div>
     </div>
   );

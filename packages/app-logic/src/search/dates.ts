@@ -26,14 +26,21 @@ export function dateWindowOf(from: string | null, to: string | null, today: Date
   return null;
 }
 
+/** Local midnight of a year, month and day. setFullYear keeps years below 100 as written. */
+function localMidnight(year: number, month: number, day: number): Date {
+  const at = new Date(0);
+  at.setHours(0, 0, 0, 0);
+  at.setFullYear(year, month, day);
+  return at;
+}
+
 /** `YYYY-MM-DD` as this window's midnight, or null for a day that is not one. */
 function localDay(day: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const y = Number(day.slice(0, 4));
   const m = Number(day.slice(5, 7));
   const d = Number(day.slice(8, 10));
-  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
-  const at = new Date(y, m - 1, d, 0, 0, 0, 0);
+  const at = localMidnight(y, m - 1, d);
   return at.getFullYear() === y && at.getMonth() === m - 1 && at.getDate() === d ? at : null;
 }
 
@@ -41,6 +48,6 @@ function localDay(day: string): Date | null {
 export function dayBounds(day: string): { first: string; last: string } | null {
   const at = localDay(day);
   if (at === null) return null;
-  const next = new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1, 0, 0, 0, 0);
+  const next = localMidnight(at.getFullYear(), at.getMonth(), at.getDate() + 1);
   return { first: at.toISOString(), last: new Date(next.getTime() - 1).toISOString() };
 }

@@ -8,24 +8,29 @@ class Unusable extends Error {
   override readonly name = "Unusable";
 }
 
-/** Own string-valued entries only, keys lowercased; anything else a server sent is dropped. */
-function paramsOf(v: unknown): Record<string, string> {
+/** Own string-valued entries only, keys lowercased; anything else a server sent is dropped.
+ * Content parameters also pick the charset label: the last nonblank canonical key, else the first
+ * nonblank padded one (its last value where it is repeated), so a blank canonical value does not mask a usable label. */
+function paramsOf(v: unknown, content: boolean): Record<string, string> {
   if (v === null || typeof v !== "object") return {};
-  return Object.fromEntries(Object.entries(v as Record<string, unknown>)
+  let winner: [string, string] | undefined;
+  const pairs = Object.entries(v as Record<string, unknown>)
     .filter((e): e is [string, string] => typeof e[1] === "string")
-    .map(([k, val]) => [k.toLowerCase(), val]));
+    .map(([k, val]) => {
+      const key = k.toLowerCase();
+      if (content && val.replace(/^[ \t]+|[ \t]+$/g, "") !== "") {
+        const unpadded = k.replace(/^[ \t]+|[ \t]+$/g, "").toLowerCase();
+        if (unpadded === "charset" && (key === "charset" || winner === undefined || winner[0] === key)) winner = [key, val];
+      }
+      return [key, val];
+    });
+  const params = Object.fromEntries(pairs);
+  if (!content || winner === undefined) return params;
+  return { ...params, charset: QUOTED_CHARSET.exec(winner[1])?.[2] ?? winner[1] };
 }
 
 /** A matching pair of single or double quotes around a charset token is a label some servers add; strip that pair only. */
 const QUOTED_CHARSET = /^[ \t]*(['"])[ \t]*([A-Za-z0-9._:-]+)[ \t]*\1[ \t]*$/;
-
-/** A server may pad the charset parameter key and wrap the value in quotes; canonical wins, else adopt the padded one. */
-function charsetOf(params: Record<string, string>): Record<string, string> {
-  const found = params.charset ?? Object.entries(params)
-    .find(([k]) => k.replace(/^[ \t]+|[ \t]+$/g, "") === "charset")?.[1];
-  if (found === undefined) return params;
-  return { ...params, charset: QUOTED_CHARSET.exec(found)?.[2] ?? found };
-}
 
 /** A server may pad a token with spaces or tabs; trim, lowercase, and blank means absent. */
 function tokenOf(v: unknown): string | null {
@@ -63,11 +68,11 @@ export function structureOf(node: unknown): MimeStructure | undefined {
     return {
       type: kids.length === 0 ? typeOf(o.type) : (typeof o.type === "string" ? (tokenOf(o.type) ?? "") : ""),
       encoding: tokenOf(o.encoding),
-      params: charsetOf(paramsOf(o.parameters)),
+      params: paramsOf(o.parameters, true),
       id: typeof o.id === "string" ? o.id : null,
       disposition: (() => {
         const t = tokenOf(o.disposition);
-        return t === null ? null : { type: t, params: paramsOf(o.dispositionParameters) };
+        return t === null ? null : { type: t, params: paramsOf(o.dispositionParameters, false) };
       })(),
       size: typeof o.size === "number" && Number.isFinite(o.size) ? o.size : null,
       children: kids.map((k) => walk(k, depth + 1)),

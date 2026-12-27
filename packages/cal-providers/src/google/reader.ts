@@ -37,7 +37,7 @@ const text = (v: unknown, max: number): string | null => (typeof v === "string" 
 const usableToken = (v: unknown, max: number): v is string =>
   typeof v === "string" && v.length <= max && v.trim() !== "" && !v.includes("\0") && pathSegment(v) !== null;
 
-function quotaSpent(body: Uint8Array): boolean {
+export function quotaSpent(body: Uint8Array): boolean {
   const error = jsonOf(body)?.error;
   const listed = isRecord(error) && Array.isArray(error.errors) ? error.errors : [];
   return listed.some((e) => isRecord(e) && typeof e.reason === "string" && QUOTA_REASONS.has(e.reason.trim()));

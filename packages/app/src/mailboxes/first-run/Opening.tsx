@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { Button, Mark, Page, Sentence } from "@ohmail/ui/base";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Next, StepForm, leadOf, type StepProps } from "./parts.js";
 
 export function Welcome({ run, say }: StepProps): ReactNode {
@@ -48,7 +49,7 @@ export function Choose({ run, say }: StepProps): ReactNode {
           <div className="mbx-run-row">
             {(run.rows ?? []).map((m) => (
               <Button key={m.id} kind="two" onPress={() => run.acts.choose(m.id)}>
-                {m.address}
+                {displayAddress(m.address)}
               </Button>
             ))}
           </div>

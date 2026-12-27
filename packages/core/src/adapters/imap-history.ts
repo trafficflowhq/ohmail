@@ -108,7 +108,7 @@ function quotaAlert(message: string): boolean {
     text.includes("exceeded bandwidth") ||
     text.includes("bandwidth limits") ||
     text.includes("bandwidth limit exceeded") ||
-    /too many (?:(?:simultaneous|concurrent|open) )?connections/.test(text)
+    /too many (?:(?:simultaneous|concurrent|open) )?(?:imap )?connections/.test(text)
   );
 }
 

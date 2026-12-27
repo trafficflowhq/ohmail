@@ -36,6 +36,7 @@ import type { CalendarRecord } from "@ohmail/wire";
 import { nowIn } from "../grid/days.js";
 import { shownAnswerOf } from "../invitations/model.js";
 import { occurrencesIn } from "../window.js";
+import { recordSeriesKey } from "../records.js";
 import { verifiedCallLink } from "../call-link.js";
 
 const DAY_MS = 86_400_000;
@@ -175,10 +176,13 @@ export function reminderOccurrence(
   if (!Number.isSafeInteger(startMs) || startMs < 0) return null;
   const day = nowIn(startMs, zone, zones)?.day;
   if (!day) return null;
-  const calendars = [...new Set(events.map(({ record }) => record.calendarId))].map(
-    (calendarId) => ({ id: calendarId, shown: true, access: "owner" }) as CalendarRecord,
-  );
-  const { shown } = occurrencesIn({ events, calendars, query: { from: day, to: day }, zone, zones });
+  const record = events.find(({ record: own }) => own.id === id)?.record;
+  if (!record) return null;
+  // Only this record's own series is expanded: another series' start is no business of this reminder.
+  const key = recordSeriesKey(record);
+  const own = events.filter((event) => recordSeriesKey(event.record) === key);
+  const calendars = [{ id: record.calendarId, shown: true, access: "owner" }] as CalendarRecord[];
+  const { shown } = occurrencesIn({ events: own, calendars, query: { from: day, to: day }, zone, zones });
   const match = shown.find(
     (o) => o.record.id === id && startMsOf(o.occurrence.start, zone, zones) === startMs,
   );

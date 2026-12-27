@@ -65,14 +65,8 @@ import {
   isDefaultGoogleEvent,
 } from "./convert.js";
 import { GOOGLE_CALENDAR_BASE } from "./hosts.js";
-import { googleAuthorization } from "./reader.js";
+import { googleAuthorization, quotaSpent } from "./reader.js";
 
-const QUOTA_REASONS: ReadonlySet<string> = new Set([
-  "rateLimitExceeded",
-  "userRateLimitExceeded",
-  "quotaExceeded",
-  "dailyLimitExceeded",
-]);
 /** The one setting of who hears of a write, and the only value it takes. */
 const NOTIFY = "sendUpdates=all";
 // Google keeps these keys on this calendar's own copy only. They establish that a retried request
@@ -257,10 +251,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     const wait = retryAfterMs(res, deps.clock);
     if (res.status >= 300 && res.status < 400) return refused("redirect_invalid");
     if (res.status === 401) return refused("sign_in_refused");
-    if (res.status === 403)
-      return errorReasons(res.body).some((reason) => QUOTA_REASONS.has(reason))
-        ? refused("throttled", wait)
-        : refused("read_only");
+    if (res.status === 403) return quotaSpent(res.body) ? refused("throttled", wait) : refused("read_only");
     if (res.status === 404 || res.status === 410) return refused(gone);
     if (res.status === 400) return refused("field_unwritable");
     if (res.status === 429) return refused("throttled", wait);

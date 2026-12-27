@@ -12,6 +12,8 @@ import type { EventActions } from "./use-event-actions.js";
 import { useCopyEvent } from "./use-copy-event.js";
 
 type Selection = { snapshot: CalendarEventRecord; face: CalendarEventFace; series: boolean; cut?: string };
+/* The cell is the fallback when the document cannot probe: jsdom has no elementFromPoint. */
+type Point = { clientX: number; clientY: number; cell: HTMLElement };
 
 export function useEventClipboard(
   props: CalendarSurfaceProps,
@@ -26,7 +28,7 @@ export function useEventClipboard(
   const report = useReport();
   const { source, copy } = useCopyEvent(props);
   const buffer = useRef<Selection | null>(null);
-  const hover = useRef<Slot | null>(null);
+  const hover = useRef<Point | null>(null);
   useEffect(() => {
     buffer.current = null;
   }, [host.engine, port]);
@@ -72,7 +74,9 @@ export function useEventClipboard(
   const run = (verb: CopyVerb, event: Event, face = opened) => {
     if (verb === "paste") {
       const anchor = event.target instanceof HTMLElement ? event.target : view.current;
-      if (anchor) paste(hover.current ?? { day: where.anchor, minute: cursor ?? undefined }, anchor);
+      // The day may have scrolled under a still pointer, so resolve the point again here.
+      const slot = pointedSlot(view, hover.current) ?? { day: where.anchor, minute: cursor ?? undefined };
+      if (anchor) paste(slot, anchor);
     } else if (face && verb === "duplicate") {
       const shift = slotShift(face, "next", zone, zones);
       if (shift) copy(face, shift);
@@ -125,7 +129,8 @@ export function useEventClipboard(
         hover.current = null;
       },
       onPointerMoveCapture: (event: PointerEvent<HTMLDivElement>) => {
-        hover.current = pointedSlot(event);
+        const cell = (event.target as Element).closest<HTMLElement>(DROP);
+        hover.current = cell ? { clientX: event.clientX, clientY: event.clientY, cell } : null;
       },
     },
   };
@@ -133,14 +138,21 @@ export function useEventClipboard(
 
 export type EventClipboard = ReturnType<typeof useEventClipboard>;
 
-function pointedSlot(event: PointerEvent<HTMLDivElement>): Slot | null {
-  const cell = (event.target as Element).closest<HTMLElement>(DROP);
-  const day = cell?.dataset.calDropDay;
+function pointedSlot(view: RefObject<HTMLDivElement | null>, point: Point | null): Slot | null {
+  const root = view.current;
+  if (!root || !point) return null;
+  const doc = root.ownerDocument;
+  const cell =
+    typeof doc.elementFromPoint === "function"
+      ? doc.elementFromPoint(point.clientX, point.clientY)?.closest<HTMLElement>(DROP)
+      : point.cell;
+  if (!cell || !root.contains(cell)) return null;
+  const day = cell.dataset.calDropDay;
   if (!day) return null;
-  if (cell?.dataset.calDropKind !== "time") return { day };
+  if (cell.dataset.calDropKind !== "time") return { day };
   const { top, height } = cell.getBoundingClientRect();
   if (height <= 0) return { day };
   const step = 15;
-  const minute = ((event.clientY - top) * 1440) / height;
+  const minute = ((point.clientY - top) * 1440) / height;
   return { day, minute: Math.max(0, Math.min(1440 - step, Math.floor(minute / step) * step)) };
 }

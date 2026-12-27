@@ -8,11 +8,10 @@ const rowsIn = (list: HTMLElement, selector: string) =>
   Array.from(list.querySelectorAll<HTMLElement>(selector));
 const rowId = (row: HTMLElement) => row.dataset.id ?? row.dataset.streamItem ?? null;
 const gestures = ["pointerdown", "wheel", "touchstart", "keydown"];
-function holdGestures(list: HTMLElement, hold: () => void): () => void {
-  const doc = list.ownerDocument;
-  for (const event of gestures) doc.addEventListener(event, hold, true);
+function holdGestures(target: EventTarget, hold: () => void): () => void {
+  for (const event of gestures) target.addEventListener(event, hold, true);
   return () => {
-    for (const event of gestures) doc.removeEventListener(event, hold, true);
+    for (const event of gestures) target.removeEventListener(event, hold, true);
   };
 }
 
@@ -52,7 +51,13 @@ export function useListPosition({
   useLayoutEffect(() => {
     const list = scroller.current;
     /* The size last: asked in a commit it lays the page out before the paint, so only a restore still owed asks. */
-    if (!enabled || !ready || restored.current || !saved || !list?.clientHeight) return;
+    if (!enabled || restored.current || !saved || !list) return;
+    /* A gesture means the person took the place: keep it, do not jump. */
+    const cancelRestore = () => {
+      restored.current = true;
+    };
+    if (!ready) return holdGestures(list, cancelRestore);
+    if (!list.clientHeight) return;
     const id = saved.id;
     const anchor = () =>
       id === null
@@ -63,12 +68,7 @@ export function useListPosition({
     const first = anchor();
     if (!first && id !== null) {
       if (requested.current !== id && seek(id)) requested.current = id;
-      if (requested.current === id) {
-        /* A gesture while waiting for the row means the person took the place: keep it, do not jump. */
-        return holdGestures(list, () => {
-          restored.current = true;
-        });
-      }
+      if (requested.current === id) return holdGestures(list.ownerDocument, cancelRestore);
     }
     const restore = (row: HTMLElement | undefined) => {
       const footer = saved.footerOffset === null ? null : list.querySelector(footerSelector);
@@ -102,13 +102,12 @@ export function useListPosition({
       align();
       if (!footer) stop();
     });
-    const doc = list.ownerDocument;
-    for (const event of gestures) doc.addEventListener(event, stop, true);
+    const release = holdGestures(list.ownerDocument, stop);
     finish.current = () => {
       sizes?.disconnect();
       list.removeEventListener("scroll", align);
       cancel();
-      for (const event of gestures) doc.removeEventListener(event, stop, true);
+      release();
     };
   });
 

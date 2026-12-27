@@ -65,6 +65,12 @@ interface Run<A> {
  * one request per direction in flight, a failed position asked again only after
  * {@link STORE_PAGE_RETRY_MS}. Positions are kept for every page seen; rows never are.
  */
+/** A page's rows without the hidden ones, a letter it repeats drawn once. By id, so the page may be read again shorter. */
+function unfolded(items: readonly EngineMessage[], hide: ReadonlySet<string>): EngineMessage[] {
+  const drawn = new Set<string>();
+  return items.filter((m) => !hide.has(m.id) && !drawn.has(m.id) && drawn.add(m.id));
+}
+
 export class PagedWalk<A> {
   private runs: Run<A>[] = [];
   private anchors = new Map<number, A | null>([[0, null]]);
@@ -157,7 +163,7 @@ export class PagedWalk<A> {
       const items = this.source.peek(r.anchor);
       const hide = this.hidden.get(r.start);
       if (items !== undefined) {
-        out.push({ start: r.start, items: hide !== undefined ? items.filter((m) => !hide.has(m.id)) : items.slice(this.skips.get(r.start) ?? 0) });
+        out.push({ start: r.start, items: hide !== undefined ? unfolded(items, hide) : items.slice(this.skips.get(r.start) ?? 0) });
       }
     }
     this.heldKey = key;
@@ -287,7 +293,7 @@ export class PagedWalk<A> {
     // The fold is asked at every landing, a transient step's too: the slots after a page are counted from what it shows.
     const hide = this.source.foldKey ? this.hideFor(start, out.items, this.source.foldKey) : null;
     const skip = hide !== null ? 0 : !transient && this.source.dedupe ? this.skipFor(start, out.items) : this.skips.get(start) ?? 0;
-    const len = Math.max(0, out.items.length - skip - (hide?.size ?? 0));
+    const len = hide !== null ? unfolded(out.items, hide).length : Math.max(0, out.items.length - skip);
     if (hide !== null) this.hidden.set(start, hide);
     const next = out.next ?? (this.source.anchorOf && out.items.length > 0
       ? this.source.anchorOf(out.items[out.items.length - 1]!) : null);
@@ -370,21 +376,24 @@ export class PagedWalk<A> {
   }
 
   /**
-   * The ids of a landing page's rows whose key a page at an earlier slot claimed, or an earlier row of the page:
-   * the page claims the rest. A later page that showed a key first keeps its row; this one claims it from here on.
+   * The ids of a landing page's rows whose key a page at an earlier slot claimed, or another row above in the page: the
+   * page claims the rest. A later page that showed a key first keeps its row; this one claims it from here on. A letter
+   * the page repeats is not hidden by its id, which is the row that stays: {@link unfolded} draws it once.
    */
   private hideFor(start: number, items: readonly EngineMessage[], keyOf: (m: EngineMessage) => string): ReadonlySet<string> {
     // A page read again claims anew: what it held before and holds no more is free for the pages after it.
     for (const [key, owner] of this.claims) if (owner === start) this.claims.delete(key);
     const hide = new Set<string>();
+    const kept = new Set<string>();
     const here = new Set<string>();
     for (const m of items) {
       const key = keyOf(m);
       const owner = this.claims.get(key);
       if (here.has(key) || (owner !== undefined && owner < start)) {
-        hide.add(m.id);
+        if (!kept.has(m.id)) hide.add(m.id);
         continue;
       }
+      kept.add(m.id);
       here.add(key);
       this.claims.set(key, start);
     }

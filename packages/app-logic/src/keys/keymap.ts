@@ -521,15 +521,14 @@ export function useKeymapStore(): Store {
       // A sequence in flight wins outright: after `g`, the `o` belongs to "go to Ohbox"
       // and not to whatever `o` means on its own.
       const armed = pending.current;
-      /* A HELD PREFIX IS NOT A SECOND PRESS. Holding `g` autorepeats it, and the repeat of the
-         prefix key itself must not complete `g g` — the `o` that follows still belongs to
-         `g o`. The sequence stays armed and the timestamp is not refreshed, so it
-         still runs out while the key is held. */
+      /* ONLY A FRESH KEY CONTINUES A SEQUENCE. A held key autorepeats, and no repeat — the
+         prefix itself or any continuation — may complete `g g` or `g o`. The sequence stays
+         armed and the timestamp is not refreshed, so it still runs out while the key is held. */
       // Read the age once. A negative age means the clock moved backwards since the prefix:
       // treat it like expiry, and let the key run as a fresh press.
       const age = armed === null ? Number.POSITIVE_INFINITY : Date.now() - armed.at;
       const waiting = armed !== null && age >= 0 && age < SEQUENCE_MS;
-      if (waiting && e.repeat && chordMatches(armed.key, e)) return;
+      if (waiting && e.repeat) return;
       pending.current = null;
       if (waiting) {
         for (const b of live) {

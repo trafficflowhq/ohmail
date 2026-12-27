@@ -174,6 +174,9 @@ const CUT_TAG = /^<[a-z][\w:-]*\s[^<>]*=\s*["'][^"'<>]*$/i;
 /** What a mail program puts above the parts for a reader that shows none. */
 const USUAL_SENTENCE = /^this is a (multi-?part|cryptographically signed) message in mime format\.?$/i;
 
+/** The same sentence spelled out whole, one mail program writes it exactly so. */
+const PLAIN_SENTENCE = "This is a MIME encoded message.";
+
 /** A file's opening bytes, in base64 or plain: text that starts with one is a file, not words. */
 const FILE_START = /^(?:JVBERi0|UEsDB|iVBORw0KGgo|\/9j\/|R\x30lGOD|%PDF-|PK\x03)/;
 
@@ -246,7 +249,8 @@ export function boundaryHintsOf(source: Buffer): string | undefined {
     const named = opens && (PART_HEADER.test(wire.slice(at, at + 200)) || (token === undefined && VERSION_FIRST.test(wire.slice(at, at + 200))));
     if (token === undefined) {
       if (named) token = line.slice(2);
-      else if (line.trim() !== "" && !USUAL_SENTENCE.test(line.trim())) return undefined;
+      else if (line.trim() !== "" && line.trim() !== PLAIN_SENTENCE && !USUAL_SENTENCE.test(line.trim()))
+        return undefined;
     } else if (named && line.slice(2) !== token) return undefined;
   }
   return undefined;
