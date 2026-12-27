@@ -242,6 +242,7 @@ const reaches = (r: Route, c: Call): boolean => c.method === r.method && c.path 
 /** The bridge calls whose target a reading cannot know, each with what it reaches instead. */
 const suggestSource = "packages/app-logic/src/screener/suggest-wire.ts";
 const UNRESOLVED: Readonly<Record<string, string>> = {
+  "account-devices.tsx readItems": "the account's own lists, read by GET alone: /devices, /pair and /auth/passkeys probe no /local route",
   "bridge-fetch.ts fetch": "readDesktopCalendarSettings calls only the adapter's GET /calendar/settings, pinned below",
   [`${suggestSource} ask`]: "the shared suggestion transport reads the list and account access and requests suggestions, checked below",
   "main.tsx post": "the network-return relay's poster: it posts the one retry path (`network-return.ts`), which re-dials and probes nothing",
