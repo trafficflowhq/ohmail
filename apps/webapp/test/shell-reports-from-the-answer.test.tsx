@@ -72,6 +72,8 @@ const LIVE_HOLDER = { by: { kind: "local", name: "the laptop" } };
 let refusal: Record<string, unknown> = LIVE_HOLDER;
 
 beforeEach(() => {
+  // By day: before the morning's hour the choice "Tomorrow" reads "This morning".
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date().setHours(11, 0, 0, 0) });
   window.location.hash = "";
   sent = [];
   refusing = false;
@@ -136,6 +138,7 @@ afterEach(async () => {
   delete (globalThis as Record<string, unknown>).CSS;
   if (!browserAnimate) Reflect.deleteProperty(Element.prototype, "animate");
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 async function shell(): Promise<HTMLElement> {

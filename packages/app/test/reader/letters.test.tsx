@@ -2,7 +2,7 @@
 import { MailGround } from "../../src/mail/index.js";
 import { FOLDERS_ON } from "../places/list-seat.js";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { dayAtIn, readerZone, resurfaceHorizonsIn, type PictureSeam } from "@ohmail/app-logic/reader";
 import type { ReaderFile, ReaderFiles } from "../../src/reader/index.js";
 import { hideMessages } from "@ohmail/app-logic/press/delete-undo";
@@ -898,6 +898,9 @@ describe("a letter the account sent", () => {
 
 describe("the panel's menus", () => {
   it("Resurface offers its days and files the letter at the one chosen", async () => {
+    // By day: before the morning's hour the same choice reads "This morning".
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 9, 11) });
+    onTestFinished(() => vi.useRealTimers());
     const { mail } = mountReader({ letters: [letter("m1")], open: "m1" });
     fireEvent.click(screen.getByRole("button", { name: "Resurface" }));
     await act(async () => {

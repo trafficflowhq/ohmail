@@ -491,10 +491,11 @@ describe("the calendar's body", () => {
     for (const value of ["K", "Kil", "Kiln"]) fireEvent.change(field, { target: { value } });
     expect(field.value).toBe("Kiln");
     const search = address.read();
-    expect(search).toBe("#/cal/find?q=Kiln");
+    // The search keeps the day it was opened from.
+    expect(search).toBe("#/cal/find/2026-11-16?q=Kiln");
     expect(address.writes).toEqual([
-      { next: "#/cal/find", how: "push" },
-      ...["K", "Kil", "Kiln"].map((q) => ({ next: `#/cal/find?q=${q}`, how: "replace" })),
+      { next: "#/cal/find/2026-11-16", how: "push" },
+      ...["K", "Kil", "Kiln"].map((q) => ({ next: `#/cal/find/2026-11-16?q=${q}`, how: "replace" })),
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: /Kiln check/ }));
@@ -1194,7 +1195,7 @@ describe("the calendar frame", () => {
       const first = mount(engine, port, day, room);
       expect(openCard().contains(document.activeElement)).toBe(true);
       fireEvent.keyDown(document.activeElement!, { key: "/" });
-      expect(first.address.read()).toBe("#/cal/find");
+      expect(first.address.read()).toBe("#/cal/find/2026-11-16");
       cleanup();
 
       const second = mount(engine, port, day, room);
@@ -1771,7 +1772,7 @@ it.each([
 it.each([
   ["day/2026-11-16", "87f9fe4c3ad9198a62e53f5a28afddf24cee4327ca3b93b6cbb711e571a9f60d"],
   ["week/2026-11-16", "10193e9965bbe63a39d9d2d5ffadd3a29882ad2074d0fe9e90a479e7261a04d5"],
-  ["year/2026-11-16", "b1ca60c2bf1c1d6928c82d0ef04ef6d1b377df13f633efaaef6d43a72f3c5ba5"],
+  ["year/2026-11-16", "792bf6f0be0a10ccb805d9bea62f420c8956d331bdcbad3dd4603a9efeb36e3a"],
   ["agenda/2026-11-16", "20e7306ddbcdf8097ed2994974d2d0839a391da6bc5413bc606270540e2b2f1c"],
   ["find?q=Workshop", "40f2c194cbb3bfd922b36953bfadc12dc1b5b7bf87319c9ae31a98ca16e42fd3"],
   ["agenda/2026-11-16/e/0", "0c8af830faaf8d2e4ea8cfbf0fa8098eaaa3dca96b2e17c1b9b95dabc3cf124b"],

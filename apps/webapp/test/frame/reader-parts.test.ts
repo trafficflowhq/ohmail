@@ -377,7 +377,10 @@ describe("the account's resurface hour", () => {
   beforeEach(() => {
     stored.at = "07:30";
     stored.kept = [];
+    // By day: before the morning's hour the choice "Tomorrow" reads "This morning".
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date().setHours(11, 0, 0, 0) });
   });
+  afterEach(() => { vi.useRealTimers(); });
   const time = (): HTMLInputElement => screen.getByLabelText("Time", { selector: "input" }) as HTMLInputElement;
 
   it("is offered as the row says, and a changed hour after a dated answer is written once through the row", async () => {

@@ -133,7 +133,8 @@ async function pinSelected(): Promise<string> {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  // By day: before the morning's hour the choice "Tomorrow" reads "This morning".
+  vi.useFakeTimers({ now: new Date().setHours(11, 0, 0, 0) });
   vi.stubGlobal("innerWidth", 1440);
   vi.stubGlobal("innerHeight", 900);
   setViewport();
