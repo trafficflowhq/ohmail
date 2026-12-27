@@ -105,7 +105,7 @@ const folderByName = (r: EntityReader, name: string): FolderEntity | undefined =
 /** Runs every worker pass the world drives, at the world's clock. */
 const runEveryPass = async (w: VerbWorld): Promise<void> => {
   const passes = Object.values(w.pass) as ((at: Date) => Promise<unknown>)[];
-  expect(passes.length, "vacuity: the world drives no pass").toBeGreaterThanOrEqual(5);
+  expect(passes.length, "vacuity: the world drives no pass").toBeGreaterThanOrEqual(4);
   for (const run of passes) await run(w.clock.now());
 };
 

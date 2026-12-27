@@ -143,6 +143,9 @@ async function screenedLetter(url: string): Promise<HTMLElement> {
       children: h(ThemeProvider, { children: h(ToastHost, { children: h(DesktopFrame, desktop) }) }),
     }),
   }));
+  // The Screener arrives with its own download.
+  await act(async () => { await vi.dynamicImportSettled(); });
+  await tick(50);
   const row = within(mounted).getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Weekly list/.test(name) });
   await act(async () => { row.click(); });
   await tick(50);

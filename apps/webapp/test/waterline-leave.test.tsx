@@ -653,7 +653,8 @@ describe("WebKit: a scroll from a letter the app cannot hear is judged by the re
   /** A wheel's read down to `top` (a wheel alone at 0, or none), then focus in `card`'s letter, which runs no listener of the app's. */
   async function deafReader(top: number, card = "r0", { wheel = true } = {}): Promise<Element> {
     vi.stubGlobal("IntersectionObserver", DeliveringIO);
-    await mountReadsLive(FORTY, null);
+    // Letters with their text: an empty one is never read, however long it stands.
+    await mountReadsLive(FORTY, null, { full: true });
     const el = streamEl();
     if (top > 0) await wheelStream(top);
     else if (wheel) await act(async () => { fireEvent.wheel(el, { deltaY: 1 }); });
