@@ -337,6 +337,15 @@ const key = (name: string, more: Record<string, unknown> = {}) => {
 const said = (r: SuggestionRow) => `${r.primary}${r.secondary ?? ""}`;
 const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
 const on = () => screen.queryByRole("option", { selected: true })?.textContent ?? null;
+/** The clock the suggestions read stands beside the timers. */
+const CLOCKS = [
+  "setTimeout",
+  "clearTimeout",
+  "setInterval",
+  "clearInterval",
+  "Date",
+  "performance",
+] satisfies NonNullable<Parameters<typeof vi.useFakeTimers>[0]>["toFake"];
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** A source that is answered by hand: each question waits for its own answer. */
 const byHand = () => {
@@ -349,7 +358,7 @@ const byHand = () => {
 
 describe("useSuggestions", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: CLOCKS });
   });
 
   it("makes the field a combobox that names its list and says the row the keys are on", () => {
@@ -643,7 +652,7 @@ describe("useSuggestions", () => {
  */
 describe("the keys on a row of the older answer, the newer answer lands without it", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: CLOCKS });
   });
 
   const OLDER = [row("hb", "Zürich HB"), row("air", "Zürich Airport")];
@@ -732,7 +741,7 @@ describe("the keys on a row of the older answer, the newer answer lands without 
  */
 describe("the first row, on by itself, when a newer answer puts another row first", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: CLOCKS });
   });
 
   const OLDER = [row("muster", "Anna Muster"), row("annette", "Annette Beispiel")];

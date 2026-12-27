@@ -40,14 +40,13 @@ export interface PaletteProps {
 }
 
 /**
- * The place the mark points at: the first row while nothing is marked. The mark is the id, not the
- * place, so a row inserted above never takes it; one whose command left the list is cleared here.
+ * The mark is one command's id with the query and the open state it was held under: a row inserted
+ * above never takes it; a change of query or the close starts again at the first command.
  */
-function markedAt(commands: readonly PaletteCommand[], marked: string | null, clear: () => void) {
-  if (marked === null) return 0;
-  const found = commands.findIndex((c) => c.id === marked);
-  if (found < 0) clear();
-  return Math.max(0, Math.min(commands.length - 1, found));
+interface Mark {
+  open: boolean;
+  query: string;
+  id: string | null;
 }
 
 /**
@@ -72,15 +71,15 @@ export function Palette(props: PaletteProps) {
   } = props;
   const list = useRef<HTMLDivElement | null>(null);
   const id = useId();
-  /* The mark is the id of the marked command, not its place: a row inserted above must not take it. */
-  const [marked, setMarked] = useState<string | null>(null);
-  /* The mark starts at the first command at every open, not at a new list identity while open. */
-  const [shown, setShown] = useState(open);
-  if (shown !== open) {
-    setShown(open);
-    if (open) setMarked(null);
-  }
-  const at = markedAt(commands, marked, () => setMarked(null));
+  const [mark, setMark] = useState<Mark>({ open, query, id: null });
+  /* The mark stands while it is open, on the same query and the command still stands; else the first. */
+  const held =
+    mark.open === open && mark.query === query && mark.id !== null && commands.some((c) => c.id === mark.id)
+      ? mark.id
+      : (commands[0]?.id ?? null);
+  if (mark.open !== open || mark.query !== query || mark.id !== held) setMark({ open, query, id: held });
+  const found = commands.findIndex((c) => c.id === held);
+  const at = found < 0 ? 0 : found;
   useLayoutEffect(() => {
     const box = list.current;
     const row = box?.querySelector<HTMLElement>('[aria-selected="true"]');
@@ -99,8 +98,10 @@ export function Palette(props: PaletteProps) {
       /* Shifted, the arrows extend the selection in the line: leave them to the browser. */
       if (e.shiftKey && e.target instanceof HTMLInputElement) return false;
       e.preventDefault();
-      if (commands.length)
-        setMarked(commands[(at + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length]!.id);
+      if (commands.length) {
+        const next = commands[(at + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length]!;
+        setMark({ open, query, id: next.id });
+      }
       return true;
     }
     if (e.key !== "Enter") return false;
@@ -135,10 +136,7 @@ export function Palette(props: PaletteProps) {
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
-          onChange={(e) => {
-            setMarked(null);
-            onQuery(e.currentTarget.value);
-          }}
+          onChange={(e) => onQuery(e.currentTarget.value)}
         />
         {keyHint ? <KeyHint shown>{keyHint}</KeyHint> : null}
       </div>

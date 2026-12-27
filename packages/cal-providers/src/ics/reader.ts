@@ -9,7 +9,7 @@
  * `whole`, in one page.
  */
 import {
-  DEFAULT_LIMITS, MAX_CALENDAR_TEXT_CHARS, calendarInfo, componentsOf, exactSeconds, nominalDays, propertyOf, inKnownZones, readCalendars, zoneDefinitionOf, writeComponent,
+  DEFAULT_LIMITS, MAX_CALENDAR_TEXT_CHARS, calendarInfo, componentsOf, exactSeconds, nominalDays, propertyOf, inKnownZones, readCalendars, zoneDefinitionsOf, writeComponent,
   type CalEvent, type CalObject, type Component, type DroppedComponent, type Duration, type EventTime, type Limits, type Property, type ReadRefusal,
 } from "@ohmail/cal-core";
 import { subscriptionAddresses } from "../address.js";
@@ -212,7 +212,8 @@ export function makeIcsReader(deps: AdapterDeps, limits: IcsLimits): CalendarRea
       }
     }
 
-    const definitions = [...defined.values()].flatMap((zone) => zoneDefinitionOf(zone) ?? []);
+    // The core's reading of the definitions, so a name the file escaped gains its decoded alias.
+    const definitions = zoneDefinitionsOf({ name: "VCALENDAR", properties: [], components: [...defined.values()] });
     const items: ChangeItem[] = [];
     const left: { id: string; reason: LeftReason }[] = dropped.map((d, i) => ({ id: `${d.name === "" ? "component" : d.name}#${i + 1}`, reason: d.reason }));
     let zoneChars = 0;

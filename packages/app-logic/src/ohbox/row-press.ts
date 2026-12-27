@@ -48,7 +48,12 @@ export function ohboxDrag(
     // hand is recognisably the thing that was picked up.
     const shown = members.length > 1 ? g.face : members[0]!;
     const sent = sentLabelOf(shown);
-    const from = members.length > 1 ? groupSenders(g) : sent ? sent.label : senderName(shown);
+    const from =
+      sent && (members.length === 1 || g.unreadCount === 0)
+        ? sent.label
+        : members.length > 1
+          ? groupSenders(g)
+          : senderName(shown);
     const subject = members.length > 1 ? (threadSubject?.(g.key) ?? shown.subject) : shown.subject;
     const rows = selection ? pickedRowCount : 1;
     return { ids: messages.map((m) => m.id), rows, messages, label: { from, subject }, selection };

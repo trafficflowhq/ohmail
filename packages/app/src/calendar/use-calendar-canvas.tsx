@@ -17,6 +17,7 @@ import { useFrame } from "../frame/commands.js";
 import type { CalendarPlaceId, FrameCommands, Route } from "../frame/contract.js";
 import type { CalendarSurfaceProps } from "./CalendarBody.js";
 import { slotOnDay, useSlotDraft } from "./use-slot-draft.js";
+import { invitationWords } from "./use-agenda-panel.js";
 import { DRAFT_EVENT, draftCalendars } from "./event-draft.js";
 import type { CalendarViewProps } from "./view.js";
 import type { DraftPreview } from "./NewEvent.js";
@@ -60,7 +61,8 @@ export function useCalendarCanvas(
   const { place, anchor, anchorDay, today, now, nowMs } = where;
   const go = (to: Partial<Route> & { place: CalendarPlaceId }) =>
     commands.go({ words: route.words.panel ? { panel: route.words.panel } : {}, ...to });
-  const closePanel = () => commands.go({ place, sub: route.sub, open: route.open, words: {} });
+  const closePanel = () =>
+    commands.go({ place, sub: route.sub, open: route.open, words: invitationWords(route) });
   const edge = heldEdge(props);
   const extra =
     actions.proposal.preview(opened, useEventLetters(opened).letters) ??

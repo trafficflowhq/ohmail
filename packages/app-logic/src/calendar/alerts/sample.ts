@@ -18,6 +18,7 @@ import type {
   CalendarSuggestionRecord,
 } from "@ohmail/wire";
 import { noticeClockOf, startMsOf } from "./ahead.js";
+import { keyOf as addressOf } from "../beside/today.js";
 import { nowIn } from "../grid/days.js";
 import { shownAnswerOf } from "../invitations/model.js";
 
@@ -36,8 +37,6 @@ export interface CalendarSampleInput {
 
 /** The invitee answers a sample counts, in the order the gate names them: yes, maybe, no. */
 const COUNTED: readonly CalendarAnswer[] = ["accepted", "tentative", "declined"];
-
-const addressOf = (address: string): string => address.trim().toLowerCase();
 
 function startOf(record: CalendarEventRecord, zone: string, zones: ZoneSource): number | null {
   const start = eventTimeOf(record.start);

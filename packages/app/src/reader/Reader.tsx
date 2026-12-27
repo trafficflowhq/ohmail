@@ -23,7 +23,7 @@ import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
 import { useFiltering } from "@ohmail/app-logic/lists/quick-find";
 import { ListMoveContext, ListMeetingContext } from "@ohmail/app-logic/reading";
 import { scrollByHand } from "@ohmail/app-logic/session/programmatic-scroll";
-import { KEY_WRITING } from "@ohmail/app-logic/keys";
+import { KEY_WRITING, verticalReadingWheel } from "@ohmail/app-logic/keys";
 import type { FrameCommands, PaneProps, Route } from "../frame/contract.js";
 import { useText, useTextLookup } from "../text/index.js";
 import { letterEventSeed, useNewEvent } from "../calendar/use-new-event.js";
@@ -382,7 +382,7 @@ function scrollConversation(e: WheelEvent<HTMLDivElement>, sc: HTMLElement | nul
   const target = e.target as Element;
   if (
     !sc ||
-    e.ctrlKey ||
+    !verticalReadingWheel(e.nativeEvent) ||
     !e.currentTarget.contains(target) ||
     sc.contains(target) ||
     target.closest?.(`[data-popover], [${KEY_WRITING}]`)

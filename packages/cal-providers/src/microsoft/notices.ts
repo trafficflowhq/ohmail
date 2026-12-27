@@ -18,6 +18,13 @@ import { graphAuthorization, stamp, type MicrosoftDeps } from "./reader.js";
 /** What a subscription rings for: every change of an event. */
 const CHANGES = "created,updated,deleted";
 
+/** Graph's own case of a subscription id changes; one key, lowercase, or no id at all. */
+function renewalId(value: unknown): string | null {
+  return typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
+    ? value.toLowerCase()
+    : null;
+}
+
 export function makeNotices(deps: MicrosoftDeps): CalendarNotices {
   // A base that is no address is a fault of the composing program: loud, and before any request.
   const base = graphBaseOf(deps.graphBase);
@@ -75,13 +82,14 @@ export function makeNotices(deps: MicrosoftDeps): CalendarNotices {
     },
 
     async renew(c, id, untilMs, signal): Promise<Answer<number>> {
-      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return refuse("not_found");
+      const asked = renewalId(id);
+      if (asked === null) return refuse("not_found");
       const now = deps.clock.now();
       const until = Math.min(untilMs, now + MICROSOFT_NOTICE_MAX_MS);
       if (!Number.isFinite(until) || until < now + NOTICE_MIN_LIFE_MS) return refuse("unsupported");
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
-      const sent = await deps.http.request(`${subscriptions}/${id}`, {
+      const sent = await deps.http.request(`${subscriptions}/${asked}`, {
         method: "PATCH",
         headers: { accept: "application/json", "content-type": "application/json" },
         body: JSON.stringify({ expirationDateTime: stamp(until) }),
@@ -95,7 +103,7 @@ export function makeNotices(deps: MicrosoftDeps): CalendarNotices {
       const json = jsonOf(sent.body);
       const ends =
         typeof json?.expirationDateTime === "string" ? instantOfRfc3339(json.expirationDateTime) : null;
-      return json?.id === id && ends !== null && ends > now
+      return renewalId(json?.id) === asked && ends !== null && ends > now
         ? { ok: true, value: Math.min(ends, until) }
         : refuse("unreadable");
     },

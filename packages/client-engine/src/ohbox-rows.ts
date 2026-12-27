@@ -115,6 +115,11 @@ function rowOf(
       resurfaced: { count: engineRow.count, newSince: engineRow.newSince.length, pinned },
     };
   }
+  // A lone member wins every ranking: no comparison with itself, no date read.
+  if (members.length === 1) {
+    const only = members[0]!;
+    return { key, section, members, placing, face: only, openTarget: only, unreadCount: unread.length };
+  }
   const face = faceOf(members);
   const letters = unread.filter(isUnreadLetter);
   return {

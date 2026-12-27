@@ -30,5 +30,5 @@ export {
 } from "./question.js";
 
 export { useSearchLive, type SearchLive, type SearchLiveOwn } from "./live.js";
-export { SEARCH_LINK_FIELDS } from "./link.js";
+export { SEARCH_LINK_FIELDS, orderedSearchDates } from "./link.js";
 export { mailboxTotalOf, readSearchBy } from "./supplies.js";

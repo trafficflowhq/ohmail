@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchSender } from "@ohmail/wire";
 import {
   ADDRESS_QUERY,
+  orderedSearchDates,
   peopleFor,
   shortCivilDateStamp,
   type SearchDates,
@@ -259,7 +260,7 @@ function DateMenu({
   };
   const apply = () => {
     if (!from && !to) return;
-    pick(from && to && from > to ? { from: to, to: from } : { from, to });
+    pick(orderedSearchDates(from, to));
     close();
   };
   if (set !== null)
