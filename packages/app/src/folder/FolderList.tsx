@@ -177,7 +177,7 @@ function FolderFindMore({ find, shown }: { find: ReturnType<typeof useFolderMode
   if (find.loading && shown === 0) return null;
   if (find.more === null) return null;
   return (
-    <Button kind="quiet" disabled={find.loading} onPress={find.more}>
+    <Button kind="quiet" busy={find.loading} onPress={find.more}>
       {find.loading ? olderWords("olderLoading") : olderWords("olderAction")}
     </Button>
   );

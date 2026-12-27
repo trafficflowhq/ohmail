@@ -74,7 +74,10 @@ function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside):
       let nearest = 5;
       for (const it of items) {
         if (it.pick.group !== "folder") continue;
-        const far = distanceOf(beside.words.placeOfFolder(it.pick.key), op.value);
+        let far = distanceOf(beside.words.placeOfFolder(it.pick.key), op.value);
+        if (op.value.includes("/") && it.pick.raw !== null) {
+          far = Math.min(far, distanceOf(it.pick.raw, op.value));
+        }
         if (far < nearest) {
           nearest = far;
           place = it;
@@ -182,19 +185,18 @@ export function useSearchResultFocus(
       Array.from(scroller.querySelectorAll<HTMLElement>("[data-hit]"))
         .find((hit) => hit.dataset.hit === id)
         ?.querySelector<HTMLElement>(":is(.oh-row-open, .oh-row[tabindex])");
+    // The row the list marks as the open one: its id may be the matching letter, not the open one.
+    const currentRow = () =>
+      scroller.querySelector<HTMLElement>(".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])");
     const focused = scroller.ownerDocument.activeElement;
     // Focus already on a live result row (Tabbed there, or on a row action) stays put; only focus outside the
     // results is carried back.
     const inResult = scroller.contains(focused) && focused?.closest("[data-hit]") !== null;
     if (openId === null && before !== null && focused !== boxRef.current && !inResult) {
-      (
-        rowOf(before) ??
-        scroller.querySelector<HTMLElement>(".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])") ??
-        boxRef.current
-      )?.focus({ preventScroll: true });
+      (rowOf(before) ?? currentRow() ?? boxRef.current)?.focus({ preventScroll: true });
     } else if (openId !== null && beside) {
       if (focused === boxRef.current || (before !== null && focused === rowOf(before))) {
-        rowOf(openId)?.focus({ preventScroll: true });
+        (rowOf(openId) ?? currentRow())?.focus({ preventScroll: true });
       }
     }
   }, [openId, beside, scrollerRef, boxRef]);
@@ -382,9 +384,7 @@ export function SearchList({ route, plan }: PaneProps) {
       />
       <div
         className={asked ? "sr-scroll" : "sr-scroll sr-blank"}
-        ref={(el) => {
-          scrollerRef.current = el;
-        }}
+        ref={(el) => void (scrollerRef.current = el)}
         tabIndex={-1}
         onScroll={onScroll}
         onWheel={position.cancel}

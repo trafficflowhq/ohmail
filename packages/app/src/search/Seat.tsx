@@ -11,7 +11,12 @@ import { useQuickSearchFrom } from "../place-list/QuickFind.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSearchLive, type SearchBy, type SearchLiveOwn } from "@ohmail/app-logic/search";
+import {
+  useSearchLive,
+  type SearchBy,
+  type SearchFacetGroup,
+  type SearchLiveOwn,
+} from "@ohmail/app-logic/search";
 import { useActionIds } from "@ohmail/app-logic/action";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { displayTime, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
@@ -25,7 +30,7 @@ import { useRoomHolds } from "../frame/room.js";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { NONE } from "../host/index.js";
 import { useTagsPreference } from "../tags/preference.js";
-import { useText, useTimeZone } from "../text/index.js";
+import { useText, useTimeZone, type Text } from "../text/index.js";
 import { useCalendarMatches } from "../calendar/mail-search.js";
 import type { SearchBeside } from "./beside.js";
 import { blankOf } from "./blank.js";
@@ -111,6 +116,38 @@ function useOwn(): SearchLiveOwn {
   );
 }
 
+/**
+ * THE WORDS OF THE FOLDER PICKS, in one walk. A view key stands only where the inventory says the key IS the
+ * system folder; a personal folder of its own that happens to share the name keeps its own words. Where two
+ * picks' words come out equal, each wears its own path instead — the way folderPicks tells twin leaves apart.
+ * `t` is the rebuild key only: the words read the locale's own copy of the place names, so a new language has to
+ * rebuild them; it stands unread here. A key the inventory never offered falls back as before.
+ */
+function folderWords(facets: readonly SearchFacetGroup[] | undefined, t: Text): (key: string) => string {
+  void t;
+  const words = new Map<string, string>();
+  const paths = new Map<string, string>();
+  const counts = new Map<string, number>();
+  for (const item of facets?.find((group) => group.group === "folder")?.items ?? []) {
+    if (item.pick.group !== "folder") continue;
+    const { key, raw } = item.pick;
+    const word = !Object.hasOwn(PLACE_LABEL, key)
+      ? key
+      : raw !== null
+        ? placeLabel(raw)
+        : (PLACE_LABEL[key] ?? key);
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+    if (raw !== null) paths.set(key, raw);
+    words.set(key, word);
+  }
+  for (const [key, word] of words) {
+    const own = paths.get(key);
+    if (own !== undefined && (counts.get(word) ?? 0) > 1) words.set(key, own);
+  }
+  return (key: string) =>
+    words.get(key) ?? (Object.hasOwn(PLACE_LABEL, key) ? (PLACE_LABEL[key] ?? key) : key);
+}
+
 export function SearchSeat({ children }: { readonly children: ReactNode }): ReactNode {
   const { plan, commands, route } = useFrame();
   useSwitchEnded(route, true);
@@ -155,6 +192,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
   const move: ListMove = useStableCallback<ListMove>((message, destination) =>
     onMessageAction(`move:${destination}`, message, "letter"),
   );
+  const placeOfFolder = useMemo(() => folderWords(model.facets, t), [model.facets, t]);
   const beside: SearchBeside = useMemo(
     () => ({
       selection: { rows: surface, verbs },
@@ -173,16 +211,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
           if (presented === "INBOX" && m.folder === "ohmail/Screener") return placeLabel(m.folder);
           return placeLabel(presented ?? m.folder);
         },
-        /* A view key stands only where the inventory says the key IS the system folder; a personal folder of its
-           own that happens to share the name keeps its own words. */
-        placeOfFolder: (key) => {
-          if (!Object.hasOwn(PLACE_LABEL, key)) return key;
-          const pick = model.facets
-            ?.find((group) => group.group === "folder")
-            ?.items.find((item) => item.pick.group === "folder" && item.pick.key === key)?.pick;
-          if (pick?.group === "folder" && pick.raw != null) return placeLabel(pick.raw);
-          return PLACE_LABEL[key] ?? key;
-        },
+        placeOfFolder,
       },
       junk: junk ?? NONE,
       junkReadable,
@@ -194,7 +223,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
       marks: marksOf,
     }),
     [
-      model.facets,
+      placeOfFolder,
       now,
       placeOf,
       heldPlaces,

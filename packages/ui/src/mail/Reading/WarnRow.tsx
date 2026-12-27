@@ -7,7 +7,7 @@ import "./warn-row.css";
  * When the way on goes away while it still holds the keys (a refusal becoming a loading line), the keys land on
  * the reading scroller: the letter keeps the keyboard. Where the keys have moved on, nothing is touched.
  */
-const keepTheKeys: Ref<HTMLButtonElement> = (button) => {
+export const keepTheKeys: Ref<HTMLButtonElement> = (button) => {
   if (!button) return;
   return () => {
     if (button === button.ownerDocument.activeElement) {

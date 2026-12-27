@@ -28,8 +28,14 @@ export function pageEnd(
   // and CRLF as breaks too, so all three count once each. A CRLF whose LF lands past the bound
   // straddles it: end before the CR when there is room to move, else take the pair.
   const limit = start + size;
+  const floor = limit - Math.max(1, size >> 3);
   let at = start;
   let count = 0;
+  let prevStart = -1;
+  let prevEnd = -1;
+  // The end of the last pair of breaks seen: a break starting at the previous break's end, with
+  // the previous one at least floor deep.
+  let pairEnd = -1;
   while (count < lines && at < limit && at < text.length) {
     const ch = text.charCodeAt(at);
     if (ch === 13 && text.charCodeAt(at + 1) === 10 && at + 1 >= limit) {
@@ -37,38 +43,41 @@ export function pageEnd(
       count += 1;
       at += 2;
     } else if (ch === 13 || ch === 10) {
+      const adv = ch === 13 && text.charCodeAt(at + 1) === 10 ? 2 : 1;
+      // An empty line: ending the page after the pair keeps a heading on its own line with the
+      // text that follows it instead of stranding it on the previous page.
+      if (at === prevEnd && prevStart >= floor && prevStart > start) pairEnd = at + adv;
+      prevStart = at;
+      prevEnd = at + adv;
       count += 1;
-      at += ch === 13 && text.charCodeAt(at + 1) === 10 ? 2 : 1;
+      at += adv;
     } else {
       at += 1;
     }
   }
   if (count === lines) return at;
-  const hard = start + size;
-  if (hard >= text.length) return text.length;
-  const floor = hard - Math.max(1, size >> 3);
-  const para = text.lastIndexOf("\n\n", hard - 2);
-  if (para >= floor && para > start) return para + 2;
+  if (limit >= text.length) return text.length;
+  if (pairEnd >= floor && pairEnd > start) return pairEnd;
   // The single line break: the later of the last LF and the last CR — a complete CRLF ends after
   // its LF, and a bare CR is a break too (the forward scan above counts it), so a link that
   // follows a CR is not cut in half at the bound.
-  const brk = Math.max(text.lastIndexOf("\n", hard - 1), text.lastIndexOf("\r", hard - 1));
+  const brk = Math.max(text.lastIndexOf("\n", limit - 1), text.lastIndexOf("\r", limit - 1));
   if (brk >= floor && brk > start) return brk + 1;
   // The last whitespace, in the same class the plain link scanner excludes: a tab or a
   // nonbreaking space ends the page like a plain space, so the link after it stays whole.
   let space = -1;
-  for (let at = hard - 1; at >= floor && at > start && space < 0; at -= 1) {
+  for (let at = limit - 1; at >= floor && at > start && space < 0; at -= 1) {
     if (/\s/.test(text.slice(at, at + 1))) space = at;
   }
   if (space >= floor && space > start) return space + 1;
-  const before = text.charCodeAt(hard - 1);
-  const after = text.charCodeAt(hard);
+  const before = text.charCodeAt(limit - 1);
+  const after = text.charCodeAt(limit);
   // Never end between the halves of an emoji pair: give the high half back so the pair stays whole.
   // A page of size one that begins on the pair instead carries the whole pair, or it could not move.
   if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) {
-    return hard - 1 > start ? hard - 1 : hard + 1;
+    return limit - 1 > start ? limit - 1 : limit + 1;
   }
-  return hard;
+  return limit;
 }
 
 /** The ends of the first `pages` pages of `text` — the last one is `text.length` once it is all shown. */
