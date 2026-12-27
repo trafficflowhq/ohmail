@@ -264,9 +264,10 @@ export const sameName = (a: string, b: string): boolean => a === b || a.toUpperC
  * The first value of a property's parameter, or `null`.
  *
  * A CN on an ORGANIZER or ATTENDEE line skips a blank or bare one; a TZID skips a bare parameter or one
- * decoding to a single empty string, so a named zone that follows wins. The first match stays as the
- * answer when none of the skips leaves a better value. For TZID with one value and outer spaces or tabs
- * in the raw spelling, trims those outside characters before parsing, preserving spaces inside quotes.
+ * decoding to a single empty string, so a named zone that follows wins. A person's CN is one display
+ * string, so its values are joined at commas: an unquoted comma in a name cuts nothing. The first match
+ * stays as the answer when none of the skips leaves a better value. For TZID with one value and outer
+ * spaces or tabs in the raw spelling, trims those outside characters before parsing, preserving spaces inside quotes.
  */
 export function paramOf(p: Property, name: string): string | null {
   const isZone = sameName(name, "TZID");
@@ -283,6 +284,9 @@ export function paramOf(p: Property, name: string): string | null {
     ) {
       continue;
     }
+
+    // A CN is one display string: every value of it, decoded, joined as it was written between the commas.
+    if (namedCN) return param.values.join(",");
 
     // Padding: a single zone value with outer spaces or tabs in the raw spelling is trimmed and reparsed.
     if (isZone && param.values.length === 1 && !param.bare && param.raw.length > 0) {

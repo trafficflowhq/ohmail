@@ -138,6 +138,15 @@ function listenForDrag(
   };
 }
 
+/** The window losing its focus ends the drag where the finger stands: no drop, no destination chosen. */
+function listenForBlur(win: Window, dragging: () => boolean, end: () => void): () => void {
+  const blur = (): void => {
+    if (dragging()) end();
+  };
+  win.addEventListener("blur", blur);
+  return () => win.removeEventListener("blur", blur);
+}
+
 /**
  * A tap just after the drawer snaps open can have a touch end without a click.
  * Consume that tap before taking the scrim away, so no click reaches the row under it.
@@ -298,9 +307,11 @@ export function useRailGesture(
       event.stopPropagation();
     };
     const stop = listenForDrag(win, down, move, finish, click);
+    const stopBlur = listenForBlur(win, () => drag !== null, cancelSnap.current);
     return () => {
       reset();
       stop();
+      stopBlur();
     };
   }, [frame, panel, enabled]);
 

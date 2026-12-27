@@ -4,6 +4,7 @@
  * tab does not leave a stale day on screen.
  */
 import { useEffect, useState } from "react";
+import { watchClockRestore } from "@ohmail/app-logic/session/day-clock";
 import { documentHidden } from "@ohmail/app-logic/session/document-hidden";
 import type { WakeSignal } from "../host/index.js";
 
@@ -21,26 +22,18 @@ export function useNow(active = true, signal?: WakeSignal): number {
       setNow(stamp);
       next = setTimeout(tick, MINUTE_MS - (stamp % MINUTE_MS));
     };
-    const wake = (event: Event) => {
-      const ready =
-        event.type === "visibilitychange"
-          ? !documentHidden()
-          : event instanceof PageTransitionEvent && event.persisted;
-      if (ready) tick();
+    const stopRestore = watchClockRestore(tick);
+    const onReturn = () => {
+      if (!documentHidden()) tick();
     };
-    if (typeof self !== "undefined") {
-      self.addEventListener("pageshow", wake);
-      self.addEventListener("visibilitychange", wake);
-    }
+    if (typeof self !== "undefined") self.addEventListener("visibilitychange", onReturn);
     const unsubscribe = signal?.subscribe((why) => {
       if (why === "foreground") tick();
     });
     tick();
     return () => {
-      if (typeof self !== "undefined") {
-        self.removeEventListener("pageshow", wake);
-        self.removeEventListener("visibilitychange", wake);
-      }
+      stopRestore();
+      if (typeof self !== "undefined") self.removeEventListener("visibilitychange", onReturn);
       if (next !== undefined) clearTimeout(next);
       unsubscribe?.();
     };

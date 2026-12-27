@@ -14,6 +14,7 @@ import { quickSearchFromName, useQuickSearchFrom } from "../place-list/QuickFind
 import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
+import { pageModal } from "@ohmail/app-logic/session/modal-gate";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import {
   justFinished,
@@ -133,6 +134,15 @@ function fieldActions(model: SearchListModel, beside: SearchBeside, people: bool
     beside.people !== NONE &&
     peopleFor(op.value, beside.people()).length > 0;
   const typing = people ? parseOperators(model.query) : null;
+  const open = typing?.open ?? null;
+  const side = open !== null && (open.key === "from" || open.key === "to") ? open.key : null;
+  /* The open side's people, ranked once for this render — Enter takes the first of this very array, so a
+     second ranking under a clock that moved after the draw cannot pick a different one. */
+  let shownSide: AddressBookEntry[] | undefined;
+  const sideMatches = (): AddressBookEntry[] => {
+    if (side === null || model.person !== null || beside.people === NONE) return [];
+    return (shownSide ??= peopleFor(open!.value, beside.people()));
+  };
   const pickPerson = (p: AddressBookEntry, dir: "any" | "from" | "to") => {
     model.setPerson({ address: p.address, name: p.name === "" ? null : p.name, dir });
     /* An operator being typed leaves the field; words that meant the person leave with it. */
@@ -143,12 +153,7 @@ function fieldActions(model: SearchListModel, beside: SearchBeside, people: bool
      them); else it asks the question at once. True only after a person was picked, so the field can swallow the key
      and the registry never also runs its own Enter binding on the same press. */
   const enter = (): boolean => {
-    const open = typing?.open ?? null;
-    const side = open !== null && (open.key === "from" || open.key === "to") ? open.key : null;
-    const first =
-      side !== null && model.person === null && beside.people !== NONE
-        ? peopleFor(open!.value, beside.people())[0]
-        : undefined;
+    const first = side !== null ? sideMatches()[0] : undefined;
     if (side !== null && first !== undefined) {
       pickPerson(first, side);
       return true;
@@ -156,10 +161,10 @@ function fieldActions(model: SearchListModel, beside: SearchBeside, people: bool
     model.submit();
     return false;
   };
-  return { typed, pickPerson, enter, typing };
+  return { typed, pickPerson, enter, typing, sideMatches };
 }
 
-function useSearchResultFocus(
+export function useSearchResultFocus(
   openId: string | null,
   beside: boolean,
   scrollerRef: SearchListModel["scrollerRef"],
@@ -171,6 +176,8 @@ function useSearchResultFocus(
     previousOpen.current = openId;
     const scroller = scrollerRef.current;
     if (before === openId || !scroller) return;
+    /* A dialog on screen owns the focus: moving it to a row behind would land it outside the dialog. */
+    if (pageModal(scroller.ownerDocument) !== null) return;
     const rowOf = (id: string) =>
       Array.from(scroller.querySelectorAll<HTMLElement>("[data-hit]"))
         .find((hit) => hit.dataset.hit === id)
@@ -298,7 +305,7 @@ export function SearchList({ route, plan }: PaneProps) {
     if (el.scrollTop + el.clientHeight < el.scrollHeight - PAGE_AHEAD_PX) return;
     model.nearEnd();
   };
-  const { typed, pickPerson, enter, typing } = fieldActions(model, beside, people);
+  const { typed, pickPerson, enter, typing, sideMatches } = fieldActions(model, beside, people);
   const named = useNamed(model.person, beside.people);
   const said = saidOf(model, t, locale);
   const asked = model.text !== "" || model.narrowed;
@@ -310,6 +317,7 @@ export function SearchList({ route, plan }: PaneProps) {
         open={typing.open}
         words={typing.words}
         key={model.query}
+        sideMatches={sideMatches}
         onPick={pickPerson}
       />
     ) : null;

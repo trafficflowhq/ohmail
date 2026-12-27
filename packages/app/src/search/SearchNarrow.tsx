@@ -23,6 +23,7 @@ import {
 import { Button, Field, Menu, MenuItem, MenuNote, MenuRule, Seg } from "@ohmail/ui/base";
 import { DayField } from "../calendar/DayField.js";
 import { useFrame } from "../frame/commands.js";
+import { DialogChoices } from "../frame/DialogChoices.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
@@ -192,9 +193,11 @@ function PeopleMenu({
           onChange={setQuery}
           onEnter={() => exact && choose(exact)}
         />
-        <div
+        <DialogChoices
           className="sr-person-list"
           onFocus={(event) => event.target.scrollIntoView?.({ block: "nearest" })}
+          label={word}
+          populated={!!exact || listed.length > 0}
         >
           {exact && !listed.some((p) => p.address === address) ? (
             <MenuItem stacked onPress={() => choose(exact)}>
@@ -224,7 +227,7 @@ function PeopleMenu({
                   : t("nobody")}
             </MenuNote>
           ) : null}
-        </div>
+        </DialogChoices>
       </Menu>
     </>
   );
@@ -288,17 +291,19 @@ function DateMenu({
         portal
         fit="beside"
       >
-        {DATE_WINDOWS.map(([w]) => (
-          <MenuItem
-            key={w}
-            onPress={() => {
-              close();
-              pick(datesOf(w, now()));
-            }}
-          >
-            {t(DATE_WORDS[w])}
-          </MenuItem>
-        ))}
+        <DialogChoices label={word}>
+          {DATE_WINDOWS.map(([w]) => (
+            <MenuItem
+              key={w}
+              onPress={() => {
+                close();
+                pick(datesOf(w, now()));
+              }}
+            >
+              {t(DATE_WORDS[w])}
+            </MenuItem>
+          ))}
+        </DialogChoices>
         <MenuRule />
         {(
           [
@@ -317,9 +322,11 @@ function DateMenu({
             clear={{ label: tShared("clear"), onPress: () => set(null) }}
           />
         ))}
-        <MenuItem disabled={!from && !to} onPress={apply}>
-          {t("apply")}
-        </MenuItem>
+        <DialogChoices label={t("apply")}>
+          <MenuItem disabled={!from && !to} onPress={apply}>
+            {t("apply")}
+          </MenuItem>
+        </DialogChoices>
       </Menu>
     </>
   );

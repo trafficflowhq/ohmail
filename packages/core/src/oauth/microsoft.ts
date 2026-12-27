@@ -290,9 +290,9 @@ export interface AuthorizeUrlParams {
   state: string;
   codeChallenge: string;
   /**
-   * The address to preselect at the consent screen. A CONVENIENCE and never a constraint: the
-   * mailbox this ceremony ends up writing is decided by the `id_token` claim, so a user who ignores
-   * the hint and signs in as somebody else gets that other mailbox, not this one silently repointed.
+   * The address to preselect at the consent screen. A CONVENIENCE and never a constraint here: who
+   * signed in is said by the `id_token` claim alone, and the caller refuses one that is not the
+   * mailbox a sign-in was started for.
    */
   loginHint?: string;
 }

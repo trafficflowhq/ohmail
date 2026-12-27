@@ -1,8 +1,12 @@
 import { externalTargetOf, mailtoTargetOf, proseDestination } from "@ohmail/app-logic/session/open-external";
 
-/** One or two closing marks at the end of the text before a prose URL, reversed back to the opener order. */
+/**
+ * One or two closing marks at the end of the text before a prose URL, reversed back to the opener order.
+ * The marks must follow whitespace or an opening punctuation character (a bracket or brace that may open
+ * the prose), so a URL after plain letters keeps its trailing marks.
+ */
 function closingInlineMark(before: string): string | null {
-  const marks = /(?:^|\s)((?:\*\*|`){1,2})$/.exec(before)?.[1];
+  const marks = /(?:^|[\s\p{Ps}])((?:\*\*|`){1,2})$/u.exec(before)?.[1];
   // Repeated identical marks (four stars or two backticks) are no paired opener.
   if (marks === undefined || marks === "****" || marks === "``") return null;
   return marks.split("").reverse().join("");

@@ -28,6 +28,7 @@ import { calendarPublisher, snapshotFromMirror, type calendarRecordClearer, type
 import type { readHostedUser } from "./hosted-settings";
 import { PhoneNotices, storedWidgetChoices } from "./notices";
 import { usePhoneCalendarDevice } from "./calendar-device";
+import { deviceZone } from "./device-zone";
 import { PhoneLanguage, type PhoneLanguageDoor } from "./phone-language";
 
 const themeStorage = localStorageDoor("theme");
@@ -133,7 +134,16 @@ export function PhonePage({ host: initialHost, readAccount, readDrafting, langua
   const previewRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.readCalendarPreview ?? zero);
   const calendarOnly = host.capabilities.products === "calendar";
   const calendarDevice = usePhoneCalendarDevice(calendarOnly ? host.session.scope : null);
-  const zone = calendarDevice.settings.zone ?? timeZone;
+  const wake = host.signals.wake;
+  const [systemZone, setSystemZone] = useState(timeZone);
+  useEffect(() => {
+    if (wake === NONE) return;
+    // A wake brings the page back after travel: the device's own zone is the one the clock needs.
+    return wake.subscribe((why) => {
+      if (why === "foreground") setSystemZone(deviceZone());
+    });
+  }, [wake]);
+  const zone = calendarDevice.settings.zone ?? systemZone;
   const [status, setStatus] = useState<SyncStatus>(SYNC_BOOTSTRAPPING);
   const synced = !status.bootstrapping && status.failures === 0;
   const [pageReady, setPageReady] = useState(false);

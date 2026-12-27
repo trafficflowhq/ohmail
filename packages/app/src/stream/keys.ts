@@ -11,14 +11,7 @@ import { isTypingTarget } from "@ohmail/app-logic/keys";
 import { modalIsOpen, pageModal } from "@ohmail/app-logic/session/modal-gate";
 import type { StagedCursor } from "@ohmail/app-logic/ohbox";
 import type { StreamModel } from "@ohmail/app-logic/streams";
-
-/** The keys that step the stream, and which way. */
-const STEPS: ReadonlyMap<string, 1 | -1> = new Map([
-  ["j", 1],
-  ["ArrowDown", 1],
-  ["k", -1],
-  ["ArrowUp", -1],
-]);
+import { walkKey } from "../ohbox/staging.js";
 
 /**
  * The item a step goes to: the next or the previous one of the stream, from the row shown ahead of the stream (`ahead`),
@@ -43,27 +36,18 @@ export function useStreamKeys(
     const win = root?.ownerDocument.defaultView;
     if (!on || !win) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (
-        e.defaultPrevented ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        e.shiftKey ||
-        isTypingTarget(e.target)
-      ) {
-        return;
-      }
-      // Caps Lock or Shift-less capitals: a character key is read in lowercase, named keys as they are.
-      const by = STEPS.get(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-      if (by === undefined) return;
+      if (e.defaultPrevented || isTypingTarget(e.target)) return;
       // A dialog over the stream owns the key: read the gate at every step, not at render.
       if (modalIsOpen() || pageModal(win.document)) return;
+      // One shared reading: composing keys and modified ones are not steps, so nothing of the stream acts.
+      const step = walkKey(e);
+      if (step !== 1 && step !== -1) return;
       const row =
         e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".fr-list .oh-row[data-id]") : null;
-      const to = stepOf(latest.current, by, staged?.read() ?? row?.dataset.id ?? null);
+      const to = stepOf(latest.current, step, staged?.read() ?? row?.dataset.id ?? null);
       if (to === null) return;
       e.preventDefault();
-      if (staged) staged.stage(to, () => latest.current.stepTo(to), by);
+      if (staged) staged.stage(to, () => latest.current.stepTo(to), step);
       else latest.current.stepTo(to);
     };
     win.addEventListener("keydown", onKey);

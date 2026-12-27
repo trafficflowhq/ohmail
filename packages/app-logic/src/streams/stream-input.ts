@@ -13,8 +13,9 @@ function jumpsToAnEnd(e: KeyboardEvent): boolean {
 /**
  * What one key event asks of a stream: an end jump, a page hand, or nothing.
  * Nothing also for an input method's key (composing, its key code), a typing or writing
- * target, and Space on a button (its press, not a scroll gesture). Ctrl, Meta or Alt with
- * Space or a page key is the browser's own shortcut, not a hand on the stream.
+ * target, and Space on a button or a disclosure's summary (their press or opening, not a scroll
+ * gesture). Ctrl, Meta or Alt with Space or a page key is the browser's own shortcut, not a hand
+ * on the stream.
  */
 export function streamKeyIntent(e: KeyboardEvent): "end" | "page" | null {
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return null;
@@ -25,7 +26,7 @@ export function streamKeyIntent(e: KeyboardEvent): "end" | "page" | null {
     )
   )
     return null;
-  if (e.key === " " && (e.target as Element | null)?.closest?.("button")) return null;
+  if (e.key === " " && (e.target as Element | null)?.closest?.("button, details > summary")) return null;
   if (jumpsToAnEnd(e)) return "end";
   if (!HAND_KEYS.has(e.key)) return null;
   return e.ctrlKey || e.metaKey || e.altKey ? null : "page";

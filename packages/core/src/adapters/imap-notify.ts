@@ -136,7 +136,7 @@ export class FolderChangeGate {
     if (this.closed) return;
     const event = this.o.onEvent ?? (() => {});
     event("notice");
-    const before = this.remember(notice);
+    const { before, recreated } = this.remember(notice);
     if (this.o.ignore(notice.path)) return event("ignored");
     // Dovecot restates folders that did not move (every folder, once, after the first change).
     if (before !== undefined && stated(notice).every((field) => before[field] === notice[field])) return event("same");
@@ -146,7 +146,7 @@ export class FolderChangeGate {
         || notice.messages > before.messages)) {
       return event("arrival");
     }
-    if (this.o.ownWrite(notice.path, this.now())) return event("echo");
+    if (!recreated && this.o.ownWrite(notice.path, this.now())) return event("echo");
     event("change");
     this.pending = true;
     if (this.timer === undefined) this.arm(this.debounceMs);
@@ -158,12 +158,13 @@ export class FolderChangeGate {
     this.timer = undefined;
   }
 
-  private remember(notice: FolderStatusNotice): FolderStatusNotice | undefined {
+  private remember(notice: FolderStatusNotice): { before: FolderStatusNotice | undefined; recreated: boolean } {
     const key = folderKey(notice.path);
     const previous = this.known.get(key);
     const reported = epochOf(notice.uidValidity);
     // A recreated folder starts over. Even a larger UIDNEXT need not be an arrival.
-    const before = epochVerdict(epochOf(previous?.uidValidity), reported) === "stale" ? undefined : previous;
+    const recreated = epochVerdict(epochOf(previous?.uidValidity), reported) === "stale";
+    const before = recreated ? undefined : previous;
     const merged: FolderStatusNotice = {
       ...before, path: notice.path,
       ...(notice.messages !== undefined ? { messages: notice.messages } : {}),
@@ -172,7 +173,7 @@ export class FolderChangeGate {
       ...(notice.highestModseq !== undefined ? { highestModseq: notice.highestModseq } : {}),
     };
     this.known.set(key, merged);
-    return before;
+    return { before, recreated };
   }
 
   private arm(ms: number): void {

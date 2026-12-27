@@ -2697,14 +2697,9 @@ export const mailboxes = {
    * BEGIN the Microsoft consent ceremony. Returns the URL to navigate to at TOP LEVEL. It is a URL and not a redirect
    * this call follows, and that is not a style choice: a `fetch` cannot follow a cross-origin redirect AND change the
    * document, and Microsoft's consent screen sets `X-Frame-Options`, so an iframe is impossible and a popup is
-   * blocked in the common case. The caller does `window.location.assign(authorizeUrl)`. `mailboxId` is optional and
-   * buys ONE thing: a `login_hint`, so somebody reconnecting an expired mailbox is offered the right Microsoft
-   * account first.
-   */
-
-  /**
-   * It does NOT decide which mailbox row the ceremony writes — the address in Microsoft's `id_token` does — so a
-   * person who ignores the hint and signs in as somebody else gets that other mailbox rather than this row repointed.
+   * blocked in the common case. The caller does `window.location.assign(authorizeUrl)`. `mailboxId` is a
+   * reconnect's: the right Microsoft account is offered first, and the sign-in is for that mailbox alone. The address
+   * in Microsoft's `id_token` says who signed in, and one that is not this mailbox's is refused with nothing changed.
    * 503 `oauth_unconfigured` is a first-class answer: the deployment has not finished setting the Entra application
    * up. The caller renders the server's sentence, as everywhere else.
    */

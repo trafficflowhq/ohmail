@@ -47,9 +47,10 @@ export function SearchResults({
   const t = useText("search");
   const squareRoom = useSquaresRoom(model.scrollerRef);
   const exactCount = model.similarFrom ?? model.length;
-  const item = (hit: SearchHit, i: number, similar: boolean, placed: boolean): ReactNode => {
+  const item = (hit: SearchHit, i: number, similar: boolean, placed: boolean, rank?: number): ReactNode => {
     const conversation = searchConversationKeyOf(hit.message);
     const open = openId !== null && (hit.message.id === openId || conversation === model.openKey);
+    const fallback = placed ? model.setSize : i < exactCount ? exactCount : model.length - exactCount;
     return (
       <div
         key={conversation}
@@ -57,8 +58,8 @@ export function SearchResults({
         className="sr-hit"
         data-hit={hit.message.id}
         data-index={i}
-        aria-setsize={placed ? model.setSize : i < exactCount ? exactCount : model.length - exactCount}
-        aria-posinset={placed || i < exactCount ? i + 1 : i + 1 - exactCount}
+        aria-setsize={rank === undefined ? fallback : model.found}
+        aria-posinset={rank ?? (placed || i < exactCount ? i + 1 : i + 1 - exactCount)}
         aria-current={(openId === null ? i === model.cursor : open) ? "true" : undefined}
         data-similar={similar ? "hit" : undefined}
       >
@@ -117,7 +118,7 @@ export function SearchResults({
         );
       else {
         hot ||= s.hit.message.unread;
-        slots.push(item(s.hit, i, model.similar, true));
+        slots.push(item(s.hit, i, model.similar, true, s.spokenRank));
       }
     }
     return rooms(group(slots, model.similar, hot, true, true));

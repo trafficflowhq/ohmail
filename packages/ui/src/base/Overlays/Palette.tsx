@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "re
 import type { IconName } from "../../icons/Icon.js";
 import { Empty } from "../Feedback/Empty.js";
 import { KeyHint } from "../Primitives/KeyHint.js";
+import { consumeFirstPress, isComposingKey } from "./composing-key.js";
 import "./menu.css";
 import { Overlay } from "./Overlay.js";
 import "./palette.css";
@@ -92,7 +93,7 @@ export function Palette(props: PaletteProps) {
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     /* Mid-composition the browser owns the key: leave it alone, no preventDefault. */
-    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return true;
+    if (isComposingKey(e.nativeEvent)) return true;
     if (onKey?.(e)) return true;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       /* Shifted, the arrows extend the selection in the line: leave them to the browser. */
@@ -103,7 +104,7 @@ export function Palette(props: PaletteProps) {
       return true;
     }
     if (e.key !== "Enter") return false;
-    e.preventDefault();
+    if (!consumeFirstPress(e)) return true;
     const command = commands[at];
     if (command && !command.disabled) onRun(command.id);
     return true;

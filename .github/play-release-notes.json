@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "The calendar keeps its last day, its room and its hour across clock changes.\nA meeting declined by mail rings no reminder.\nThe keyboard stays where it was when something on screen goes away.\nMany small corrections for lists, letters and search."
+    "text": "A mailbox whose password is refused is told to you by mail.\nSigning in to Outlook again keeps to the mailbox you chose.\nReminders ring on time after the device has slept.\nMany small corrections for the calendar, addresses and search."
   },
   {
     "language": "de-DE",
-    "text": "Der Kalender behält seinen letzten Tag, den Raum und die Stunde über die Zeitumstellung.\nEin per E-Mail abgesagter Termin erinnert nicht mehr.\nDie Tastatur bleibt an ihrem Platz, wenn etwas vom Bildschirm verschwindet.\nViele kleine Korrekturen für Listen, Briefe und Suche."
+    "text": "Wird das Passwort eines Postfachs abgelehnt, sagt ohmail es dir per E-Mail.\nEine neue Outlook-Anmeldung bleibt bei dem Postfach, das du gewählt hast.\nErinnerungen kommen pünktlich, auch wenn das Gerät geschlafen hat.\nViele kleine Korrekturen für Kalender, Adressen und Suche."
   }
 ]

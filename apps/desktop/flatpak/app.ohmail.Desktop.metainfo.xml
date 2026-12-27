@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.33" date="2026-12-27">
+      <description>
+        <ul>
+          <li>The mail about a refused mailbox is on</li>
+          <li>The last day away starts with tomorrow at night too</li>
+          <li>Signing in to Outlook again changes the mailbox you chose, or nothing</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.32" date="2026-12-27">
       <description>
         <ul>
@@ -112,15 +121,6 @@
           <li>Short tooltips and one calm list</li>
           <li>The phone uses its room, and choices look alike</li>
           <li>Trash can stand in the sidebar</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.28" date="2026-12-26">
-      <description>
-        <ul>
-          <li>The calendar is right on special days</li>
-          <li>Letters from unusual mail programs are read whole</li>
-          <li>Search goes on where it stopped</li>
         </ul>
       </description>
     </release>

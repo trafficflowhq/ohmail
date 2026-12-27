@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
+import { consumeFirstPress } from "../Overlays/composing-key.js";
 import "./radio-lines.css";
 import { Tag } from "./Tag.js";
 
@@ -53,9 +54,8 @@ export function RadioLines<V extends string>({
     if (e.key === "Enter") {
       const form = e.currentTarget.closest("form");
       if (form === null || e.defaultPrevented) return;
-      e.preventDefault();
       // A held Enter repeats; only its first press submits, and the radio must not click again.
-      if (e.repeat) return;
+      if (!consumeFirstPress(e)) return;
       const controls = form.ownerDocument.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
         'button, input[type="submit"], input[type="image"]',
       );

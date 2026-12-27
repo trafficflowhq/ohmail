@@ -21,6 +21,20 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.33] — 2026-12-27
+
+### The mail about a refused mailbox is on
+
+ohmail Cloud now sends the mail that tells you when a mail provider refuses the sign-in to one of your mailboxes. Only refusals that began on 27 December 2026 (UTC) or later are mailed.
+
+### The last day away starts with tomorrow at night too
+
+Between midnight and the morning, the earliest last day of an away reply was today. It is tomorrow again, as by day.
+
+### Signing in to Outlook again changes the mailbox you chose, or nothing
+
+Signing in with Microsoft again for a mailbox now changes that mailbox alone. If another Microsoft account answers, the mailbox was removed meanwhile, or you signed in to ohmail again in between, nothing is changed and ohmail says why. Before, another account's answer was connected as a second mailbox. A mailbox that was typed in by hand and now signs in with Microsoft or Google can also be signed in again from its own form.
+
 ## [2.2.32] — 2026-12-27
 
 ### A mail server without encryption asks for your permission when you open its form
@@ -26092,7 +26106,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.32...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.33...HEAD
+[2.2.33]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.33
 [2.2.32]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.32
 [2.2.31]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.31
 [2.2.30]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.30

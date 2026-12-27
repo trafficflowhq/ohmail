@@ -6,6 +6,7 @@ import type { CalendarInvitee } from "@ohmail/wire";
 import { Avatar, Field, Menu, MenuItem } from "@ohmail/ui/base";
 import type { EventFormProps, EventFormRow } from "@ohmail/ui/calendar";
 import { useFrame } from "../frame/commands.js";
+import { DialogChoices } from "../frame/DialogChoices.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { draftCallLink, type EventDraft } from "./event-draft.js";
@@ -277,28 +278,32 @@ function InviteePicker({
       <div className="cal-invitee-search">
         <Field ref={input} label={label} placeholder={label} value={typed} onChange={type} bare />
       </div>
-      {found.map((person) => (
-        <MenuItem
-          key={person.address}
-          leading={<Avatar name={person.name} address={person.address} size="s" />}
-          note={
-            person.name && person.name.toLowerCase() !== person.address.toLowerCase()
-              ? person.address
-              : undefined
-          }
-          onPress={() => add(person)}
-        >
-          {person.name || person.address}
-        </MenuItem>
-      ))}
-      {offered && (
-        <MenuItem
-          leading={<Avatar name={offered.name ?? ""} address={offered.address} size="s" />}
-          note={offered.name ? offered.address : undefined}
-          onPress={() => add(offered)}
-        >
-          {offered.name || offered.address}
-        </MenuItem>
+      {(found.length > 0 || offered) && (
+        <DialogChoices label={t("edit.addInvitees")}>
+          {found.map((person) => (
+            <MenuItem
+              key={person.address}
+              leading={<Avatar name={person.name} address={person.address} size="s" />}
+              note={
+                person.name && person.name.toLowerCase() !== person.address.toLowerCase()
+                  ? person.address
+                  : undefined
+              }
+              onPress={() => add(person)}
+            >
+              {person.name || person.address}
+            </MenuItem>
+          ))}
+          {offered && (
+            <MenuItem
+              leading={<Avatar name={offered.name ?? ""} address={offered.address} size="s" />}
+              note={offered.name ? offered.address : undefined}
+              onPress={() => add(offered)}
+            >
+              {offered.name || offered.address}
+            </MenuItem>
+          )}
+        </DialogChoices>
       )}
       {found.length === 0 && !offered && <p className="oh-menu-note">{t("edit.noInviteesFound")}</p>}
     </Menu>

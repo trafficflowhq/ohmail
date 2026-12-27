@@ -193,7 +193,8 @@ async function pinSelected(): Promise<string> {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  // By day: before the morning's hour the choice "Tomorrow" reads "This morning".
+  vi.useFakeTimers({ now: new Date().setHours(11, 0, 0, 0) });
   setViewport();
   window.location.hash = "#/ohbox";
   heardHash = "";

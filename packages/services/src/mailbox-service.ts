@@ -2083,6 +2083,8 @@ export class MailboxService {
         await tx.update(mailboxes).set({
           status: "connected",
           authKind: "oauth",
+          // Whose sign-in it is from now on: one typed in by hand before could not be signed in again from its form.
+          provider: input.provider,
           ...(input.displayName !== undefined ? { displayName: input.displayName, senderNameDecidedAt: ctx.now() } : {}),
           errorCode: null, errorDetail: null, failedAt: null, retryCount: 0, retryAfter: null,
           ...(row.syncBlockedReason === "organizer_folders_unavailable" || row.organizerFolderBlockSince !== null

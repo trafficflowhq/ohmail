@@ -168,7 +168,7 @@ function clockMinute({ hour, minute, suffix }: Clock): number {
   return (suffix === "am" || suffix === "pm" ? (hour % 12) + (suffix === "pm" ? 12 : 0) : hour) * 60 + minute;
 }
 
-function clockAt(words: Word[], at: number): Part<ClockPart> | undefined {
+function clockAt(words: Word[], at: number, today: string): Part<ClockPart> | undefined {
   const prefix = keyAt(words, at);
   const headed = /^(?:at|um|from|von)$/.test(prefix);
   const i = at + Number(headed);
@@ -176,7 +176,11 @@ function clockAt(words: Word[], at: number): Part<ClockPart> | undefined {
   if (["noon", "mittags"].includes(word)) return found(1 + Number(headed), { from: 720 });
   const compact = word.split(/[-–—]/);
   const suffixAt = keyAt(words, i + 1);
-  const standalone = clockWord(suffixAt) ? suffixAt : "";
+  let standalone = clockWord(suffixAt) ? suffixAt : "";
+  // "am Freitag" is a date prefix when the last time token only reads as a 24-hour clock.
+  const last = compact.at(-1)!;
+  if (standalone === "am" && dateAt(words, i + 1, today) && clock(last)?.explicit && !clock(last, "am"))
+    standalone = "";
   if (compact.length === 2) {
     const end = clock(compact[1]!, standalone);
     const start = clock(compact[0]!);
@@ -289,7 +293,7 @@ export function readQuickEntry(
       i += day.size - 1;
       continue;
     }
-    const when = time === undefined ? clockAt(words, i) : undefined;
+    const when = time === undefined ? clockAt(words, i, today) : undefined;
     if (when) {
       time = when.value;
       claim(i, when.size);

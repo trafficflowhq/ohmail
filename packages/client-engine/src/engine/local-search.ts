@@ -47,21 +47,21 @@ export abstract class EngineLocalSearch extends EngineBodies {
    * costs the messages that actually moved ({@link SearchIndex.refresh}), which on an ordinary
    * drain is a page of mail and usually none at all.
    */
-  private waitingForText = false;
-  private searchDeadline = 0;
+  private restoreWait: "idle" | "waiting" | "elapsed" = "idle";
 
   protected searchIndex(): SearchIndex | null {
     if (this.restoringBodies) {
-      if (!this.waitingForText) {
-        this.waitingForText = true;
-        this.searchDeadline = Date.now() + 2000;
+      if (this.restoreWait === "idle") {
+        this.restoreWait = "waiting";
         const cancel = this.scheduleBurstNotify(2000, () => {
+          // The wake happened: the wait is over whatever the clock then reads.
+          this.restoreWait = "elapsed";
           this.searchIndexRev++;
           this.notify();
         });
         void this.restoringBodies.then(cancel);
       }
-      if (Date.now() < this.searchDeadline) return null;
+      if (this.restoreWait === "waiting") return null;
     }
     const cache = this.searchCache;
     const version = this.readerView.version();
