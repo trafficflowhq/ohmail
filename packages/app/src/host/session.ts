@@ -27,6 +27,12 @@ export interface HostSession {
    * again, keyed by the scope; today's views read it once, as they mount, and keep it.
    */
   readonly scope: string | null;
+  /**
+   * The confirmed account behind {@link scope}, on a host whose scope is no account id: the desktop's names the mailbox
+   * it mounts, the phone's its pairing. Null until the session has answered for this scope, once it is refused, and
+   * where the scope is the account id itself.
+   */
+  readonly scopeAccount: string | null;
   /** The account ID carried by this host's mirror rows where the storage scope names a different record. */
   readonly mirrorAccount: string | null;
   /**
@@ -56,4 +62,12 @@ export interface HostSession {
 export function confirmedAccountForScope({ engine, session }: Pick<HostContract, "engine" | "session">): string | null {
   const owner = mirrorOwnerOf(engine) ?? session.scope;
   return session.account === owner ? owner : null;
+}
+
+/**
+ * The account whose own facts (its name, its devices, its second factor) this window may show, or null. Never compared
+ * with {@link HostSession.mirrorAccount}: a desktop's copy carries an account id of its own, made on that computer.
+ */
+export function accountInView(host: Pick<HostContract, "engine" | "session">): string | null {
+  return confirmedAccountForScope(host) ?? host.session.scopeAccount;
 }

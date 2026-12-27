@@ -22,7 +22,7 @@ export type { FeatureEntry, FeatureName, HostFeatures, ReaderEntry } from "./fea
 export { panesOf } from "./panes.js";
 export type { ListedPanes } from "./panes.js";
 export type { FirstPageRead, HostReads } from "./reads.js";
-export { confirmedAccountForScope } from "./session.js";
+export { accountInView, confirmedAccountForScope } from "./session.js";
 export type { HostSession, SessionAnswer } from "./session.js";
 export type {
   BackSignal,

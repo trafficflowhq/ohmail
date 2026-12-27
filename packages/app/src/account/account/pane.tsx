@@ -15,7 +15,7 @@
  */
 import type { ReactNode } from "react";
 import { useFrame } from "../../frame/index.js";
-import { confirmedAccountForScope } from "../../host/session.js";
+import { accountInView } from "../../host/session.js";
 import { NONE, type HostCapabilities, type HostContract, type None } from "../../host/index.js";
 import type { PaneSheet, SettingsPane } from "../../settings/contract.js";
 import { PANE_FACTS, paneOf } from "../../settings/facts.js";
@@ -110,10 +110,7 @@ function InBrowser({ parts }: { readonly parts: BrowserParts }): ReactNode {
 export function accountPane(parts: AccountPaneParts): SettingsPane {
   function useSummary() {
     const { host } = useFrame();
-    const { account, mirrorAccount } = host.session;
-    // A desktop's scope names its mailbox; its mirror names the account the confirmed session is for.
-    const own = confirmedAccountForScope(host) !== null || (account !== null && mirrorAccount === account);
-    return own && host.session.accountAddress
+    return accountInView(host) !== null && host.session.accountAddress
       ? host.session.accountDisplayName
         ? { value: host.session.accountDisplayName, detail: host.session.accountAddress }
         : { value: host.session.accountAddress }

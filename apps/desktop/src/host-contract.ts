@@ -111,6 +111,7 @@ export function desktopHost(engine: Engine, facts: DesktopFacts, has: DesktopSup
       confirmed: NONE,
       state: !cloud ? NONE : facts.sessionRefused ? "refused" : "live",
       scope: facts.scope,
+      scopeAccount: confirmed ? facts.account : null,
       mirrorAccount: status.accountId ?? null,
       account: facts.account,
       accountAddress: confirmed ? facts.accountAddress ?? null : null,

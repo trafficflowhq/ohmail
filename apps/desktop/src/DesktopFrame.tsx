@@ -15,7 +15,7 @@ import {
   BrowserFoldersPane, BrowserNotificationsPane, BrowserRulesPane, BrowserSignaturesPane, BrowserTagsPane,
   useScreenerLearningSettings, useScreenerWindowSetting, useSuggestionSettings, useUnsubscribeSetting,
 } from "@ohmail/app/settings/browser";
-import { useDeviceLine, usePlanLine, SessionFactors, type DeviceLabel, type FactorFacts, type PlanFacts, type PaneBodyProps } from "@ohmail/app/settings";
+import { useDeviceLine, usePlanLine, useStandingRead, SessionFactors, type DeviceLabel, type FactorFacts, type PlanFacts, type PaneBodyProps } from "@ohmail/app/settings";
 import { ScreenerPane, useFiledLetters } from "@ohmail/app/settings/screener";
 import { calendarNoticeFragment, fragmentOf, SearchIndexProgress, useFrame, useStandingNotice, type AccountStanding, type FrameNotice } from "@ohmail/app/frame";
 import { type WayOutDoor, type WayOutSection } from "@ohmail/app/account/way-out";
@@ -32,7 +32,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { liveMailboxes } from "@ohmail/app-logic/mail-state/mail-state";
 import { useWriting } from "@ohmail/app/write";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { autoFiledVia, screeningVia, seedReviewVia, connectWireOver, NONE, type FeatureEntry, type HostConnectionState, type HostDevice, type Signal } from "@ohmail/app/host";
+import { accountInView, autoFiledVia, screeningVia, seedReviewVia, connectWireOver, NONE, type FeatureEntry, type HostConnectionState, type HostDevice, type Signal } from "@ohmail/app/host";
 import {
   BrowserHelpContactPane, browserMailParts, browserOpenLink, browserReaderVia, MAILBOXES_NOTICES, MailFrame, useBrowserMail,
 } from "../../webapp/app/shell/browser-mail";
@@ -257,21 +257,18 @@ function useDesktopBillingSummary() {
 }
 function useDesktopDevicesSummary() {
   const { host, route } = useFrame();
-  const { account, mirrorAccount, scope, state } = host.session;
+  const { scope, state } = host.session;
   const local = host.capabilities.pairing === "hostMode";
   const open = local && route.sub === "devices";
-  const owner = local ? scope : state === "live" && account === mirrorAccount ? account : null;
+  const owner = local ? scope : state === "live" ? accountInView(host) : null;
   const [seen, setSeen] = useState<{owner: string; items: DeviceLabel[]} | null>(null);
-  useEffect(() => {
-    if (!owner || open) return;
-    let current = true;
-    void bridgeFetch("/devices").then(async response => {
-      if (!response.ok) return;
-      const { items } = await response.json();
-      if (current && Array.isArray(items)) setSeen({owner, items});
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [owner, open]);
+  useStandingRead(open ? null : owner, async (account) => {
+    const response = await bridgeFetch("/devices");
+    if (!response.ok) throw new Error("devices unread");
+    const { items } = await response.json();
+    if (!Array.isArray(items)) throw new Error("devices unread");
+    return () => setSeen({ owner: account, items });
+  });
   return useDeviceLine(seen && seen.owner === owner ? seen.items : null);
 }
 
@@ -709,7 +706,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
       <DesktopMailboxContext.Provider value={mailboxPane}>
       <DesktopAiCreditsContext.Provider value={p.aiCredits}>
       <DesktopPlanContext.Provider value={{ ...p.planFacts, state: p.lifecycleState ?? undefined }}>
-      <SessionFactors.Provider value={hostedAccount && !p.sessionRefused && p.account && p.account === status.accountId ? p.factors : undefined}>
+      <SessionFactors.Provider value={accountInView(host) === null ? undefined : p.factors}>
         <SearchIndexProgress.Provider value={status.mode === "local" ? readIndexProgress : null}>
           <MailFrame host={host} reserve={reserveDesktopWindow} close={closeSecondaryWindow} title={titleSecondaryWindow} focusComposer={focusSecondaryComposer} />
         </SearchIndexProgress.Provider>

@@ -57,11 +57,12 @@ describe("a watch refresh that overlaps the first read", () => {
     const { hook, answers, readSessions, pull } = mounted();
     expect(readSessions).toHaveBeenCalledTimes(1);
     pull();
-    expect(readSessions).toHaveBeenCalledTimes(2);
+    expect(readSessions).toHaveBeenCalledTimes(1);
     await act(async () => {
       answers[0].settle([{ kind: "ios" }]);
       await answers[0].promise;
     });
+    await vi.waitFor(() => expect(readSessions).toHaveBeenCalledTimes(2));
     await act(async () => {
       answers[1].settle([{ kind: "ios" }, { kind: "android" }]);
       await answers[1].promise;
