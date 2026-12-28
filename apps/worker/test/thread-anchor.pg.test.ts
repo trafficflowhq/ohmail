@@ -1798,6 +1798,32 @@ it("agrees with the full hub guard at every citation seek on the server", async 
   await checkCitationWindow(owned.db);
 });
 
+it("reads the recent headers from a slow disk without outlasting the statement limit", async () => {
+  const s = await split();
+  const { db, accountId } = s;
+  await db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  const filler = await s.thread(id());
+  await db.execute(sql`with recent as (
+    insert into messages(account_id, mailbox_id, thread_id, date, body_hash, dedup_key)
+    select ${accountId}, ${s.mailboxId}, ${filler}, now(), g::text, g::text from generate_series(1,2000) g
+    returning account_id, id
+  ) insert into message_bodies(account_id, message_id, headers) select account_id, id, '{}' from recent`);
+  await db.insert(passProgress).values(
+    { accountId, subjectId: accountId, job: "thread_anchors", cursor: JSON.stringify({ pending: [s.middle], scanned: true }) },
+  );
+  const steps: string[] = [];
+  await db.transaction(async tx => {
+    await tx.execute(sql`create temporary view message_bodies as
+      select account_id, message_id, case when pg_sleep(0.0015)::text = '' then b.headers end as headers from public.message_bodies b`);
+    await repairThreadAnchors(tx, accountId, undefined, undefined, step => steps.push(step), "slice");
+    await tx.execute(sql`drop view pg_temp.message_bodies`);
+  });
+  expect(steps).toContain("hubSample");
+  expect(steps).toContain("verdictPage");
+  for (let i = 0; i < 60; i++) if (!(await s.repair())) break;
+  expect(await s.membership()).toBe(s.target);
+}, 60000);
+
 it("resolves a pending anchor without rereading the passed window and finishes both walks", async () => {
   const s = await split();
   const { db, accountId } = s;
