@@ -6948,8 +6948,8 @@
       "searching": "Searching your whole mailbox…",
       "noRecipientsWhy": "This is the recent mail sent to this address. Older mail sent to it cannot be listed yet.",
       "bySenderWhy": "Your whole mailbox is searched by sender only, so older mail sent to this address is not counted yet.",
-      "shown": "showing the first {shown}",
-      "filteredLimit": "Only the first {shown} archive results were searched.",
+      "shown": "{shown, plural, one {showing the first result} other {showing the first {shown}}}",
+      "filteredLimit": "{shown, plural, one {Only the first archive result was searched.} other {Only the first {shown} archive results were searched.}}",
       "importing": "The rest of your mail has not synced yet.",
       "empty": {
         "all": "Nothing from or to {address}.",

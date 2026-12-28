@@ -43,16 +43,15 @@ export function ActionSeat({ children }: { readonly children: ReactNode }): Reac
 
 function ActionAbove({ model, children }: { model: ActionModel; children: ReactNode }) {
   const t = useText("action");
-  const unread = model.unread ?? 0;
-  // The empty list already says so. Only a populated list needs a summary beside it.
-  const label = unread > 0 ? t("blank.unread", { count: unread }) : t("blank.clear");
+  const unread = model.unread;
+  // The empty list already says so; so does a count still withheld — no guess beside it.
+  const blank =
+    model.loading || model.list.rows.length === 0 || unread === undefined
+      ? null
+      : { label: unread > 0 ? t("blank.unread", { count: unread }) : t("blank.clear"), hot: unread > 0 };
   return (
     <ActionModelContext.Provider value={model}>
-      <PlaceMeeting
-        visit={model.list.visit}
-        blank={model.loading || model.list.rows.length === 0 ? null : { label, hot: unread > 0 }}
-        steps={{ up: t("step.up"), down: t("step.down") }}
-      >
+      <PlaceMeeting visit={model.list.visit} blank={blank} steps={{ up: t("step.up"), down: t("step.down") }}>
         {children}
       </PlaceMeeting>
     </ActionModelContext.Provider>

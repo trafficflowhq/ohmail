@@ -1,5 +1,7 @@
-import { WAKE_STREAM_REASK_MS } from "./wake-delay.js";
+import { WAKE_STREAM_REASK_MS, wakeDelay } from "./wake-delay.js";
 import type { WakeStreamLike } from "./sync-scheduler.js";
+
+export { wakeDelay };
 
 type Real = () => WakeStreamLike;
 interface Options {
@@ -63,13 +65,12 @@ class SharedWake implements WakeStreamLike {
   private fallback?: ReturnType<typeof setTimeout>;
   private election?: ReturnType<typeof setTimeout>;
   private hidden?: ReturnType<typeof setTimeout>;
-  private retryAt = Infinity;
+  private retryDue?: () => boolean;
   private suspended = false;
   private readonly stopWatching?: () => void;
   private pulse?: ReturnType<typeof setInterval>;
   private trailing?: ReturnType<typeof setTimeout>;
   private last = -Infinity;
-  private refused = false;
   private proven = false;
   private sequence = 0;
   private readonly stopSignOut: () => void;
@@ -112,7 +113,7 @@ class SharedWake implements WakeStreamLike {
   }
 
   settled() {
-    if (this.refused && performance.now() >= this.retryAt) this.dial();
+    if (this.retryDue?.()) this.dial();
   }
 
   silent() {
@@ -138,7 +139,7 @@ class SharedWake implements WakeStreamLike {
     const { owner, family } = this.tab;
     const seq = !this.page.shared
       ? independent
-      : t === "ping" && this.refused
+      : t === "ping" && this.retryDue !== undefined
         ? backingOff
         : String(this.sequence);
     try {
@@ -149,8 +150,8 @@ class SharedWake implements WakeStreamLike {
   }
 
   private drop() {
-    this.retryAt = Infinity;
-    this.refused = this.proven = false;
+    this.retryDue = undefined;
+    this.proven = false;
     const old = this.source;
     this.source = undefined;
     old?.close();
@@ -255,9 +256,8 @@ class SharedWake implements WakeStreamLike {
           this.proven = false;
           if (s.readyState === 2) {
             if (!this.release) return this.leave();
-            this.refused = true;
+            this.retryDue = wakeDelay(WAKE_STREAM_REASK_MS + Math.random() * 8000);
             this.post("ping");
-            this.retryAt = performance.now() + WAKE_STREAM_REASK_MS + Math.random() * 8000;
           }
           this.connecting();
           return;
@@ -308,7 +308,10 @@ class SharedWake implements WakeStreamLike {
           if (!this.source) this.dial();
           if (this.release)
             this.pulse = setInterval(() => {
-              if (this.current() && (this.refused || (this.proven && this.source?.readyState === 1)))
+              if (
+                this.current() &&
+                (this.retryDue !== undefined || (this.proven && this.source?.readyState === 1))
+              )
                 this.post("ping");
             }, 10_000);
           await held;

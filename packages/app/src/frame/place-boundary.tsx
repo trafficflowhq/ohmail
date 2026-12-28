@@ -14,6 +14,7 @@ import { Button, EndDot } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
 import { useFrame } from "./commands.js";
 import type { Route } from "./contract.js";
+import { calendarHome } from "./route-memory.js";
 
 /** Where a pane is: the place and its part. A letter alone is no move: a pane that failed over it stays failed. */
 export function boundaryAt(route: Pick<Route, "place" | "sub">): string {
@@ -91,8 +92,11 @@ function PlaceFailed({
   readonly place: Route["place"];
 }) {
   const t = useText("viewError");
-  const ohbox = useText("ohbox");
-  const { commands, host } = useFrame();
+  const { commands, host, plan } = useFrame();
+  // A host with only the calendar has no Ohbox to return to: the button names the calendar's landmark.
+  const calendarOnly = host.capabilities.products === "calendar";
+  const recovery = useText(calendarOnly ? "calendar" : "ohbox");
+  const destination = calendarOnly ? calendarHome(plan).place : "ohbox";
   const [copied, setCopied] = useState(false);
   const { version, commit } = host.device.build;
   const details = version
@@ -130,10 +134,10 @@ function PlaceFailed({
             icon="ohbox"
             onPress={() => {
               again();
-              commands.go({ place: "ohbox" });
+              commands.go({ place: destination });
             }}
           >
-            {ohbox("title")}
+            {calendarOnly ? recovery("landmark") : recovery("title")}
           </Button>
         </div>
       </div>

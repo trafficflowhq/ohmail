@@ -225,25 +225,32 @@ export function mailboxActivity(
       const elapsed = latest === null ? null : now - latest;
       const age = elapsed !== null && elapsed < 0 && elapsed >= -CLOCK_SKEW_MS ? 0 : elapsed;
       // A connection alone says nothing about fetching. A paired desktop's own pull is not a server check.
-      const live =
-        connected &&
-        !loading &&
-        !due &&
-        m.fetching?.behind === false &&
-        age !== null &&
-        age >= 0 &&
-        age < 60_000;
-      return { m, issue, loading, percent, due, live, age };
+      const eligible = connected && !loading && !due && m.fetching?.behind === false;
+      const live = eligible && age !== null && age >= 0 && age < 60_000;
+      return {
+        m,
+        issue,
+        loading,
+        percent,
+        due,
+        live,
+        age,
+        // A future check the clock may still reach: when Live may begin, even without a render.
+        ...(eligible && age !== null && Number.isFinite(age) && age < 0
+          ? { liveAt: now - age - CLOCK_SKEW_MS }
+          : {}),
+      };
     })
     .sort((a, b) => Number(!!b.issue) - Number(!!a.issue));
 }
 
 export type ActivityRow = ReturnType<typeof mailboxActivity>[number];
 
-// Checks keep aging when reads fail. A closed rail only needs to know when Live expires.
+// Checks keep aging when reads fail. A closed rail arms expiry, and any future check due.
 export function useCheckClock(rows: ActivityRow[], open: boolean, now: number) {
   let next = Infinity;
-  for (const { live, age, issue, loading, due } of rows) {
+  for (const { live, age, liveAt, issue, loading, due } of rows) {
+    next = Math.min(next, liveAt ?? Infinity);
     if (!live && (!open || issue || loading || due)) continue;
     if (age === null || !Number.isFinite(age)) continue;
     if (age < 0) {

@@ -6790,7 +6790,7 @@
       },
       "filing": {
         "title": "Wird auf deinem Mailserver einsortiert",
-        "count": "{count, number} werden auf deinem Mailserver einsortiert"
+        "count": "{count, plural, one {# wird} other {# werden}} auf deinem Mailserver einsortiert"
       },
       "filingElsewhere": {
         "title": "Ein anderes ohmail sortiert ein"
@@ -6948,8 +6948,8 @@
       "searching": "Dein ganzes Postfach wird durchsucht …",
       "noRecipientsWhy": "Das sind die neueren Mails an diese Adresse. Ältere Mails an diese Adresse lassen sich noch nicht auflisten.",
       "bySenderWhy": "Dein ganzes Postfach wird nur nach Absender durchsucht. Ältere Mails an diese Adresse werden deshalb noch nicht mitgezählt.",
-      "shown": "die ersten {shown} werden gezeigt",
-      "filteredLimit": "Nur die ersten {shown} Archivtreffer wurden durchsucht.",
+      "shown": "{shown, plural, one {der erste Treffer wird gezeigt} other {die ersten {shown} werden gezeigt}}",
+      "filteredLimit": "{shown, plural, one {Nur der erste Archivtreffer wurde durchsucht.} other {Nur die ersten {shown} Archivtreffer wurden durchsucht.}}",
       "importing": "Der Rest deiner Mails ist noch nicht synchronisiert.",
       "empty": {
         "all": "Nichts von oder an {address}.",

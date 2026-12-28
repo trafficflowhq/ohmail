@@ -28,13 +28,7 @@ function placed(o: ShownOccurrence, now: ReaderNow): Placed | null {
   const touching = span.first <= now.day && span.last >= now.day;
   const moment = now.nowMs;
   const at =
-    !span.allDay &&
-    touching &&
-    moment !== undefined &&
-    (o.occurrence.start.kind === "instant" || o.occurrence.start.kind === "zoned") &&
-    (o.occurrence.end.kind === "instant" || o.occurrence.end.kind === "zoned")
-      ? boundariesOf(o.occurrence, now.zone, now.zones)
-      : null;
+    !span.allDay && touching && moment !== undefined ? boundariesOf(o.occurrence, now.zone, now.zones) : null;
   return at === null || moment === undefined
     ? { o, span, begun: begunByWall(span, now), ended: endedByWall(span, now) }
     : { o, span, begun: at.first <= moment, ended: at.last <= moment };

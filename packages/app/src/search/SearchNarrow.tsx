@@ -21,12 +21,12 @@ import {
   dateWindowOf,
   type DateWindow,
 } from "@ohmail/app-logic/search/dates";
-import { Button, Field, Menu, MenuItem, MenuNote, MenuRule, Seg } from "@ohmail/ui/base";
+import { Button, Field, Menu, MenuItem, MenuNote, MenuRule, Seg, useSaidOnArrival } from "@ohmail/ui/base";
 import { DayField } from "../calendar/DayField.js";
 import { useFrame } from "../frame/commands.js";
 import { DialogChoices } from "../frame/DialogChoices.js";
 import { NONE } from "../host/index.js";
-import { useLocale, useText } from "../text/index.js";
+import { useLocale, useText, type Text } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
 
 /** Each window's name in the catalogue. */
@@ -127,6 +127,36 @@ export function SearchRefine({ model }: { model: SearchListModel }) {
   );
 }
 
+/**
+ * The empty note as a status region: the words are kept from a reader for a frame, then given to it. Which
+ * sentence it holds follows the archive's answer.
+ */
+function EmptyNote({
+  t,
+  archive,
+  rows,
+  held,
+}: {
+  t: Text;
+  archive: (() => Promise<readonly SearchSender[] | null>) | undefined;
+  rows: readonly SearchSender[] | null | undefined;
+  held: boolean;
+}) {
+  return (
+    <div role="status">
+      <div aria-hidden={held || undefined}>
+        <MenuNote>
+          {archive && rows === undefined
+            ? t("findingSenders")
+            : !archive || rows === null
+              ? t("noLocalMatch")
+              : t("nobody")}
+        </MenuNote>
+      </div>
+    </div>
+  );
+}
+
 function PeopleMenu({
   word,
   people,
@@ -163,6 +193,8 @@ function PeopleMenu({
   const exact = ADDRESS_QUERY.test(address)
     ? (listed.find((p) => p.address === address) ?? { name: "", address })
     : null;
+  const empty = !listed.length && !exact;
+  const held = useSaidOnArrival(open && empty);
   const close = () => {
     setOpen(false);
     setAnswer(undefined);
@@ -211,7 +243,7 @@ function PeopleMenu({
           className="sr-person-list"
           onFocus={(event) => event.target.scrollIntoView?.({ block: "nearest" })}
           label={word}
-          populated={!!exact || listed.length > 0}
+          populated={!empty}
         >
           {exact && !listed.some((p) => p.address === address) ? (
             <MenuItem stacked onPress={(event) => choose(exact, event.detail === 0)}>
@@ -232,15 +264,7 @@ function PeopleMenu({
               </MenuItem>
             );
           })}
-          {!listed.length && !exact ? (
-            <MenuNote>
-              {archive && rows === undefined
-                ? t("findingSenders")
-                : !archive || rows === null
-                  ? t("noLocalMatch")
-                  : t("nobody")}
-            </MenuNote>
-          ) : null}
+          {empty ? <EmptyNote t={t} archive={archive} rows={rows} held={held} /> : null}
         </DialogChoices>
       </Menu>
     </>

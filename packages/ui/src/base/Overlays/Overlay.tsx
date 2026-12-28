@@ -1,7 +1,7 @@
 import { useContext, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { isComposingKey } from "./composing-key.js";
 import { closeTopmost, useOverlayEscape } from "./overlay-escape.js";
-import { cycleTab, useOverlayFocus } from "./overlay-focus.js";
+import { cycleTab, reachable, useOverlayFocus } from "./overlay-focus.js";
 import { portalRenderer } from "./portal-renderer.js";
 import "./overlay.css";
 
@@ -37,7 +37,7 @@ export interface OverlayProps {
   children: ReactNode;
 }
 
-const firstButton = (box: HTMLElement) => box.querySelector<HTMLElement>("button:not(:disabled)");
+const firstButton = (box: HTMLElement) => reachable(box).find((el) => el.tagName === "BUTTON");
 
 /**
  * The frame of everything that stands over the whole window: a scrim, and one modal part on it. The

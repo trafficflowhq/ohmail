@@ -21,7 +21,7 @@ import { calendarFileDay, calendarFileSeed, useNewEvent } from "@ohmail/app/read
 import { useText } from "@ohmail/app/text";
 import { Button, cssRect } from "@ohmail/ui/base";
 import { InvitationCard } from "@ohmail/ui/calendar";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import {
   formatIcsWhen, icsDateGlyph, icsKicker, icsPeople, icsRecurrence, icsWeekdayName,
@@ -173,12 +173,19 @@ function ReaderFileEvent({ event, target, demo }: { event: IcsEventPreview; targ
   const create = useNewEvent(calendarFileSeed(event), true);
   const text = useText("readerInvitation");
   const calendarText = useText("calendar");
+  const describeId = useId();
   const plain = !event.cancelled && (event.method === null || event.method === "PUBLISH");
   const action = plain && create ? (
-    <Button kind="two" size="s" onPress={() => create(calendarFileDay(event.start))}>{text("add")}</Button>
+    <Button kind="two" size="s" describedBy={describeId} onPress={() => create(calendarFileDay(event.start))}>{text("add")}</Button>
   ) : undefined;
   const status = demo && event.method === "REQUEST" && !event.cancelled ? text("demoAnswer") : undefined;
-  return <IcsEventCard event={event} action={action} compactTarget={target} fallbackTitle={calendarText("file.untitled")} status={status} />;
+  return (
+    <>
+      <IcsEventCard event={event} action={action} compactTarget={target} fallbackTitle={calendarText("file.untitled")} status={status} />
+      {/* Outside the reused action, so the portal and the full button share ONE description. */}
+      {action ? <span id={describeId} hidden>{`${event.summary || calendarText("file.untitled")} ${formatWhen(event.start, event.end)}`}</span> : null}
+    </>
+  );
 }
 
 function InvitationStatus({ children }: { children: string }) {

@@ -58,12 +58,10 @@ export function localeSequencer(deps: LocaleSequencerDeps): LocaleSequencer {
    */
   let decisions = 0;
   let chosen: AppLocale | null = null;
-  /**
-   * THE KEYSTORE QUEUE. A press awaits its turn here before it writes, so writes reach the store
-   * in the order the presses happened rather than in the order two independent promises settle.
-   * See {@link LocaleSequencer.set} for what went wrong without it.
-   */
+  /** A press awaits its turn here before it writes, so writes reach the store in press order. */
   let queue: Promise<void> = Promise.resolve();
+  /** A successful write waits here: `undefined` no unpublished success, `null` System. */
+  let pending: AppLocale | null | undefined;
   /** Set by {@link LocaleSequencer.dispose}. Read at every point that leaves this module. */
   let disposed = false;
 
@@ -88,27 +86,32 @@ export function localeSequencer(deps: LocaleSequencerDeps): LocaleSequencer {
       const ticket = ++decisions;
       if (!disposed) deps.onBusy(true);
       try {
-        /* The store is a decision too, and it is gated on the same ticket. As a bare
-           `await deps.write(next)` with only the publish gated, two presses in one render
-           issued two concurrent keystore writes, and whichever finished last was the value on
-           the device: the app showed the newer language and the next launch came back in the
-           older one — a screen/disk disagreement that survives the relaunch. Awaiting the
-           queue orders the writes; re-reading the ticket after the turn arrives drops a
-           superseded press, so the store never holds a value nobody chose, and a failed
-           newest write leaves the store as it was. One press, one decision, one write. */
-        const mine = queue.then(() => (decisions === ticket ? deps.write(next) : undefined));
+        const mine = queue.then(async () => {
+          if (decisions !== ticket) return;
+          await deps.write(next);
+          /* Kept even when a newer press arrived mid-write: the device now holds it, and the
+             newest live press publishes it below — refused or not. */
+          pending = next;
+        });
         /* A refusal belongs to the press that caused it; it must not poison the presses behind. */
         queue = mine.then(() => undefined, () => undefined);
+        /* The write is deliberately NOT gated on `disposed`: a press accepted before the unmount
+           must still reach the device. Only what leaves this module stops. */
         await mine;
-        /* The write above is deliberately NOT gated on `disposed`: a press accepted before the
-           unmount must still reach the device. Only what leaves this module stops. */
-        if (decisions !== ticket || disposed) return;
-        chosen = next;
-        deps.onChosen(next);
-        publish(resolveLocale(next, device()));
       } finally {
-        /* An older press finishing late must not unlock a control the newer one is still using. */
-        if (decisions === ticket && !disposed) deps.onBusy(false);
+        if (decisions === ticket && !disposed) {
+          /* Only the newest live press publishes any pending success; a refusal alone publishes
+             nothing. */
+          if (pending !== undefined) {
+            const won = pending;
+            pending = undefined;
+            chosen = won;
+            deps.onChosen(won);
+            publish(resolveLocale(won, device()));
+          }
+          /* An older press finishing late must not unlock a control the newer one is still using. */
+          deps.onBusy(false);
+        }
       }
     },
 

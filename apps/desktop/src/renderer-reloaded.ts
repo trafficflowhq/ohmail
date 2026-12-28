@@ -27,7 +27,11 @@ export function takeReloadedMark(place: Place = location, entries: Entries = his
   if (params.get(RELOADED_PARAM) !== RELOADED_VALUE) return false;
   params.delete(RELOADED_PARAM);
   const rest = params.toString();
-  entries.replaceState(entries.state, "", `${place.pathname}${rest ? `?${rest}` : ""}${place.hash}`);
+  try {
+    entries.replaceState(entries.state, "", `${place.pathname}${rest ? `?${rest}` : ""}${place.hash}`);
+  } catch {
+    /* A refused cleanup may leave the mark for a later reload, but it must not interrupt startup. */
+  }
   return true;
 }
 

@@ -3,7 +3,15 @@ import { useMailPatterns } from "./patterns.js";
 import { useRef } from "react";
 import { CalendarRail as Rail, type CalendarRailProps as KitRailProps } from "@ohmail/ui/calendar";
 import { Dock, RailEntry, RailFoot, type DockPlace } from "@ohmail/ui/mail";
-import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
+import {
+  dayOfIso,
+  firstOfMonth,
+  isoOfDay,
+  monthOfDay,
+  nowIn,
+  readerZones,
+  type CalendarPort,
+} from "@ohmail/app-logic/calendar";
 import { useFrame } from "../frame/commands.js";
 import type { CalendarPlaceId, CalendarRailProps } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
@@ -24,6 +32,11 @@ import { useCalendarDevice } from "../calsettings/device.js";
 /** A week in a phone's room is its picked day: it is no choice of its own there. */
 const showsOneDay = (plan: CalendarRailProps["plan"]) => plan.device === "phone" && plan.size === "compact";
 const PHONE_VIEWS = ["agenda", "day", "week", "month"] as const;
+/** The day a dock press from the grid carries: the route's own when its month is shown, else a day of it. */
+function carriedFromGrid(month: string, sub: string | null, today: string): string | null {
+  if (sub !== null && dayOfIso(sub) !== null && monthOfDay(sub) === month) return sub;
+  return month === monthOfDay(today) ? null : firstOfMonth(month);
+}
 export function CalendarRail(props: CalendarRailProps) {
   const port = useFrame().host.wires.calendar;
   return port === NONE ? <Navigation {...props} /> : <CountedNavigation {...props} port={port} />;
@@ -87,11 +100,22 @@ function Navigation(props: CalendarRailProps & { readonly waiting?: string; read
   ];
   const oneDay = showsOneDay(plan);
   const shown = oneDay && route.place === "week" ? "day" : route.place;
-  const pick = (place: CalendarPlaceId) =>
+  const monthRun = useMonthViewport();
+  const zone = useTimeZone();
+  const pick = (place: CalendarPlaceId) => {
+    const grid = form === "dock" && route.place === "month" ? monthRun : null;
+    const now = grid === null ? null : nowIn(Date.now(), zone, readerZones());
+    const today = now === null ? null : isoOfDay(now.day);
+    if (grid !== null && today !== null) {
+      if (place === "month") grid.jump(today);
+      commands.go({ place, sub: place === "month" ? null : carriedFromGrid(grid.month, route.sub, today) });
+      return;
+    }
     commands.go({
       place,
       sub: place === shown || dayOfIso(route.sub) === null ? null : route.sub,
     });
+  };
   const tabs: DockPlace[] = PHONE_VIEWS.filter((id) => id !== "week" || !oneDay).map((id) => ({
     id,
     label: t(`view.${id}`),
