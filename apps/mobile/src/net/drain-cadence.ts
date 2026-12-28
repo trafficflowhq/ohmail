@@ -155,7 +155,7 @@ export function keepDraining(opts: KeepDraining): () => void {
       if (stream !== wait) return;
       stream = undefined;
       retryAt = clock() + 60_000;
-      if (!running && !failing) arm(every);
+      if (!running && !failing) pullToCadence();
     });
   }
   const disconnect = () => {
@@ -174,6 +174,10 @@ export function keepDraining(opts: KeepDraining): () => void {
     if (stopped || !foreground(opts.lifecycle.now())) return;
     dueAt = clock() + ms;
     handle = timers.set(tick, ms);
+  };
+  /* Bring a check forward to the plain cadence, but keep a timer already armed for sooner. */
+  const pullToCadence = (): void => {
+    if (handle === null || dueAt - clock() > every) arm(every);
   };
   function tick(): void {
     handle = null;
@@ -241,7 +245,7 @@ export function keepDraining(opts: KeepDraining): () => void {
     if (running) { woke = true; return; }
     const spaced = idle > 0 && !failing && stream?.readyState !== 1;
     idle = 0;
-    if (spaced && handle !== null && dueAt - clock() > every) arm(every);
+    if (spaced && handle !== null) pullToCadence();
   });
   arm(every);
   listen();

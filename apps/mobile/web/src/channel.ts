@@ -60,14 +60,22 @@ export function createChannel<Ev>(
   const listeners = new Set<(e: Ev) => void>();
   const joiner = new Joiner(epoch, () => (dropped += 1));
 
+  /** A waiting request out, its gathered pieces forgotten: once only, so a late frame cannot settle twice. */
+  const takePending = (id: number) => {
+    const waiting = pending.get(id);
+    if (!waiting) return undefined;
+    pending.delete(id);
+    joiner.forget(id);
+    return waiting;
+  };
+
   const post = (id: number, kind: string, ask: object): void => {
     const text = JSON.stringify({ ...envelope.ask(ask), id, epoch, kind });
     // The platform may say the frame never left: a throw or a rejected promise. Then this request
     // cannot be answered, so it is refused once here; a cancel or an answered id has no entry, ignored.
     const lost = (): void => {
-      const waiting = pending.get(id);
+      const waiting = takePending(id);
       if (!waiting) return;
-      pending.delete(id);
       waiting.fail(new BridgeRefused("unreachable"));
     };
     for (const frame of framesOf(text, id, epoch)) {
@@ -87,6 +95,12 @@ export function createChannel<Ev>(
     try {
       m = JSON.parse(text) as Record<string, unknown>;
       if (m.kind === "piece" || m.kind === "joined") {
+        // Pieces of a request that is no longer waiting (deadline passed, aborted, answered) never
+        // join again: drop them here so they cannot fill the joiner. Events ride with id zero.
+        if (typeof m.id === "number" && m.id > 0 && !pending.has(m.id)) {
+          dropped += 1;
+          return;
+        }
         const whole = joiner.take(m);
         if (whole === null) return;
         m = JSON.parse(whole) as Record<string, unknown>;
@@ -103,9 +117,8 @@ export function createChannel<Ev>(
       dispatchAll(listeners, m as unknown as Ev);
       return;
     }
-    const waiting = typeof m.id === "number" ? pending.get(m.id) : undefined;
+    const waiting = typeof m.id === "number" ? takePending(m.id) : undefined;
     if (!waiting) return;
-    pending.delete(m.id as number);
     if (m.ok === true) waiting.settle(m);
     else waiting.fail(new BridgeRefused((m.refused as Refused) ?? "malformed"));
   });
@@ -122,7 +135,7 @@ export function createChannel<Ev>(
         if (opts.signal?.aborted) return reject(new BridgeRefused("aborted"));
         const id = next++;
         const stop = (why: "deadline" | "aborted") => {
-          if (!pending.delete(id)) return;
+          if (takePending(id) === undefined) return;
           timers.clearTimeout(timer);
           opts.signal?.removeEventListener("abort", onAbort);
           // A cancel whose port is gone must still end this page's wait.

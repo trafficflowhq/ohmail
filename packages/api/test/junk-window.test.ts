@@ -145,6 +145,42 @@ describe("the flag gate", () => {
 });
 
 describe("the list window", () => {
+  it("names the place Not junk brings a letter to, by the person's own rule alone", async () => {
+    const { deps, db, accountId, mailboxId } = await seed();
+    const rule = (match: string, destination: string) =>
+      ({ accountId, kind: "sender", match, destination, provenance: "manual", enabled: true });
+    await db.insert(rulesTbl).values([
+      rule("support@lichtgrat.example", "ohmail/News"), rule("friend@kiln.example", "INBOX"), rule("win@prize.example", "ohmail/Quarantine"),
+    ]);
+    const from = ["support@lichtgrat.example", "friend@kiln.example", "win@prize.example", "who@else.example"];
+    await db.insert(messages).values(from.map((fromAddress, i) => ({
+      accountId, mailboxId, messageIdHeader: `<mid-${i + 1}@x>`, bodyHash: `h${i}`, dedupKey: `d${i}`, authVerdict: "unavailable",
+      subject: "letter", fromAddress, nativeLocator: { folder: JUNK_PATH, ref: `7:${i + 1}` },
+    })));
+    const page = pageOf([{ uid: 4, seq: 4 }, { uid: 3, seq: 3 }, { uid: 2, seq: 2 }, { uid: 1, seq: 1 }]);
+    vi.spyOn(ImapAdapter.prototype, "listFolderPage").mockResolvedValue(page);
+    expect((await listJunk(deps, accountId)).items.map((i) => [i.uid, i.place])).toEqual([
+      [4, undefined], [3, undefined], [2, undefined], [1, "ohmail/News"],
+    ]);
+  });
+
+  it("leaves out a letter that is on its way out: the lists already show it at its new place", async () => {
+    const { deps, db, accountId, mailboxId } = await seed();
+    const rows = await db.insert(messages).values([1, 2, 3].map((n) => ({
+      accountId, mailboxId, messageIdHeader: `<mid-${n}@x>`, bodyHash: `h${n}`, dedupKey: `d${n}`,
+      subject: `letter ${n}`, fromAddress: "support@lichtgrat.example", nativeLocator: { folder: JUNK_PATH, ref: `7:${n}` },
+    }))).returning({ id: messages.id });
+    const state = (i: number, desiredFolder: string, lastSetBy: string) => ({
+      messageId: rows[i]!.id, accountId, desiredFolder, observedFolder: JUNK_PATH, lastSetBy, reconcileStatus: "pending",
+    });
+    await db.insert(folderState).values([
+      state(0, "ohmail/News", "us"), state(1, "ohmail/Quarantine", "external"), state(2, "ohmail/Quarantine", "us"),
+    ]);
+    vi.spyOn(ImapAdapter.prototype, "listFolderPage")
+      .mockResolvedValue(pageOf([{ uid: 3, seq: 3 }, { uid: 2, seq: 2 }, { uid: 1, seq: 1 }]));
+    expect((await listJunk(deps, accountId)).items.map((i) => i.uid)).toEqual([3, 2]);
+  });
+
   it("reads the live folder, attributes origin per verdict locator, and WRITES NO MIRROR ROW", async () => {
     const { deps, db, accountId, mailboxId } = await seed();
     // The mirror knows mid-2 as a row OUR verdict parked at the junk path (the filing

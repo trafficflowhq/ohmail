@@ -101,6 +101,8 @@ function repoOf(rec: Recorder, rows: PendingJunkRescue[], foldersOffNow: () => b
 }
 
 async function cycle(opts: {
+  /** Where the person's own rule places the sender; absent: a store that cannot say. */
+  place?: string | null;
   rows?: PendingJunkRescue[];
   move?: () => Promise<unknown>;
   role?: "organizer" | "reader";
@@ -112,7 +114,8 @@ async function cycle(opts: {
      the thing this file is testing. `writeAuthority` names the reason it holds none, which is the
      field's own contract — absent and "there is no such thing here" are different facts. */
   const deps: SyncDeps = {
-    repo: repoOf(rec, opts.rows ?? [ROW], opts.foldersOffNow ?? (() => false)),
+    repo: Object.assign(repoOf(rec, opts.rows ?? [ROW], opts.foldersOffNow ?? (() => false)),
+      opts.place === undefined ? {} : { notJunkPlace: async () => opts.place }),
     adapter: adapterOf(rec, opts.move ?? (async () => ({ folder: "INBOX", ref: "1:9" }))),
     accountId: "acct", mailboxId: "mb",
     storageCap: UNMETERED_STORAGE_CAP,
@@ -132,6 +135,23 @@ describe("the junk rescue inside the cycle", () => {
     expect(rec.calls).toEqual(["listPendingJunkRescues", "move", "resolve", "changesSince"]);
     expect(rec.moves).toEqual([{ from: { folder: "INBOX/Junk", ref: "7:42" }, to: "INBOX" }]);
     expect(rec.resolved).toEqual(["r1"]);
+  });
+
+  it("goes where the person's own rule places the sender, and to the inbox where none does", async () => {
+    expect((await cycle({ place: "ohmail/News" })).moves.map((m) => m.to)).toEqual(["ohmail/News"]);
+    expect((await cycle({ place: null })).moves.map((m) => m.to)).toEqual(["INBOX"]);
+  });
+
+  it("goes to the inbox at once when the rule's folder is no longer on the server, and no other refusal is retried there", async () => {
+    let asked = 0;
+    const gone = Object.assign(new Error("NO [TRYCREATE]"), { serverResponseCode: "TRYCREATE" });
+    const rec = await cycle({ place: "Projects/Light", move: async () => { if (asked++ === 0) throw gone; return { folder: "INBOX", ref: "1:9" }; } });
+    expect(rec.moves.map((m) => m.to)).toEqual(["Projects/Light", "INBOX"]);
+    expect([rec.resolved, rec.deferred]).toEqual([["r1"], []]);
+    const refusal = Object.assign(new Error("NO [NOPERM]"), { serverResponseCode: "NOPERM" });
+    const kept = await cycle({ place: "ohmail/News", move: async () => { throw refusal; } });
+    expect(kept.moves.map((m) => m.to)).toEqual(["ohmail/News"]);
+    expect(kept.deferred).toEqual([{ id: "r1", attempts: 1, errorClass: "read_only" }]);
   });
 
   it("no pending command: one read and nothing else", async () => {

@@ -109,6 +109,7 @@ apps/mobile/test/background-organizing.test.ts	source-text	reads source as text 
 apps/mobile/test/backup-exclusion.test.ts	source-text	reads source as text (js, kt, swift, ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/backup-exclusions.test.ts	source-text	reads source as text (js)	layer 2	phone-screens	
 apps/mobile/test/bearer-construction-census.test.ts	source-text	an import census: reads source as text (ts, tsx)	ohmail/package-borders	tools	
+apps/mobile/test/bellcapsule.test.ts	source-text	reads source as text (kt): the mail widget's spoken Screener count	layer 2	unassigned	
 apps/mobile/test/body-drawn-under-its-stamp.test.ts	source-text	reads source as text (ts): a body is drawn under its own stamp	none	phone-web-views	gone:apps/mobile/app/(tabs)/reads.tsx
 apps/mobile/test/body-hydration.test.ts	behaviour	an UNREAD message hydrates to 	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/body-note.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/ui/body-note.ts
@@ -440,6 +441,7 @@ apps/mobile/test/verb-undo-live.test.ts	behaviour	the pill	none	phone-web-views	
 apps/mobile/test/verbs-announce.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/waiting-on-the-organizer.test.ts	data	reads data files (json): the message catalogue	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/waterline-moved-in.test.ts	behaviour	the phone: a read letter moved in on top of a pile it never visited	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/weekdaynoon.test.ts	source-text	reads source as text (kt): the calendar widget's spoken dates	layer 2	unassigned	
 apps/mobile/test/welcome-landscape.test.tsx	behaviour	keeps all welcome actions above the home indicator after rotating to the short phone window	none	phone-web-views	gone:apps/mobile/app/welcome.tsx
 apps/mobile/test/widget-local-minutes.test.ts	source-text	reads source as text (kt): the widget's hour condition, which runs only on a phone	layer 2	unassigned	
 apps/mobile/test/world-clock.test.ts	behaviour	a send that died mid-flight reaches Drafts as interrupted	none	phone-web-views	gone:apps/mobile/src/state/world-clock.ts
@@ -790,6 +792,7 @@ apps/webapp/test/body-open.test.ts	source-text	reads source as text (css, ts)	la
 apps/webapp/test/boot-skeleton.test.tsx	source-text	reads source as text (css, ts)	layer 2	removals	
 apps/webapp/test/bulk-tag-writes-assignments-only.test.ts	source-text	reads source as text (ts, tsx)	layer 2	removals	
 apps/webapp/test/ccbcc-fold.test.ts	source-text	reads source as text (ts, tsx)	layer 2	removals	
+apps/webapp/test/chunk-network-fallback.test.ts	source-text	runs the service worker's own file (js) over a stand-in for the browser: a script loads although the cache is full	layer 1	unassigned	
 apps/webapp/test/claims-match-the-tree.test.ts	source-text	reads source as text (ts)	layer 2	removals	
 apps/webapp/test/closed-drawer-inert.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
 apps/webapp/test/cloud-draft-disclosure.test.ts	source-text	reads source as text (ts, tsx)	layer 2	write	

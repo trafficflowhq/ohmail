@@ -21,6 +21,51 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.45] — 2026-12-28
+
+### Mail from senders you let in leaves the spam folder
+
+When your mail provider puts a new message in its spam folder, but your own rule
+lets the sender in, ohmail now files the message where your rule says. It does so
+only when the sender is confirmed, and only once: if the message goes back to
+spam, it stays there. Messages of the last seven days are brought home too. The
+place under an open message now always says where the message itself is, the same
+as in search.
+
+"Not junk" brings a message straight to the place your own rule gives its sender,
+and says which one. In the menu under a message, choosing the place that is
+already checked brings a message that lies elsewhere there.
+
+### Dates, meetings and saved rows say more to a screen reader, and a refused move says why
+
+The Android calendar widgets read out full dates, meetings under way are told apart by their start, and the
+desktop's first list says when a letter came and whether it was read.
+
+When another device organizes a mailbox with an older version, moving a letter says so and what to do.
+
+### Large answers reach the phone again after a break, and held keys mark only the letter they meant
+
+After interrupted reads the phone loads large answers again, waits for new mail recover from a cut reply, and a
+longer pause asked for by the server is kept.
+
+A held key marks one letter only, and an answered evening invitation no longer opens the morning shift.
+
+### Names, places and letters are shown as they were written, and reminders keep their time on a journey
+
+A name keeps its accent and stays when a reply writes the address differently, two branches of the same place
+both stand in the list, and the phone widget keeps an unread letter in sight.
+
+Reminders follow a change of the device's time zone, the phone checks for mail on time although live updates
+fail, and Back goes to the page when nothing else takes it.
+
+### The calendar keeps your hour, your place and your focus when its width or its content changes
+
+Week, Month and the invitations keep the keyboard where it was when the window gets narrower or a refresh takes a
+button away, and pasting goes to the day the cursor stands on.
+
+Guests with the same name are told apart, a conversation without a subject has a name for screen readers, and a
+square's preview starts with the first useful words.
+
 ## [2.2.44] — 2026-12-28
 
 ### Invitations say who invited you and which calendar they belong to, and lists return to the same place
@@ -26656,7 +26701,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.44...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.45...HEAD
+[2.2.45]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.45
 [2.2.44]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.44
 [2.2.43]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.43
 [2.2.42]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.42

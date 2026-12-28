@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "Words in quotation marks are searched as words, and paths in quotes are found.\nNews stays unread while the window is in the background.\nCalendar files keep their time zones, guests and last day.\nMany small corrections for screen readers, menus and long letters."
+    "text": "The calendar keeps your hour, your place and the keyboard when the window changes.\nReminders keep their time when you travel to another time zone.\nNames keep their accents, and guests with the same name are told apart.\nMany small corrections for screen readers, held keys and interrupted loading."
   },
   {
     "language": "de-DE",
-    "text": "Wörter in Anführungszeichen werden als Wörter gesucht, und Pfade in Anführungszeichen werden gefunden.\nNews bleiben ungelesen, solange das Fenster im Hintergrund ist.\nKalenderdateien behalten ihre Zeitzonen, Gäste und den letzten Tag.\nViele kleine Korrekturen für Bildschirmleser, Menüs und lange Nachrichten."
+    "text": "Der Kalender behält Uhrzeit, Stelle und Tastatur, wenn sich das Fenster ändert.\nErinnerungen behalten ihre Zeit, wenn du in eine andere Zeitzone reist.\nNamen behalten ihre Akzente, und Gäste mit gleichem Namen lassen sich unterscheiden.\nViele kleine Korrekturen für Bildschirmleser, gehaltene Tasten und unterbrochenes Laden."
   }
 ]

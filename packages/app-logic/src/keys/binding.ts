@@ -29,6 +29,8 @@ export interface KeyBinding {
   group: BindingGroup;
   /** Where the shortcut is taught when its place differs from its dispatch group. */
   place?: ShortcutPlace;
+  /** True when the key rests in a list's own field here, so no rail entry should claim it as the place's key. */
+  focusesListField?: boolean;
   /** What it does, in the user's words. This IS the overlay row. */
   label: string;
   run: (e: KeyboardEvent) => void;
@@ -75,4 +77,11 @@ export interface KeyBinding {
    * belongs in `disabled`, which the overlay can see.
    */
   when?: (e: KeyboardEvent) => boolean;
+}
+
+/** One press, one run: a browser auto-repeat never acts on whatever the cursor has moved to. */
+export function oncePerPress(act: () => void): KeyBinding["run"] {
+  return (event) => {
+    if (!event.repeat) act();
+  };
 }

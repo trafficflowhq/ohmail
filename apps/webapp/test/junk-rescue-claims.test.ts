@@ -74,6 +74,8 @@ const catalogue = (lang: "en" | "de"): Record<string, string> =>
 const PRESS_SENTENCES = {
   /** The command is recorded — the plain verb and the "and allow this sender" verb. */
   queued: { plain: "junkRescueQueued", allowed: "junkRescueQueuedAllowed" },
+  /** Either verb, where the person's own rule places the sender: the sentence names that place. */
+  placed: { plain: "junkRescueQueuedPlace", allowed: "junkRescueQueuedPlace" },
 } as const;
 
 /**
@@ -101,7 +103,7 @@ const RETIRED = [
 const MOVE_HAPPENED = { en: "Out of Junk", de: "Raus aus Junk" } as const;
 
 const ALL_KEYS = [
-  ...Object.values(PRESS_SENTENCES).flatMap((s) => [s.plain, s.allowed]),
+  ...new Set(Object.values(PRESS_SENTENCES).flatMap((s): string[] => [s.plain, s.allowed])),
   PRESS_FAILED, ROW_REFUSED, ...Object.values(CLEAR),
 ].sort();
 

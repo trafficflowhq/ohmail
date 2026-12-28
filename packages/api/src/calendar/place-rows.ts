@@ -92,7 +92,7 @@ function linesOf(kind: PlaceKind, p: Record<string, unknown>): [string, string] 
       return [name, distinct([state], name).join(", ")];
     case "other": {
       const first = name !== "" ? name : streetLine !== "" ? streetLine : city;
-      return [first, region(first)];
+      return [first, distinct([streetLine, city, state], first).join(", ")];
     }
   }
 }

@@ -587,10 +587,11 @@ export const folderOps = pgTable("folder_ops", {
  * "NOT JUNK", as a COMMAND the organizer executes. The API never opens IMAP to APPLY organization,
  * and Junk is structurally outside the mirror (FOLDERS-SPEC.md §16.2) — so `folder_state`, which is
  * `messages`-row-bound, cannot carry this move at all. The press records a COORDINATE here and the
- * worker's `junkRescuePass` moves it to INBOX and DELETES the row.
+ * worker's `junkRescuePass` moves it to the place of the person's own rule for its sender, else to
+ * INBOX, and DELETES the row.
  *
  * `folder_ops`' precedent: a repo-read pass reaches every composition that runs the sync. No
- * `kind` column — the table is the kind and INBOX is the destination — and no foreign key to
+ * `kind` and no destination column — the table is the kind, the organizer asks the rules at the move — and no foreign key to
  * `messages`, which is the whole reason it exists. Never granted to the staff role.
  */
 export const junkRescues = pgTable("junk_rescues", {

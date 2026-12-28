@@ -16,8 +16,9 @@ export interface AvatarProps {
 }
 
 export function avatarLetter(name: string, address: string): string {
-  const letter = /[\p{L}\p{N}]/u;
-  return (name.match(letter)?.[0] ?? address.match(letter)?.[0] ?? "").toUpperCase();
+  // A letter with the marks that follow it, so a decomposed accented name keeps its accent; composing joins them back.
+  const letter = /[\p{L}\p{N}]\p{M}*/u;
+  return (name.match(letter)?.[0] ?? address.match(letter)?.[0] ?? "").toUpperCase().normalize();
 }
 
 /** Who it is: one letter in one of eight hues. Hidden from a screen reader: the name stands beside it. */

@@ -88,13 +88,22 @@ function gutter(mark: AgendaMark): ReactNode {
 
 /** The controls of the row's own. When one takes the place of another, the keyboard stays on the new one. */
 function RowTail({ children }: { children: ReactNode }) {
-  const own = useRef<HTMLSpanElement>(null);
-  const keep = useReplacementFocus(own, "button:not(:disabled):not([aria-disabled=true])");
+  /* The row keeps the place when the whole tail goes away, so the hook must stay mounted with it. */
+  const host = useRef<HTMLElement | null>(null);
+  const keep = useReplacementFocus(
+    host,
+    (row) =>
+      row.querySelector<HTMLElement>(".oh-erow-tail button:not(:disabled):not([aria-disabled=true])") ?? row,
+  );
+  if (children === null || children === undefined || children === false) return null;
   return (
     <span
       className="oh-erow-tail"
-      ref={own}
       {...keep}
+      onFocus={(e) => {
+        host.current = e.currentTarget.parentElement;
+        keep.onFocus(e);
+      }}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
@@ -185,7 +194,7 @@ export function AgendaRow(p: AgendaRowProps) {
         </span>
       ) : null}
       {p.dayEdges && <DayGrips {...p.dayEdges} />}
-      {p.tail ? <RowTail>{p.tail}</RowTail> : null}
+      <RowTail>{p.tail}</RowTail>
     </div>
   );
   return p.listing ? (

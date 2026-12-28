@@ -474,6 +474,20 @@ describe("useJunkWindow — the search-append", () => {
 describe("useJunkWindow — Not junk moves the row at once, with Undo", () => {
   afterEach(() => { vi.useRealTimers(); });
 
+  it("names the place of the person's own rule, for both presses, and asks the same of the server", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const rows = [60, 59].map((uid) => ({ ...item(uid, "7", "2026-08-20T10:00:00.000Z"), place: "ohmail/News" }));
+    junkList.mockResolvedValue(pageWire(rows, null));
+    await mountHook();
+    await act(async () => { control!.rescue(rows[0]!); });
+    expect(toasts.at(-1)).toBe("Will be moved to News.");
+    await act(async () => { control!.rescue(rows[1]!, { allow: true }); });
+    expect(toasts.at(-1)).toBe("Will be moved to News.");
+    await act(async () => { vi.advanceTimersByTime(UNDO_GONE_MS); });
+    await settle();
+    expect(JSON.stringify(junkRescue.mock.calls)).not.toContain("News");
+  });
+
   it("the row leaves Junk at the press, Undo brings it back, and nothing is asked until Undo is gone", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const rows = [item(60, "7", "2026-08-20T10:00:00.000Z"), item(59, "7", "2026-08-19T10:00:00.000Z")];

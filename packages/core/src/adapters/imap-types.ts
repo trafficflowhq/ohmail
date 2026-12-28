@@ -75,8 +75,9 @@ export const WATCHED_FOLDERS_ARE_THE_DESTINATIONS: boolean =
  * ingested, searchable, threaded. Held three ways: {@link isOrganizedFolder} answers false,
  * `pipeline.ts#planChange` returns early for a passive arrival, and the row is `last_set_by =
  * 'external'` while moving passes require `'us'`. `\Trash`/`\Drafts` are never read as passive
- * folders. The provider's `\Junk` folder is read by normal sync and mirrored into Spam. Three user-commanded writes only: a spam verdict to native
- * `\Junk`, a not-junk rescue back to INBOX, a delete to native `\Trash` (never an expunge);
+ * folders. The provider's `\Junk` folder is read by normal sync and mirrored into Spam. Four user-commanded writes only: a spam verdict to native
+ * `\Junk`, a not-junk rescue back to INBOX, a delete to native `\Trash` (never an expunge), and the
+ * person's own rule bringing a confirmed sender's new letter out of `\Junk`, once (`junk-allowed.ts`);
  * destinations discovered, never created (`no_junk_folder`/`no_trash_folder`). `\All`/`\Flagged`
  * are virtual; `\Sent` is watched as its own folder; the `ohmail` namespace is excluded whole.
  */

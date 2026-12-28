@@ -46,6 +46,7 @@ import { Squares, useSquaresPlace } from "./Squares.js";
 import { usePendingLetter } from "../write/send/pending-letter.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { useEachSubject } from "./subject-display.js";
+import { threadName } from "./thread-name.js";
 import { useHeadTags } from "./Tags.js";
 import "./column.css";
 import { ActionLine } from "./ActionLine.js";
@@ -196,7 +197,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
         kind="reading"
         extendTop={!phone}
         flushFoot
-        scrollLabel={threaded && !eachSubject && shownSubject.trim() ? shownSubject : undefined}
+        scrollLabel={threadName(threaded && !eachSubject, shownSubject, messages.length, text)}
         manualScrollAnchor={threaded}
         label={text("reader")("pane")}
         back={back}

@@ -8,10 +8,10 @@
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { useOptionalKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
+import { oncePerPress } from "@ohmail/app-logic/keys/binding";
 import { deleteKeyBindings } from "@ohmail/app-logic/press/delete-undo";
 import type { MessageAction } from "@ohmail/app-logic/press/actions";
 import type { ListVisit } from "@ohmail/app-logic/reading";
-import { freshPress } from "../frame/chords.js";
 import { useText, type Text } from "../text/index.js";
 import type { Verbs } from "./actions/use-verbs.js";
 
@@ -37,7 +37,7 @@ export function useReaderKeys(on: boolean, now: { verbs: Verbs; visit: ListVisit
     group: "message",
     label: t(`verb.${verbs.readSlot ?? "markUnread"}`),
     when: outsideText,
-    run: () => verbs.act("unread"),
+    run: oncePerPress(() => verbs.act("unread")),
   };
   // Shift+I belongs to Done throughout Action, even while a save disables it.
   const menuOnly = verbs.action !== null && verbs.readSlot === "markRead";
@@ -103,9 +103,7 @@ function filingKeys(t: Text, open: LetterKeyDoors | null): KeyBinding[] {
     disabled: open === null,
     disabledReason: open === null ? "no_cursor" : undefined,
     /* A held filing key acts once: a repeat never files the next letter. */
-    run: (event) => {
-      if (freshPress(event)) run();
-    },
+    run: oncePerPress(run),
   });
   return [
     file("a", t("key.answerLater"), () => open?.verbs.act("later")),

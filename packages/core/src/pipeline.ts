@@ -17,7 +17,7 @@ export { looksLikeHtmlPreview, snippetOfText } from "./message-preview.js";
 import { MESSAGE_PREVIEW_LIMIT, redactAiMail } from "./ai-credential-redaction.js";
 import {
   NO_TRUSTED_AUTHSERV_IDS, DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, trustedAuthResults, autoReplySuppression, automaticQuarantineAdmits,
-  dsnVerdict, effectForDestination, evaluateRules, gateAuthor, isDaemonAddress, isDeliveryReportShape, isListOrBulkMail, screenerAdmits,
+  dsnVerdict, effectForDestination, evaluateRules, gateAuthor, isDaemonAddress, isDeliveryReportShape, isListOrBulkMail, personRulePlace, screenerAdmits,
   unsubscribeHeaderState, type KnownSenders, type OhboxPolicy, type Rule,
 } from "./rules.js";
 import {
@@ -757,6 +757,12 @@ export interface PlanDeps {
    */
   screeningCutoff?: Date;
   /**
+   * FROM WHEN ON A LETTER IN THE PROVIDER'S JUNK MAY FOLLOW THE PERSON'S OWN RULE OUT OF IT
+   * (`adapters/junk-allowed.ts#junkLiftSince`), by the server's receive time. ABSENT: none does, which
+   * is what a reader, a mailbox ohmail files nothing in and an open import decision pass.
+   */
+  junkLiftSince?: Date;
+  /**
    * THE CONSENT POINT FOR WRITING — the later of this mailbox's connect and the account's
    * sent-mail seed answer, resolved once per cycle. A Sent copy the server holds, arrived after
    * it and not written by a machine, teaches its recipients as correspondents. ABSENT teaches
@@ -830,25 +836,48 @@ export function signatureCheckableAge(arrivedAt: Date | null | undefined, now: D
  * `unavailable` — a provider named by no authserv-id, or one whose believed position said nothing —
  * and only for a letter something reads `pass` on: a company's own domain (the gate's
  * `ownedUnconfirmed`, the act's admission and the identity line), or a one-click letter while the
- * account lets a screen-out unsubscribe. Never the person's own mail, an oversize letter, or one
+ * account lets a screen-out unsubscribe, or one a rule of the person's would bring out of the provider's
+ * Junk (`ruled`, {@link junkLiftPlace}: the rule is asked first, so other spam costs no lookup). Never the person's own mail, an oversize letter, or one
  * INTERNALDATE says is over 30 days old. The check answers `pass` or `unavailable` and never `fail`.
  * Outside any transaction, like the classifier call, and within the cycle's lookup budget; logged by
  * reason alone.
  */
 async function signatureVerdict(
-  change: Change, msg: NormalizedMessage, deps: PlanDeps, header: AuthVerdict,
+  change: Change, msg: NormalizedMessage, deps: PlanDeps, header: AuthVerdict, ruled: boolean,
 ): Promise<AuthVerdict> {
   const signatures = deps.signatures ?? null;
   if (signatures === null || change.ownAuthored === true || header !== "unavailable") return header;
   if (change.raw === undefined || change.oversizeBytes !== undefined) return header;
   if (!signatureCheckableAge(change.internalDate, signatures.now())) return header;
-  const candidate = ownedBrand(msg.from.address) !== undefined
+  const candidate = ruled || ownedBrand(msg.from.address) !== undefined
     || (signatures.listLetters && unsubscribeHeaderState(msg.headers) === "one_click");
   if (!candidate) return header;
   const { verdict, reason } = await signatures.check(change.raw, msg, signatures.budget)
     .catch(() => ({ verdict: "unavailable" as const, reason: "fault" as const }));
   deps.log?.info("dkim_local", { reason });
   return verdict === "pass" ? "pass" : header;
+}
+
+/**
+ * WHERE THE PERSON'S OWN RULE BRINGS THIS LETTER OUT OF THE PROVIDER'S JUNK, were `auth` its sender's
+ * verdict; `null`: it stays. Their decision beats the provider's guess once, for a letter first met
+ * there. One ohmail knew before is never here (it was moved there, by the person or the provider), and
+ * one already read when it is first met was dealt with in another mail program: both stay.
+ */
+async function junkLiftPlace(change: Change, msg: NormalizedMessage, deps: PlanDeps, auth: AuthVerdict): Promise<string | null> {
+  const { repo, accountId } = deps;
+  const { folder } = change.locator;
+  if (deps.junkLiftSince === undefined || deps.readerMode === true || change.type !== "create" || change.ownAuthored === true
+    || (change.junk !== true && folder !== deps.specialFolders?.junkFolder) || change.seen === true
+    || change.internalDate === undefined || change.internalDate < deps.junkLiftSince) return null;
+  const rules = await repo.listRules(accountId);
+  const place = personRulePlace(evaluateRules({
+    msg, auth, rules, ohboxPolicy: deps.ohboxPolicy ?? DEFAULT_OHBOX_POLICY,
+    knownSenders: withListAddresses(await repo.knownSenders(accountId), listAddressesOf(msg, auth, deps.ownAddresses)),
+    ownAddresses: deps.ownAddresses ?? await repo.ownAddresses(accountId),
+    identity: claimedIdentity({ fromName: msg.from.name, fromAddress: msg.from.address, subject: msg.subject }) ?? null,
+  }), { msg, auth, rules });
+  return place === null || place === folder || nameRoleOf(place) === "junk" ? null : place;
 }
 
 /** The most a prepared signature list may hold (the row's CHECK). */
@@ -1493,7 +1522,9 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     // return: both plans need it. `normalized.headers`, not `change.raw`: the same map the row
     // stores, so re-evaluation passes parse the SAME input.
     const headerVerdict = authVerdictFromHeaders(normalized.headers, normalized.from.address, trustedAuthservIds);
-    const authVerdict = await signatureVerdict(change, normalized, deps, headerVerdict);
+    const ruled = headerVerdict === "unavailable" && deps.signatures != null
+      && await junkLiftPlace(change, normalized, deps, "pass") !== null;
+    const authVerdict = await signatureVerdict(change, normalized, deps, headerVerdict, ruled);
     const needsActionSignature = needsActionSignatureOf(change, normalized, deps, authVerdict);
     const signed = needsActionSignature === undefined ? {} : { needsActionSignature };
 
@@ -1588,8 +1619,9 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
       };
     }
 
+    const place = mirroredJunk ? await junkLiftPlace(change, normalized, deps, authVerdict) : null;
     if (mirroredJunk || change.passive) {
-      const desired = mirroredJunk ? "ohmail/Quarantine" : arrivalLocator.folder;
+      const desired = place ?? (mirroredJunk ? "ohmail/Quarantine" : arrivalLocator.folder);
       return {
         outcome: "new",
         new: {
@@ -1598,7 +1630,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           sensitivity,
           arrivalLocator,
           desired,
-          ...(mirroredJunk ? { satisfiedBy: arrivalLocator.folder } : {}),
+          ...(mirroredJunk && place === null ? { satisfiedBy: arrivalLocator.folder } : {}),
           snippet: bodySnippet(normalized),
           arrivedAt: change.internalDate ?? null,
           seen: change.seen ?? false,
@@ -1606,7 +1638,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           ...signed,
           senderCheck,
           listAddresses,
-          passive: true,
+          ...(place === null ? { passive: true } : {}),
         },
       };
     }

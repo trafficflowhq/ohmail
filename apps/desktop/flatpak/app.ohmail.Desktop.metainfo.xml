@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.45" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Mail from senders you let in leaves the spam folder</li>
+          <li>Dates, meetings and saved rows say more to a screen reader, and a refused move says why</li>
+          <li>Large answers reach the phone again after a break, and held keys mark only the letter they meant</li>
+          <li>Names, places and letters are shown as they were written, and reminders keep their time on a journey</li>
+          <li>The calendar keeps your hour, your place and your focus when its width or its content changes</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.44" date="2026-12-28">
       <description>
         <ul>
@@ -122,24 +133,6 @@
           <li>Files are found by their full name, meetings say how long they last, and the keyboard keeps its place</li>
           <li>Links, forwarded letters and reminders are read as they were meant, and keys act on what you see</li>
           <li>Search starts sooner on this computer</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.40" date="2026-12-28">
-      <description>
-        <ul>
-          <li>Calendars from files keep their hours, and a waiting change on the phone goes out when it is connected</li>
-          <li>Copy, focus and spoken words follow what is on screen</li>
-          <li>Held keys act once, and the calendar shows and says what is there</li>
-          <li>More calendar servers and files are read as they are, and a phone that comes back asks for new mail</li>
-          <li>Move shows the right folders, and the keyboard and a dragged letter go where you mean</li>
-          <li>Moving meetings keeps their length and stops when you say so</li>
-          <li>News and letters count as read only when you have seen them, and more people are found in search</li>
-          <li>Notices, commands and meetings say what they mean, and the last column width is kept</li>
-          <li>Older letters and invitations are read more completely, and News waits for your eyes</li>
-          <li>Screen readers hear the time and what a new try will repeat</li>
-          <li>Search in History and Spam finds what is there, and copied and weekly meetings keep their time</li>
-          <li>Tests know today's calendar marks, and an older help bubble stands on its own again</li>
         </ul>
       </description>
     </release>

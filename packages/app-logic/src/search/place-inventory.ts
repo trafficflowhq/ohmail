@@ -5,8 +5,10 @@ import {
   type SessionRenewalDoor,
 } from "@ohmail/client-engine";
 import type { EngineMessage, SearchPlaceCount } from "@ohmail/wire";
+import { atStamp } from "../engine/context.js";
 import { browserOnlineNow, NetworkContext, subscribeBrowserNetwork } from "../session/browser-online.js";
 import { displayNameKey } from "../text/label-key.js";
+import { activeFormatLocale } from "../text/format-words.js";
 import { useContext, useEffect, useMemo, useState } from "react";
 
 type InventoryEngine = Pick<OhmailEngine, "read" | "searchPlaces">;
@@ -17,6 +19,12 @@ export const folderKeyOf = (folder: string): string =>
   Object.prototype.hasOwnProperty.call(VIEW_OF_FOLDER, folder)
     ? VIEW_OF_FOLDER[folder as keyof typeof VIEW_OF_FOLDER]
     : folderLeaf(folder);
+
+/** Sorting follows the interface's language, not the device's own locale. */
+export function useSearchCollation(): (a: string, b: string) => number {
+  const locale = activeFormatLocale();
+  return useMemo(() => new Intl.Collator(locale).compare, [locale]);
+}
 
 /** The Place picker reads one inventory per engine and account, with the device mirror offline. */
 export function useSearchPlaceInventory(
@@ -74,26 +82,33 @@ export function useSearchPlaceInventory(
   }, [engine, scope, enabled, renewal, serverPlaces, network]);
   const messageStamp =
     enabled && engine !== null && serverPlaces === null ? engine.read().stampOf("message") : 0;
+  const compare = useSearchCollation();
   return useMemo(() => {
     if (!enabled || !engine) return [];
     const counts =
       serverPlaces === null
-        ? mirrorPlaces(engine, messageStamp)
+        ? mirrorPlaces(engine, compare)
         : new Map(serverPlaces.map(({ folder, count }) => [folder, count]));
-    return folderPicks([...counts.keys()]).map((pick) => ({
-      pick,
-      label: pick.key,
-      count: counts.get(pick.raw)!,
-    }));
-  }, [enabled, engine, messageStamp, serverPlaces]);
+    return atStamp(
+      messageStamp,
+      folderPicks([...counts.keys()]).map((pick) => ({
+        pick,
+        label: pick.key,
+        count: counts.get(pick.raw)!,
+      })),
+    );
+  }, [enabled, engine, messageStamp, serverPlaces, compare]);
 }
 
-function mirrorPlaces(engine: InventoryEngine, _messageStamp: number): Map<string, number> {
+function mirrorPlaces(
+  engine: InventoryEngine,
+  compare: (a: string, b: string) => number,
+): Map<string, number> {
   const counts = new Map<string, number>();
   for (const { folder } of engine.read().list<EngineMessage>("message")) {
     counts.set(folder, (counts.get(folder) ?? 0) + 1);
   }
-  return new Map([...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)));
+  return new Map([...counts].sort(([a, x], [b, y]) => y - x || compare(a, b)));
 }
 
 /** Use the display leaf unless two different paths would have the same name, spellings alike included. */

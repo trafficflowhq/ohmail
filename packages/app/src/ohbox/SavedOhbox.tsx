@@ -1,5 +1,6 @@
 import { createContext, useLayoutEffect, useRef } from "react";
 import { GroupHeading, ListHead, Row, Rows } from "@ohmail/ui/mail";
+import { spokenOf } from "./row-words.js";
 
 export interface SavedOhboxRow {
   id: string;
@@ -32,10 +33,12 @@ export function SavedOhboxList({
   saved,
   title,
   startup,
+  readWords,
 }: {
   saved: SavedOhbox;
   title: string;
   startup: OhboxStartup;
+  readWords?: { read: string; unread: string };
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -86,7 +89,21 @@ export function SavedOhboxList({
                     unread={row.unread}
                     people={[{ name: row.who, address: "" }]}
                     mark={{ id: row.id }}
-                    listing={{ name: `${row.who}: ${row.subject}`, selected: false }}
+                    listing={{
+                      name: `${row.who}: ${row.subject}`,
+                      spoken: spokenOf({
+                        when: row.when,
+                        unread:
+                          row.unread === undefined || readWords === undefined
+                            ? null
+                            : row.unread
+                              ? readWords.unread
+                              : readWords.read,
+                        marks: null,
+                        file: null,
+                      }),
+                      selected: false,
+                    }}
                     onOpen={() => {
                       startup.launch.pressed = row.id;
                     }}
