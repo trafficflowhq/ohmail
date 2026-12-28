@@ -5,10 +5,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { isComposingKey } from "../base/Overlays/composing-key.js";
 import { Icon } from "../icons.js";
 import { cssRect, cssViewport } from "../ui-zoom.js";
 import "./gloss.css";
@@ -119,26 +119,31 @@ export function Gloss({ text, caption, placement = "meta", className }: GlossPro
   }, [open]);
 
   /* An outside press closes it. Capture phase, so a press on something that stops propagation
-     (a row, a button) still counts as "outside". */
+     (a row, a button) still counts as "outside". Escape too — a hover-opened card must close
+     even when focus sits elsewhere; capture stops the shell's Escape ladder seeing the same key. */
   useEffect(() => {
     if (!open) return;
+    const doc = triggerRef.current?.ownerDocument;
+    if (!doc) return;
     const onDown = (e: PointerEvent): void => {
       if (!rootRef.current?.contains(e.target as Node)) closeAll();
     };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape" || e.defaultPrevented || isComposingKey(e)) return;
+      const target = e.target;
+      if (target !== triggerRef.current && target !== doc.body) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeAll();
+    };
+    doc.addEventListener("pointerdown", onDown, true);
+    doc.addEventListener("keydown", onKey, true);
+    return () => {
+      doc.removeEventListener("pointerdown", onDown, true);
+      doc.removeEventListener("keydown", onKey, true);
+    };
   }, [open, closeAll]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>): void => {
-    if (e.key !== "Escape" || !open) return;
-    /* Handled and stopped here — the gloss is the innermost open thing, so the shell's Escape
-       ladder must not also act on the same key. Native `stopImmediatePropagation` as well as the
-       synthetic stop, because the keymap registry listens natively beside React. */
-    e.preventDefault();
-    e.stopPropagation();
-    e.nativeEvent.stopImmediatePropagation();
-    closeAll();
-  };
   const mouseOnly = (fn: () => void) => (e: ReactPointerEvent<HTMLButtonElement>): void => {
     if (e.pointerType === "mouse") fn();
   };
@@ -165,7 +170,6 @@ export function Gloss({ text, caption, placement = "meta", className }: GlossPro
           if (pinned) closeAll();
           else setPinned(true);
         }}
-        onKeyDown={onKeyDown}
       >
         {caption ? <span className="gloss-cap">{caption}</span> : null}
         <Icon name="info" className="gloss-i" />

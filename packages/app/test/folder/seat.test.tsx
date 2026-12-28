@@ -129,6 +129,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** What a row draws: the words kept for a screen reader alone are not part of it. */
+function drawnWords(row: Element): string {
+  const drawn = row.cloneNode(true) as Element;
+  for (const spoken of drawn.querySelectorAll("[hidden]")) spoken.remove();
+  return drawn.textContent ?? "";
+}
+
 describe("a folder's own seat, over the mail ground", () => {
   it.each(["opens another folder", "loses a letter to a different folder"])(
     "closes a pending row menu without sending a move when the folder %s",
@@ -691,7 +698,7 @@ describe("the pure derivations behind the rows", () => {
       fold
         .getAllByRole("button")
         .filter((row) => !row.hasAttribute("aria-expanded"))
-        .map((row) => row.textContent);
+        .map(drawnWords);
 
     expect(names()).toEqual(["A", "Z"]);
     fireEvent.click(fold.getByRole("button", { name: "Expand A" }));
@@ -928,7 +935,7 @@ describe("first level only, and the opened-set", () => {
         tree
           .getAllByRole("button")
           .filter((row) => !row.hasAttribute("aria-expanded"))
-          .map((row) => row.textContent);
+          .map(drawnWords);
       return { ...seated, names, tree };
     };
 
@@ -1008,7 +1015,7 @@ describe("first level only, and the opened-set", () => {
         tree
           .getAllByRole("button")
           .filter((row) => !row.hasAttribute("aria-expanded"))
-          .map((row) => row.textContent);
+          .map(drawnWords);
       return { address, mail, names, tree };
     };
 

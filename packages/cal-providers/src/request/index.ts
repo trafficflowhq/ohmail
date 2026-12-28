@@ -108,7 +108,7 @@ export { namedHostRequest, type AddressPolicy, type RequestDeps } from "./named-
 export { fixedHostRequest } from "./fixed-host.js";
 export { hopOf, originOf, type Hop } from "./shape.js";
 
-const SECONDS = /^\d+$/;
+const SECONDS = /^(\d+)(?:\.(\d+))?$/;
 const WEEKDAY = /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)$/i;
 const HTTP_DATE = /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+GMT$/i;
 /** A bare asctime carries no zone but means UTC; the day is space-padded when under ten. */
@@ -150,7 +150,8 @@ function listOfDelays(text: string, now: number): number | null {
       at++;
     }
     let ms: number;
-    if (SECONDS.test(field)) ms = Number(field) * 1000;
+    const seconds = SECONDS.exec(field);
+    if (seconds !== null) ms = fractionalSecondsMs(seconds[1]!, seconds[2] ?? "");
     else {
       const parsed = httpDateMs(field, now);
       if (parsed === null) return null;
@@ -159,6 +160,17 @@ function listOfDelays(text: string, now: number): number | null {
     if (longest === null || ms > longest) longest = ms;
   }
   return longest;
+}
+
+/**
+ * Whole seconds plus a fraction as exact milliseconds: the first three fraction digits, padded on
+ * the right with zeros, avoid floating point over-rounding; any nonzero digit past them adds one
+ * millisecond rather than dropping the wait to nothing.
+ */
+function fractionalSecondsMs(whole: string, fraction: string): number {
+  let ms = Number(whole) * 1000 + Number((fraction + "000").slice(0, 3));
+  if (/[1-9]/.test(fraction.slice(3))) ms += 1;
+  return ms;
 }
 
 /** One field as a whole HTTP date, in milliseconds from `now`, or null when the field is no date. */

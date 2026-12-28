@@ -20,6 +20,7 @@ import { RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLi
 import { useCalendarCheck } from "./check.js";
 import { RailCalendarMenu } from "./RailCalendarMenu.js";
 import { connectionName } from "./connection-notice.js";
+import { calendarOwners } from "./calendar-owners.js";
 
 type RailCalendar = CalendarRailProps["calendars"]["accounts"][number]["calendars"][number];
 
@@ -30,18 +31,16 @@ function accountWarning(connection: CalendarAccount["connection"], t: Text) {
   });
 }
 
-/** How often each calendar name appears across all accounts, so equal names can be told apart. */
-function nameCountsOf(accounts: readonly CalendarAccount[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const account of accounts)
-    for (const item of account.calendars) counts.set(item.name, (counts.get(item.name) ?? 0) + 1);
-  return counts;
-}
-
-/** The switch's name for one calendar: the account's label beside it when the name repeats across accounts. */
-function spokenNameOf(name: string, count: number, label: string): string {
-  const owned = label.trim();
-  return count > 1 && owned !== "" && owned !== name ? `${name} · ${owned}` : name;
+/** The account label beside a calendar name that repeats across accounts, by calendar id. */
+function ownersOf(accounts: readonly CalendarAccount[], ts: Text): Map<string, string> {
+  const names = new Map(accounts.map(({ connection }) => [connection.id, connection]));
+  return calendarOwners(
+    accounts.flatMap((account) => account.calendars),
+    (connectionId) => {
+      const connection = names.get(connectionId);
+      return connection ? connectionName(connection, ts) : undefined;
+    },
+  );
 }
 
 /** The account's calendar came from an ICS subscription rather than a signed-in service. */
@@ -80,7 +79,7 @@ export function useRailCalendars() {
   const closeMenu = () => setOpened(null);
   const saveCalendar = (id: string, change: CalendarChange) => void setCalendar?.(id, change).catch(notSaved);
   const patterns = useMailPatterns();
-  const nameCount = nameCountsOf(accounts);
+  const owners = ownersOf(accounts, ts);
   const rows = accounts.map(({ connection, way, calendars }) => ({
     warning: patterns ? accountWarning(connection, ts) : undefined,
     id: connection.id,
@@ -102,7 +101,8 @@ export function useRailCalendars() {
         />
       ) : undefined,
     calendars: calendars.map((item): RailCalendar => {
-      const spoken = spokenNameOf(item.name, nameCount.get(item.name) ?? 0, connectionName(connection, ts));
+      const owner = owners.get(item.id);
+      const spoken = owner ? `${item.name} · ${owner}` : item.name;
       return {
         id: item.id,
         name: item.name,

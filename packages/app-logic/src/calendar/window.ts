@@ -111,7 +111,11 @@ export function explicitlyHidden(
  * A time in a zone nobody knows, read as a clock time without one: the best that can be said of it, once the server
  * has read what the event's own file says of the zone.
  */
-const asWritten = (t: EventTime, calendar: CalendarRecord, zones: ZoneSource): EventTime =>
+export const asWritten = (
+  t: EventTime,
+  calendar: Pick<CalendarRecord, "zonesRead">,
+  zones: ZoneSource,
+): EventTime =>
   calendar.zonesRead === true && t.kind === "zoned" && instantOf(t, zones) === null
     ? { kind: "floating", wall: t.wall }
     : t;

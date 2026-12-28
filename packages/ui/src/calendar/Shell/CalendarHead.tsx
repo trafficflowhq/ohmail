@@ -168,17 +168,19 @@ export function CalendarHead(p: CalendarHeadProps) {
       </>
     );
   };
-  const words =
-    p.shortTitle && p.shortTitle !== p.title ? (
-      <>
-        <span className="oh-calhead-full">{dateWords(p.title)}</span>
-        <span className="oh-calhead-short" aria-hidden>
-          {dateWords(p.shortTitle)}
-        </span>
-      </>
-    ) : (
-      dateWords(p.title)
-    );
+  const abbreviated = p.shortTitle && p.shortTitle !== p.title;
+  const words = abbreviated ? (
+    <>
+      <span className="oh-calhead-full">{dateWords(p.title)}</span>
+      <span className="oh-calhead-short" aria-hidden>
+        {dateWords(p.shortTitle!)}
+      </span>
+    </>
+  ) : (
+    dateWords(p.title)
+  );
+  // The narrow rule hides the long span, so the heading says its full name itself.
+  const headingLabel = abbreviated ? [wordsBeforeDot(p.title), p.sub].filter(Boolean).join(" ") : undefined;
   const dot = <Dot kind={p.hot ? "hot" : "ink"} />;
   return (
     <header
@@ -192,7 +194,7 @@ export function CalendarHead(p: CalendarHeadProps) {
       <div className="oh-calhead-date" data-measured={measured ? "" : undefined}>
         {measured ? <DateMeasure samples={p.titleSamples} week={p.week} dot={dot} /> : null}
         <div className="oh-calhead-date-content">
-          <h1 className="oh-text oh-display oh-calhead-title">
+          <h1 className="oh-text oh-display oh-calhead-title" aria-label={headingLabel}>
             {p.goTo ? (
               <button
                 ref={p.goTo.ref}

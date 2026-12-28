@@ -112,7 +112,7 @@ it("asks without numbers on a count refusal and cancel sends nothing", async () 
 it("acknowledges only the failed folder change named by the notice", async () => {
   const failed = { ...project, op: { kind: "rename" as const, to: "Archive", error: "exists" } };
   const mail = mount(async () => null, true, [failed]);
-  const note = await screen.findByText("A folder with that name already exists.");
+  const note = await screen.findByText("A folder with that name already exists.", { ignore: "[hidden]" });
   const dismiss = within(note.closest<HTMLElement>('[role="status"]')!).getByRole("button", { name: "OK" });
   expect(mail.mutations).toHaveLength(0);
   fireEvent.click(dismiss);

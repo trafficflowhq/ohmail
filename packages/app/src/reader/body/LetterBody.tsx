@@ -8,7 +8,7 @@ import { useEngineOrNull } from "@ohmail/app-logic/engine";
 import { LetterHistory } from "@ohmail/ui/mail";
 import { MessageBody, previewBlockNotice } from "@ohmail/letter-body";
 import { setBodyWords } from "@ohmail/letter-body/words";
-import { useLocale, useText } from "../../text/index.js";
+import { useLocale, useText, useTextPending } from "../../text/index.js";
 import type { LetterProps } from "../ports.js";
 
 export function LetterBody(props: LetterProps) {
@@ -87,10 +87,18 @@ function PreviewNotice({
   locale,
 }: Pick<LetterProps, "messageId" | "html" | "onNotice"> & { locale: string }) {
   const engine = useEngineOrNull();
+  const wordsPending = useTextPending();
+  /* While the catalogue is on its way the notice is read uncached, so its fallback copy is never kept; the flag is a
+     dependency so the notice is read again when the catalogue lands. */
   const notice = useMemo(
     () =>
-      html ? previewBlockNotice(html, engine && messageId ? { engine, messageId, locale } : undefined) : null,
-    [engine, html, messageId, locale],
+      html
+        ? previewBlockNotice(
+            html,
+            !wordsPending && engine && messageId ? { engine, messageId, locale } : undefined,
+          )
+        : null,
+    [engine, html, messageId, locale, wordsPending],
   );
   useEffect(() => onNotice(notice), [onNotice, notice]);
   return null;

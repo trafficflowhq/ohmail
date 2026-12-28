@@ -225,8 +225,6 @@ export function eventOf(component: Component): CalEvent {
   const lines = linesOf(component);
   const all = (name: string): readonly Property[] => lines.get(name) ?? NO_LINES;
   const prop = (name: string): Property | null => lines.get(name)?.[0] ?? null;
-  // A caption repeated by the writer may hold blanks first; the view shows the first with a word.
-  const displayText = (name: string): string | null => text(all(name).find((p) => p.value.trim() !== "") ?? prop(name));
   // A broken line before the real one must not blind the reader: first line that reads wins.
   const firstRead = <T>(name: string, read: (p: Property) => T | null): T | null => {
     for (const p of all(name)) {
@@ -235,6 +233,12 @@ export function eventOf(component: Component): CalEvent {
     }
     return null;
   };
+  // A caption repeated by the writer may hold blanks first; the view shows the first with a word.
+  const displayText = (name: string): string | null =>
+    firstRead(name, (p) => {
+      const value = unescapeText(p.value);
+      return value.trim() !== "" ? value : null;
+    }) ?? text(prop(name));
   const time = (name: string): EventTime | null => firstRead(name, timeOf);
   const recurrence = prop("RECURRENCE-ID");
   const sequenceText = prop("SEQUENCE")?.value.trim() ?? "";

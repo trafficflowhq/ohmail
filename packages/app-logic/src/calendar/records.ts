@@ -31,7 +31,16 @@ const STATUS: Readonly<Record<CalendarEventRecord["status"], EventStatus>> = {
   cancelled: "CANCELLED",
 };
 
-const timeOf = (t: CalendarTime): EventTime | null => eventTimeOf(t);
+/** The parsed time of a stored triple, kept while the triple is untouched, so a rebuild parses each once. */
+type ParsedTime = { kind: CalendarTime["kind"]; value: string; zone?: string; time: EventTime | null };
+const parsedTimes = new WeakMap<CalendarTime, ParsedTime>();
+function timeOf(t: CalendarTime): EventTime | null {
+  const saved = parsedTimes.get(t);
+  if (saved && saved.kind === t.kind && saved.value === t.value && saved.zone === t.zone) return saved.time;
+  const time = eventTimeOf(t);
+  parsedTimes.set(t, { kind: t.kind, value: t.value, zone: t.zone, time });
+  return time;
+}
 export { keyTimeOf };
 
 /** One record as the core reads an event; `recurrenceId` is what the record replaces, rebuilt by its series. */

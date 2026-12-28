@@ -182,6 +182,8 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
   let eventDone = false;
   let nested = 0;
   let event: EventLines | null = null;
+  // A counter or decline may carry its dates in either case: keep the uppercased read as the last resort.
+  let fallback: ReturnType<typeof startOf>;
   for (const raw of lines) {
     if (raw === "") continue;
     const line = parseContentLine(raw);
@@ -215,7 +217,10 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
       case "UID": event.uidLine ??= line; break;
       case "RECURRENCE-ID": event.recurrenceId ??= line; break;
       case "SEQUENCE": event.sequence ??= line; break;
-      case "DTSTART": event.start ??= startOf(line); break;
+      case "DTSTART":
+        event.start ??= startOf(line);
+        if (event.start === undefined && /[tz]/.test(line.value)) fallback ??= startOf({ ...line, value: spellingOf(line) });
+        break;
       case "DTEND": event.end ??= line; break;
       case "DURATION": event.duration ??= line; break;
       case "DTSTAMP": event.stamp ??= line; break;
@@ -225,6 +230,9 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
         if (event.attendeeLines++ < INVITATION_ATTENDEES_MAX) event.attendees.push(line);
         break;
     }
+  }
+  if (event !== null && (method === "COUNTER" || method === "DECLINECOUNTER") && event.start === undefined) {
+    if (fallback !== undefined) event.start = fallback;
   }
   return { method: methodDoubt ? null : method, event };
 }
@@ -257,14 +265,16 @@ function startOf(line: ContentLine): { startRaw: string | null; startsAt: Date |
 /** DTSTAMP's seconds, which the card's date parse leaves out. */
 const STAMP_SECONDS = /^\d{8}T\d{4}(\d{2})Z$/;
 
+/** One spelling for the date reads: the standard's letters may arrive in either case. */
+const spellingOf = (line: ContentLine) => line.value.trim().toUpperCase();
+
 /**
  * A UTC stamp (DTSTAMP is UTC by the standard), to the second: it orders a person's answers, and
  * two of them may fall within one minute. Null for anything else.
  */
 function stampOf(line: ContentLine | undefined): Date | null {
   if (line === undefined) return null;
-  // One spelling for both reads: the standard's letters may arrive in either case.
-  const spelling = line.value.trim().toUpperCase();
+  const spelling = spellingOf(line);
   const t = parseIcsDate(spelling, null, null);
   if (t === null || !t.utc) return null;
   const seconds = STAMP_SECONDS.exec(spelling)?.[1];
@@ -279,7 +289,7 @@ function instantOf(ms: number | null, more = 0): Date | null {
 function proposedTime(line: ContentLine | undefined): CalendarTime | null {
   if (!line) return null;
   // A minute-shaped value (no seconds) is allowed: expand it to :00 before the shape test.
-  const raw = line.value.trim().replace(/^(\d{8}T\d{4})(Z?)$/, (_, minute, zone) => minute + "00" + zone);
+  const raw = spellingOf(line).replace(/^(\d{8}T\d{4})(Z?)$/, (_, minute, zone) => minute + "00" + zone);
   if (!START_SHAPE.test(raw)) return null;
   const time = parseIcsDate(raw, line.params.get("TZID") ?? null, line.params.get("VALUE") ?? null);
   if (!time) return null;

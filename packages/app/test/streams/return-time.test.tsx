@@ -78,11 +78,12 @@ describe("when a Resurface row is back", () => {
     shows("yesterday 09:00");
   });
 
-  it("the same booking is another day where the reader's calendar stands elsewhere", () => {
+  it("the same booking is another day where the reader's calendar stands elsewhere", async () => {
     zoneIs("America/New_York");
     rowAt(small, morning);
     shows("Sat 26 Dec 03:00");
     cleanup();
+    await Promise.resolve(); // the device's zone is read once a turn, and it changes between two of them
     zoneIs("Pacific/Auckland");
     rowAt(small, morning, "de");
     shows("Heute 21:00");

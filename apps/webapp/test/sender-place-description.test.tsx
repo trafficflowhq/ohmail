@@ -71,7 +71,8 @@ async function render(locale: "en" | "de", places: ReadonlyArray<{ place: Screen
   });
   await act(async () => { await Promise.resolve(); });
   const line = document.querySelector(".oh-contactcard-line")!;
-  return { title: line.getAttribute("title")!, description: line.getAttribute("aria-description")! };
+  // The words for a screen reader stand beside the line, and only where they say more than it does.
+  return { title: line.getAttribute("title")!, description: (line.parentElement!.querySelector(".oh-vh") ?? line).textContent! };
 }
 
 describe("a spread sender's description counts places, not messages", () => {

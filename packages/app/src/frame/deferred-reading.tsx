@@ -11,6 +11,7 @@ import { useContext, useDeferredValue, useLayoutEffect, useMemo, useState, type 
 import { flushSync } from "react-dom";
 import { isTypingTarget } from "@ohmail/app-logic/keys";
 import { ListMeetingContext } from "@ohmail/app-logic/reading";
+import { isComposingKey } from "@ohmail/ui/base";
 import { FrameContext } from "./commands.js";
 import { useFrameElement } from "./FrameRoot.js";
 import type { PaneProps } from "./contract.js";
@@ -19,7 +20,7 @@ import type { PaneProps } from "./contract.js";
 function canActOnLetter(event: KeyboardEvent): boolean {
   if (
     event.defaultPrevented ||
-    event.isComposing ||
+    isComposingKey(event) ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||

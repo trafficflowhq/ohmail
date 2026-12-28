@@ -62,8 +62,13 @@ export function zoneCity(zone: string, locale: string): string | null {
   return (locale === "de" && germanCities[city]) || city;
 }
 
+/** Lowercased with combining marks gone, so accent spelling never decides a match. */
+function cityKey(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
 export function zoneForCity(city: string): string | undefined {
-  const typed = zoneName(city).toLowerCase().normalize("NFC");
+  const typed = cityKey(zoneName(city));
   if (typed === "gmt" || typed === "utc") return "UTC";
   const zones = known ?? candidateZones();
   // The term may carry its region; the prefix stays, and each spelling is tried against it.
@@ -71,16 +76,14 @@ export function zoneForCity(city: string): string | undefined {
   const prefix = split === -1 ? "" : typed.slice(0, split + 1);
   const word = (split === -1 ? typed : typed.slice(split + 1)).replace(/[.'\u2019]/gu, "");
   // German names name the city alone, so the lookup applies to the part after the slash.
-  const german = Object.entries(germanCities).find(([, name]) => name.toLowerCase() === word);
-  // The list carries accents as plain letters; people search with the accents they are written with.
-  const bareCity = (german ? german[0] : word).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-  const barePrefix = prefix.normalize("NFD").replace(/\p{M}/gu, "");
+  const german = Object.entries(germanCities).find(([, name]) => cityKey(name) === word);
+  const bareCity = german?.[0].toLowerCase() ?? word;
   for (const spelling of [bareCity, citySpellings[bareCity]]) {
     if (!spelling) continue;
     const match = zones.find(
       (zone) =>
         (prefix
-          ? zoneName(zone).toLowerCase() === barePrefix + spelling
+          ? zoneName(zone).toLowerCase() === prefix + spelling
           : zoneName(zone).split("/").at(-1)?.toLowerCase() === spelling) &&
         (known !== null || usable(zone)),
     );

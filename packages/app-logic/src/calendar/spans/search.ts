@@ -7,9 +7,14 @@
 import type { ZoneSource } from "@ohmail/cal-core";
 import { daySpanOf, type DayId, type Placed } from "./days.js";
 
-/** Lower case, final sigma ς as σ, accents dropped, ß as ss. */
+/** Lower case, final sigma ς as σ, accents and the soft hyphen dropped, ß as ss. */
 export const fold = (s: string): string =>
-  s.toLowerCase().replaceAll("ς", "σ").normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
+  s
+    .toLowerCase()
+    .replaceAll("ς", "σ")
+    .normalize("NFD")
+    .replace(/[\p{M}\u00ad]/gu, "")
+    .replace(/ß/g, "ss");
 
 export const wordsOf = (s: string): string[] => splitWords(fold(s));
 

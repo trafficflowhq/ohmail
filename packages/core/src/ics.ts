@@ -695,18 +695,25 @@ function zoneOffsetMs(atMs: number, fmt: Intl.DateTimeFormat): number | null {
 }
 
 /**
- * The UTC instant at which `wall` is on the clock in `zone` — the classic two-pass read:
- * guess the offset at the wall time taken as UTC, correct, and re-read once so a wall time
- * on the far side of a DST transition lands on the offset actually in force.
+ * The UTC instant at which `wall` is on the clock in `zone`. Offsets are read a day either side of
+ * the reading taken as UTC, then both candidate instants are tested against their own offset — so
+ * a repeated hour takes the earlier instant and a skipped one keeps the offset before the gap.
  */
 function epochFromWall(w: IcsWallTime, zone: string): number | null {
   const fmt = zoneFormatter(zone);
   if (!fmt) return null;
   const guess = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
-  const first = zoneOffsetMs(guess, fmt);
-  if (first === null) return null;
-  const second = zoneOffsetMs(guess - first, fmt);
-  return guess - (second ?? first);
+  const before = zoneOffsetMs(guess - 86_400_000, fmt);
+  const after = zoneOffsetMs(guess + 86_400_000, fmt);
+  if (before === null || after === null) return null;
+  if (before === after) return guess - before;
+  const early = guess - before;
+  const late = guess - after;
+  const earlyHolds = zoneOffsetMs(early, fmt) === before;
+  const lateHolds = zoneOffsetMs(late, fmt) === after;
+  if (earlyHolds && lateHolds) return Math.min(early, late);
+  if (lateHolds) return late;
+  return early; // it holds, or the reading was skipped: the offset before the gap either way
 }
 
 /** Calendar-field validation — `Date.UTC` would happily normalize month 13 into next January. */
@@ -1434,6 +1441,6 @@ export function icsWeekdayName(code: IcsWeekday, locale: string): string {
  */
 export function icsPeople(ev: IcsEventPreview): { who: string | null; invited: number | null } {
   const nameOf = (p: IcsPerson | null): string | null => (p ? p.name || p.email : null);
-  if (ev.method === "REPLY") return { who: nameOf(ev.replyPerson ?? ev.attendees[0] ?? null) ?? nameOf(ev.organizer), invited: null };
+  if (ev.method === "REPLY") return { who: nameOf(ev.replyPerson ?? ev.attendees[0] ?? null), invited: null };
   return { who: nameOf(ev.organizer), invited: ev.attendeeCount > 0 ? ev.attendeeCount : null };
 }

@@ -50,7 +50,33 @@ export function retryAfterIn(raw: string | null | undefined): number | null {
   return Math.max(0, when - now);
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
+const sleep = (ms: number, signal?: AbortSignal | null): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = (): void => { clearTimeout(timer); reject(signal?.reason); };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+
+/** A wait handed in from outside, ended early when the read is cancelled. */
+const untilAborted = async (wait: Promise<void>, signal?: AbortSignal | null): Promise<void> => {
+  if (!signal) return wait;
+  let onAbort = (): void => {};
+  const cancelled = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  // The cancellation is heard first. The race hears both sides, so a wait that fails after the abort is never an unhandled rejection.
+  try {
+    await Promise.race([cancelled, wait]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+};
 
 /**
  * THE LONGEST A 429 MAY ASK A READ TO WAIT AND STILL BE WAITED OUT IN PLACE: the server's request
@@ -131,10 +157,9 @@ export function retryingRead<I>(
   inner: (url: string, init?: I) => Promise<Response>,
   opts: { waitFor?: (ms: number) => Promise<void>; attempts?: number } = {},
 ): (url: string, init?: I) => Promise<Response> {
-  const waitFor = opts.waitFor ?? sleep;
   const attempts = opts.attempts ?? RETRYING_READ_ATTEMPTS;
   return async (url, init) => {
-    const method = (init as { method?: unknown } | undefined)?.method;
+    const { method, signal } = (init as { method?: unknown; signal?: AbortSignal | null } | undefined) ?? {};
     if (method !== undefined && String(method).toUpperCase() !== "GET") {
       throw new Error(
         `the retrying read transport takes GET only, and was handed ${String(method).toUpperCase()}`,
@@ -144,7 +169,10 @@ export function retryingRead<I>(
     for (let attempt = 1; attempt < attempts; attempt++) {
       const wait = waitAsked(res);
       if (wait === null) return res;
-      await waitFor(wait);
+      if (signal?.aborted) throw signal.reason;
+      if (opts.waitFor !== undefined) await untilAborted(opts.waitFor(wait), signal);
+      else await sleep(wait, signal);
+      if (signal?.aborted) throw signal.reason;
       res = await inner(url, init);
     }
     return res;

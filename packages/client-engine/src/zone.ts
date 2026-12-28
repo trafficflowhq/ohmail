@@ -164,7 +164,11 @@ export function formattedFields(instant: Date, zone: string): ZonedFields {
  * yesterday's, and for a reader west of it every message in the same window read as tomorrow's.
  */
 export function zonedDayNumber(instant: Date, zone: string): number {
-  const f = zonedFields(instant, zone);
+  return dayNumberFromFields(zonedFields(instant, zone));
+}
+
+/** Whole days from the epoch to a field set's calendar date — the number {@link zonedDayNumber} returns, from fields already read. */
+export function dayNumberFromFields(f: ZonedFields): number {
   return Math.round(utcMillis(f.year, f.month - 1, f.day) / 86_400_000);
 }
 

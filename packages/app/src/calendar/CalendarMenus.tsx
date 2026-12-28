@@ -302,7 +302,7 @@ export function EventContextMenu(props: EventContextMenuProps) {
           )}
           {duplicate && <EventCopyMenu {...{ event, duplicate, blocked, close }} />}
           {destinations.length > 0 && (
-            <MenuItem icon="calendar" disabled={blocked} onPress={() => setMoving(true)}>
+            <MenuItem icon="calendar" disabled={blocked} onPress={() => setMoving(true)} opens="menu">
               {t("actions.moveTo")}
             </MenuItem>
           )}

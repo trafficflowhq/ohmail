@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { pressAndHear, type CalendarEventRecord } from "@ohmail/app-logic/calendar";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import type { CalendarSurfaceProps } from "./CalendarBody.js";
 import { reportCopy, type CreateCopy } from "./copy-report.js";
 import { useOpenNewDraft } from "./draft-undo.js";
@@ -16,6 +17,8 @@ export function useCopyEvent({ port, sources, settings, zone, zones }: CalendarS
   const { host } = useFrame();
   const t = useText("calendar");
   const e = useText("event");
+  const tWords = useResultText(t);
+  const eWords = useResultText(e);
   const report = useReport();
   const draft = useOpenNewDraft(port);
   const active = useRef<symbol | null>(null);
@@ -42,17 +45,21 @@ export function useCopyEvent({ port, sources, settings, zone, zones }: CalendarS
       return;
     return snapshot ?? record;
   };
-  const create = async (act: CreateCopy, label: string, draftCalendar: boolean) => {
+  const create = async (act: CreateCopy, destinationName: string | null, draftCalendar: boolean) => {
     const ticket = active.current;
     try {
       const heard = await pressAndHear(port, act);
       if (!ticket || ticket !== active.current) return;
-      if (heard.verdict?.kind === "refused") return report(e(heard.say!));
-      reportCopy(port, act, label, report, e, draftCalendar);
+      const label =
+        destinationName === null
+          ? tWords.current("actions.copyCreated")
+          : tWords.current("actions.copySavedIn", { calendar: destinationName });
+      if (heard.verdict?.kind === "refused") return report(eWords.current(heard.say!));
+      reportCopy(port, act, label, report, eWords.current, draftCalendar);
       if (heard.verdict?.kind === "taken" && heard.verdict.write?.state === "pending")
         port.watchLateRefusal?.(heard.key);
     } catch {
-      if (ticket && active.current === ticket) report(e("refusal.unknown"));
+      if (ticket && active.current === ticket) report(eWords.current("refusal.unknown"));
     }
   };
   const copy = (face: CalendarEventFace, shift: Shift, series = false, snapshot?: CalendarEventRecord) => {
@@ -82,7 +89,7 @@ export function useCopyEvent({ port, sources, settings, zone, zones }: CalendarS
         event: fields,
         ...(fields.repeat && { repeatSelected: true }),
       },
-      redirected ? t("actions.copySavedIn", { calendar: target.name }) : t("actions.copyCreated"),
+      redirected ? target.name : null,
       target.access === "owner" || sharedCalDav(target.access, connection),
     );
   };

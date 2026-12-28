@@ -310,6 +310,9 @@ internal object MailWidgets {
     views.drawWidgetLabel(R.id.mail_widget_heading, context, freshnessWords ?: context.getString(heading), width = width - 32)
     views.setViewVisibility(R.id.mail_widget_count, if (amount == null || amount == 0) View.GONE else View.VISIBLE)
     val rows = record?.getJSONArray(if (later) "answers" else "rows")
+    // The name of a picture shown alone: the widget's own label and the row's place, nothing of the mail.
+    fun rowName(index: Int): String =
+      context.getString(if (later) R.string.ohmail_widget_answer_later else R.string.ohmail_widget_ohbox) + " " + (index + 1)
     if (shortWide) {
       val strip = R.id.mail_widget_strip
       views.removeAllViews(strip)
@@ -327,6 +330,7 @@ internal object MailWidgets {
           item.drawWidgetLabel(R.id.mail_widget_strip_details, context, details.getString("sender"), R.color.ohcal_widget_ink,
             width = (width - 32) * 2 / 3 - 16, secondary = details.getString("subject"))
         }
+        item.setContentDescription(R.id.mail_widget_strip_item, if (details == null) rowName(index) else null)
         item.setOnClickPendingIntent(R.id.mail_widget_strip_item, active?.let { open(context, it.generation, (if (later) "a" else "r") + index) })
         views.addView(strip, item)
       }
@@ -362,6 +366,7 @@ internal object MailWidgets {
           size = if (large) 16f else 13f, line = if (large) 20f else 16f, width = (width - 32) / if (wide && !large) 2 else 1,
           secondary = details.getString("subject"))
       }
+      views.setContentDescription(id, if (details == null && !showTime) rowName(index) else null)
       views.setOnClickPendingIntent(id, active?.let { open(context, it.generation, (if (later) "a" else "r") + index) })
     }
     return views

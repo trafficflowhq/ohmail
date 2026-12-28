@@ -4,10 +4,10 @@
  * link, so it goes where a click goes, through the same checks (`open-external.ts`, the shell's link gate). Over a
  * letter's own frame that no surface of the page answered for, Copy (with text selected) and Select all for the letter.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
 import { useWindowReport } from "@ohmail/app/frame";
-import { browserClipboard } from "@ohmail/app/host/browser";
+import { browserClipboard, copyOnce } from "@ohmail/app/host/browser";
 import { copyLetterSelection, letterHoldsSelection, selectWholeLetter } from "@ohmail/app/reader";
 import { DOOR_COPY } from "./door-copy.js";
 import { onLinkMenu, type LinkMenuAsk } from "./engine-menu.js";
@@ -15,11 +15,14 @@ import { onLinkMenu, type LinkMenuAsk } from "./engine-menu.js";
 export function LinkMenu() {
   const [menu, setMenu] = useState<LinkMenuAsk | null>(null);
   const report = useWindowReport();
+  const holder = useRef<{ text: string } | null>(null);
   useEffect(() => onLinkMenu(setMenu), []);
   if (menu === null) return null;
   const close = () => setMenu(null);
-  const copy = async (text: string): Promise<void> => {
-    if ((await browserClipboard(window)(text)) === false) report?.(DOOR_COPY.linkAddressNotCopied);
+  const copy = (text: string): void => {
+    copyOnce(holder, text, browserClipboard(window), (ok) => {
+      if (!ok) report?.(DOOR_COPY.linkAddressNotCopied);
+    });
   };
   const then = (run: () => void) => () => {
     close();
@@ -31,7 +34,7 @@ export function LinkMenu() {
     <Menu open anchor={menu.at} onClose={close} kind="context" label={label}>
       {link ? (
         <>
-          <MenuItem icon="copy" onPress={then(() => void copy(link.address))}>
+          <MenuItem icon="copy" onPress={then(() => copy(link.address))}>
             {DOOR_COPY.linkMenuCopy}
           </MenuItem>
           <MenuItem icon="link" onPress={then(() => link.anchor.click())}>
@@ -40,7 +43,7 @@ export function LinkMenu() {
         </>
       ) : null}
       {image ? (
-        <MenuItem icon="image" onPress={then(() => void copy(image))}>
+        <MenuItem icon="image" onPress={then(() => copy(image))}>
           {DOOR_COPY.linkMenuImage}
         </MenuItem>
       ) : null}

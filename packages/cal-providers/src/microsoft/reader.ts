@@ -363,9 +363,11 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
     signal: AbortSignal,
   ): Promise<{ readonly raw: unknown } | Refused | null> {
     if (!isRecord(raw) || raw.type !== "exception" || raw["@removed"] !== undefined) return { raw };
-    // A blank original start is no start: the day follows the absent-field path below.
+    // A blank or unparseable original start is no start: the day follows the absent-field path below.
     const originalStart =
-      typeof raw.originalStart === "string" && raw.originalStart.trim() !== "" ? raw.originalStart : null;
+      typeof raw.originalStart === "string" && instantOfRfc3339(raw.originalStart) !== null
+        ? raw.originalStart
+        : null;
     const isOrganizer = typeof raw.isOrganizer === "boolean" ? raw.isOrganizer : null;
     if (originalStart !== null && isOrganizer !== null) return { raw };
     const id = filled(raw.id);

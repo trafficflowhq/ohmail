@@ -19,6 +19,7 @@ import {
 } from "@ohmail/app-logic/search";
 import { useActionIds } from "@ohmail/app-logic/action";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
+import { labelKey } from "@ohmail/app-logic/text";
 import { displayTime, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useFrame, useSearchPosition, useSearchQuery } from "../frame/commands.js";
@@ -119,7 +120,7 @@ function useOwn(): SearchLiveOwn {
 /**
  * THE WORDS OF THE FOLDER PICKS, in one walk. A view key stands only where the inventory says the key IS the
  * system folder; a personal folder of its own that happens to share the name keeps its own words. Where two
- * picks' words come out equal, each wears its own path instead — the way folderPicks tells twin leaves apart.
+ * picks' words read alike once keyed, each wears its own path instead — the way folderPicks tells twin leaves apart.
  * `t` is the rebuild key only: the words read the locale's own copy of the place names, so a new language has to
  * rebuild them; it stands unread here. A key the inventory never offered falls back as before.
  */
@@ -136,13 +137,13 @@ function folderWords(facets: readonly SearchFacetGroup[] | undefined, t: Text): 
       : raw !== null
         ? placeLabel(raw)
         : (PLACE_LABEL[key] ?? key);
-    counts.set(word, (counts.get(word) ?? 0) + 1);
+    counts.set(labelKey(word), (counts.get(labelKey(word)) ?? 0) + 1);
     if (raw !== null) paths.set(key, raw);
     words.set(key, word);
   }
   for (const [key, word] of words) {
     const own = paths.get(key);
-    if (own !== undefined && (counts.get(word) ?? 0) > 1) words.set(key, own);
+    if (own !== undefined && (counts.get(labelKey(word)) ?? 0) > 1) words.set(key, own);
   }
   return (key: string) =>
     words.get(key) ?? (Object.hasOwn(PLACE_LABEL, key) ? (PLACE_LABEL[key] ?? key) : key);

@@ -1,4 +1,4 @@
-import { createChangeWaitDelay } from "@trafficflow/core/drain-policy";
+import { createChangeWaitDelay, isChangeWaitJson } from "@trafficflow/core/drain-policy";
 import type { Diagnostic } from "./log.js";
 
 /**
@@ -200,7 +200,7 @@ export function startCloudWake(cfg: CloudWakeConfig): CloudWake {
           headers: { accept: "text/event-stream, application/json", "x-ohmail-wait": receipt },
           signal: request.signal,
         });
-        if (res.status === 200 && res.headers.get("content-type")?.startsWith("application/json")) {
+        if (res.status === 200 && isChangeWaitJson(res.headers)) {
           const seq: unknown = (await res.json())?.seq;
           if (stopped) return;
           if (typeof seq !== "string" || !/^(0|[1-9][0-9]{0,18})$/.test(seq)) throw new Error("Invalid change receipt");

@@ -424,6 +424,10 @@ export function previewWhereTooLong<T>(raw: T): T {
     : raw;
 }
 
+/** A line is usable when it is a string within the line ceiling and not blank in trim. */
+const usableLine = (name: unknown): name is string =>
+  typeof name === "string" && name.length <= MAX_LINE_CHARS && name.trim() !== "";
+
 /**
  * Where the meeting is: the first usable name among the places it could be. The singular displayName
  * wins when usable; else the first usable name in the array of alternatives; else the singular as it
@@ -431,13 +435,11 @@ export function previewWhereTooLong<T>(raw: T): T {
  * within the line ceiling and not blank in trim, and its spelling is kept as written.
  */
 function locationOf(raw: Json): string | undefined {
-  const usable = (name: unknown): name is string =>
-    typeof name === "string" && name.length <= MAX_LINE_CHARS && name.trim() !== "";
   const singular = isRecord(raw.location) ? filled(raw.location.displayName) : undefined;
-  if (singular !== undefined && usable(singular)) return singular;
+  if (singular !== undefined && usableLine(singular)) return singular;
   if (Array.isArray(raw.locations)) {
     for (const alternative of raw.locations)
-      if (isRecord(alternative) && usable(alternative.displayName)) return alternative.displayName;
+      if (isRecord(alternative) && usableLine(alternative.displayName)) return alternative.displayName;
   }
   return singular;
 }
@@ -449,9 +451,12 @@ function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | 
   const text = isTextKind(kind) ? filled(body?.content) : undefined;
   // A body in markup is read as Microsoft's own plain preview of it: nothing here takes markup apart.
   // Only the small-letter spelling keeps its refusal over the ceiling; another reads the preview.
-  const description =
-    (text !== undefined && (text.length <= MAX_LINE_CHARS || kind === "text") ? text : undefined) ??
-    filled(raw.bodyPreview);
+  const eligible =
+    text !== undefined && (text.length <= MAX_LINE_CHARS || kind === "text") ? text : undefined;
+  const preview = filled(raw.bodyPreview);
+  // Text within the ceiling that holds no words is no notes; the preview stands in when it is usable.
+  const blank = text !== undefined && text.length <= MAX_LINE_CHARS && text.trim() === "";
+  const description = blank ? (usableLine(preview) ? preview : text) : (eligible ?? preview);
   const [summary, location] = [filled(raw.subject), locationOf(raw)];
   for (const value of [summary, description, location])
     if (value !== undefined && value.length > MAX_LINE_CHARS) return "line_too_long";

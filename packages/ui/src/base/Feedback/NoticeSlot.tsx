@@ -67,10 +67,7 @@ export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen 
       ref={root}
       className="oh-noticeslot"
       data-alone={rest.length ? undefined : ""}
-      onFocus={(event) => {
-        /* Only focus inside the slot itself; menu items live in a portal. */
-        if (event.currentTarget.contains(event.target as Node)) take.onFocus(event);
-      }}
+      onFocus={take.onFocus}
       onBlur={take.onBlur}
     >
       <Notice key={first.id} {...first} place={place} />

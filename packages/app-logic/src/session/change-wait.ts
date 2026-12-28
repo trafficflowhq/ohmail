@@ -1,4 +1,4 @@
-import { createChangeWaitDelay } from "@trafficflow/core/drain-policy";
+import { createChangeWaitDelay, isChangeWaitJson } from "@trafficflow/core/drain-policy";
 import type { WakeStreamLike } from "./sync-scheduler.js";
 
 type Send = (path: string, init: RequestInit) => Promise<Response>;
@@ -35,10 +35,6 @@ function browserHold(requested: number | undefined): number {
   return requested && Number.isInteger(requested) && requested > 24_000 && requested <= 100_000
     ? requested
     : 0;
-}
-
-function isJsonMedia(headers: Headers): boolean {
-  return headers.get("content-type")?.toLowerCase().startsWith("application/json") === true;
 }
 
 /** Present a sequence of single replies to the same foreground scheduler as EventSource. */
@@ -112,7 +108,7 @@ export function changeWait(
         signal,
         headers: { "x-ohmail-wait": after, ...(hold ? { "x-ohmail-wait-ms": String(hold) } : {}) },
       });
-      if (res.status !== 200 || !isJsonMedia(res.headers)) {
+      if (res.status !== 200 || !isChangeWaitJson(res.headers)) {
         void res.body?.cancel().catch(() => {});
         return fail(res.status === 200 || (res.status >= 500 && res.status !== 503));
       }

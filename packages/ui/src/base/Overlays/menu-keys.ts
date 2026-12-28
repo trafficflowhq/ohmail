@@ -125,13 +125,9 @@ export function menuKeys(
       target instanceof HTMLInputElement &&
       (target.type === "text" || target.type === "search") &&
       (e.key === "Home" || e.key === "End" || e.shiftKey);
-    if (ownsAll || ownsCaret) {
-      if (!dialog && !onKey) e.stopPropagation();
-      return;
-    }
-    // With Ctrl, Meta or Alt, Home and End stay browser document jumps: block app
+    // Any Ctrl, Meta or Alt holds the key back as a browser jump: block app
     // shortcuts but move no focus, and claim nothing twice if dialog or onKey did.
-    if ((e.ctrlKey || e.metaKey || e.altKey) && (e.key === "Home" || e.key === "End")) {
+    if (ownsAll || ownsCaret || e.ctrlKey || e.metaKey || e.altKey) {
       if (!dialog && !onKey) e.stopPropagation();
       return;
     }

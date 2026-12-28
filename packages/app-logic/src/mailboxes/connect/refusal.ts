@@ -1,6 +1,7 @@
 /** {@link refusalOf} reads the wire fields. {@link saidOf} translates known refusals and preserves unknown server sentences. */
 import { asAuthHint, type AuthHint } from "@ohmail/client-engine/providers";
 import { probeCopyKey } from "../../doors/local-server-host.js";
+import { hasVisibleName } from "../../text/idn.js";
 import { noPortProbeKey, type NoPortProbeKey } from "../../doors/no-port-sentence.js";
 import { STANDALONE_UNKNOWN, standaloneSaid } from "./standalone-said.js";
 import {
@@ -16,6 +17,7 @@ import {
   type RefusedTls,
   type SignInReturn,
 } from "./types.js";
+import { mailboxes } from "./words.js";
 
 export { withoutEcho } from "./secret.js";
 
@@ -229,9 +231,6 @@ export interface SaidContext {
   readonly factor: boolean;
 }
 
-const mailboxes = (key: string, values?: Readonly<Record<string, string | number>>): Said =>
-  values === undefined ? { ns: "mailboxes", key } : { ns: "mailboxes", key, values };
-
 /** Sign in again, in the mount's own words. */
 export function signInSaid(purpose: ConnectPurposeKind): Said {
   if (purpose === "standalone") return STANDALONE_UNKNOWN;
@@ -364,7 +363,7 @@ export function saidOf(r: Refusal, ctx: SaidContext): Said {
   if (reason !== null) return probeSaid(r, reason, ctx);
   const row = r.code !== null && Object.hasOwn(TABLE, r.code) ? TABLE[r.code]!(r.details) : null;
   if (row !== null) return row;
-  return r.message !== "" ? { server: r.message } : mailboxes("probe_unknown");
+  return hasVisibleName(r.message) ? { server: r.message } : mailboxes("probe_unknown");
 }
 
 /**

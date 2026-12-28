@@ -10,10 +10,17 @@ const TABBABLE = [
   '[contenteditable="true"]',
 ].join(", ");
 
-export function showing(el: HTMLElement): boolean {
+/* Only the element itself: what `filter` gets to ask, since filter hands over an index too. */
+function selfShown(el: HTMLElement): boolean {
   if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
   const style = el.ownerDocument.defaultView?.getComputedStyle(el);
   return !style || (style.display !== "none" && style.visibility !== "hidden");
+}
+
+/* Unary, so an Array.filter cannot hand it an index: a pane whose section the css hides by width
+   is no more on screen than one carrying `hidden` itself. */
+export function showing(el: HTMLElement): boolean {
+  return selfShown(el) && containerShown(el, el.ownerDocument.documentElement);
 }
 
 /* A display:none container hides its descendants however they are styled themselves. */
@@ -35,8 +42,9 @@ export function tabbables(root: HTMLElement): HTMLElement[] {
   // `:disabled` applies the fieldset and legend semantics too, whatever the tabindex says.
   // A control under a hidden or display:none container is skipped as well: in a browser the
   // focus on it fails and the entry would fall through to the root, past the marked action.
+  if (!containerShown(root, root.ownerDocument.documentElement)) return [];
   return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && showing(el) && containerShown(el, root),
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && selfShown(el) && containerShown(el, root),
   );
 }
 

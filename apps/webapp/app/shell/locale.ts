@@ -103,7 +103,7 @@ export function localeFromAcceptLanguageHeader(header: string | null | undefined
   if (typeof header !== "string" || header.trim() === "") return null;
   const offered = header.split(",").map((part, index) => {
     const [tag, ...params] = part.trim().split(";");
-    const q = params.find((param) => param.trim().startsWith("q="));
+    const q = params.find((param) => /^q=/i.test(param.trim()));
     const quality = q === undefined ? 1 : Number(q.trim().slice(2));
     return { tag, quality: Number.isFinite(quality) ? quality : 0, index };
   }).filter((item) => item.quality > 0)

@@ -240,6 +240,7 @@ apps/mobile/test/mail-row-strip.test.tsx	behaviour	keeps the mailbox visible and
 apps/mobile/test/mail-row-swipe-surface.test.ts	source-text	reads source as text (ts): a swiped row is a clipped, opaque surface	none	phone-web-views	gone:apps/mobile/app/(tabs)/index.tsx
 apps/mobile/test/mail-sanitize.test.ts	behaviour	cid images: this message	none	phone-web-views	gone:apps/mobile/src/mail/frame-nav.ts
 apps/mobile/test/mail-stream-cards.test.tsx	behaviour	keeps the Ohbox list when returning and leaves queue reads to the session	none	phone-web-views	gone:apps/mobile/app/(tabs)/index.tsx
+apps/mobile/test/mail-widget-square-names.test.ts	source-text	reads source as text (kt): the squares of the Android widget carry a name	layer 2	phone-screens	
 apps/mobile/test/mailbox-address-field.test.tsx	behaviour	the long mailbox address can remain visible after focus leaves the sign-in field	none	phone-web-views	gone:apps/mobile/src/ui/Field.tsx
 apps/mobile/test/mailbox-read.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/mailbox-roster-follows-account.test.tsx	behaviour	starts the next account with an unknown roster on the first committed frame	none	phone-web-views	gone:apps/mobile/src/state/mail-event-port.ts
@@ -1349,6 +1350,7 @@ packages/app/test/ohbox/saved-viewport.test.tsx	behaviour	preview rows from the 
 packages/app/test/place-list/list-actions-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the list head's two actions laid out in Chromium	layer 2	places	
 packages/app/test/place-list/reserved-space-in-a-browser.test.ts	source-text	reads source as text (css): the shipped sheets, laid out in Chromium with and without less motion	layer 2	frame	
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
+packages/app/test/reader/pagelessproof.test.ts	source-text	reads source as text (mjs): the preview's frame, a script of its own that no test can import	layer 5	unassigned	
 packages/app/test/screener/sections-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the Screener's section names at the largest text laid out in Chromium	layer 2	places	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
 packages/app/test/settings/dates-whole-in-a-browser.test.tsx	source-text	the account panes, About and the plan row under the product styles, laid out at phone width in Chromium	layer 2	settings	

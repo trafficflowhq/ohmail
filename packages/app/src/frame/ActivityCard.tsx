@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode, KeyboardEvent } from "react";
 import { PULL_KEY } from "@ohmail/app-logic/session/pull-new-mail";
-import { Menu, MenuItem } from "@ohmail/ui/base";
+import { isComposingKey, Menu, MenuItem } from "@ohmail/ui/base";
 import { SyncTrigger } from "@ohmail/ui/sync-trigger";
 import { useText } from "../text/index.js";
 import { useFrame } from "./commands.js";
@@ -74,8 +74,7 @@ function pullShortcut(event: KeyboardEvent<HTMLDivElement>, run: () => void) {
     event.metaKey ||
     event.altKey ||
     event.shiftKey ||
-    event.nativeEvent.isComposing ||
-    event.nativeEvent.keyCode === 229
+    isComposingKey(event.nativeEvent)
   )
     return false;
   event.preventDefault();

@@ -21,7 +21,7 @@ export function useKeyboardStays(
   useLayoutEffect(
     () => () => {
       const mine = scrollerOf(root.current);
-      keyboard.current = mine !== null && mine.ownerDocument.activeElement === mine;
+      keyboard.current = mine !== null && mine.contains(mine.ownerDocument.activeElement);
     },
     [root, keyboard],
   );

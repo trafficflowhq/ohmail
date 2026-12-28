@@ -60,8 +60,8 @@ export interface DialogProps {
   keysShown?: boolean;
   /** What the answer needs: a field, the list of what waits. A long one scrolls; the sentence and the answers stay. */
   children?: ReactNode;
-  /** The body is a list: of what waits. */
-  list?: boolean;
+  /** The body is a list: of what waits. `"read"` is plain rows; the keys can reach the body itself by Tab. */
+  list?: boolean | "read";
   /**
    * What a press inside it came to, in one line over the answers: no item of the list and outside what scrolls, so
    * it stands in sight under the longest list. `refused`: it names why the press did not act, behind the warning sign.
@@ -137,7 +137,11 @@ export function Dialog(props: DialogProps) {
         </p>
       ) : null}
       {children ? (
-        <div className="oh-dialog-body" role={list ? "list" : undefined}>
+        <div
+          className="oh-dialog-body"
+          role={list ? "list" : undefined}
+          tabIndex={list === "read" ? 0 : undefined}
+        >
           {children}
         </div>
       ) : null}

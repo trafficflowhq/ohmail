@@ -9,6 +9,7 @@ import {
   type CalendarConnectionRecord,
   type ShownOccurrence,
 } from "@ohmail/app-logic/calendar";
+import { contactAddressKey } from "@ohmail/app-logic/calendar/beside";
 import { repliesUnsupported } from "@ohmail/app-logic/calendar/invitations";
 import type { Status } from "./save-status.js";
 import { canEditRecord, canProposeRecord, sharedCalDav } from "./editable-event.js";
@@ -21,7 +22,11 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly updatedAt?: string;
   readonly seriesUpdatedAt?: string;
   readonly people: readonly string[];
-  /** Addresses of participants who also carry a name, so search still finds them by address. */
+  /**
+   * Extra search words a person may go by: the address of every named participant, plus the distinct
+   * display token of an attendee entry that sits in the organizer's own place (a second spelling of it),
+   * so search still finds that seat even though the face shows it once.
+   */
   readonly searchAddresses?: readonly string[];
   /** The place kept for search, where a later letter's word stands on the shown second line. */
   readonly searchPlace?: string | null;
@@ -109,19 +114,24 @@ function timeEditableOf(
 
 // Each name is read once. A name of only spaces leaves the person unfindable, so the address stands in its
 // place; a named participant stays findable by address too: the name displaces it in people, not in search.
+// An attendee with the organizer's own address key is that seat a second time, not a second guest: the face
+// shows it once, but a name written differently there stays a search word.
 function guestPeople(o: ShownOccurrence) {
   const people: string[] = [];
   const searchAddresses: string[] = [];
-  const add = ({ name, address }: { name?: string | null; address: string }) => {
-    if (name?.trim()) {
-      people.push(name);
-      searchAddresses.push(address);
-    } else {
-      people.push(address);
+  const add = ({ name, address }: { name?: string | null; address: string }, repeatOfHost?: boolean) => {
+    const token = name?.trim() ? name : address;
+    if (!repeatOfHost) {
+      people.push(token);
+    } else if (token !== people[0]) {
+      searchAddresses.push(token);
     }
+    if (name?.trim()) searchAddresses.push(address);
   };
+  const hostKey = o.record.organizer ? contactAddressKey(o.record.organizer.address) : null;
   if (o.record.organizer) add(o.record.organizer);
-  for (const invitee of o.record.invitees) add(invitee);
+  for (const invitee of o.record.invitees)
+    add(invitee, hostKey !== null && hostKey !== "" && contactAddressKey(invitee.address) === hostKey);
   return { people, searchAddresses };
 }
 

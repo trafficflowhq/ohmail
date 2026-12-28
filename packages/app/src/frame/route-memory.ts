@@ -172,6 +172,11 @@ export function eventViewFrom(
 /** A place under its own word: what a kept letter is remembered by (a letter open under one tag is not another's). */
 export const routeSpot = (at: Pick<Route, "place" | "sub">): string => `${at.place}/${at.sub ?? ""}`;
 
+/** A search's own words in the canonical form: a kept reader belongs to one search, not to the whole place. */
+function searchWordsOf(at: Route): string | null {
+  return at.place === "search" ? fragmentOf({ ...at, open: null }) : null;
+}
+
 export function useKeptReader(route: Route, places: FrameHost["features"]["places"]) {
   const keeps = useCallback(
     (at: Route) => {
@@ -181,12 +186,25 @@ export function useKeptReader(route: Route, places: FrameHost["features"]["place
     },
     [places],
   );
-  const kept = useRef(new Map<string, Pick<Route, "open" | "wholeThread">>());
+  const kept = useRef(
+    new Map<string, { reader: Pick<Route, "open" | "wholeThread">; search: string | null }>(),
+  );
   if (keeps(route)) {
     if (route.open === null) kept.current.delete(routeSpot(route));
-    else kept.current.set(routeSpot(route), { open: route.open, wholeThread: route.wholeThread });
+    else
+      kept.current.set(routeSpot(route), {
+        reader: { open: route.open, wholeThread: route.wholeThread },
+        search: searchWordsOf(route),
+      });
   }
-  return useCallback((at: Route) => (keeps(at) ? kept.current.get(routeSpot(at)) : undefined), [keeps]);
+  return useCallback(
+    (at: Route) => {
+      if (!keeps(at)) return undefined;
+      const saved = kept.current.get(routeSpot(at));
+      return saved && saved.search === searchWordsOf(at) ? saved.reader : undefined;
+    },
+    [keeps],
+  );
 }
 
 export function calendarDraftHomeOf({

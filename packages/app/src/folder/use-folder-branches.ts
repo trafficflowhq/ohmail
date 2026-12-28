@@ -53,8 +53,8 @@ export function useFolderBranches(
   useEffect(() => {
     const prefix = parentPrefix(open);
     const seen = revealed.current;
-    /* The same pair, even a fresh folders map, keeps a manual collapse as it is. */
-    if (seen.visitId === visitId && seen.prefix === prefix) return;
+    /* The same pair keeps a collapse; so does a path briefly missing on that same visit. */
+    if (seen.visitId === visitId && (seen.prefix === prefix || open === null)) return;
     if (visitId === null || open === null) {
       if (seen.visitId === null) return;
       reveal([]);

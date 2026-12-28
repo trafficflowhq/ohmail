@@ -74,7 +74,7 @@ export function onlyParagraphs(markup: string): boolean {
   const fromText = markup.includes(FROM_TEXT);
   let inBody = false;
   let at = 0;
-  // The lower-cased input once; each style block asks for it again.
+  // The lower-cased input once, with each non-ASCII unit a space so it keeps the length of the original; each style block asks for it again.
   let lowerMarkup: string | undefined;
   for (;;) {
     const lt = markup.indexOf("<", at);
@@ -90,7 +90,10 @@ export function onlyParagraphs(markup: string): boolean {
     if (tag === null) return false;
     if (tag.name === "style") {
       // The style sheet Exchange writes into the head of a body made from text; none else.
-      const close = (lowerMarkup ??= markup.toLowerCase()).indexOf("</style>", tag.end);
+      const close = (lowerMarkup ??= markup.replace(/[^\x00-\x7f]/g, " ").toLowerCase()).indexOf(
+        "</style>",
+        tag.end,
+      );
       if (!fromText || inBody || close === -1) return false;
       at = close + "</style>".length;
       continue;

@@ -5,7 +5,9 @@
  */
 import { useMemo } from "react";
 import type { EngineMessage, TagDTO } from "@ohmail/wire";
+import { countWhen } from "@ohmail/client-engine";
 import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
+import { useMailState } from "../mail-state/mail-state-binding.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
 import { deleteTag, renameTag } from "../press/tag-verbs.js";
@@ -59,15 +61,18 @@ export function useTagsLive(
 
 /**
  * What the rail's Tags group draws for the frame's life, off the ground alone: every tag in account order, and how many
- * letters carry each, as the lists present them.
+ * letters carry each, as the lists present them. `mayCount` says whether those counts may be stated: withheld while the
+ * mirror has not settled or something is owed, the very rule the rail counts of the streams state under.
  */
 export function useTagsRailLive(): {
   readonly tags: readonly { readonly tag: TagDTO; readonly count: number }[];
+  readonly mayCount: boolean;
 } {
   const engine = useEngine();
   const presented = usePresented(); // throws where no ground stands above
   const derived = useDerivedVersion();
-  return useMemo(() => {
+  const { state } = useMailState();
+  const result = useMemo(() => {
     const carrying = new Map<string, number>();
     /* A row held without its labels (an older mirror's, as the engine's shadow reads it) carries none: the group is
        drawn at every place, and one such row must not take the frame down with it. */
@@ -77,4 +82,9 @@ export function useTagsRailLive(): {
     const tags = [...engine.read().list<TagDTO>("tag")].sort(compareTagOrder);
     return atStamp(derived, { tags: tags.map((tag) => ({ tag, count: carrying.get(tag.id) ?? 0 })) });
   }, [engine, presented, derived]);
+  return {
+    tags: result.tags,
+    mayCount:
+      countWhen({ settled: state.settled, pending: state.owed, count: result.tags.length }, true) === true,
+  };
 }

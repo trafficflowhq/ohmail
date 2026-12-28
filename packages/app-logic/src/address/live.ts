@@ -10,6 +10,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
+import { arrivalAt } from "../place-list/place-list.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { useDayClock } from "../session/day-clock.js";
 import { stampOver } from "../text/format.js";
@@ -52,6 +53,9 @@ export function useAddressLive(args: PlaceLiveArgs, own: AddressLiveOwn): Addres
     const rows = archive.items
       .map(({ hit }) => rowOf(hit.message.id, hit.message))
       .filter((row) => row !== null);
+    /* An archive-only letter arrives after the device rows were made, so the whole list is put into date
+       order once any of them is such a letter; equal times keep the order they came in, as do the source hits and the ready pass. */
+    if (archive.items.some((item) => item.archiveOnly)) rows.sort((a, b) => arrivalAt(b) - arrivalAt(a));
     const pass = archive.archive;
     const kept = pass?.state === "ready" ? pass.items.filter((m) => rowOf(m.id, m) !== null) : null;
     return {

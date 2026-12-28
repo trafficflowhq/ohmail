@@ -74,14 +74,15 @@ it("an answer from the menu gives the keys back to More, and the verb reads the 
   expect(clear).not.toHaveBeenCalled();
 });
 
-it("a verb that folded behind More says its key and why it rests, and what always stands there comes after it", () => {
+it("a resting verb that folded behind More shows its key and says why it rests, and what always stands there comes after it", () => {
   const erase = vi.fn();
   const { archive, more } = seat({
     verb: { keyHint: "A", shortcut: "a", disabled: true, disabledHint: "A reply is still on its way" },
     behind: [{ id: "delete", label: "Delete", shortcut: "d", onPress: erase }],
   });
   const items = screen.getAllByRole("menuitem");
-  expect(items.map((each) => each.getAttribute("aria-keyshortcuts"))).toEqual(["a", "d"]);
+  // A verb at rest answers no key, so only the live one names its own to a reader.
+  expect(items.map((each) => each.getAttribute("aria-keyshortcuts"))).toEqual([null, "d"]);
   expect(items[0]!.textContent).toContain("A");
   expect(items[0]!.getAttribute("aria-disabled") ?? items[0]!.hasAttribute("disabled")).toBeTruthy();
   expect(items[0]!.textContent).toContain("A reply is still on its way");

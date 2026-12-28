@@ -17,7 +17,7 @@ import {
   noteContextPress,
   type Point,
 } from "@ohmail/ui/base";
-import { markSeenOver, mayMarkUnread, useMirror } from "@ohmail/app-logic/reader";
+import { drawsNoWords, markSeenOver, mayMarkUnread, useMirror } from "@ohmail/app-logic/reader";
 import {
   copyLetterSelection,
   LETTER_FRAME,
@@ -136,7 +136,7 @@ export function useReaderWindow(message: EngineMessage | null) {
   const subject = message?.subject;
   useEffect(() => {
     if (host?.current?.kind === "reader" && subject !== undefined) {
-      host.title(subject.trim() === "" ? words("noSubject") : subject);
+      host.title(drawsNoWords(subject) ? words("noSubject") : subject);
       return () => host.title("ohmail");
     }
   }, [host, subject, words]);

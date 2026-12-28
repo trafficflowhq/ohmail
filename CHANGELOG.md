@@ -21,6 +21,100 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.39] — 2026-12-28
+
+### A conversation stands once in a long search, also when the results change while you scroll
+
+A search shows each conversation at its first hit. When an earlier part of a long list was read again
+with other results, a conversation could stand twice or go missing further down, and the count was off.
+
+### Arrival times, meeting suggestions and searches read more of what people really send
+
+Letters keep their arrival time when a server spaces the time zone unevenly, and a letter no longer
+looks empty when the server first answers without its bytes. Old plain text files show their accents.
+
+Cancelled meetings and office hours written with ae, oe and ue are no longer proposed as events, and
+neither is the subject of a counted reply. Busy calendar servers are given the pause they ask for.
+
+### Contacts, searches and folders find more of your mail, and invitations open at the right time
+
+A contact's older mail stands in date order and comes back after an outage. A search no longer says
+none while conversations are on screen, and folders are found when ß is typed as ss.
+
+Mailed invitations open at the right time when the clocks change. The phone's widget counts News and
+Receipts as the app does.
+
+### Keyboard and screen reader steps for folders, conversations and the calendar
+
+Loading older mail in a folder keeps the keyboard where it was, and a folder stays closed when it was
+closed. Buttons that cannot be pressed no longer announce a key, and folders say their mailbox.
+
+An event can be pasted on an empty day, the small calendar leaves shifted keys alone, and the time
+picker reads full-width digits.
+
+### Mail and calendar wake up with the computer, and more phone numbers and addresses can be pressed
+
+After a long sleep the desktop and the browser ask for new mail at the first key or click. Numbers
+that begin with two zeros and French or Italian street names with special spaces can be pressed.
+
+A calendar whose end date is written with dashes keeps its repeats. Holding Enter chooses a place or
+a sender's destination once, and the date alone is no longer proposed as a filing rule.
+
+### Mailed calendars keep their times and rooms, and a letter stays unread until its text is back
+
+A mailed meeting whose time names only the hour of its zone is placed right, and one whose title
+begins with an empty line shows the title and the room. A cut calendar file still opens.
+
+A letter coming back from Junk is not marked read before its text is there. A contact
+copied twice on one letter counts once.
+
+### Meetings land where they are dropped, and folders and mailboxes keep their order and their counts
+
+A dragged meeting lands on the quarter hour it shows. Invitations say how long they last in the night
+the clocks go back, and a night meeting ends on its last day where midnight is skipped.
+
+A folder stays in date order when older mail returns, a mailbox counts its mail again after its server
+comes back, and the last mail update is no longer lost when a second tab takes over.
+
+### More letters are read with their accents and times, and previews and meetings say what is really there
+
+Letters with unusual spacing in their headers keep their accents and their sending time.
+Masked booking numbers stay whole in previews.
+
+A mailbox that failed no longer says it is connected during the first start. An invitation opens the
+right one of two meetings on a day, and a silent server is no longer said to have found mail.
+
+### Older browsers can open the app again, and screen readers hear more of what changes
+
+Browsers without a newer text feature load the app again. Stepping through a letter's pictures, a
+search without a match and a contact search that falls back to recent mail are now announced.
+
+Escape closes an explanation opened by the mouse, zooming no longer loses the place in a list, and the
+calendar search stays when the invitations are opened.
+
+### Short meetings no longer grow when you make them shorter, and Month returns to today
+
+Pulling the edge of a five-minute meeting inwards never makes it longer. Tapping Month again on the
+phone after scrolling goes back to today.
+
+History opens with the count of this visit, answers between the lines of a quoted letter stay
+visible, and a link inside East Asian title marks opens the right page.
+
+### Small steps for the keyboard and for screen readers in the reader, the lists and the calendar
+
+A menu says the repeat pattern before a meeting is moved, Move says which folder Enter will take, and
+a sender's card says how many letters are in each place.
+
+An event after midnight shows its conflict, and choosing for one sender no longer carries over to the
+next. The phone names Google Play when it offers the other app, and can try again to open it.
+
+### The keyboard keeps its place in Today, in the letter and in the calendar beside your mail
+
+When a meeting or a link disappears, the keyboard goes to the next one. Long lists of notices can be
+scrolled with the keys, and the calendar search says which result Enter will open.
+
+Two calendars with the same name are told apart, and the agenda stays open when a day is picked.
+
 ## [2.2.38] — 2026-12-28
 
 ### A meeting alert says the time that is left, and arrow keys walk the open menu on a narrow window
@@ -26282,7 +26376,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.38...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.39...HEAD
+[2.2.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.39
 [2.2.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.38
 [2.2.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.37
 [2.2.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.36

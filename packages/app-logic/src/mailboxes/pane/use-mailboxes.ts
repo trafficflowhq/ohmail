@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Refusal } from "../connect/types.js";
+import { hasMailboxFailure } from "../../mail-state/mail-state.js";
 import { NONE, type PaneCalls } from "./calls.js";
 import {
   COUNT_TICKS,
@@ -101,9 +102,10 @@ function syncSettled(
     const before = byId.get(row.id);
     byId.delete(row.id);
     const stamp = mailboxCheckedAt(row);
-    if (row.status !== "connected") {
-      // Keep an error's stamp so a recovery a poll later still earns its count; anything else drops it.
-      if (row.status === "error") {
+    const failed = (row.status === "connected" || row.status === "error") && hasMailboxFailure(row);
+    if (row.status !== "connected" || failed) {
+      // Keep a failed row's stamp so a recovery a poll later still earns its count; anything else drops it.
+      if (failed) {
         const at = stamp === null ? NaN : Date.parse(stamp);
         if (Number.isFinite(at)) recovery.set(row.id, at);
         else recovery.delete(row.id);

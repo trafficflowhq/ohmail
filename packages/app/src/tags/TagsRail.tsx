@@ -32,7 +32,7 @@ export function TagsRail() {
 function EnabledTagsRail() {
   const t = useText("tags");
   const { route, commands } = useFrame();
-  const { tags } = useTagsRailLive();
+  const { tags, mayCount } = useTagsRailLive();
   const allTags = tags.map(({ tag }) => tag);
   const [open, setOpen] = useRailDisclosure("tagsOpen");
   const rail = useText("rail");
@@ -85,6 +85,7 @@ function EnabledTagsRail() {
               tag={tag}
               tags={allTags}
               count={count}
+              mayCount={mayCount}
               current={at === tag.id}
               go={() => commands.go({ place: "tags", sub: tag.id }, { whole: true })}
             />
@@ -150,12 +151,14 @@ function TagEntry({
   tag,
   tags,
   count,
+  mayCount,
   current,
   go,
 }: {
   readonly tag: TagDTO;
   readonly tags: readonly TagDTO[];
   readonly count: number;
+  readonly mayCount: boolean;
   readonly current: boolean;
   readonly go: () => void;
 }) {
@@ -170,15 +173,17 @@ function TagEntry({
   const [ask, setAsk] = useState<{ kind: "rename" | "delete"; target: MenuTarget } | null>(null);
   const cx = { press, tags, t: wordsOver({ ohbox, screening, session, tag: tagText }) };
   const drop = useRailDropState({ kind: "tag", tagId: tag.id });
+  // No count is stated until the mail has caught up; the raw count still serves the delete ask.
+  const showCount = mayCount && count > 0;
   return (
     <span className="tg-railtarget" data-rail-tag-id={tag.id}>
       <RailEntry
         kind="sub"
         drop={drop}
         hue={tagHue(tag.hue)}
-        count={count > 0 ? String(count) : undefined}
+        count={showCount ? String(count) : undefined}
         current={current}
-        title={count > 0 ? rail("tagTitle", { name: tag.name, count }) : tag.name}
+        title={showCount ? rail("tagTitle", { name: tag.name, count }) : tag.name}
         onPress={go}
         onMenu={(at, anchor) => setMenu({ at, anchor })}
       >

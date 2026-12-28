@@ -14,7 +14,7 @@ export function narrow<T extends { readonly label: string }>(
   return rows.filter((row) => {
     const labelForms = searchForms(row.label);
     return wordForms.every(
-      (word) => labelForms.plain.includes(word.plain) || labelForms.folded.includes(word.folded),
+      (word) => labelForms.nfc.includes(word.nfc) || labelForms.folded.includes(word.folded),
     );
   });
 }

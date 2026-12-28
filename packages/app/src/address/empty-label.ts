@@ -12,7 +12,10 @@ import type { Text } from "../text/index.js";
  */
 export function addressEmpty(model: AddressModel, t: Text, search: Text, detailed: boolean): string {
   if (model.side === "to" && model.archive?.coverage === "senders-only") return search("saidBoundedEmpty");
-  if (model.query.trim() || (model.side === "all" && model.archive?.coverage === "senders-only"))
+  // A ready pass still importing means older mail is not searched yet, even when coverage is complete.
+  const pass = model.archive?.archive;
+  const importing = pass?.state === "ready" && pass.importing;
+  if (model.query.trim() || importing || (model.side === "all" && model.archive?.coverage === "senders-only"))
     return search("nothingMatched");
   if (detailed && model.archive)
     return t(`archive.empty.${model.side}`, { address: displayAddress(model.address) });

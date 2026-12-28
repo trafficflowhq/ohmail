@@ -8,7 +8,7 @@ import { useText, type Text } from "../text/index.js";
 import { copyKeys } from "./copy-keys.js";
 import { calendarGridKeys } from "./use-grid-keys.js";
 import { newEventKey, useNewEvent } from "./use-new-event.js";
-import { invitationWords } from "./use-agenda-panel.js";
+import { calendarSearchWords, invitationWords } from "./use-agenda-panel.js";
 import { useCalendarCheck } from "./check.js";
 import { isView, shifted, VIEWS } from "./where.js";
 
@@ -39,11 +39,14 @@ export function fromCalendarReadCard(event: KeyboardEvent): boolean {
 }
 
 export function invitationsRoute(route: Route): RouteTarget {
+  // A typed search query survives the toggle: keep the search place and its words.
+  const keeping = route.place === "calsearch" && (route.words.q ?? "").trim() !== "";
   return {
-    place: isView(route.place) || route.place === "agenda" ? route.place : "week",
+    place: keeping || isView(route.place) || route.place === "agenda" ? route.place : "week",
     sub: dayOfIso(route.sub) === null ? null : route.sub,
     open: takesEvent(route.place) ? route.open : null,
     words: {
+      ...(keeping ? calendarSearchWords(route.words.q ?? "", false) : {}),
       ...(route.words.panel === "invitations" ? {} : { panel: "invitations" }),
       ...invitationWords(route),
     },

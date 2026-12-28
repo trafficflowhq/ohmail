@@ -28,7 +28,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = new Date("2026-09-23T12:00:00.000Z");
-const UNANSWERED = messages.search.scopeUnanswered;
+const UNANSWERED = messages.search.scopeUnansweredAlone;
 
 function msg(n: number): EngineMessage {
   return {

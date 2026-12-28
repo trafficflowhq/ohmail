@@ -195,6 +195,9 @@ const QUOTE_PAIRS: ReadonlyArray<[string, string]> = [
   ["›", "‹"],
   ["「", "」"],
   ["『", "』"],
+  ["【", "】"],
+  ["〈", "〉"],
+  ["《", "》"],
 ];
 
 /** Bracket openers with the closer that ends them; a path may sit inside one of these pairs. */

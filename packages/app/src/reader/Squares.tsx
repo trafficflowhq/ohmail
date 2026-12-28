@@ -7,6 +7,7 @@
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { graphemesOf } from "@ohmail/ui/base";
 import { ReadSquares, type SquaresRun } from "@ohmail/ui/mail";
 import { squaresWindow, SQUARES_TAPER } from "@ohmail/ui/squares-window";
 import { squareKindsOf, squareStamp, type ThreadWalk } from "@ohmail/app-logic/reader";
@@ -14,14 +15,22 @@ import { nameOf } from "./conversation-people.js";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Where the grapheme that holds this place begins, so that a cut never parts an accent or an emoji. */
+function startOfGraphemeAt(text: string, at: number): number {
+  let start = 0;
+  for (const { index } of graphemesOf(text.slice(0, at + 64))) {
+    if (index > at) break;
+    start = index;
+  }
+  return start;
+}
 
 /** The tip's preview: the snippet's first 64 units, kept to the last whole word the cut allows. */
 function previewOf(snippet: string | undefined): string {
   const text = snippet?.trim().replace(/\s+/g, " ") ?? "";
   if (text.length <= 64) return text;
   const space = text.lastIndexOf(" ", 64);
-  const cut = space >= 0 ? space : (graphemes.segment(text).containing(64)?.index ?? 0);
+  const cut = space >= 0 ? space : startOfGraphemeAt(text, 64);
   return `${text.slice(0, cut)}…`;
 }
 
@@ -221,8 +230,12 @@ export function Squares({
   if (!alone && entry === "alone") setEntry("entering");
   const current = walk.here >= 0 ? walk.here : n - 1;
   const currentId = messages[current]?.id;
+  // The stop stands on the letter it was placed on; the first change of that letter retires it.
   const focusedIndex =
-    keyboard?.here === currentId ? messages.findIndex((message) => message.id === keyboard.at) : -1;
+    keyboard && keyboard.here === currentId
+      ? messages.findIndex((message) => message.id === keyboard.at)
+      : -1;
+  if (keyboard && focusedIndex < 0) setKeyboard(null);
   const focus = focusedIndex >= 0 ? focusedIndex : undefined;
   const labels = useMemo(() => {
     const words = {

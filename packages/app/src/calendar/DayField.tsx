@@ -43,6 +43,7 @@ export function DayField({
     slot.current?.focus({ preventScroll: true });
   }, [slot]);
   useOpenLayer(open, close);
+  const word = value === null ? empty : dayShort(value, locale, yearOf(month.today));
   return (
     <div className="cal-dayfield" data-drawn={drawn ? "" : undefined}>
       <div className="cal-dayfield-line">
@@ -55,12 +56,12 @@ export function DayField({
           ref={slot}
           kind={value === null ? "none" : undefined}
           label={label}
-          description={value === null ? undefined : dayShort(value, locale, yearOf(month.today))}
+          description={word && word !== label ? word : undefined}
           popup={null}
           expanded={open || standing === true}
           onPress={() => (open ? close() : setOpen(true))}
         >
-          {value === null ? empty : dayShort(value, locale, yearOf(month.today))}
+          {word}
         </Slot>
         {value !== null && clear ? (
           <Button

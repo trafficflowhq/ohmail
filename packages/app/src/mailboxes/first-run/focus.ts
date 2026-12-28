@@ -36,13 +36,23 @@ function focusFirst(root: HTMLElement, selector: string): boolean {
   return false;
 }
 
-export function useStepEntry(root: RefObject<HTMLElement | null>, step: OnboardingStep | null): void {
+export function useStepEntry(
+  root: RefObject<HTMLElement | null>,
+  step: OnboardingStep | "review" | null,
+): void {
   useLayoutEffect(() => {
     const stage = root.current;
     if (stage === null || step === null) return;
     const form = stage.querySelector<HTMLFormElement>('form[tabindex="-1"]');
     const active = stage.ownerDocument.activeElement;
     if (active !== stage && active !== form && stage.contains(active)) return;
+    /* The review whose read failed holds the keys on its one answer, else the stage itself. */
+    if (step === "review") {
+      /* A control the person chose elsewhere keeps the keys: only lost ones are taken. */
+      if (active !== null && active !== stage && active !== stage.ownerDocument.body) return;
+      if (!focusFirst(stage, ".oh-page-acts button:enabled:only-child")) stage.focus({ preventScroll: true });
+      return;
+    }
     if (focusFirst(stage, STEP_ENTRY)) return;
     const material = stage.querySelector<HTMLElement>(".oh-page-material");
     if (material !== null && focusFirst(material, FIRST_CONTROL)) return;

@@ -2460,7 +2460,7 @@ export interface TriagePiles {
   resurface: TriagePileEntry[];
 }
 
-type Filed = { entry: TriagePileEntry; msg: EngineMessage | undefined };
+type Filed = { entry: TriagePileEntry; msg: EngineMessage | undefined; backMs?: number };
 
 /** Arrival, the Ohbox's own comparator; an entry whose message this mirror lacks goes after. */
 function byPileArrival(a: Filed, b: Filed): number {
@@ -2468,10 +2468,14 @@ function byPileArrival(a: Filed, b: Filed): number {
   return a.msg ? -1 : b.msg ? 1 : 0;
 }
 
-/** When a Resurface row comes back — the stamp it shows; none reads as "never", after every dated row. */
+/** When a Resurface row comes back — the stamp it shows; none reads as "never", after every dated row.
+ *  Parsed once: the sort reads both sides per comparison, and the memo lives on the temporary row. */
 function returnAt(f: Filed): number {
+  if (f.backMs !== undefined) return f.backMs;
   const t = f.entry.resurfaceAt ? Date.parse(f.entry.resurfaceAt) : NaN;
-  return Number.isNaN(t) ? Infinity : t;
+  const ms = Number.isNaN(t) ? Infinity : t;
+  f.backMs = ms;
+  return ms;
 }
 
 /**

@@ -64,7 +64,8 @@ export function SearchField({
       if (!event.repeat) model.setPerson(null);
     }
   };
-  const ms = model.headMs ?? model.tookMs;
+  /* Only the measured wait speaks here; the device pass's own time is not a mailbox result's wait. */
+  const ms = model.headMs ?? 0;
   const took = (model.text !== "" || model.narrowed) && ms > 0 ? t("scopeServerMs", { ms }) : undefined;
   const name = person === null ? null : named;
   return (

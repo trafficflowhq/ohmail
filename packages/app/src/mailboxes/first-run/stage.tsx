@@ -69,9 +69,14 @@ function FirstRunBody({ route, slots }: PaneProps & { slots: FirstRunSlots }): R
   const review = useSeedReviewHere();
   const named = route.stage?.id === "firstRun";
   /* The review stands while it is owed, drawn from the frame's one read; an address that names the run wins. */
-  if (!named && offer !== null && offer.owed && review !== null && host.wires.seedReview !== NONE)
+  const reviewing =
+    !named && offer !== null && offer.owed && review !== null && host.wires.seedReview !== NONE;
+  const root = useRef<HTMLDivElement | null>(null);
+  /* A failed read takes the keys onto its one answer, so one Escape is "Not now" and not a miss on the body. */
+  useStepEntry(root, reviewing && review?.phase.at === "unavailable" ? "review" : null);
+  if (reviewing)
     return (
-      <div className="mbx-run" data-onboarding="">
+      <div ref={root} className="mbx-run" data-onboarding="" tabIndex={-1}>
         <SeedReview review={review} offer={offer} say={say} />
       </div>
     );

@@ -1711,6 +1711,8 @@
     "scopeServerMs": "{ms} ms",
     "scopeUnanswered": "Your server did not answer, so these are from the recent mail this device holds.",
     "scopeFailed": "Your server could not run this search, so these are from the recent mail this device holds.",
+    "scopeFailedAlone": "Your server could not run this search.",
+    "scopeUnansweredAlone": "Your server did not answer.",
     "scopeWholeRetry": "Search your whole mailbox again",
     "saidSearching": "Searching your whole mailbox…",
     "saidReading": "Your recent mail is still being read, so more results will appear.",
@@ -4833,7 +4835,7 @@
     "subjectConfirmAlready": "You already have this rule. Nothing will be written.",
     "subjectConfirmGo": "Make rule",
     "subjectTermPlaceholder": "invoice",
-    "subjectMatchCount": "Goes to · {hit} of {total} match",
+    "subjectMatchCount": "Goes to · {hit} of {total} {hit, plural, one {matches} other {match}}",
     "closeGroup": "Close",
     "routeUnsubscribe": "{sender} · Screened out + unsubscribe.",
     "routeReport": "{sender} · {place}.",
@@ -6133,7 +6135,7 @@
     "subscriptionEmpty": "No plan yet",
     "companion": {
       "title": "Open {app}",
-      "line": "You can get {app} from this phone’s app store.",
+      "line": "You can get {app} on Google Play.",
       "failed": "This phone could not open the app.",
       "storeFailed": "{os, select, ios {The App Store could not be opened.} other {Google Play could not be opened.}}",
       "appStore": "Open the App Store",
@@ -6948,8 +6950,8 @@
       "searching": "Searching your whole mailbox…",
       "noRecipientsWhy": "This is the recent mail sent to this address. Older mail sent to it cannot be listed yet.",
       "bySenderWhy": "Your whole mailbox is searched by sender only, so older mail sent to this address is not counted yet.",
-      "shown": "showing the first {shown}",
-      "filteredLimit": "Only the first {shown} archive results were searched.",
+      "shown": "{shown, plural, one {showing the first result} other {showing the first {shown}}}",
+      "filteredLimit": "{shown, plural, one {Only the first archive result was searched.} other {Only the first {shown} archive results were searched.}}",
       "importing": "The rest of your mail has not synced yet.",
       "empty": {
         "all": "Nothing from or to {address}.",
@@ -7719,7 +7721,8 @@
     "held": {
       "from": "From {day}",
       "load": "Load earlier",
-      "failed": "Earlier days could not be read."
+      "failed": "Earlier days could not be read.",
+      "failedLater": "Later days could not be read."
     },
     "calendars": "Calendars",
     "settings": "Settings",

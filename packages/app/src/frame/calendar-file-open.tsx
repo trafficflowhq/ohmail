@@ -161,7 +161,13 @@ export function CalendarFileChooser({
       cancel={{ label: t("closeEvent") }}
     >
       {events.map((event, index) => {
-        const description = [rangeDescriptionOf(event), event.location?.trim()].filter(Boolean).join(" · ");
+        const description = [
+          event.cancelled ? t("edit.cancelled") : null,
+          rangeDescriptionOf(event),
+          event.location?.trim(),
+        ]
+          .filter(Boolean)
+          .join(" · ");
         const clockIdHere = `${clockId}-clock-${index}`;
         return (
           <div key={`${event.uid ?? "event"}-${index}`} role="listitem">

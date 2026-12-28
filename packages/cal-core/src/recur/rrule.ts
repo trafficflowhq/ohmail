@@ -97,9 +97,13 @@ function byDays(value: string): ByDay[] | null {
 const PART_NAMES: ReadonlySet<string> = new Set(["FREQ", "INTERVAL", "COUNT", "UNTIL", "BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH", "BYSETPOS", "WKST", "RSCALE", "SKIP"]);
 
 function until(value: string): Until | null {
-  const day = parseDate(value);
+  // An exported calendar may write the date or clock with its separators; fold them away first so the compact readers see one form.
+  const compact = value
+    .replace(/^(\d{4})-(\d{2})-(\d{2})(?=T|$)/, "$1$2$3")
+    .replace(/^(\d{8}T\d{2}):(\d{2})(?::(\d{2}))?/, "$1$2$3");
+  const day = parseDate(compact);
   if (day !== null) return day;
-  const at = parseDateTime(value);
+  const at = parseDateTime(compact);
   if (at === null) return null;
   return at.utc ? { kind: "instant", epochMs: wallSeconds(at.wall) * MS_PER_SECOND } : { kind: "floating", wall: at.wall };
 }
