@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cssRect, cssViewport, uiZoom, type CssRect } from "@ohmail/app-logic/geometry";
-import { tipKeys } from "@ohmail/ui/base";
+import { isComposingKey, tipKeys } from "@ohmail/ui/base";
 import { chordKeys, useModGlyph } from "@ohmail/app-logic/keys";
 import { HeldChips } from "./HeldChips.js";
 import { TOUCH_ONLY } from "./availability.js";
@@ -98,7 +98,7 @@ function watchHold(
       stop();
       if (
         media.matches ||
-        event.isComposing ||
+        isComposingKey(event) ||
         event.key !== modifier ||
         down.size !== 1 ||
         event.altKey ||

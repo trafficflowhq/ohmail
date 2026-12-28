@@ -40,7 +40,7 @@ export function TimePicker({ anchor, value, choices, label, onPick, onClose }: T
   useOpenLayer(true, onClose);
   const [style, setStyle] = useState<{ top: number; left: number } | null>(null);
   const current = parseTimeInput(value);
-  const query = /^\d{2}:\d{2}$/.test(value.trim()) ? "" : value;
+  const query = /^\d{2}:\d{2}$/.test(cleanTimeQuery(value)) ? "" : value;
   const options = useMemo(
     () => choices.filter(({ minutes, label }) => matches(minutes, query, label)),
     [choices, query],
@@ -113,7 +113,12 @@ export function TimePicker({ anchor, value, choices, label, onPick, onClose }: T
       style={style ? { top: style.top, left: style.left } : undefined}
       onMouseDown={(event) => event.stopPropagation()}
     >
-      <div ref={list} className="calendar-time-picker-list" role="listbox" aria-label={label}>
+      <div
+        ref={list}
+        className="calendar-time-picker-list"
+        role={options.length ? "listbox" : undefined}
+        aria-label={options.length ? label : undefined}
+      >
         {options.length ? (
           options.map(({ minutes, label: words, note }) => {
             const selected = minutes === current;

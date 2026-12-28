@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import { isComposingKey } from "../../base/Overlays/composing-key.js";
@@ -57,8 +57,26 @@ export interface FolderFoldProps {
   onMenu?: (id: string, at: { x: number; y: number }, opener: HTMLElement) => void;
 }
 
+/** The mailbox a folder belongs to, spoken with the entry; a kept title detail follows it. */
+function mailboxStatus(
+  mailbox: string | undefined,
+  folder: FoldFolder,
+): { mark: null; description: string } | undefined {
+  if (!mailbox) return undefined;
+  const keeps =
+    folder.title &&
+    folder.title !== folder.name &&
+    folder.title !== folder.label &&
+    folder.title !== folder.hint &&
+    folder.title !== mailbox
+      ? `, ${folder.title}`
+      : "";
+  return { mark: null, description: `${mailbox}${keeps}` };
+}
+
 /** All the folders the shelf does not show, opened and shut in place in the sidebar. */
 export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch, onMenu }: FolderFoldProps) {
+  const uid = useId();
   const first = groups.flatMap((group) => group.folders)[0];
   const held = useSaidOnArrival(Boolean(none && !first));
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -94,7 +112,11 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
       <div className="oh-folderfold-scroll">
         {groups.map((group, g) => (
           <div key={group.mailbox ?? g} className="oh-folderfold-group">
-            {group.mailbox ? <p className="oh-text oh-folderfold-mailbox">{group.mailbox}</p> : null}
+            {group.mailbox ? (
+              <p className="oh-text oh-folderfold-mailbox" id={`${uid}-mailbox-${g}`}>
+                {group.mailbox}
+              </p>
+            ) : null}
             {group.folders.map((folder) => (
               <Fragment key={folder.id}>
                 <div
@@ -116,6 +138,7 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
                       className="oh-control oh-folderfold-branch"
                       aria-expanded={folder.branch.expanded}
                       aria-label={folder.branch.label}
+                      aria-describedby={group.mailbox ? `${uid}-mailbox-${g}` : undefined}
                       onClick={() => onBranch?.(folder.id)}
                     >
                       <Icon name="down" size={16} />
@@ -126,6 +149,7 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
                     icon="folder"
                     count={folder.count}
                     hint={folder.hint}
+                    status={mailboxStatus(group.mailbox, folder)}
                     label={folder.label ?? hintedName(folder)}
                     title={folder.title ?? folder.name}
                     busy={folder.busy}

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { guardRepeatPress, KeyHint } from "../../base/index.js";
+import { activeShortcut } from "../../base/Primitives/KeyHint.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./action-panel.css";
 import { fitPanel } from "./fit-panel.js";
@@ -248,8 +249,8 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       hidden={folded}
       aria-label={name}
       data-close={verb.closeLabel ? "" : undefined}
-      aria-keyshortcuts={verb.shortcut}
-      data-shortcut-hint={verb.shortcut && !verb.shortcutWhileWriting ? verb.keyHint : undefined}
+      aria-keyshortcuts={activeShortcut(verb)}
+      data-shortcut-hint={activeShortcut(verb) && !verb.shortcutWhileWriting ? verb.keyHint : undefined}
       data-shortcut-send={verb.shortcutWhileWriting ? "" : undefined}
       aria-description={more === name ? undefined : more}
       data-tip={

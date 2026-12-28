@@ -1,6 +1,8 @@
 /**
- * THE KEY SHEET'S ROWS, from one reading of the registry. One row per sentence: two chords that do the same thing
- * (`1` and `g o` both go to the Ohbox) are one instruction with two spellings. A row with no usable chord remains listed as unavailable. Calendar has its own column. Event actions share the space with navigation and App.
+ * THE KEY SHEET'S ROWS, from one reading of the registry. Within each product, one row per sentence: two chords
+ * that do the same thing (`1` and `g o` both go to the Ohbox) are one instruction with two spellings. A row with no
+ * usable chord remains listed as unavailable. Calendar has its own column. Event actions share the space with
+ * navigation and App.
  */
 import type { KeyHelpGroup, KeyHelpRow } from "@ohmail/ui/base";
 import {
@@ -71,8 +73,10 @@ export function sheetColumns(
   const live = groupedBindings(offered.filter((binding) => !binding.helpOnly)).flatMap(({ items }) => items);
   const actions = new Map<string, { section: Section; keys: BoundKey[] }>();
   for (const binding of [...live, ...offered.filter((binding) => binding.helpOnly)]) {
-    const row = actions.get(binding.label);
-    if (!row) actions.set(binding.label, { section: binding.place ?? binding.group, keys: [binding] });
+    const calendarSide = binding.place === "calendar" || binding.place === "events";
+    const rowKey = JSON.stringify([calendarSide, binding.label]);
+    const row = actions.get(rowKey);
+    if (!row) actions.set(rowKey, { section: binding.place ?? binding.group, keys: [binding] });
     else {
       if (binding.place && row.section === "navigate") row.section = binding.place;
       if (!row.keys.some((key) => key.chord === binding.chord)) row.keys.push(binding);

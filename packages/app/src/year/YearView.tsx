@@ -49,13 +49,13 @@ export function YearView({ input, acts, edge }: YearViewProps) {
         year,
         weekStart: input.weekStart,
         today: input.today,
-        picked: input.anchor,
+        picked: null,
         zone: input.zone,
         zones: input.zones,
         items: input.events,
         keyOf,
       }),
-    [year, input.weekStart, input.today, input.anchor, input.zone, input.zones, input.events],
+    [year, input.weekStart, input.today, input.zone, input.zones, input.events],
   );
   const letters = weekdayNames(locale, input.weekStart, "narrow");
   const thisYear = yearOf(input.today);

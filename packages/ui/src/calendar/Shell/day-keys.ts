@@ -16,7 +16,7 @@ const toStop = (grid: HTMLElement | null) => grid?.querySelector<HTMLElement>('[
 
 /** The keys the month lets go: one with a modifier held, or one of a running composition. */
 const ignoreKey = (e: KeyboardEvent<HTMLDivElement>) =>
-  e.altKey || e.ctrlKey || e.metaKey || isComposingKey(e.nativeEvent);
+  e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || isComposingKey(e.nativeEvent);
 
 /**
  * Where the keys go past the days on screen: into the month before or after, by its way on, and which of its days
