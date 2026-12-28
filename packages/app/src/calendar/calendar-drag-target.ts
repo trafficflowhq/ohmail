@@ -144,6 +144,33 @@ export function scrollDrag(
   };
 }
 
+/* blur, pagehide, hidden park and a width change all end a pointer's meaning: clear. */
+export function watchCalendarPoint(doc: Document, clear: () => void) {
+  const view = doc.defaultView;
+  let width = view?.innerWidth;
+  // A phone can park the page with no blur: hide means the point is over.
+  const parked = () => {
+    if (doc.visibilityState === "hidden") clear();
+  };
+  // A width change moves the day columns: note it first, then drop the stale point.
+  const resize = () => {
+    if (view && view.innerWidth !== width) {
+      width = view.innerWidth;
+      clear();
+    }
+  };
+  view?.addEventListener("blur", clear);
+  view?.addEventListener("pagehide", clear);
+  doc.addEventListener("visibilitychange", parked);
+  view?.addEventListener("resize", resize);
+  return () => {
+    view?.removeEventListener("blur", clear);
+    view?.removeEventListener("pagehide", clear);
+    doc.removeEventListener("visibilitychange", parked);
+    view?.removeEventListener("resize", resize);
+  };
+}
+
 export function listenDrag(
   doc: Document,
   touchmove: ((event: TouchEvent) => void) | null,
@@ -156,8 +183,7 @@ export function listenDrag(
   },
 ) {
   const { move, end, cancel, escape, cleanup } = listeners;
-  const view = doc.defaultView;
-  const width = view?.innerWidth;
+  const stopWatch = watchCalendarPoint(doc, cleanup);
   doc.addEventListener("pointermove", move, { passive: false });
   doc.addEventListener("pointerup", end);
   doc.addEventListener("pointercancel", cancel);
@@ -168,18 +194,6 @@ export function listenDrag(
   };
   if (touchmove) doc.addEventListener("pointerdown", secondFinger, true);
   doc.addEventListener("keydown", escape, true);
-  view?.addEventListener("blur", cleanup);
-  view?.addEventListener("pagehide", cleanup);
-  // A phone can park the page with no blur: hide means the drag is over.
-  const parked = () => {
-    if (doc.visibilityState === "hidden") cleanup();
-  };
-  doc.addEventListener("visibilitychange", parked);
-  // A width change moves the day columns: drop the stale geometry at once.
-  const resize = () => {
-    if (view && view.innerWidth !== width) cleanup();
-  };
-  view?.addEventListener("resize", resize);
   return () => {
     doc.removeEventListener("pointermove", move);
     doc.removeEventListener("pointerup", end);
@@ -187,9 +201,6 @@ export function listenDrag(
     if (touchmove) doc.removeEventListener("touchmove", touchmove);
     if (touchmove) doc.removeEventListener("pointerdown", secondFinger, true);
     doc.removeEventListener("keydown", escape, true);
-    view?.removeEventListener("blur", cleanup);
-    view?.removeEventListener("pagehide", cleanup);
-    doc.removeEventListener("visibilitychange", parked);
-    view?.removeEventListener("resize", resize);
+    stopWatch();
   };
 }

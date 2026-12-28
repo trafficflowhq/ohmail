@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { EndDot, Tag } from "../../base/index.js";
+import { preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { Icon } from "../../icons/Icon.js";
 import "./group-heading.css";
 
@@ -47,6 +48,7 @@ export function GroupHeading(props: GroupHeadingProps) {
           className="oh-control oh-groupheading-fold"
           aria-expanded={expanded}
           aria-haspopup={opensMenu ? "menu" : undefined}
+          onKeyDown={expanded !== undefined && !opensMenu ? preventRepeatedEnter : undefined}
           onClick={onPress}
         >
           {name}

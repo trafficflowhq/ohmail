@@ -74,10 +74,12 @@ export function CalendarMiniMonth({
   const bands = route.place === "week" && !strip;
   const weeks = strip ? grid.weeks.filter((week) => week.id === start) : grid.weeks;
   const name = monthName(month, locale, yearOf(today));
+  /* The strip's name says the same day the first week button opens, not a hidden weekend day. */
+  const shownStart = strip && weeks.length > 0 ? entryOf(weeks, 0, weekdayVisible) : start;
   return (
     <MiniMonth
       size={strip ? "strip" : mode === "picker" && plan.device === "phone" ? "phone" : "rail"}
-      label={strip ? t("weekOf", { date: dayShort(start, locale, yearOf(today)) }) : name}
+      label={strip ? t("weekOf", { date: dayShort(shownStart, locale, yearOf(today)) }) : name}
       head={strip ? undefined : { ...head, open: onMonth && { onPress: () => onMonth(firstOfMonth(month)) } }}
       weekdays={weekdayNames(locale, weekStart, "narrow").filter((_, index) => weekdayVisible(index))}
       days={weeks.flatMap((week) =>

@@ -29,15 +29,12 @@ function groupOf(button: HTMLButtonElement) {
  */
 const pointerAt = new WeakMap<Document, { x: number; y: number }>();
 
-function notePointer(event: MouseEvent) {
-  const page = (event.target as Node | null)?.ownerDocument;
-  if (page) pointerAt.set(page, { x: event.clientX, y: event.clientY });
-}
-
 function usePointerNotes(stop: RefObject<HTMLElement | null>, on: boolean) {
   useEffect(() => {
     const page = stop.current?.ownerDocument;
     if (!on || !page) return;
+    /* Own listener per bar: a shared one is deduplicated, so the first bar's cleanup would silence the rest. */
+    const notePointer = (event: MouseEvent) => pointerAt.set(page, { x: event.clientX, y: event.clientY });
     page.addEventListener("mousemove", notePointer, { capture: true, passive: true });
     return () => page.removeEventListener("mousemove", notePointer, true);
   }, [on, stop]);

@@ -4,7 +4,7 @@ import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useText } from "../text/index.js";
 import type { CalendarSurfaceProps } from "./CalendarBody.js";
-import { dayTarget, DROP } from "./calendar-drag-target.js";
+import { dayTarget, DROP, watchCalendarPoint } from "./calendar-drag-target.js";
 import { copyKeys, copyVerb, freeToCopy, type CopyVerb } from "./copy-keys.js";
 import { slotShift, type Slot } from "./event-copy.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -100,16 +100,13 @@ export function useEventClipboard(
     doc.addEventListener("copy", handle);
     doc.addEventListener("paste", handle);
     doc.addEventListener("cut", handle);
-    // Without a pointer event the window can regain focus: drop the stale point.
-    const win = doc.defaultView;
-    win?.addEventListener("blur", clearHover);
-    win?.addEventListener("pagehide", clearHover);
+    // Without a pointer event the window can regain focus or change width: drop the stale point.
+    const stopWatch = watchCalendarPoint(doc, clearHover);
     return () => {
       doc.removeEventListener("copy", handle);
       doc.removeEventListener("paste", handle);
       doc.removeEventListener("cut", handle);
-      win?.removeEventListener("blur", clearHover);
-      win?.removeEventListener("pagehide", clearHover);
+      stopWatch();
     };
   });
   return {

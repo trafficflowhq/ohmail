@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { displayNameKey } from "@ohmail/app-logic/text";
 import type { TagEntity as TagDTO } from "@ohmail/wire";
 import { Field, Menu, MenuItem, MenuNote, type MenuProps } from "@ohmail/ui/base";
 import { newTagName } from "../settings/tags/model.js";
@@ -12,6 +13,9 @@ const normalized = (name: string) => searchForms(name.trim().replace(/\s+/g, " "
 
 // The ordered whitespace runs of a value; two spellings of one name differ only in these.
 const runs = (value: string) => JSON.stringify(value.trim().match(/\s+/gu) ?? []);
+
+// The name as it reads on screen: hidden break controls go, an all-invisible name keeps its own form.
+const visible = (nfc: string) => displayNameKey(nfc) || nfc;
 
 export function TagPicker({
   anchor,
@@ -50,6 +54,7 @@ export function TagPicker({
   // runs agree ranks one better, so spacing-telling imports stay apart. Ties keep the earlier name.
   const typedForms = searchForms(query.trim());
   const typedRuns = runs(query);
+  const typedVisible = visible(sought.nfc);
   const rankOf = (name: string) => {
     const raw = searchForms(name);
     const form = normalized(name);
@@ -57,7 +62,7 @@ export function TagPicker({
     const checks = [
       raw.plain === typedForms.plain,
       raw.nfc === typedForms.nfc,
-      form.nfc === sought.nfc,
+      form.nfc === sought.nfc || (visible(form.nfc) === typedVisible && runs(name) === typedRuns),
       folded && runs(name) === typedRuns,
       folded,
       true,
@@ -77,7 +82,6 @@ export function TagPicker({
   const create =
     onCreate && draft && !draft.taken && (best === undefined || bestRank > 3) ? draft.name : null;
   const toggle = (id: string) => onToggle(id, !assigned.includes(id));
-
   return (
     <Menu
       open
