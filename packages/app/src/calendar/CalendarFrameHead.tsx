@@ -9,7 +9,12 @@ import type { MonthRun } from "../month/use-month-run.js";
 import { useInvitations } from "../invitations/index.js";
 import { useLocale, useText } from "../text/index.js";
 import { CalendarHeadMenu, type HeadMenu } from "./CalendarHeadMenu.js";
-import { CALENDAR_KEYS, invitationsRoute, useCalendarNavigationKeys } from "./CalendarKeys.js";
+import {
+  CALENDAR_KEYS,
+  calendarSearchRoute,
+  invitationsRoute,
+  useCalendarNavigationKeys,
+} from "./CalendarKeys.js";
 import { CalendarMiniMonth } from "./CalendarMiniMonth.js";
 import { headingOf } from "./head-heading.js";
 import { titleSamples } from "./head-title-samples.js";
@@ -169,7 +174,7 @@ function useCalendarHead({
     if (view === place) return;
     go({ place: view, sub: carried });
   };
-  const search = () => commands.go({ place: "calsearch", sub: route.sub });
+  const search = () => commands.go(calendarSearchRoute({ ...route, sub: carried }));
   const agenda = () => (phone || place === "agenda" ? select("agenda") : agendaPanel.toggle());
   const invitations = () => commands.go(invitationsRoute(route));
   const waiting = useInvitations(port)?.groups.waiting ?? 0;

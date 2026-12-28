@@ -17,6 +17,8 @@ import { useFrame } from "../frame/commands.js";
 import type { CalendarPlaceId, FrameCommands, Route } from "../frame/contract.js";
 import type { CalendarSurfaceProps } from "./CalendarBody.js";
 import { slotOnDay, useSlotDraft } from "./use-slot-draft.js";
+import { shifted } from "./where.js";
+import { weekLayout } from "../week/index.js";
 import { calendarSearchWords, invitationWords } from "./use-agenda-panel.js";
 import { DRAFT_EVENT, draftCalendars } from "./event-draft.js";
 import type { CalendarViewProps } from "./view.js";
@@ -122,7 +124,8 @@ export function useCalendarCanvas(
     cursor,
     stepDay:
       plan.device === "phone" && route.words.panel !== "new"
-        ? (direction: -1 | 1) => go({ place, sub: addDays(anchor, direction) })
+        ? (direction: -1 | 1) =>
+            go({ place, sub: shifted(place, anchor, direction, weekLayout(plan, agendaPanel.visible).one) })
         : undefined,
     onOpen: open,
     onSlot: slots.startSlot,

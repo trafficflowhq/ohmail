@@ -163,7 +163,8 @@ function trackDrag(
         ? (drop.change ?? (duplicate ? { kind: "time" as const, days: 0, minutes: 0 } : null))
         : null;
     cleanup();
-    if (held) absorbClick();
+    // A press ended by Escape opens nothing either, even one that never moved.
+    if (held || aborted) absorbClick();
     if (change) commit(change, duplicate);
   };
   const keepTouch = (point: TouchEvent) => {
@@ -177,7 +178,7 @@ function trackDrag(
     clear();
   };
   const escape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !held || aborted) return;
+    if (event.key !== "Escape" || aborted) return;
     event.preventDefault();
     event.stopPropagation();
     abort();

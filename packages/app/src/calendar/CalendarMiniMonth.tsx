@@ -1,5 +1,6 @@
 import {
   addDays,
+  dayLong,
   dayShort,
   firstOfMonth,
   monthName,
@@ -103,12 +104,13 @@ export function CalendarMiniMonth({
       )}
       weekNumbers={
         weekNumbers
-          ? weeks.map((week) =>
+          ? weeks.map((week, row) =>
               week.number === null
                 ? null
                 : {
                     number: week.number.week,
                     label: t("weekNumber", { number: week.number.week }),
+                    description: dayLong(entryOf(weeks, row, weekdayVisible), locale, yearOf(today)),
                   },
             )
           : undefined
