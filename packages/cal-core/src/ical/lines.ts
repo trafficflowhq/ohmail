@@ -265,7 +265,8 @@ const displayFromPieces = (values: readonly string[]): string =>
 
 /** A person's CN as one display value: the first piece holds it when it has text; an empty one skips ahead to the first piece that does. */
 const cnDisplay = (param: Param): string | null => {
-  if (param.values.length === 1) return param.values[0] ?? null;
+  // A parameter too long to read keeps its text and holds no value.
+  if (param.values.length < 2) return param.values[0] ?? null;
   if (param.values[0] === undefined || param.values[0].trim() !== "") {
     if (param.raw.includes('"')) return param.values.join(",");
     return displayFromPieces(param.values);

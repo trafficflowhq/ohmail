@@ -18,6 +18,9 @@ const event = {
   private: false,
   heldBack: false,
   start: { kind: "date", value: "20270112" },
+  // As every stored record has them: without them it would read as an occurrence of a series.
+  repeat: null,
+  recurrenceId: "",
 };
 const mirror = new MemoryMirrorStore();
 let invited = false;

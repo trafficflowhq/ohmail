@@ -269,7 +269,7 @@ describe("the product's mark", () => {
           </Mark>
         </>,
         () => {
-          const [plain, belled] = [...document.querySelectorAll("p")];
+          const [plain, belled] = [...document.querySelectorAll(".oh-mark")];
           const from = (mark: Element, node: Element) => {
             const [m, n] = [mark.getBoundingClientRect(), node.getBoundingClientRect()];
             return [n.left - m.left, n.top - m.top, n.width, n.height].map((v) => Math.round(v * 10) / 10);
@@ -331,7 +331,10 @@ describe("a ring", () => {
               ];
             })
             .sort();
-        return { stop: ring(document.querySelector("p i")!), bell: ring(document.querySelector("button")!) };
+        return {
+          stop: ring(document.querySelector(".oh-mark i")!),
+          bell: ring(document.querySelector("button")!),
+        };
       },
       { entry: "mail", still: false },
     );

@@ -177,32 +177,27 @@ describe("a quarantined mailbox records WHY (mail 0023)", () => {
     const worker: RunningWorker = await startWorker(cfgFor(fleet));
     closers.push(() => worker.stop());
 
-    await waitFor(async () => (await rowOf(db, mb.mailboxId)).status === "error", 8000, "quarantine persisted");
-    const failed = await rowOf(db, mb.mailboxId);
+    await waitFor(async () => (await rowOf(db, mb.mailboxId)).syncBlockedReason !== null, 8000, "the refusal persisted");
+    const refused = await rowOf(db, mb.mailboxId);
 
     // THE FINDING. `auth` here is the row telling the user their password is wrong about a
-    // mailbox whose password is fine and whose provider is simply at its connection limit.
-    expect(failed.errorCode, "a busy provider must not be reported as a rejected password").toBe("connect");
-    // …and the sub-case is still legible, which is the argument for reusing `connect` instead of
-    // growing the taxonomy: `error_code` carries what a human acts on, `error_detail` carries
-    // which refusal it was. Both are in the row, so nothing is lost by having six classes.
-    expect(failed.errorDetail).toBe("NoConnection");
+    // mailbox whose password is fine and whose provider is simply at its connection limit. It is
+    // the provider's "not now", so the mailbox stays connected and says who it waits for.
+    expect(refused.status, "a busy provider must not be reported as a broken mailbox").toBe("connected");
+    expect(refused.errorCode, "a busy provider must not be reported as a rejected password").toBeNull();
+    expect(refused.syncBlockedReason).toBe("provider_unavailable");
+    expect(refused.retryCount, "a refusal counted as a failure").toBe(0);
     // The server's own sentence is NOT in the row. `reason` is chosen by the mail server exactly
     // as the bracket atom is, and the rule covers it: a provider having a verbose day, or a
     // hostile endpoint the user was tricked into adding, may not write free text into a column
     // the user and staff both read.
-    expect(JSON.stringify(failed)).not.toContain("Maximum number of connections");
+    expect(JSON.stringify(refused)).not.toContain("Maximum number of connections");
 
-    // ONE attempt, not three. The attach path has no failure counter — `attach()` quarantines
-    // directly — so the whole of the user-visible harm is present after a single refused dial.
-    expect(failed.retryCount).toBe(1);
+    // ONE attempt, not three. The attach path has no failure counter — `attach()` sets the mailbox
+    // aside directly — so the wait stands after a single refused dial, and it ends by itself: the
+    // next dial is due at `retryAfter`, with no human action.
+    expect(refused.retryAfter).not.toBeNull();
     expect(worker.stats().mailboxes, "nothing was ever attached, so nothing was detached").toBe(0);
-
-    // …and it heals by itself when the provider frees a slot, with no human action. This is what
-    // makes the quarantine a BACKOFF rather than a quarantine in the punitive sense.
-    fleet.behave(mb.mailboxId, { connectError: undefined });
-    await waitFor(async () => (await rowOf(db, mb.mailboxId)).status === "connected", 8000, "recovery");
-    expect((await rowOf(db, mb.mailboxId)).errorCode).toBeNull();
   }, 30000);
 
   it("three cycle failures on a dead socket DO detach — and say `connect`, not `sync`", async () => {

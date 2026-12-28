@@ -245,7 +245,10 @@ it("marks blind recipients on the same line as To on a phone", async () => {
   });
   await screen.findByRole("button", { name: /^You / });
   const row = screen.getByRole("button", { name: first.name }).closest("p")!;
-  expect(row.textContent).toContain("to Ari, Bcc Sage");
+  // What the eye reads: the words said beside each name stand hidden in the row.
+  const drawn = row.cloneNode(true) as HTMLElement;
+  drawn.querySelectorAll("[hidden]").forEach((words) => words.remove());
+  expect(drawn.textContent).toContain("to Ari, Bcc Sage");
   expect(row.querySelectorAll("[data-recipient-field]")).toHaveLength(1);
 });
 

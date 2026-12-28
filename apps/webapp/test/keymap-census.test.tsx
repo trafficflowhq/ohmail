@@ -121,6 +121,8 @@ const go = async (hash: string): Promise<void> => {
     window.location.hash = hash;
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
+  // A place whose drawn part is a download of its own stands once that has come.
+  await act(async () => { await vi.dynamicImportSettled(); });
 };
 
 /** Move focus out of the composition field so typing ? invokes the shortcut sheet. */

@@ -28,6 +28,12 @@ async function settle(r: CalendarRunner): Promise<void> {
   }
 }
 
+/** Every clock the runner reads: the bell counts its gaps by performance.now, which the default leaves running. */
+const stopClocks = () =>
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "performance"],
+  });
+
 describe("the calendar's runner", () => {
   it("reports a hung roster scan and clears it when the scan returns", async () => {
     let now = 1000;
@@ -284,7 +290,7 @@ describe("protected calendar saves", () => {
   });
 
   it.each([10_000, 90_000])("starts a save beside %i ms imports", async (ms) => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals(),
       idle = due("idle");
     const rows = Array.from({ length: 25 }, (_, i) => due(String(i)));
@@ -317,7 +323,7 @@ describe("protected calendar saves", () => {
   });
 
   it("asks the running reader once and promotes a queued account", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals(),
       reading = due("busy"),
       waiting = due("waiting");
@@ -354,7 +360,7 @@ describe("protected calendar saves", () => {
   });
 
   it("shares read lanes across accounts before doubling up", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const calls: string[] = [];
     const r = start({
       readLanes: 2,
@@ -372,7 +378,7 @@ describe("protected calendar saves", () => {
   });
 
   it("rotates two hundred writes behind nine small saves", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals(),
       rows = Array.from({ length: 10 }, (_, i) => due(String(i)));
     const began = Date.now(),
@@ -414,7 +420,7 @@ describe("protected calendar saves", () => {
   });
 
   it("pauses one provider and resumes with its save first", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals(),
       calls: string[] = [];
     const google = (id: string) => ({ ...due(id), provider: "google" });
@@ -448,7 +454,7 @@ describe("protected calendar saves", () => {
   it.each([1, 25, 100, 300])(
     "finishes the same reads while taking twenty saves per minute across %i connections",
     async (count) => {
-      vi.useFakeTimers();
+      stopClocks();
       async function run(saveLanes: number) {
         const source = signals(),
           began = Date.now();
@@ -570,7 +576,7 @@ describe("protected calendar saves", () => {
   }
 
   it("an import with mail arriving beside it is not asked to step aside: it ends within a tenth of the import alone", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const alone = await importOf(signals(), null);
     const beside = await importOf(signals(), 50);
     expect(alone.pages).toBe(100);
@@ -586,7 +592,7 @@ describe("protected calendar saves", () => {
   });
 
   it("a write that stays owed asks its read to step aside once, not at every ring", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     // A write its provider's drain cannot take stays owed through every save turn.
     source.press(due("importing"));
@@ -597,7 +603,7 @@ describe("protected calendar saves", () => {
   });
 
   it("a read that stepped aside for a save goes back to its place in the queue", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     const [first, second, third, fourth] = ["first", "second", "third", "fourth"].map((id) => due(id));
     const rows = [first!, second!, third!, fourth!];
@@ -627,7 +633,7 @@ describe("protected calendar saves", () => {
   });
 
   it("with the cost meter on, a read turn and a save turn are counted as the calendar's turns and a ring's question to the store as its bell", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const stop = startMeter(true, 0);
     try {
       const source = signals();
@@ -678,7 +684,7 @@ describe("protected calendar saves", () => {
   });
 
   it("asks who owes a write once for a ring, for the account's connections it holds, and takes an unread answer as nobody", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     const mine = due("mine", "shared"),
       other = due("other");
@@ -718,7 +724,7 @@ describe("protected calendar saves", () => {
   });
 
   it("a ring that looks twice asks the store once about a connection it holds", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     const c = due("importing");
     const rows = [c];
@@ -752,7 +758,7 @@ describe("protected calendar saves", () => {
   });
 
   it("a ring's second look asks only about what the first could not: a wake that landed late, another connection, a ring between the two", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     const reading = due("reading", "household"),
       late = due("late", "household"),
@@ -816,7 +822,7 @@ describe("protected calendar saves", () => {
   });
 
   it("a question the store did not answer is asked again at the ring's second look", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     const c = due("importing");
     const rows = [c];
@@ -881,7 +887,7 @@ describe("protected calendar saves", () => {
   }
 
   it("a save never waits behind the rest of a read that ran long, and the read still rests", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     const { c, calls, r } = slowReader(source);
     r.ring();
@@ -900,7 +906,7 @@ describe("protected calendar saves", () => {
   });
 
   it("a read that ran long rests as long though it steps aside for a save at its end", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals();
     const { c, calls, r } = slowReader(source);
     r.ring();
@@ -916,7 +922,7 @@ describe("protected calendar saves", () => {
   });
 
   it("three throttled connections of one account wait themselves and do not pause their provider", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals(),
       calls: string[] = [];
     const google = (id: string, accountId?: string) => ({ ...due(id, accountId), provider: "google" });
@@ -953,7 +959,7 @@ describe("protected calendar saves", () => {
   });
 
   it("counts shadow routes without starting a save", async () => {
-    vi.useFakeTimers();
+    stopClocks();
     const source = signals(),
       info = vi.fn(),
       c = due("shadow");
@@ -982,7 +988,7 @@ describe("protected calendar saves", () => {
 });
 
 it("a later roster routes a retry when due and a ring that missed its wake still gets a save", async () => {
-  vi.useFakeTimers();
+  stopClocks();
   try {
     const listeners = new Set<(id: string, n: bigint) => void>();
     const c = due("late"),
