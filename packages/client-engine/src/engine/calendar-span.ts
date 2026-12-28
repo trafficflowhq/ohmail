@@ -54,8 +54,11 @@ export const CALENDAR_SPAN_CASES = {
     e.thisAndFuture && e.occurrenceAt !== null && e.occurrenceAt <= s.toMs + CALENDAR_SPAN_SLACK_MS,
 } as const;
 
+/** Bound once: every span reads the same list, so checking a row against many spans is one enumeration. */
+const SPAN_CASES = Object.values(CALENDAR_SPAN_CASES);
+
 export function heldBySpan(e: SpanFacts, spans: readonly CalendarSpan[]): boolean {
-  return spans.some((s) => Object.values(CALENDAR_SPAN_CASES).some((held) => held(e, s)));
+  return spans.some((s) => SPAN_CASES.some((held) => held(e, s)));
 }
 
 /** How far from now an event lies: zero while it is on, else the nearer end's distance. */

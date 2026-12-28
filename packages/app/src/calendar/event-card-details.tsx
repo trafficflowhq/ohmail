@@ -14,6 +14,7 @@ import { reminderLine } from "./repeat.js";
 import { repeatLine } from "./EventActionQuestion.js";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { contactAddressKey as keyOf } from "@ohmail/app-logic/calendar/beside";
+import { returnToCalendar } from "./return-to-calendar.js";
 
 function peopleRows(
   record: CalendarEventRecord,
@@ -226,9 +227,13 @@ function useCardFocus(card: RefObject<HTMLDivElement | null>, id: string, readin
       stood instanceof HTMLElement && stood.matches(row)
         ? stood
         : (page?.querySelector<HTMLElement>(row) ?? page?.activeElement);
+    const calendar = card.current?.closest<HTMLElement>(".cal-body[tabindex]");
     card.current?.querySelector("button")?.focus();
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (opener instanceof HTMLElement) {
+        if (opener.isConnected) opener.focus();
+        if (calendar) returnToCalendar(opener, calendar);
+      }
     };
   }, [card, id]);
   return () => {

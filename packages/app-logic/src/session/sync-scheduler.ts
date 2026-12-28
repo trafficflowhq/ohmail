@@ -1,4 +1,4 @@
-import { WAKE_STREAM_REASK_MS } from "./wake-delay.js";
+import { WAKE_STREAM_REASK_MS, wakeDelay } from "./wake-delay.js";
 import type { CalendarSetupAdapter } from "@ohmail/client-engine";
 import type { CalendarHostTransport } from "@ohmail/client-engine/calendar-writes";
 import type { MessageBodyWire, MutationAnswer } from "@ohmail/wire";
@@ -2368,19 +2368,18 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
    * PUSH_ECHO_MS and no push drained in the last poll period; otherwise it only makes sure a drain
    * is due within the poll period. Any other state is the ordinary wake's to floor.
    */
-  let lastPushDrainAt = Number.NEGATIVE_INFINITY;
+  let pushDue: () => boolean = () => true;
   const onPush = (): void => {
     if (stopped || failures > 0) return;
     if (terminal || refusedAt !== null || standingDown || !visible()) {
       wake();
       return;
     }
-    const now = Date.now();
-    if (now - engine.lastDriveAt() < PUSH_ECHO_MS || now - lastPushDrainAt < pollMs) {
+    if (Date.now() - engine.lastDriveAt() < PUSH_ECHO_MS || !pushDue()) {
       if (!running) armBy(pollMs);
       return;
     }
-    lastPushDrainAt = now;
+    pushDue = wakeDelay(pollMs);
     wake();
   };
   let stopHearingPushes: (() => void) | null = null;

@@ -212,9 +212,9 @@ function walkList(event: KeyboardEvent, chord: string, n: number) {
   if (!page) return;
   // Search hits beside the agenda panel are unrelated lists: the steps stay inside the one the focus is in.
   const focused = page.activeElement;
-  const scope = focused?.matches(".oh-erow[data-stop]")
-    ? (focused.closest("[data-agenda-panel], .cal-body-view") ?? page)
-    : page;
+  const scope =
+    focused?.closest("[data-agenda-panel]") ??
+    (focused?.matches(".oh-erow[data-stop]") ? (focused.closest(".cal-body-view") ?? page) : page);
   const rows = Array.from(scope.querySelectorAll<HTMLElement>(".oh-erow[data-stop]"));
   if (chord === "Enter") return rows.find((row) => row.tabIndex === 0)?.click();
   const current = rows.findIndex((row) => row === page.activeElement);

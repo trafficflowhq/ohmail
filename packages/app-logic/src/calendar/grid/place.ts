@@ -124,30 +124,34 @@ export function placeDays<T extends GridItem>(
       continue;
     }
     /* A clock that skips midnight shows the end past 00:00, but the event ends at the last occupied day's edge;
-       the day it is shown on stays empty for a whole end. */
+       the day it is shown on stays empty for a whole end. A partial last minute also keeps the day it lands on:
+       membership and continuation follow the last occupied civil day, not the end's minute. */
     let stop = span.to;
+    let lastOccupied = span.to;
     if (
       span.fold === undefined &&
-      span.to % MINUTES_PER_DAY !== 0 &&
       Math.floor(span.from / MINUTES_PER_DAY) !== Math.floor(span.to / MINUTES_PER_DAY)
     ) {
       const occupied = daySpanOf(item, zone, zones);
-      if (occupied?.endMinute === MINUTES_PER_DAY) {
-        stop = (dayNumberOf(occupied.last)! + 1) * MINUTES_PER_DAY;
+      if (occupied) {
+        lastOccupied = (dayNumberOf(occupied.last)! + 1) * MINUTES_PER_DAY;
+        if (occupied.endMinute === MINUTES_PER_DAY) stop = lastOccupied;
       }
     }
     firsts.forEach((first, i) => {
       const last = first + MINUTES_PER_DAY;
       // In the day: it starts inside it, or began before and has not ended; an event of no length stands at its start.
       const inside =
-        span.to > span.from ? span.from < last && stop > first : span.from >= first && span.from < last;
+        span.to > span.from
+          ? span.from < last && lastOccupied > first
+          : span.from >= first && span.from < last;
       if (!inside) return;
       timed[i]!.push({
         item,
         from: Math.max(span.from, first) - first,
         to: Math.min(stop, last) - first,
         before: span.from < first,
-        after: stop > last,
+        after: lastOccupied > last,
         ...(span.fold && { fold: span.fold }),
       });
     });

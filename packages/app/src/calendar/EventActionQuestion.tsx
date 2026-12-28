@@ -192,14 +192,17 @@ export function editScopeLine(
  * so This and following from the pressed day drops its change and its first date comes back plain.
  */
 export function movedAcross(
-  events: readonly { readonly record: Pick<CalendarEventRecord, "uid" | "recurrenceId" | "startsAt"> }[],
+  events: readonly {
+    readonly record: Pick<CalendarEventRecord, "uid" | "recurrenceId" | "startsAt" | "calendarId">;
+  }[],
   uid: string,
   pressed: string | null,
+  calendarId: string,
 ): boolean {
   const at = Number(pressed);
   if (!pressed || !Number.isFinite(at)) return false;
   return events.some(({ record }) => {
-    if (record.uid !== uid || record.recurrenceId === "") return false;
+    if (record.uid !== uid || record.calendarId !== calendarId || record.recurrenceId === "") return false;
     const first = Number(record.recurrenceId);
     const now = Date.parse(record.startsAt);
     return Number.isFinite(first) && Number.isFinite(now) && first >= at !== now >= at;

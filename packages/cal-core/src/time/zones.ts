@@ -55,7 +55,8 @@ const BEGINS_AS_A_NAME = /^[A-Za-z]/;
  */
 export function platformZoneName(tzid: string): string | null {
   if (tzid.length > MAX_ZONE_NAME_CHARS) return null;
-  const bare = tzid.replace(VENDOR_PREFIX, "");
+  // A file can pad the name with spaces or tabs at its ends; the lookup input trims them, the stored name keeps them.
+  const bare = tzid.replace(/^[ \t]+|[ \t]+$/g, "").replace(VENDOR_PREFIX, "");
   if (bare.length > PLATFORM_NAME_MAX || !BEGINS_AS_A_NAME.test(bare)) return null;
   // Only an ASCII name folds onto the table's lower-case keys; anything else is looked up as asked and a miss keeps its spelling.
   // A run of spaces and tabs folds to one space in the key only: a folded line can leave extra whitespace inside the name.

@@ -102,6 +102,17 @@ function syncSettled(
     const before = byId.get(row.id);
     byId.delete(row.id);
     const stamp = mailboxCheckedAt(row);
+    const imported = importStamp(row);
+    // A mailbox already imported at its first appearance: its count is owed at once, even in error.
+    if (
+      previous !== null &&
+      !before &&
+      (row.status === "connected" || row.status === "error") &&
+      imported !== null &&
+      imported !== undefined
+    ) {
+      settled = true;
+    }
     const failed = (row.status === "connected" || row.status === "error") && hasMailboxFailure(row);
     if (row.status !== "connected" || failed) {
       // Keep a failed row's stamp so a recovery a poll later still earns its count; anything else drops it.
@@ -119,7 +130,6 @@ function syncSettled(
       awaiting.delete(row.id);
       settled = true;
     }
-    const imported = importStamp(row);
     // A recovered mailbox: the error's own count is spent once a newer check arrives. An older server
     // omits the import stamp entirely, so only an explicit null (import still in progress) holds it back.
     const saved = recovery.get(row.id);
@@ -133,7 +143,7 @@ function syncSettled(
     if (previous === null) continue;
     if (imported === undefined) {
       if (stamp && (!before || mailboxCheckedAt(before) === null)) settled = true;
-    } else if (imported !== null && (!before || importStamp(before) === null)) {
+    } else if (imported !== null && before && importStamp(before) === null) {
       settled = true;
     }
   }

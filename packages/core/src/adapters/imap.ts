@@ -1584,9 +1584,18 @@ export function decodeMailboxName(name: string, utf8: boolean): string {
   });
 }
 
-/** Whether a session's folder names travel as UTF-8: the two enabled extensions for which imapflow skips UTF-7. */
+/**
+ * Whether a session's folder names travel as UTF-8: the two enabled extensions for which imapflow
+ * skips UTF-7, or a rev2-only capability set — imapflow's own isRev2Active rule, key casing and all.
+ */
 export function sessionUsesUtf8Names(client: unknown): boolean {
-  const enabled = (client as { enabled?: Iterable<unknown> }).enabled;
+  const c = client as {
+    enabled?: Iterable<unknown>;
+    capabilities?: { has?: (name: string) => boolean };
+  };
+  const caps = c.capabilities;
+  if (typeof caps?.has === "function" && caps.has("IMAP4rev2") && !caps.has("IMAP4rev1")) return true;
+  const enabled = c.enabled;
   if (!enabled || typeof (enabled as { [Symbol.iterator]?: unknown })[Symbol.iterator] !== "function") return false;
   for (const value of enabled) if (typeof value === "string" && /^(?:utf8=accept|imap4rev2)$/i.test(value)) return true;
   return false;

@@ -1,6 +1,6 @@
 /** What a month chip's name says to the ear: the struck or unanswered word when one is due, and the appointment's days. */
 import { clockTime, dayLong, type DaySpan, type ViewEvent } from "@ohmail/app-logic/calendar";
-import { spokenState } from "../calendar/chip-label.js";
+import { spokenState, spokenTail } from "../calendar/chip-label.js";
 import type { CalendarEventView } from "../calendar/view.js";
 import type { Text } from "../text/index.js";
 
@@ -12,12 +12,8 @@ const tailOf = (piece: Piece, t: Text): string | null => {
   const stateOrLetter =
     spokenState(item.state, Boolean(item.letter), t) ??
     (item.letter && item.second === item.letter.text ? item.second : null);
-  const parts = [
-    stateOrLetter,
-    item.state === "maybe" ? t("edit.maybe") : null,
-    item.viewOnly ? t("edit.readOnlyCalendar") : null,
-  ].filter(Boolean);
-  return parts.length === 0 ? null : parts.join(", ");
+  const maybe = item.state === "maybe" ? t("edit.maybe") : null;
+  return spokenTail([stateOrLetter, maybe].filter(Boolean).join(", "), item.viewOnly, t);
 };
 
 /** One naming for every spoken line: the clock when there is one, the name, its days, then the state's word. */

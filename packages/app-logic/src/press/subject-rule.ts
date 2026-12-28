@@ -114,8 +114,21 @@ function candidatesOf(line: string, labels: boolean): string[] {
   // colon is a greeting, not a label. A label with unbalanced brackets is a fragment cut from an
   // unclosed or oversized tag — `[Order` from `[Order-123` — and would offer every order.
   // A line opening with a URI scheme (`https://...`) is a pasted address: its colon is no label.
+  // A hyphen between two letters joins words (`Online-Banking`): only another separator, or a
+  // non-letter hyphen (a date's `2026-08`), cuts the label.
   const scheme = labels && /^\s*[a-z][a-z0-9+.-]*:\/\//i.test(line);
-  const sep = labels && !scheme ? line.search(/[:–—|»-]/) : -1;
+  let sep = -1;
+  if (labels && !scheme) {
+    for (const m of line.matchAll(/[:–—|»-]/gu)) {
+      const i = m.index!;
+      const hyphenBetweenLetters =
+        line[i] === "-" && /\p{L}/u.test(line[i - 1] ?? "") && /\p{L}/u.test(line[i + 1] ?? "");
+      if (!hyphenBetweenLetters) {
+        sep = i;
+        break;
+      }
+    }
+  }
   if (sep > 0) {
     const label = line.slice(0, sep).trim();
     if (

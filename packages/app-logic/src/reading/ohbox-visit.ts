@@ -17,6 +17,37 @@ export interface VisitMarker {
   markOhboxVisit(): Promise<boolean>;
 }
 
+/**
+ * A switched leave writes once its frame has painted — but a page that hides before that frame has
+ * no next paint to wait for; the frame would fire on a later resume, marking long after the
+ * departure. So the wait also ends at pagehide or the tab going hidden, whichever comes first.
+ */
+function afterSwitchPaint(body: HTMLElement, write: () => void): void {
+  if (documentHidden()) {
+    write();
+    return;
+  }
+  let done = false;
+  let cancel: () => void = () => {};
+  function onHide(): void {
+    finish();
+  }
+  function onHidden(): void {
+    if (documentHidden()) finish();
+  }
+  const finish = (): void => {
+    if (done) return;
+    done = true;
+    body.ownerDocument.removeEventListener("visibilitychange", onHidden);
+    body.ownerDocument.defaultView?.removeEventListener("pagehide", onHide);
+    cancel();
+    write();
+  };
+  body.ownerDocument.addEventListener("visibilitychange", onHidden);
+  body.ownerDocument.defaultView?.addEventListener("pagehide", onHide);
+  cancel = afterPaint(body, finish);
+}
+
 export function useOhboxVisitMark(engine: VisitMarker | null | undefined, open: boolean): void {
   /** Was the Ohbox visible at some point since the last leave? Only then is a leave written. */
   const seen = useRef(false);
@@ -36,10 +67,9 @@ export function useOhboxVisitMark(engine: VisitMarker | null | undefined, open: 
       const write = (): void => {
         void marker?.markOhboxVisit().catch(() => { /* the next leave tries again */ });
       };
-      /* A switch writes once its frame has painted: the write moves the mirror's version, and
-         every pile re-derived before the next pile could paint. An unload or a hidden tab has no
-         frame to wait for. */
-      if (switched) afterPaint(document.body, write);
+      /* A switch writes once its frame has painted, or at once if the page hides first: the write
+         moves the mirror's version, and every pile re-derived before the next pile could paint. */
+      if (switched) afterSwitchPaint(document.body, write);
       else write();
     };
     // A switch away from the Ohbox. Not on unmount: a sign-out takes the mirror with it.

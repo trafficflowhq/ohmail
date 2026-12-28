@@ -33,10 +33,15 @@ export function SyncStatus({
   const unit = minutes >= 1440 ? "day" : minutes >= 60 ? "hour" : "minute";
   const amount =
     unit === "day" ? Math.floor(minutes / 1440) : unit === "hour" ? Math.floor(minutes / 60) : minutes;
-  const elapsed = useMemo(
-    () => new Intl.NumberFormat(locale, { style: "unit", unit }).format,
-    [locale, unit],
-  );
+  const elapsed = useMemo(() => {
+    // Older WebViews throw RangeError here; without the formatter the ask icon stands instead.
+    try {
+      return new Intl.NumberFormat(locale, { style: "unit", unit }).format;
+    } catch (error) {
+      if (error instanceof RangeError) return null;
+      throw error;
+    }
+  }, [locale, unit]);
   if (source && !waiting)
     return (
       <span className="sync-kind sync-issue">
@@ -53,7 +58,7 @@ export function SyncStatus({
         <i className="sync-live" aria-hidden="true" />
       ) : confirmed || minutes === 0 ? (
         <Icon name="check" size={18} className="oh-sync-tick" />
-      ) : amount > 0 && Number.isFinite(amount) ? (
+      ) : amount > 0 && Number.isFinite(amount) && elapsed ? (
         <span aria-hidden="true" className="sync-elapsed">
           {elapsed(amount)}
         </span>

@@ -9,7 +9,7 @@ import type { OnboardingDoor } from "@ohmail/app-logic/doors/onboarding";
 import type { SenderFacts } from "@ohmail/app-logic/mailboxes/connect/types";
 import type { Said as SaidLine } from "@ohmail/app-logic/mailboxes/connect/refusal";
 import type { FirstRun } from "@ohmail/app-logic/mailboxes/first-run/use-first-run";
-import { SETUP_SCREENS, SETUP_STAGES, setupStageIndex } from "../../doors/setup-progress.js";
+import { SETUP_STAGES, setupStageIndex } from "../../doors/setup-progress.js";
 import type { ConnectWire, HostCapabilities, None } from "../../host/index.js";
 import type { FirstRunSlots } from "./slots.js";
 import type { Say } from "./words.js";
@@ -62,12 +62,17 @@ function Progress({
 }): ReactNode {
   const { step, path } = run.cursor;
   const mailboxOnly = run.add && run.facts.account.onboardingCompletedAt !== null;
-  const shown = run.list || (mailboxOnly && step === "elsewhere") ? "mailbox" : step;
-  const stage = setupStageIndex(shown);
+  // Which stage a screen counts in. A later mailbox's elsewhere screen belongs to the mailbox stage,
+  // so its screens and the phase's name are counted together.
+  const stageOf = (screen: typeof step): number =>
+    setupStageIndex(mailboxOnly && screen === "elsewhere" ? "mailbox" : screen);
+  const stage = stageOf(run.list ? "mailbox" : step);
   const current = SETUP_STAGES[stage]!;
   const total = mailboxOnly ? 2 : SETUP_STAGES.length;
   const at = mailboxOnly ? Math.min(1, Math.max(0, stage - 1)) : stage;
-  const screens = path.filter((screen) => SETUP_SCREENS[current].some((candidate) => candidate === screen));
+  const screens = path.filter(
+    (screen) => stageOf(screen) === stage && !(mailboxOnly && screen === "elsewhere"),
+  );
   const screen = mailboxScreen ?? (step === null ? 0 : screens.indexOf(step) + 1);
   const count = mailboxScreen === undefined ? screens.length : 3;
   // This phase asks about one sender. Its follow-up screens are outside that decision.

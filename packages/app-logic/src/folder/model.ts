@@ -31,6 +31,18 @@ export interface FolderFind {
 
 const NOT_FINDING: FolderFind = { filtering: false, pending: false, loading: false, more: null };
 
+/** One letter with its arrival instant, parsed once; the pair the folder's order sorts by. */
+function stamp(m: EngineMessage): { m: EngineMessage; t: number } {
+  return { m, t: storeInstantOf(m) };
+}
+
+type Stamped = ReturnType<typeof stamp>;
+
+/** The folder's total order: newest arrival first, equal arrivals by the newer id. */
+function compareByArrival(x: Stamped, y: Stamped): number {
+  return y.t - x.t || (x.m.id < y.m.id ? 1 : x.m.id > y.m.id ? -1 : 0);
+}
+
 export interface FolderInput extends Omit<PlaceListInput, "rows"> {
   /** The folder the route names, as the mirror holds it; null where the mirror holds no such folder. */
   readonly folder: FolderEntity | null;
@@ -82,12 +94,20 @@ export function useFolderList(input: FolderInput): FolderModel {
   const tail = input.tail;
   /* One order over the mirror and the held pages together: an older letter returning to the mirror must
      land where its arrival says, not above the page its neighbours still rest on. Each arrival instant
-     is parsed once here, not once per comparison: a large folder sorts in one pass. */
+     is parsed once here, not once per comparison: a large folder sorts in one pass. A new page parses
+     only its own letters; the mirror's stamped order is kept until the mirror itself changes. */
+  const mirror = useMemo(() => {
+    const stamped = messages.map(stamp);
+    stamped.sort(compareByArrival);
+    return stamped;
+  }, [messages]);
   const combined = useMemo(() => {
-    const stamped = [...messages, ...(tail ?? [])].map((m) => ({ m, t: storeInstantOf(m) }));
-    stamped.sort((x, y) => y.t - x.t || (x.m.id < y.m.id ? 1 : x.m.id > y.m.id ? -1 : 0));
+    const stamped =
+      tail === undefined || tail.length === 0
+        ? mirror
+        : mirror.concat(tail.map(stamp)).sort(compareByArrival);
     return stamped.map((s) => s.m);
-  }, [messages, tail]);
+  }, [mirror, tail]);
   /* The open letter keeps the group it stood in while it stays open: read in place, it files under what came
      before once it is left, and the row under the cursor never moves while it is read. */
   const keptNew = useRef<string | null>(null);
