@@ -31,6 +31,8 @@ export function CalendarColourMenu({
   readonly onChange: (color: string | null) => void;
 }) {
   const t = useText("calsettings");
+  // Providers may answer hex digits in any case; the palette below is lowercase.
+  const current = calendar.color?.toLowerCase();
   const choose = (color: string | null) => {
     close();
     onChange(color);
@@ -50,7 +52,7 @@ export function CalendarColourMenu({
           key={name}
           leading={<CalendarSquare tone={hueOf(color)} />}
           checkmark
-          checked={calendar.color === color}
+          checked={current === color}
           onPress={() => choose(color)}
         >
           {t(`accounts.palette.${name}`)}

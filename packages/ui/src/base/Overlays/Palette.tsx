@@ -40,6 +40,13 @@ export interface PaletteProps {
   onKey?: (e: KeyboardEvent<HTMLDivElement>) => boolean;
 }
 
+/** One command's option id: named by the command, so filtering that moves a command keeps the name a reader follows. */
+function optionId(prefix: string, commandId: string) {
+  let safe = "";
+  for (const ch of commandId) safe += ch === "%" || /\s/.test(ch) ? encodeURIComponent(ch) : ch;
+  return `${prefix}${safe}-option`;
+}
+
 /**
  * The mark is one command's id with the query and the open state it was held under: a row inserted
  * above never takes it; a change of query or the close starts again at the first command.
@@ -132,7 +139,7 @@ export function Palette(props: PaletteProps) {
           aria-label={inputLabel}
           aria-expanded="true"
           aria-controls={id}
-          aria-activedescendant={commands.length ? `${id}-${at}` : undefined}
+          aria-activedescendant={commands.length ? optionId(id, commands[at]!.id) : undefined}
           aria-autocomplete="list"
           value={query}
           placeholder={placeholder}
@@ -145,7 +152,7 @@ export function Palette(props: PaletteProps) {
       <div ref={list} id={id} className="oh-palette-list" role="listbox" aria-label={label}>
         {commands.length ? (
           commands.map((c, i) => (
-            <PaletteRow key={c.id} id={`${id}-${i}`} command={c} marked={i === at} onRun={onRun} />
+            <PaletteRow key={c.id} id={optionId(id, c.id)} command={c} marked={i === at} onRun={onRun} />
           ))
         ) : (
           <div aria-hidden>

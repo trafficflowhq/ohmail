@@ -66,8 +66,7 @@ export function InvitationItem(p: InvitationItemProps) {
           : row.organizer;
   const second = `${when} · ${after}`;
   const tagText = given && (!p.open || row.viewOnly) ? t(`answer.${given}`) : null;
-  const label =
-    !p.open && calendarName ? [row.title, tagText, second, calendarName].filter(Boolean).join(" · ") : null;
+  const label = calendarName ? [row.title, tagText, second, calendarName].filter(Boolean).join(" · ") : null;
   return (
     <>
       <HeldRow

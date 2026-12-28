@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Icon } from "@ohmail/ui/base";
+import { Icon, useSaidOnArrival } from "@ohmail/ui/base";
 import { TimeField } from "@ohmail/ui/calendar";
 import { useText } from "../text/index.js";
 import { TimePicker } from "./TimePicker.js";
@@ -41,10 +41,11 @@ export function useHour(start: string): Hour {
 
 /** One line under the hour, said with it: why nothing goes at that time (`refused`), or what will happen. */
 export function HourSaid({ id, refused, children }: { id: string; refused?: boolean; children: string }) {
+  const held = useSaidOnArrival(Boolean(refused));
   return (
     <p id={id} role="status" className="oh-text cal-hour-said" data-refused={refused ? "" : undefined}>
       {refused ? <Icon name="warn" size={18} /> : null}
-      <span>{children}</span>
+      <span aria-hidden={held || undefined}>{children}</span>
     </p>
   );
 }
