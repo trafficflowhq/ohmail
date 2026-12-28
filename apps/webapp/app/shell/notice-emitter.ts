@@ -54,9 +54,9 @@ function whenOf(say: NoticeSay, at: Clock, allDay: boolean): string {
   return allDay ? say("dayDate", { dow, dom, month }) : say("whenDate", { dow, dom, month, time });
 }
 
-/** How long until an alert's start, in the catalogue's words (`leadWords`); nothing for a lead that is none. */
-function leadOf(say: NoticeSay, leadMin: number, allDay: boolean): string {
-  const lead = leadWords(leadMin, allDay);
+/** How long until a timed alert's start, in the catalogue's words (`leadWords`); nothing for a lead that is none. */
+function leadOf(say: NoticeSay, leadMin: number): string {
+  const lead = leadWords(leadMin, false);
   if (lead === null) return "";
   switch (lead.as) {
     case "now":
@@ -70,9 +70,9 @@ function leadOf(say: NoticeSay, leadMin: number, allDay: boolean): string {
     case "hours":
       return say("alertHours", { count: lead.count });
     case "days":
-      return say(allDay ? "alertAllDays" : "alertDays", { count: lead.count });
+      return say("alertDays", { count: lead.count });
     case "weeks":
-      return say(allDay ? "alertAllWeeks" : "alertWeeks", { count: lead.count });
+      return say("alertWeeks", { count: lead.count });
   }
 }
 
@@ -101,10 +101,19 @@ export function noticeWordingOf(say: NoticeSay): NoticeWording {
         // A tab that woke late says the time still left, not the lead it promised; past the start it names the start.
         if (!facts.allDay && facts.startMs !== undefined) {
           const remaining = Math.ceil((facts.startMs - Date.now()) / 60_000);
-          if (remaining >= 0) return { title: "", body: leadOf(say, Math.min(facts.leadMin, remaining), facts.allDay) };
+          if (remaining >= 0) return { title: "", body: leadOf(say, Math.min(facts.leadMin, remaining)) };
           return { title: "", body: whenOf(say, facts.at, false) };
         }
-        return { title: "", body: leadOf(say, facts.leadMin, facts.allDay) };
+        // A whole-day alert names the reader's own day, not the lead: a dated start is its date.
+        if (facts.allDay) {
+          if (facts.at.day === "today") return { title: "", body: say("alertToday") };
+          if (facts.at.day === "tomorrow") return { title: "", body: say("alertTomorrow") };
+          return {
+            title: "",
+            body: say("summaryLine", { at: whenOf(say, facts.at, true), name: say("summaryAllDay") }),
+          };
+        }
+        return { title: "", body: leadOf(say, facts.leadMin) };
       }
       case "cal_invitation":
         return { title: "", body: say("invitationBody", { when: whenOf(say, facts.at, facts.allDay) }) };

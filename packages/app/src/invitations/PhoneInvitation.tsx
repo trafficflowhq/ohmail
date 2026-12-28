@@ -1,6 +1,17 @@
-import { useRef, useState, type KeyboardEventHandler } from "react";
+import { useRef, useState, type KeyboardEventHandler, type RefObject } from "react";
 import { CalendarList } from "../calendar/patterns.js";
-import { Button, Dot, Empty, Menu, MenuGroup, MenuItem, RefusalLine, Slot, Tag } from "@ohmail/ui/base";
+import {
+  Button,
+  Dot,
+  Empty,
+  Menu,
+  MenuGroup,
+  MenuItem,
+  RefusalLine,
+  Slot,
+  Tag,
+  useReplacementFocus,
+} from "@ohmail/ui/base";
 import { CalendarSquare, SidePanel, type CalendarTone } from "@ohmail/ui/calendar";
 import { ActionPanel } from "@ohmail/ui/mail";
 import type { CalendarPanelProps } from "../frame/contract.js";
@@ -45,6 +56,78 @@ function keepOnPicker(
   if (button && edge && button.ownerDocument.activeElement === button) move();
 }
 
+type SheetHeadProps = {
+  label: string;
+  list: boolean;
+  open(): void;
+  anchor: RefObject<HTMLButtonElement | null>;
+  empty: boolean;
+  hot: boolean;
+  previous: boolean;
+  next: boolean;
+  step(direction: number, button?: HTMLButtonElement): void;
+  close(): void;
+  closeRef: RefObject<HTMLButtonElement | null>;
+};
+
+/** The picker with its dot, and the step and close controls. Moved out to keep the sheet under the line cap. */
+function SheetHead({
+  label,
+  list,
+  open,
+  anchor,
+  empty,
+  hot,
+  previous,
+  next,
+  step,
+  close,
+  closeRef,
+}: SheetHeadProps) {
+  const t = useText("invitations");
+  return (
+    <>
+      <i className="cal-invitation-grab" aria-hidden="true" />
+      <header className="cal-invitation-head">
+        <span className="cal-invitation-picker">
+          <Button
+            kind="quiet"
+            size="s"
+            mark="down"
+            opens="menu"
+            expanded={list}
+            ref={anchor}
+            disabled={empty}
+            onPress={open}
+          >
+            {label}
+          </Button>
+          {hot ? <Dot kind="hot" /> : null}
+        </span>
+        <div className="cal-invitation-nav">
+          <Button
+            kind="quiet"
+            size="s"
+            icon="back"
+            label={t("previous")}
+            disabled={!previous}
+            onPress={(event) => step(-1, event.currentTarget)}
+          />
+          <Button
+            kind="quiet"
+            size="s"
+            icon="fwd"
+            label={t("next")}
+            disabled={!next}
+            onPress={(event) => step(1, event.currentTarget)}
+          />
+          <Button ref={closeRef} kind="quiet" size="s" icon="x" label={t("close")} onPress={close} />
+        </div>
+      </header>
+    </>
+  );
+}
+
 export function PhoneInvitation({
   groups,
   compact,
@@ -65,7 +148,14 @@ export function PhoneInvitation({
   const locale = useLocale();
   const [list, setList] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const rows = GROUPS.flatMap((group) => groups[group]);
+  /* The last meeting going away closes the picker with it; the keyboard that was in the menu lands on Close. */
+  if (list && rows.length === 0) setList(false);
+  const take = useReplacementFocus(sheet, () =>
+    rows.length === 0 ? (closeRef.current ?? undefined) : undefined,
+  );
   const index = row ? rows.indexOf(row) : -1;
   const group = GROUPS.find((key) => row && groups[key].includes(row));
   const posGroup = group === "unsupported" ? undefined : group;
@@ -85,49 +175,30 @@ export function PhoneInvitation({
     show(item);
   };
   return (
-    <div role="dialog" aria-label={t("title")} className="cal-invitation-sheet" onKeyDown={onKeys}>
+    <div
+      ref={sheet}
+      role="dialog"
+      aria-label={t("title")}
+      className="cal-invitation-sheet"
+      onKeyDown={onKeys}
+      {...take}
+    >
       <SidePanel
         label={t("title")}
         head={
-          <>
-            <i className="cal-invitation-grab" aria-hidden="true" />
-            <header className="cal-invitation-head">
-              <span className="cal-invitation-picker">
-                <Button
-                  kind="quiet"
-                  size="s"
-                  mark="down"
-                  opens="menu"
-                  expanded={list}
-                  ref={anchor}
-                  disabled={rows.length === 0}
-                  onPress={() => setList(true)}
-                >
-                  {label}
-                </Button>
-                {group === "toAnswer" ? <Dot kind="hot" /> : null}
-              </span>
-              <div className="cal-invitation-nav">
-                <Button
-                  kind="quiet"
-                  size="s"
-                  icon="back"
-                  label={t("previous")}
-                  disabled={!previous}
-                  onPress={(event) => step(-1, event.currentTarget)}
-                />
-                <Button
-                  kind="quiet"
-                  size="s"
-                  icon="fwd"
-                  label={t("next")}
-                  disabled={!next}
-                  onPress={(event) => step(1, event.currentTarget)}
-                />
-                <Button kind="quiet" size="s" icon="x" label={t("close")} onPress={close} />
-              </div>
-            </header>
-          </>
+          <SheetHead
+            label={label}
+            list={list}
+            open={() => setList(true)}
+            anchor={anchor}
+            empty={rows.length === 0}
+            hot={group === "toAnswer"}
+            previous={previous}
+            next={next}
+            step={step}
+            close={close}
+            closeRef={closeRef}
+          />
         }
       >
         {row ? (

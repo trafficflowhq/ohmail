@@ -212,12 +212,16 @@ export function moveDraftStart(
   from: string,
   zone: string,
 ): Partial<EventDraft> {
-  const endDay = draft.endDay && draft.endDay >= day ? draft.endDay : null;
   const last = endDayOf(draft);
-  if (draft.allDay) return { day, from, endDay, moveLength: undefined, laterEnd: undefined };
+  const days = dayNumberOf(day)! - dayNumberOf(draft.day)!;
+  if (draft.allDay) {
+    // Keep the whole span: an implicit end stays implicit, a real end moves by the same days.
+    const endDay = draft.endDay === null ? null : addDays(last, days);
+    return { day, from, endDay, moveLength: undefined, laterEnd: undefined };
+  }
+  const endDay = draft.endDay && draft.endDay >= day ? draft.endDay : null;
   if (last === draft.day && draft.moveLength === undefined && !draft.laterEnd) return { day, from, endDay };
   const minutes = draft.moveLength ?? draftTimes(draft, zone).minutes;
-  const days = dayNumberOf(day)! - dayNumberOf(draft.day)!;
   const pending = { day, from, endDay: addDays(last, days), moveLength: minutes };
   const startClock = draftClock(from);
   if (startClock === null || minutes === undefined) return pending;
