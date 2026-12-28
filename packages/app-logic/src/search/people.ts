@@ -4,7 +4,7 @@
  * holds it anywhere. Nothing typed: everybody, the most mail first. The book is the shell's, which leaves the account's
  * own addresses out.
  */
-import { rankOf as activity, type AddressBookEntry, type SearchHit } from "@ohmail/client-engine";
+import { rankOf as activity, senderKey, type AddressBookEntry, type SearchHit } from "@ohmail/client-engine";
 import { displayAddress } from "../text/idn.js";
 
 /** A person on the resting screen, with counts from the messages this device holds. */
@@ -121,12 +121,12 @@ export function restingPeople(
   book: readonly AddressBookEntry[],
   messages: readonly SearchHit["message"][],
 ): RestingSearchPerson[] {
-  const byAddress = new Map(book.map((person) => [person.address, { person, from: 0, to: 0 }]));
+  const byAddress = new Map(book.map((person) => [senderKey(person.address), { person, from: 0, to: 0 }]));
   for (const message of messages) {
-    const sender = byAddress.get(message.from?.address?.toLowerCase() ?? "");
+    const sender = byAddress.get(senderKey(message.from?.address ?? ""));
     if (sender) sender.from++;
     const recipients = new Set(
-      [...(message.to ?? []), ...(message.cc ?? [])].map((p) => p.address.toLowerCase()),
+      [...(message.to ?? []), ...(message.cc ?? [])].map((p) => senderKey(p.address)),
     );
     for (const address of recipients) {
       const recipient = byAddress.get(address);

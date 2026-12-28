@@ -91,6 +91,16 @@ export function useOverlayFocus(
     const release = el && inertBackground ? holdBackground(el) : undefined;
     return () => {
       release?.();
+      /* The keys were left on this field where a finger is used: moving them now would blur it. */
+      const kept =
+        stays &&
+        !how.current.resolveReturn &&
+        holder?.isConnected &&
+        holder !== document.body &&
+        holder !== document.documentElement &&
+        document.activeElement === holder &&
+        !el?.contains(holder);
+      if (kept) return;
       const target = how.current.resolveReturn?.() ?? (back?.isConnected ? back : returnTo?.());
       if (target instanceof HTMLElement && target.isConnected) {
         target.focus({ preventScroll: true });

@@ -134,6 +134,16 @@ const rank = (level: WordsLevel): number => (level === "dated" ? 2 : 1);
 const better = (a: { level: WordsLevel; said: Said }, b: { level: WordsLevel; said: Said }): boolean =>
   rank(a.level) > rank(b.level) ||
   (rank(a.level) === rank(b.level) && a.said.clock !== null && b.said.clock === null);
+/** At equal level and kind, prefer the later survivor that repeats the start and adds an end. */
+const moreComplete = (a: Survivor, b: Survivor): boolean =>
+  a.level === b.level &&
+  a.kind === b.kind &&
+  a.said.clock !== null &&
+  b.said.clock !== null &&
+  a.said.clock.at.hour === b.said.clock.at.hour &&
+  a.said.clock.at.minute === b.said.clock.at.minute &&
+  a.said.clock.end !== null &&
+  b.said.clock.end === null;
 
 interface Walk {
   readonly r: TokenReader;
@@ -611,7 +621,8 @@ function reading(
     return { ...base, findings: [], notOffered, askable: [], spent: spent() };
   }
   let pick: Survivor | null = null;
-  for (const v of w.survivors) if (pick === null || better(v, pick)) pick = v;
+  for (const v of w.survivors)
+    if (pick === null || better(v, pick) || (!better(v, pick) && moreComplete(v, pick))) pick = v;
   const findings = pick === null ? [] : [findingOf(w, pick, context, zones)];
   const askable = w.survivors.length === 0 ? w.asks : [];
   return { ...base, findings, notOffered: w.notOffered, askable, spent: spent() };

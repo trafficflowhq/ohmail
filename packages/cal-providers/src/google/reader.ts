@@ -51,14 +51,14 @@ export function quotaSpent(body: Uint8Array): boolean {
  * A status that is no page, as a word. `continued`: the request named state of an earlier answer (a
  * token, a next page), which is what a 410 or a 400 is then about: the reading begins again.
  */
-function refusalOf(status: number, body: Uint8Array, wait: number | null, continued: boolean): Refused {
+export function googleReadFailure(status: number, body: Uint8Array, wait: number | null, continued: boolean, fixes = false): Refused {
   if (status === 401) return refuse("sign_in_refused");
   if (status === 403) return quotaSpent(body) ? refuse("throttled", wait) : refuse("forbidden");
   if (status === 404) return refuse("not_found");
   if (status === 410 || status === 400) return refuse(continued ? "token_gone" : status === 410 ? "not_found" : "unknown");
   if (status === 429) return refuse("throttled", wait);
   if (status >= 500) return refuse("unavailable", wait);
-  return refuse("unknown");
+  return refuse("unknown", fixes && (status === 408 || status === 425) ? wait : null);
 }
 
 /** The sign-in of one request to Google: a short bearer, for Google's API host alone, with TLS. Reader and writer both make it here. */
@@ -77,7 +77,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       signal,
     });
     if (!answer.arrived) return { ...refuse(answer.reason), status: null };
-    if (answer.status !== 200) return { ...refusalOf(answer.status, answer.body, retryAfterMs(answer, deps.clock), continued), status: answer.status };
+    if (answer.status !== 200) return { ...googleReadFailure(answer.status, answer.body, retryAfterMs(answer, deps.clock), continued, deps.fixes), status: answer.status };
     const json = jsonOf(answer.body);
     return json === null ? { ...refuse("unreadable"), status: 200 } : { ok: true, json };
   }

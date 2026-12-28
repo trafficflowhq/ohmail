@@ -25,8 +25,11 @@ import type { SearchPerson } from "./types.js";
  * the index reads none, and an open writes three) beside the index's own revision (the index lags the mirror on
  * purpose, so a build settling changes the answer with no record having moved). The formula is the shell's derived
  * stamp's (`useDerivedVersion`), over this engine rather than the provider's.
+ *
+ * `indexed`: whether the answer can come off the word index at all. The plain mirror list never consults it, so
+ * a build settling there is not a change to that answer — and rebuilding it costs a whole second sort.
  */
-function useIndexKey(engine: OhmailEngine): string {
+function useIndexKey(engine: OhmailEngine, indexed: boolean): string {
   const subscribe = useCallback((cb: () => void) => engine.subscribe(cb), [engine]);
   const derived = useSyncExternalStore(
     subscribe,
@@ -35,7 +38,7 @@ function useIndexKey(engine: OhmailEngine): string {
   );
   const indexRev = useSyncExternalStore(
     subscribe,
-    () => engine.searchIndexRevision(),
+    () => (indexed ? engine.searchIndexRevision() : 0),
     () => 0,
   );
   return `${derived}:${indexRev}`;
@@ -99,7 +102,7 @@ export function useLocalPass(
   filtersOnly: boolean,
   tagId?: string,
 ): LocalPass {
-  const key = useIndexKey(engine);
+  const key = useIndexKey(engine, trimmed !== "" || alone !== null);
   const asked = useMemo((): LocalPass => {
     if (!trimmed) return { result: null, tookMs: 0, of: key };
     const t0 = performance.now();

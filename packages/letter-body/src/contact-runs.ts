@@ -137,7 +137,7 @@ const HOUSE = String.raw`\d{1,4}(?:[-–]\d{1,4})?`;
 const ADDRESS_SPACE = String.raw`[  \u00A0\u202F]`;
 /** The street's name with its number, by the words streets are called by. */
 const STREET = [
-  String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40}${ADDRESS_SPACE}(?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))${ADDRESS_SPACE}${HOUSE}${ADDRESS_SPACE}?[a-z]?`,
+  String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40}${ADDRESS_SPACE}(?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))${ADDRESS_SPACE}${HOUSE}${ADDRESS_SPACE}?[A-Za-z]?`,
   String.raw`${HOUSE}(?:${ADDRESS_SPACE}?bis)?,?${ADDRESS_SPACE}(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai)${ADDRESS_SPACE}(?:${NAME_DOT}{1,20}${ADDRESS_SPACE}){0,4}${NAME}{1,30}`,
   String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|Via|[Vv]iale|[Pp]iazza|[Cc]orso)${ADDRESS_SPACE}(?:${NAME_DOT}{1,20}${ADDRESS_SPACE}){1,4}${HOUSE}`,
 ].join("|");

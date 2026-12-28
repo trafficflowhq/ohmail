@@ -153,9 +153,13 @@ function dateAt(words: Word[], at: number, today: string, absoluteBase = today):
   if (range) return found(range.size + Number(prefixed), range.value);
   const named = namedDate(words, i, absoluteBase);
   if (named) return found(named.size + Number(prefixed), { day: named.value });
-  const numeric = word === "am" ? completeDotted(keyAt(words, i)) : keyAt(words, i);
+  // a year typed after a spaced dot-date belongs to it: one reading over both tokens
+  const token = keyAt(words, i);
+  const yearToken = keyAt(words, i + 1);
+  const spacedYear = /^\d{1,2}\.\d{1,2}\.$/.test(token) && /^\d{4}$/.test(yearToken);
+  const numeric = spacedYear ? token + yearToken : word === "am" ? completeDotted(token) : token;
   const exact = numericDate(numeric, absoluteBase);
-  if (exact) return found(1 + Number(prefixed), { day: exact });
+  if (exact) return found((spacedYear ? 2 : 1) + Number(prefixed), { day: exact });
   const weekday = weekdayPart(words, i, today);
   return weekday ? found(weekday.size + Number(prefixed), weekday.value, weekday.keep) : undefined;
 }

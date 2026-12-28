@@ -192,13 +192,15 @@ function Run({ children }: { children: ReactNode }) {
     const el = run.current;
     if (!el) return;
     /* The line says which of its ends hides more: its sheet fades those. */
-    let initial = true;
+    /* The chosen year must stay in reach: reveal it on the first real width and on each narrowing, never again. */
+    let seen = 0;
     const ends = () => {
       const width = el.clientWidth;
       const overflow = el.scrollWidth - width;
       let left = el.scrollLeft;
-      const on = initial && overflow > 1 ? el.querySelector<HTMLElement>('[aria-pressed="true"]') : null;
-      initial = false;
+      const fresh = width > 0 && (seen === 0 || width < seen);
+      if (width > 0) seen = width;
+      const on = fresh && overflow > 1 ? el.querySelector<HTMLElement>('[aria-pressed="true"]') : null;
       if (on) {
         const end = cssRect(on).right - cssRect(el).left + left;
         left = Math.min(overflow, Math.max(0, end + PEEK - width));

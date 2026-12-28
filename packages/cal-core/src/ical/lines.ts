@@ -279,10 +279,13 @@ const cnDisplay = (param: Param): string | null => {
 /** Names are compared without regard to case (RFC 5545 section 3.1), and kept as written. */
 export const sameName = (a: string, b: string): boolean => a === b || a.toUpperCase() === b.toUpperCase();
 
+/** The answer words an ATTENDEE carries; one of these that begins blank or bare carries no answer, so a later one wins. */
+const ATTENDEE_ANSWERS: ReadonlySet<string> = new Set(["PARTSTAT", "ROLE", "CUTYPE"]);
+
 /**
  * The first value of a property's parameter, or `null`.
  *
- * A CN on an ORGANIZER or ATTENDEE line, and a PARTSTAT on an ATTENDEE line, skip a blank or bare one;
+ * A CN on an ORGANIZER or ATTENDEE line, and an answer word (a PARTSTAT, a ROLE, a CUTYPE) on an ATTENDEE line, skip a blank or bare one;
  * a TZID skips a bare parameter or one
  * decoding to a single empty string, so a named zone that follows wins. A person's CN is one display
  * string, so its values are joined at commas: an unquoted comma in a name cuts nothing, and the escaping
@@ -293,8 +296,8 @@ export const sameName = (a: string, b: string): boolean => a === b || a.toUpperC
 export function paramOf(p: Property, name: string): string | null {
   const isZone = sameName(name, "TZID");
   const namedCN = sameName(name, "CN") && (sameName(p.name, "ORGANIZER") || sameName(p.name, "ATTENDEE"));
-  // One answer policy: an answer word (a CN, a PARTSTAT) that begins blank or bare carries no answer, so a later one wins.
-  const answer = namedCN || (sameName(name, "PARTSTAT") && sameName(p.name, "ATTENDEE"));
+  // One answer policy: an answer word (a CN, or an attendee answer word) that begins blank or bare carries no answer, so a later one wins.
+  const answer = namedCN || (sameName(p.name, "ATTENDEE") && ATTENDEE_ANSWERS.has(name.toUpperCase()));
   let first: Param | null = null;
   for (const param of p.params) {
     if (!sameName(param.name.trim(), name)) continue;

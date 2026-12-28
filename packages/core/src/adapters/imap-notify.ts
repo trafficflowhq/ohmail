@@ -40,20 +40,26 @@ export interface FolderStatusNotice {
 
 const NUMBER = /^\d{1,20}$/;
 
+/** The text of one parsed token: a Buffer counts only on a LITERAL token, utf8, and only up to the byte limit. */
+const tokenText = (token: unknown, limit?: number): string | undefined => {
+  const t = token as { type?: unknown; value?: unknown } | undefined;
+  if (t?.type === "LITERAL" && Buffer.isBuffer(t.value)) {
+    return limit !== undefined && t.value.length > limit ? undefined : t.value.toString("utf8");
+  }
+  return typeof t?.value === "string" ? t.value : undefined;
+};
+
 /** The parsed `* STATUS <name> (<item> <value> ...)` attributes, or `undefined` for anything else. */
 export function parseStatusNotice(attributes: unknown, utf8: boolean): FolderStatusNotice | undefined {
   if (!Array.isArray(attributes) || attributes.length < 2) return undefined;
-  const first = attributes[0] as { type?: unknown; value?: unknown } | undefined;
-  const name = first?.type === "LITERAL" && Buffer.isBuffer(first.value)
-    ? first.value.toString("utf8")
-    : first?.value;
+  const name = tokenText(attributes[0]);
   const items = attributes[1];
-  if (typeof name !== "string" || !Array.isArray(items)) return undefined;
+  if (name === undefined || !Array.isArray(items)) return undefined;
   const notice: FolderStatusNotice = { path: decodeMailboxName(name, utf8) };
   for (let i = 0; i + 1 < items.length; i += 2) {
-    const key = (items[i] as { value?: unknown } | undefined)?.value;
-    const value = (items[i + 1] as { value?: unknown } | undefined)?.value;
-    if (typeof key !== "string" || typeof value !== "string" || !NUMBER.test(value)) continue;
+    const key = tokenText(items[i]);
+    const value = tokenText(items[i + 1], 20);
+    if (key === undefined || value === undefined || !NUMBER.test(value)) continue;
     switch (key.toUpperCase()) {
       case "MESSAGES": notice.messages = Number(value); break;
       case "UIDNEXT": notice.uidNext = Number(value); break;

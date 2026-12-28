@@ -293,6 +293,7 @@ export function useRailGesture(
       };
       const target = panel.current;
       if (motionReduced(el) || !target) {
+        reset();
         settle();
         return;
       }

@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import type { ReplyRunState } from "@ohmail/app-logic/piles";
 import { ActionPanel, ReadingHead, type PanelVerb } from "@ohmail/ui/mail";
+import { useSaidOnArrival } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
 
 export function RunReadingHead({
@@ -8,12 +9,18 @@ export function RunReadingHead({
   ...head
 }: ComponentProps<typeof ReadingHead> & { readonly run: ReplyRunState | null }) {
   const t = useText("later");
+  /* The first position arrives with its words: held from the reader until the region has stood a frame. */
+  const held = useSaidOnArrival(run !== null);
   return (
     <>
       {run === null ? null : (
         <div className="oh-text rd-reply-run">
           <b>{t("run.start")}</b>
-          <span role="status">{t("run.progress", { step: run.step, total: run.total })}</span>
+          <span role="status">
+            <span aria-hidden={held || undefined}>
+              {t("run.progress", { step: run.step, total: run.total })}
+            </span>
+          </span>
         </div>
       )}
       <ReadingHead {...head} />

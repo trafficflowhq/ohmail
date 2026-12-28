@@ -67,11 +67,11 @@ export function createStreamLeave() {
       order: readonly { readonly id: string; readonly unread: boolean }[],
       keptUnread: (id: string) => boolean,
     ): StreamLeaveCommit | null {
-      // The read survives even when the anchor leaves: derive the flips first, then place the line.
+      // The line stands at the first surviving read or remembered anchor, never above a read it earned.
       const messageIds = readIds.size
         ? order.filter((m) => m.unread && readIds.has(m.id) && !keptUnread(m.id)).map((m) => m.id)
         : [];
-      const anchorId = order.find((m) => anchors.has(m.id))?.id ?? messageIds[0] ?? null;
+      const anchorId = order.find((m) => anchors.has(m.id) || m.id === messageIds[0])?.id ?? null;
       anchors.clear();
       readIds.clear();
       return anchorId ? { upToId: anchorId, messageIds } : null;

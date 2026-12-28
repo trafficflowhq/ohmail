@@ -25,8 +25,9 @@ const words = (text: string) =>
     .split(/[\s,;:\.\p{Pd}/()[\]|@·]+/u)
     .filter(Boolean);
 const link = /(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|\bwww\.|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]|$))/i;
-const noPlace = /^(call|phone|video\s+call|online)$/i;
-const physicalPlace = (place: string) => !!place && !link.test(place) && !noPlace.test(place);
+// The call labels of both languages are words for a call, not a place: whole keys only, never a prefix.
+const noPlace = new Set(["call", "phone", "video call", "online", "anruf", "telefon", "videoanruf"]);
+const physicalPlace = (place: string) => !!place && !link.test(place) && !noPlace.has(placeKey(place));
 
 function ownPlaces(
   events: readonly { record: CalendarEventRecord }[],

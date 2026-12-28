@@ -1,5 +1,6 @@
 import { useEffect, type Ref } from "react";
 import { animate } from "../../motion/motion.js";
+import { fieldKey } from "./field-key.js";
 import { useBox } from "./secret.js";
 import "./sentence.css";
 
@@ -78,10 +79,7 @@ export function Blank({
       spellCheck={false}
       readOnly={value !== undefined && !onChange}
       onChange={(e) => onChange?.(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onEnter?.();
-        else if (e.key === "Escape") onEscape?.();
-      }}
+      onKeyDown={(e) => fieldKey(e, onEnter, onEscape)}
     />
   );
 }

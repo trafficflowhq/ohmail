@@ -151,7 +151,7 @@ function recurrenceOf(v: unknown): readonly Property[] | LeftReason {
     if (typeof rawLine !== "string") return "unreadable";
     if (rawLine.length > MAX_LINE_CHARS) return "line_too_long";
     // Google may fold a long rule over several lines; a fold is one line's wrap, not a second line.
-    const line = rawLine.replace(/\r?\n[ \t]/g, "").replace(/\r?\n$/, "");
+    const line = rawLine.replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").replace(/\n$/, "");
     if (/[\r\n]/.test(line)) return "unreadable";
     const scanned = scanContentLine(line, MAX_PARAMS_PER_LINE);
     if (scanned === "too_many_parameters") return scanned;

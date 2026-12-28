@@ -66,7 +66,13 @@ export interface ReadSquaresProps {
 }
 
 /** The roving tab stop of the squares, and their keys: it rests on the reader's square until the keys move it. */
-function useSquareKeys(count: number, here: number | undefined, on: boolean, props: ReadSquaresProps) {
+function useSquareKeys(
+  count: number,
+  here: number | undefined,
+  on: boolean,
+  props: ReadSquaresProps,
+  tip: ReturnType<typeof useSquareTip>,
+) {
   const [stop, setStop] = useState<string | number | null>(null);
   const current = here === undefined ? undefined : (props.ids?.[here] ?? here);
   const [was, setWas] = useState(current);
@@ -91,6 +97,7 @@ function useSquareKeys(count: number, here: number | undefined, on: boolean, pro
     if (!on || !slot || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     const from = Number(slot.dataset.square);
+    if (props.tips?.[from] && tip.escape(event, slot)) return;
     if (event.key === "Enter" || event.key === " ") {
       event.stopPropagation();
       if (consumeFirstPress(event)) props.onJump?.(from);
@@ -272,8 +279,8 @@ export function ReadSquares(props: ReadSquaresProps) {
   const { squares, here, axis, label, run, onJump, names, reservePair } = props;
   /* A control the keyboard stops on only where a press goes somewhere and each square can be named. */
   const walks = Boolean(onJump && names);
-  const { at, keys } = useSquareKeys(squares.length, here, walks, props);
   const tip = useSquareTip();
+  const { at, keys } = useSquareKeys(squares.length, here, walks, props, tip);
   const drag = useSquareDrag(props, tip.cancel);
   const keep = useSquarePlace(walks);
   const before = run ? run.from : 0;

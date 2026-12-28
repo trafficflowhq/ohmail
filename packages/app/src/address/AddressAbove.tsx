@@ -11,11 +11,18 @@ export function AddressAbove({ model, children }: { model: AddressModel; childre
   /* A filter narrows the list, so its count is what the list holds; without one, the direction's total. */
   const count = model.query.trim() ? model.list.rows.length : model.counts[model.side];
   const label = model.empty ? addressEmpty(model, t, search, false) : t("count", { count });
+  /* A count over half an answer is not the count: wait for the archive and the device index. */
+  const pass = model.archive?.archive;
+  const unsettled =
+    model.loading ||
+    model.archive?.indexing === true ||
+    pass?.state === "searching" ||
+    pass?.state === "failed";
   return (
     <AddressModelContext.Provider value={model}>
       <PlaceMeeting
         visit={model.list.visit}
-        blank={model.loading || model.archive?.archive.state === "failed" ? null : { label, hot: false }}
+        blank={unsettled ? null : { label, hot: false }}
         steps={{ up: t("step.up"), down: t("step.down") }}
       >
         {children}

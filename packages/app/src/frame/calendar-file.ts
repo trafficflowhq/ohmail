@@ -13,10 +13,16 @@ export function calendarFileDay(time: IcsTime): string {
   return dayOfIcs(time);
 }
 
-/** The last day an event covers; an all-day end counts back one day. Null without an end. */
+/** The last day an event covers: a timed end is its date, an all-day end counts back one day but a floating timed end with a clock keeps its date; never before the start. Null without an end. */
 export function calendarFileEndDay(event: IcsEventPreview): string | null {
-  const allDay = event.start.allDay;
-  return event.end ? (allDay ? addDays(dayOfIcs(event.end), -1) : dayOfIcs(event.end)) : null;
+  if (!event.end) return null;
+  const start = dayOfIcs(event.start);
+  if (!event.start.allDay) return dayOfIcs(event.end);
+  const end = event.end;
+  const floating = !end.allDay && !end.utc && end.tzid === null;
+  const keepsDate = floating && (end.wall.hour !== 0 || end.wall.minute !== 0);
+  const back = addDays(dayOfIcs(end), keepsDate ? 0 : -1);
+  return back > start ? back : start;
 }
 
 export function calendarFileSeed(event: IcsEventPreview): CalendarDraftSeed {
