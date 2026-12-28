@@ -20,7 +20,7 @@ describe("a copied link that ends in a slash", () => {
     });
   });
 
-  it("still reads an empty tag address as the plainest place", () => {
-    expect(fragmentOf(routeOf("#/tag/"))).toBe("#/ohbox");
+  it("reads the tags address with a trailing slash as the overview", () => {
+    expect(fragmentOf(routeOf("#/tag/"))).toBe("#/tag");
   });
 });

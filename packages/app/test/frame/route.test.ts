@@ -98,7 +98,7 @@ describe("the route: one object for the place a person is in", () => {
     expect(fragmentOf(routeOf("#/settings/nowhere"))).toBe("#/settings");
     expect(fragmentOf(routeOf("#/triage/nowhere"))).toBe("#/later");
     expect(fragmentOf(routeOf("#/screener/nowhere"))).toBe("#/screener");
-    expect(fragmentOf(routeOf("#/tag/"))).toBe("#/ohbox");
+    expect(fragmentOf(routeOf("#/tag/"))).toBe("#/tag");
   });
 
   it("reads each pile's address from before it had its own name as that pile, and writes the pile's own", () => {
@@ -214,5 +214,5 @@ it("opens the Tags overview and round-trips a letter in that overview", () => {
   expect(routeOf("#/tag")).toEqual({ place: "tags", sub: null, open: null, stage: null, words: {} });
   expect(fragmentOf(routeOf("#/tag"))).toBe("#/tag");
   expect(fragmentOf(routeOf("#/tag/m/a1"))).toBe("#/tag/m/a1");
-  expect(fragmentOf(routeOf("#/tag/"))).toBe("#/ohbox");
+  expect(fragmentOf(routeOf("#/tag/"))).toBe("#/tag");
 });
