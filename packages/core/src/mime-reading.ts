@@ -226,27 +226,39 @@ export function readText(
   const [western, central, turkish] = LATIN.map((charset) => opts.decode(bytes, charset)) as [string, string, string];
   // One byte, one character: only then a line stands at the same place in every reading.
   if (![western, central, turkish].every((read) => read.length === bytes.length)) return kept;
-  const out: string[] = [];
-  let improved = false;
-  let damaged = false;
-  for (let at = 0; at < bytes.length; ) {
-    const end = bytes.indexOf(10, at) + 1 || bytes.length;
-    const own = bytes.toString("utf8", at, end);
-    // Signs the sender wrote are whole characters: only a sign the reading made is a gap.
-    if (!own.includes(HOLE) || intact(bytes.subarray(at, end))) out.push(own);
-    else if (/[^\x00-\x7f\ufffd]/.test(own) || hasSenderSigns(bytes.subarray(at, end))) {
-      // Characters of UTF-8 beside the gaps: the line is a mixture, not one charset.
-      out.push(own);
-      damaged = true;
-    } else {
-      const line = western.slice(at, end);
-      const kind = kindOf(line, central.slice(at, end), turkish.slice(at, end));
-      if (kind === "foreign") return kept;
-      out.push(kind === "sure" ? line : own);
-      if (kind === "sure") improved = true;
-      else damaged = true;
+  const verify = (endAt: (at: number) => number): Reading => {
+    const out: string[] = [];
+    let improved = false;
+    let damaged = false;
+    for (let at = 0; at < bytes.length; ) {
+      const end = endAt(at);
+      const own = bytes.toString("utf8", at, end);
+      // Signs the sender wrote are whole characters: only a sign the reading made is a gap.
+      if (!own.includes(HOLE) || intact(bytes.subarray(at, end))) out.push(own);
+      else if (/[^\x00-\x7f\ufffd]/.test(own) || hasSenderSigns(bytes.subarray(at, end))) {
+        // Characters of UTF-8 beside the gaps: the line is a mixture, not one charset.
+        out.push(own);
+        damaged = true;
+      } else {
+        const line = western.slice(at, end);
+        const kind = kindOf(line, central.slice(at, end), turkish.slice(at, end));
+        if (kind === "foreign") return kept;
+        out.push(kind === "sure" ? line : own);
+        if (kind === "sure") improved = true;
+        else damaged = true;
+      }
+      at = end;
     }
-    at = end;
-  }
-  return { text: out.join(""), improved, damaged };
+    return { text: out.join(""), improved, damaged };
+  };
+  const first = verify((at) => bytes.indexOf(10, at) + 1 || bytes.length);
+  if (first.improved || !first.damaged || !/\r(?!\n)/.test(kept.text)) return first;
+  // A lone carriage return hid latin words inside one long line beside utf-8 characters; end lines there too.
+  const retry = verify((at) => {
+    let i = at;
+    while (i < bytes.length && bytes[i] !== 13 && bytes[i] !== 10) i++;
+    if (i >= bytes.length) return bytes.length;
+    return bytes[i] === 13 && bytes[i + 1] === 10 ? i + 2 : i + 1;
+  });
+  return retry.improved ? retry : first;
 }

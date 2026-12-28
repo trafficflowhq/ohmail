@@ -8,6 +8,16 @@ class Unusable extends Error {
   override readonly name = "Unusable";
 }
 
+/** The value without the spaces and tabs around it, walked by hand: a long run of blanks inside a name costs one pass. */
+function unpad(s: string): string {
+  const blank = (i: number): boolean => s[i] === " " || s[i] === "\t";
+  let from = 0;
+  let to = s.length;
+  while (from < to && blank(from)) from++;
+  while (to > from && blank(to - 1)) to--;
+  return s.slice(from, to);
+}
+
 /** Own string-valued entries only, keys lowercased; anything else a server sent is dropped.
  * Content parameters also pick the charset label: the last nonblank canonical key, else the first
  * nonblank padded one (its last value where it is repeated), so a blank canonical value does not mask a usable label. */
@@ -18,16 +28,17 @@ function paramsOf(v: unknown, content: boolean): Record<string, string> {
     .filter((e): e is [string, string] => typeof e[1] === "string")
     .map(([k, val]) => {
       const key = k.toLowerCase();
-      if (content && val.replace(/^[ \t]+|[ \t]+$/g, "") !== "") {
-        const unpadded = k.replace(/^[ \t]+|[ \t]+$/g, "").toLowerCase();
-        if (unpadded === "charset" && (key === "charset" || winner === undefined || winner[0] === key)) winner = [key, val];
+      if (content && unpad(key) === "charset") {
+        const unfolded = val.replace(/\r?\n[ \t]+/g, " ");
+        if (/[^ \t]/.test(unfolded) && (key === "charset" || winner === undefined || winner[0] === key)) {
+          winner = [key, QUOTED_CHARSET.exec(unfolded)?.[2] ?? val];
+        }
       }
       return [key, val];
     });
   const params = Object.fromEntries(pairs);
   if (!content || winner === undefined) return params;
-  const folded = winner[1].replace(/\r?\n[ \t]+/g, " ");
-  return { ...params, charset: QUOTED_CHARSET.exec(folded)?.[2] ?? winner[1] };
+  return { ...params, charset: winner[1] };
 }
 
 /** A matching pair of single or double quotes around a charset token is a label some servers add; strip that pair only. */

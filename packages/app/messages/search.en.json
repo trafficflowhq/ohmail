@@ -61,6 +61,8 @@
     "scopeServerMs": "{ms} ms",
     "scopeUnanswered": "Your server did not answer, so these are from the recent mail this device holds.",
     "scopeFailed": "Your server could not run this search, so these are from the recent mail this device holds.",
+    "scopeFailedAlone": "Your server could not run this search.",
+    "scopeUnansweredAlone": "Your server did not answer.",
     "scopeWholeRetry": "Search your whole mailbox again",
     "saidSearching": "Searching your whole mailbox…",
     "saidReading": "Your recent mail is still being read, so more results will appear.",

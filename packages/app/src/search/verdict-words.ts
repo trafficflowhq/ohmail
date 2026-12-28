@@ -35,9 +35,12 @@ function verdictLines(model: SearchListModel, t: Text, total: string): SaidLine[
       return reading;
     case "searching":
       return [...reading, { say: t("saidSearching"), busy: true }];
-    case "unanswered":
-      /* The one sentence that may name this device: a failure's (History's and Search's copy census admits it). */
+    case "unanswered": {
+      /* With no hits, the silent server has no answer to attribute: the device sentence may only name hits that stand. */
+      if (model.found === 0)
+        return [{ say: t(v.refused ? "scopeFailedAlone" : "scopeUnansweredAlone"), warn: true, again: true }];
       return [{ say: t(v.refused ? "scopeFailed" : "scopeUnanswered"), warn: true, again: true }];
+    }
     case "matched": {
       if (v.scope === "synced") return [...reading, { say: t("saidSynced"), said: true }];
       if (v.scope === "mirror") return [...reading, { say: t("saidMirror"), warn: true, again: true }];

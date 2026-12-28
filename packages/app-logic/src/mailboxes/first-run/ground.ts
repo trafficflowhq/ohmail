@@ -12,6 +12,8 @@ import type { WindowChoice } from "./rules.js";
 export interface FirstRunRow extends OnboardingMailbox {
   readonly id: MailboxId;
   readonly address: string;
+  /** The row reports a failure (an error status or an outage stamp); the connected tag stays off. */
+  readonly failed?: boolean;
   /** The provider's id it was connected with, where the row names one. */
   readonly provider?: string;
   /** How much mail the server says is in the mailbox; absent until a cycle has counted a folder. */

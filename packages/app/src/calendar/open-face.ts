@@ -1,3 +1,4 @@
+import { recurrenceKeyOf, recurrenceKeyString, readerZones } from "@ohmail/app-logic/calendar";
 import type { CalendarEventFace } from "./faces.js";
 
 /** The event the address names, or the invitation that waits for an answer. Beside the canvas and its gestures: mail asks it too. */
@@ -13,12 +14,22 @@ export function openFace(
   if (selected || pending?.id !== route.open || pending.id !== route.words.invitation) return selected;
   // The earlier appointment can still be on this day while its new time awaits an answer.
   if (pending.waits) return pending;
-  // Two shifts of one record share a day: open the face standing on the invitation's own day.
+  // Two shifts of one record share a day: open the face standing on the invitation's own occurrence.
+  const given = pending.invitation?.invitation.recurrenceId;
+  const key =
+    typeof given === "string" && given !== ""
+      ? given
+      : pending.start
+        ? recurrenceKeyString(recurrenceKeyOf(pending.start, readerZones()))
+        : "";
   let first: CalendarEventFace | undefined;
+  let sameDay: CalendarEventFace | undefined;
   for (const event of events) {
     if (event.recordId !== pending.invitation?.invitation.calendarEventId) continue;
     first ??= event;
-    if (event.ref.day === pending.ref.day) return event;
+    if (event.ref.day !== pending.ref.day) continue;
+    if (key !== "" && event.ref.occurrence === key) return event;
+    sameDay ??= event;
   }
-  return first ?? pending;
+  return sameDay ?? first ?? pending;
 }
