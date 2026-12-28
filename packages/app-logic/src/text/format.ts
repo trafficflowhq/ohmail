@@ -377,16 +377,24 @@ export function dayValue(iso: string, zone = activeFormatZone()): string {
 /** A person's shown name, or "" when it only repeats the address — then there is nothing to remember. */
 export function correspondentName(person: { name?: string | null; address: string }): string {
   const name = cleanDisplayName(person.name);
-  return !hasVisibleName(name) || name === person.address.trim() ? "" : name;
+  if (!hasVisibleName(name) || name === person.address.trim()) return "";
+  // The address may be resold in another spelling — a decoded domain, capital letters — so compare
+  // both sides decoded and case-folded; equal means the name says nothing new.
+  if (name.includes("@")) {
+    const address = person.address.trim().toLowerCase();
+    if (displayAddress(name.toLowerCase()) === displayAddress(address)) return "";
+  }
+  return name;
 }
 
 /**
  * ONE PERSON, AS ONE LINE NAMES THEM: their name, else their address readably.
  *
  * A mailer that writes an address into the name field (`"sam@xn--bcher-kva.example"`) would otherwise
- * print the encoded domain beside the very same address decoded a line below. Comparing against the
- * RAW address is the test: only a name that says nothing but the address gives way to {@link
- * displayAddress}; a genuinely different name — however address-shaped — stays as written.
+ * print the encoded domain beside the very same address decoded a line below. Comparing the decoded,
+ * case-folded name against the address is the test: only a name that says nothing but the address —
+ * in whichever spelling — gives way to {@link displayAddress}; a genuinely different name — however
+ * address-shaped — stays as written.
  */
 function addresseeOf(a: EmailAddress): string {
   return correspondentName(a) || displayAddress(a.address);

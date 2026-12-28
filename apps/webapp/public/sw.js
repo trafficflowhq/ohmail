@@ -385,7 +385,7 @@ async function serveAsset(request, id, version, stored) {
       if (hit && enabled && generation === version) return hit;
     }
   } catch (error) {
-    await recoverSpace(error, version);
+    stored(recoverSpace(error, version).catch(() => {}));
     return fetch(request);
   }
   const response = await fetch(request);

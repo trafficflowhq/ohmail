@@ -85,8 +85,8 @@ export function switchSender(deps: SenderDeps): Sender {
       const withCode: SwitchPayload | null = handed === null ? null : { ...plain, c: handed.c, l: handed.l };
       // A code goes only in a payload the receiver's own codec reads; otherwise the place alone.
       const payload = withCode !== null && readPayload(payloadFields(withCode)) !== null ? withCode : plain;
-      // The handoff may have outlasted this app's turn in front: then nothing opens.
-      if (payload !== plain && !deps.inFront()) return { refused: "notReady" };
+      // Any launch may have outlasted this app's turn in front: then nothing opens.
+      if (!deps.inFront()) return { refused: "notReady" };
       return (await deps.native.open(payloadFields(payload)).catch(() => false)) ? "opened" : "absent";
     },
     async store() {

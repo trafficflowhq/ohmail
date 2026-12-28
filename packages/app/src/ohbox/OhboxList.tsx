@@ -120,6 +120,7 @@ function OhboxHandoff({
   ...presentation
 }: Pick<PaneProps, "plan"> & ReturnType<typeof useListPresentation> & { startup: OhboxStartup }) {
   const t = useText("ohbox");
+  const words = { read: t("row.read"), unread: t("row.unread") };
   const { model, replacing } = presentation;
   const saved = startup.launch.saved;
   const restored = useRef(saved !== null);
@@ -202,7 +203,7 @@ function OhboxHandoff({
       preparing={Boolean(held && ready)}
       restored={restored.current}
       counts={model.mayState}
-      held={held && <SavedOhboxList saved={held} title={t("title")} startup={startup} />}
+      held={held && <SavedOhboxList saved={held} title={t("title")} readWords={words} startup={startup} />}
     />
   );
 }

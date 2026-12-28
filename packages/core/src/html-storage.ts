@@ -61,11 +61,12 @@ const DATA_URI = /data:[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+;base64,[A-Za
  * whitespace — the MIME fold, which real mail makes with CR, LF, a bare space or a tab. DATA_URI
  * admits no whitespace in its payload, so a folded payload is invisible to stripInlineDataUris
  * and the body rides into truncation whole, costing every word after the picture. The prefix
- * through the opening quote, the quote, and the payload are captured separately; the
- * backreference requires the same quote to close, so no other text between the tags is matched.
+ * through the opening quote, the quote, any fold between the semicolon and `base64`, and the
+ * payload are captured separately; the backreference requires the same quote to close, so no
+ * other text between the tags is matched.
  */
 const WRAPPED_DATA_URI_IMAGE_ATTR =
-  /(\s(?:src|background)[ \t\r\n\f]*=[ \t\r\n\f]*)(["'])[ \t\r\n\f]*data:image\/[a-zA-Z0-9!#$&^_.+-]+;base64,([A-Za-z0-9+/=\t\r\n\f ]+)\2/gi;
+  /(\s(?:src|background)[ \t\r\n\f]*=[ \t\r\n\f]*)(["'])[ \t\r\n\f]*data:image\/[a-zA-Z0-9!#$&^_.+-]+;([ \t\r\n]*)base64,([A-Za-z0-9+/=\t\r\n\f ]+)\2/gi;
 
 /** ASCII whitespace: what a MIME fold is made of, gaps inside a quoted payload included. */
 const FOLD_WHITESPACE = /[ \t\r\n\f]/;
@@ -108,15 +109,16 @@ function truncateToBytes(s: string, maxBytes: number): string {
 /**
  * Replace a folded image `src` or `background` the stripper would leave residue in — over the
  * cap, or starting with a full strip-minimum base64 run — with {@link STRIPPED_DATA_URI} in
- * place, keeping both quotes and the surrounding text. Payloads folded with no whitespace stay
- * exactly as they were. `lastChance` is the second pass, used only when the body still exceeds
- * the cap: a folded payload whose first line is under the minimum counts across its whole fold
- * and is stripped when the total base64 reaches the minimum, because many small-looking folds
- * fill the body too.
+ * place, keeping both quotes and the surrounding text. Payloads folded with no whitespace, and
+ * no fold between the semicolon and `base64`, stay exactly as they were. `lastChance` is the
+ * second pass, used only when the body still exceeds the cap: a folded payload whose first line
+ * is under the minimum counts across its whole fold and is stripped when the total base64 reaches
+ * the minimum, because many small-looking folds fill the body too.
  */
 function rescueWrappedImageAttrs(html: string, lastChance = false): string {
   if (!DATA_IMAGE_PRESENT.test(html)) return html;
-  return html.replace(WRAPPED_DATA_URI_IMAGE_ATTR, (match, prefix, quote, payload) => {
+  return html.replace(WRAPPED_DATA_URI_IMAGE_ATTR, (match, prefix, quote, gap, payload) => {
+    if (gap && !lastChance) return match;
     const run = /^[A-Za-z0-9+/=]+/.exec(payload.slice(0, STRIP_DATA_URI_MIN_CHARS))?.[0] ?? "";
     let strippable =
       Buffer.byteLength(payload, "utf8") > STORED_HTML_CAP_BYTES ||
@@ -129,7 +131,7 @@ function rescueWrappedImageAttrs(html: string, lastChance = false): string {
       strippable = seen >= STRIP_DATA_URI_MIN_CHARS;
     }
     if (!strippable) return match;
-    if (!FOLD_WHITESPACE.test(payload)) return match;
+    if (!gap && !FOLD_WHITESPACE.test(payload)) return match;
     return prefix + quote + STRIPPED_DATA_URI + quote;
   });
 }

@@ -161,7 +161,11 @@ export function compoundWords(text: string, except = ""): string {
     if (parts.length === 0) continue;
     const fresh = new Set(parts.map((p) => p.toLowerCase()).filter((p) => !words.has(p)));
     const written = parts.join(" ");
-    if (size + written.length + 1 > SEARCH_COMPOUND_MAX_CHARS || words.size + fresh.size > SEARCH_COMPOUND_MAX_WORDS) break;
+    if (size + written.length + 1 > SEARCH_COMPOUND_MAX_CHARS || words.size + fresh.size > SEARCH_COMPOUND_MAX_WORDS) {
+      // A run over the budget is skipped whole; a later, smaller run may still fit.
+      if (words.size >= SEARCH_COMPOUND_MAX_WORDS || size + 3 > SEARCH_COMPOUND_MAX_CHARS) break;
+      continue;
+    }
     seen.add(key);
     for (const p of fresh) words.add(p);
     out.push(written);

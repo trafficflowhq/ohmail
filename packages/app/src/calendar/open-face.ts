@@ -14,14 +14,18 @@ export function openFace(
   if (selected || pending?.id !== route.open || pending.id !== route.words.invitation) return selected;
   // The earlier appointment can still be on this day while its new time awaits an answer.
   if (pending.waits) return pending;
-  // Two shifts of one record share a day: open the face standing on the invitation's own occurrence.
-  const given = pending.invitation?.invitation.recurrenceId;
-  const key =
-    typeof given === "string" && given !== ""
-      ? given
-      : pending.start
-        ? recurrenceKeyString(recurrenceKeyOf(pending.start, readerZones()))
-        : "";
+  // The invitation may name its own occurrence: open exactly that face, or keep the waiting one — never a sibling.
+  const named = pending.invitation?.invitation.recurrenceId;
+  if (typeof named === "string" && named !== "") {
+    const match = (event: CalendarEventFace) =>
+      event.recordId === pending.invitation?.invitation.calendarEventId &&
+      event.ref.day === pending.ref.day &&
+      // Saved on its own, the entry stands for this one day and names no occurrence.
+      (event.ref.occurrence === named || event.ref.occurrence === null);
+    return events.find(match) ?? beside?.find(match) ?? pending;
+  }
+  // Two shifts of one record share a day: open the face standing on the invitation's own start-derived occurrence.
+  const key = pending.start ? recurrenceKeyString(recurrenceKeyOf(pending.start, readerZones())) : "";
   let first: CalendarEventFace | undefined;
   let sameDay: CalendarEventFace | undefined;
   for (const event of events) {

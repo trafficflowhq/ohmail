@@ -91,10 +91,15 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
       collapsedAt = null;
       return;
     }
+    // One rule for all letter shortcuts: a letter that is gone or covered by a sheet (an ancestor
+    // inert) takes nothing. The memory stays, so the same letter can resume after the sheet leaves.
+    if (!last?.isConnected || last.closest("[inert]")) {
+      collapsedAt = null;
+      return;
+    }
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const target = last;
       if (
-        target?.isConnected &&
         (doc.activeElement === doc.body || doc.activeElement === doc.documentElement) &&
         target.contentDocument?.querySelector("a[href]")
       ) {
@@ -111,7 +116,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
     // A keydown outside this path drops the memory; it only serves the next arrow of a pair.
     if (!shiftArrow) collapsedAt = null;
     if (shiftArrow) {
-      const selected = last?.isConnected ? last.contentDocument?.getSelection() : null;
+      const selected = last.contentDocument?.getSelection();
       if (selected && !selected.isCollapsed && doc.getSelection()?.isCollapsed && selected.anchorNode && selected.modify) {
         const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
         const direction = vertical ? (e.key === "ArrowUp" ? "backward" : "forward")
@@ -131,7 +136,7 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
         return;
       }
       // A collapse this handler left behind, still there: extend from it instead of the page's way.
-      if (collapsedAt && last === collapsedAt.frame && last?.isConnected && selected &&
+      if (collapsedAt && last === collapsedAt.frame && selected &&
           selected.anchorNode === collapsedAt.node && selected.anchorOffset === collapsedAt.offset &&
           doc.getSelection()?.isCollapsed && selected.modify) {
         const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
@@ -151,8 +156,8 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
     if (e.ctrlKey === e.metaKey || e.altKey || e.shiftKey) return;
     const key = e.key?.toLowerCase();
     if (key !== "c" && key !== "a") return;
-    const inner = last?.isConnected ? last.contentDocument : null;
-    if (!last || !inner?.body || focusedFrame(doc)) return;
+    const inner = last.contentDocument;
+    if (!inner?.body || focusedFrame(doc)) return;
     const a = doc.activeElement;
     if (key === "c") {
       const own = doc.getSelection();

@@ -29,6 +29,7 @@ interface WaitOptions {
   online?: () => boolean;
   renew?: () => Promise<boolean>;
   policy?: ReturnType<typeof waitPolicy>;
+  accepted?: (headers: Headers) => void;
 }
 
 function browserHold(requested: number | undefined): number {
@@ -58,9 +59,7 @@ export function changeWait(
   let next: ReturnType<typeof setTimeout> | undefined;
   const life = new AbortController();
   const delay = createChangeWaitDelay();
-  const emit = (type: string) => {
-    for (const listener of listeners.get(type) ?? []) listener();
-  };
+  const emit = (type: string) => (listeners.get(type) ?? []).forEach((listener) => listener());
   const close = () => {
     state = 2;
     clearTimeout(next);
@@ -115,6 +114,8 @@ export function changeWait(
       const seq: unknown = (await res.json())?.seq;
       if (signal.aborted) return;
       if (typeof seq !== "string" || !/^(0|[1-9][0-9]{0,18})$/.test(seq)) return fail(true);
+      options.accepted?.(res.headers);
+      if (signal.aborted) return;
       const first = state !== 1;
       state = 1;
       if (first) {

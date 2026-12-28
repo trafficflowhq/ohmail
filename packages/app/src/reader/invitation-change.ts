@@ -13,8 +13,8 @@ import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 
 const zones = readerZones();
 
-// A floating or zoned clock can be written with or without seconds; the core reads them as one wall.
-function sameWall(a: CalendarTime, b: CalendarTime) {
+// A clock or moment can be written in several spellings; the core reads them as one canonical value.
+function sameStoredValue(a: CalendarTime, b: CalendarTime) {
   const first = eventTimeOf(a);
   const second = eventTimeOf(b);
   return !!first && !!second && storedTimeOf(first).value === storedTimeOf(second).value;
@@ -24,7 +24,7 @@ export const sameTime = (a: CalendarTime | null | undefined, b: CalendarTime | n
   !!a &&
   !!b &&
   a.kind === b.kind &&
-  (a.value === b.value || ((a.kind === "floating" || a.kind === "zoned") && sameWall(a, b))) &&
+  (a.value === b.value || sameStoredValue(a, b)) &&
   (a.zone === b.zone ||
     (!!a.zone && !!b.zone && (platformZoneName(a.zone) ?? a.zone) === (platformZoneName(b.zone) ?? b.zone)));
 
@@ -34,7 +34,6 @@ function matchesTime(saved: CalendarTime | null, proposed: CalendarTime | null, 
   if (!saved) return false;
   const a = eventTimeOf(saved);
   const b = eventTimeOf(proposed);
-  if (a?.kind === "instant" && b?.kind === "instant") return a.epochMs === b.epochMs;
   // Two zones can name one appointment; only a single occurrence reads the two walls as equal.
   if (single && a?.kind === "zoned" && b?.kind === "zoned") {
     const first = wallInstants(a.wall, a.tzid, zones);

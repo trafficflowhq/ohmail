@@ -182,7 +182,7 @@ function ScreeningContact({
       }
       subjectRule={
         person.onSender ? (
-          <MenuItem icon="plus" onPress={() => setSubjectOpen(true)}>
+          <MenuItem icon="plus" opens="dialog" onPress={() => setSubjectOpen(true)}>
             {t("subjectRuleOpen")}
           </MenuItem>
         ) : undefined
