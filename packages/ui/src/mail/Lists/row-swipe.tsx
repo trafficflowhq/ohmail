@@ -117,22 +117,28 @@ export function SwipeActions({ swipe, places }: { swipe: RowSwipe; places?: bool
   // The trigger button, and the slot whose first choice really took the focus; when the tray closes again
   // the remounted trigger gets the focus back, but only if it is the same slot and nothing holds the focus.
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const handed = useRef<HTMLElement | null>(null);
+  // The letter is kept too: the slot element can be reused for another letter.
+  const handed = useRef<{ slot: HTMLElement; id: string | null } | null>(null);
   useLayoutEffect(() => {
-    const slot = picked.current;
+    const pickedSlot = picked.current;
     picked.current = null;
+    // One place reads which letter a slot holds, for taking the focus and giving it back.
+    const readLetter = (slot: HTMLElement): string | null =>
+      slot.querySelector<HTMLElement>("[data-id]")?.getAttribute("data-id") ?? null;
     if (swipe.tray?.open) {
-      if (!slot) return;
-      const first = slot.querySelector<HTMLElement>("[data-swipe-tray] button:not(:disabled)");
+      if (!pickedSlot) return;
+      const first = pickedSlot.querySelector<HTMLElement>("[data-swipe-tray] button:not(:disabled)");
       first?.focus({ preventScroll: true });
-      if (first && document.activeElement === first) handed.current = slot;
+      if (first && document.activeElement === first)
+        handed.current = { slot: pickedSlot, id: readLetter(pickedSlot) };
       return;
     }
     const saved = handed.current;
     handed.current = null;
     const button = trigger.current;
     if (!saved || !button || document.activeElement !== document.body) return;
-    if (saved.isConnected && button.closest("[data-swipe-slot]") === saved) {
+    const own = button.closest<HTMLElement>("[data-swipe-slot]");
+    if (saved.slot.isConnected && own === saved.slot && readLetter(own) === saved.id) {
       button.focus({ preventScroll: true });
     }
   });

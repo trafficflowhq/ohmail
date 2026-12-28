@@ -550,7 +550,9 @@ export function useKeymapStore(): Store {
         if (chordPrefix(b.chord)) continue;
         if (!chordMatches(b.chord, e) || !eligible(b)) continue;
         e.preventDefault();
-        b.run(e);
+        /* A held Escape acts once per press: the first press may expose a second binding under
+           the same key, and the repeat must not act on it. Every other key keeps its own rule. */
+        if (b.chord !== "Escape" || !e.repeat) b.run(e);
         return;
       }
 

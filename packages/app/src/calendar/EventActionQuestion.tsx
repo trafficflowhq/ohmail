@@ -45,9 +45,18 @@ function fitsPatternLine(rule: Rule): boolean {
   return byDay.length === 1 && placed && !byMonthDay.length;
 }
 
-function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string): string | null {
-  // Several clock times repeat within the period, so the whole rule is the honest sentence.
-  if ([rule.byHour, rule.byMinute, rule.bySecond].some((list) => list.length > 1)) return null;
+/** A clock the rule names holds for the whole series, so the short line is true of it only at the start clock. */
+function keepsStartClock(rule: Rule, stamp: string): boolean {
+  const lists = [rule.byHour, rule.byMinute, rule.bySecond];
+  const clock = /T(\d{2})(\d{2})(\d{2})/.exec(stamp);
+  if (!clock) return lists.every((list) => !list.length);
+  const parts = [Number(clock[1]), Number(clock[2]), Number(clock[3])];
+  return lists.every((list, index) => !list.length || (list.length === 1 && list[0] === parts[index]));
+}
+
+function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string, stamp: string): string | null {
+  // Several clock times, or one the start clock does not show, happen at hours the short line never says.
+  if (!keepsStartClock(rule, stamp)) return null;
   // Limits such as a month or a place in the month are not said by the short daily and weekly lines.
   if (
     (rule.freq === "DAILY" || rule.freq === "WEEKLY") &&
@@ -144,6 +153,7 @@ export function repeatLine(
       },
       t,
       locale,
+      start,
     );
   if (!rule || !description) return t("actions.repeat.rule", { rule: value });
   if (rule.count !== null) return t("actions.repeat.count", { frequency: description, count: rule.count });

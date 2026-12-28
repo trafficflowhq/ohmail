@@ -569,7 +569,7 @@
       },
       "filing": {
         "title": "Wird auf deinem Mailserver einsortiert",
-        "count": "{count, number} werden auf deinem Mailserver einsortiert"
+        "count": "{count, plural, one {# wird} other {# werden}} auf deinem Mailserver einsortiert"
       },
       "filingElsewhere": {
         "title": "Ein anderes ohmail sortiert ein"

@@ -5,6 +5,8 @@ import { useDescriptionWords } from "../../base/DescriptionWords.js";
 export interface HeadPerson {
   name: string;
   fieldLabel?: string;
+  /** The field to say, when speech differs from the visible label. */
+  spokenField?: string;
   title?: string;
   textOnly?: boolean;
   own?: boolean;
@@ -16,7 +18,7 @@ export interface HeadPerson {
 export function MessageHeadPerson({ person }: { person: HeadPerson }) {
   const own = person.own ? "" : undefined;
   const title = person.title === person.name ? undefined : person.title;
-  const description = [person.fieldLabel, title]
+  const description = [person.spokenField ?? person.fieldLabel, title]
     .filter((part) => part !== undefined && part !== "")
     .join(" ");
   const said = useDescriptionWords(description === "" ? undefined : description);

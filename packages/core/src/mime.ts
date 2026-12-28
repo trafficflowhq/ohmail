@@ -249,8 +249,10 @@ export function withCalendarMethod(baseType: string, method: unknown): string {
  * ONE PART'S TEXT. UTF-8 first, one UTF-8 mark removed, as the card's `Blob.text()` decodes it. One byte
  * order is derived from the first two bytes, marked or not: a UTF-16 mark (FF FE, FE FF), or an unmarked
  * ASCII opening pair, where the zero high byte beside a nonzero low byte names the order. Then re-decode
- * the whole Buffer as utf-16le or utf-16be, and take it only when it opens with BEGIN:VCALENDAR; on any
- * failure keep the UTF-8 text, so one bad part never costs the letter. The charset label is never consulted.
+ * the Buffer as utf-16le or utf-16be, and take it only when it opens with BEGIN:VCALENDAR; on any
+ * failure keep the UTF-8 text, so one bad part never costs the letter. A cut mail may end on a half
+ * UTF-16 unit: decode the complete code units only, and then require the text to close with
+ * END:VCALENDAR, so a dropped tail cannot invent a complete calendar. The charset label is never consulted.
  */
 function calendarPartText(bytes: Buffer): string {
   const text = bytes.toString("utf8");
@@ -259,8 +261,11 @@ function calendarPartText(bytes: Buffer): string {
   const big = (bytes[0] === 0xfe && bytes[1] === 0xff) || (bytes[0] === 0 && bytes[1] !== 0);
   if ((!little && !big) || !text.includes(NUL) || /begin:(vcalendar|vevent)/i.test(text)) return plain;
   try {
-    const decoded = new TextDecoder(little ? "utf-16le" : "utf-16be", { fatal: true }).decode(bytes);
-    return /^BEGIN:VCALENDAR/i.test(decoded.trimStart()) ? (decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded) : plain;
+    const cut = bytes.length % 2 === 1 ? bytes.subarray(0, -1) : bytes;
+    const decoded = new TextDecoder(little ? "utf-16le" : "utf-16be", { fatal: true }).decode(cut);
+    if (!/^BEGIN:VCALENDAR/i.test(decoded.trimStart())) return plain;
+    if (cut !== bytes && !decoded.trimEnd().toLowerCase().endsWith("end:vcalendar")) return plain;
+    return decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded;
   } catch {
     return plain;
   }

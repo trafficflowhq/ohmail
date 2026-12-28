@@ -3,7 +3,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { drawsNoWords, type ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { Button, mailContextTrigger } from "@ohmail/ui/base";
+import { Button, mailContextTrigger, useReplacementFocus } from "@ohmail/ui/base";
 import { Message, MessageHead, pressPicks, type MessageHeadProps } from "@ohmail/ui/mail";
 import { presentsUnread, useStreamModel } from "@ohmail/app-logic/streams";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
@@ -81,6 +81,11 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
     conversation,
   );
   const foldKeys = useRef<string | null>(null);
+  const seat = useReplacementFocus(
+    card,
+    ".oh-found button:not(:disabled)",
+    "button.oh-messagehead-sender:not(:disabled), button.oh-messagehead-contact:not(:disabled)",
+  );
   const control = (): void => {
     if (phone) {
       open(m.id);
@@ -119,6 +124,14 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       onFocus={(event) => {
         const card = event.currentTarget;
         if (
+          place === "receipts" &&
+          !whole &&
+          conversation === undefined &&
+          card.contains(event.target) &&
+          event.target.closest(".oh-found")
+        )
+          seat.onFocus(event);
+        if (
           foldKeys.current !== m.id &&
           !phone &&
           (whole || conversation !== undefined) &&
@@ -129,6 +142,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
         )
           open(m.id);
       }}
+      onBlur={seat.onBlur}
       data-open={opened ? "" : undefined}
       onPointerDown={(e) => {
         if (e.button === 0 && !inControl(e.target) && !picksHead(e, props.selection)) enter();

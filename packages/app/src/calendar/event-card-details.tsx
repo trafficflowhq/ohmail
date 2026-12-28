@@ -220,8 +220,12 @@ function useCardFocus(card: RefObject<HTMLDivElement | null>, id: string, readin
   }, [card, reading]);
   useLayoutEffect(() => {
     const page = card.current?.ownerDocument;
-    const opener =
-      page?.querySelector<HTMLElement>('.oh-erow[data-stop][aria-current="true"]') ?? page?.activeElement;
+    const row = '.oh-erow[data-stop][aria-current="true"]';
+    const stood = page?.activeElement;
+    const opener: Element | null | undefined =
+      stood instanceof HTMLElement && stood.matches(row)
+        ? stood
+        : (page?.querySelector<HTMLElement>(row) ?? page?.activeElement);
     card.current?.querySelector("button")?.focus();
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();

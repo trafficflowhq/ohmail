@@ -128,24 +128,29 @@ export interface ConnectionActs {
 export const ANNOUNCE_MS = 8_000;
 const ANNOUNCE_STEPS = 20;
 
-export function useGatedWords(say: string | null, progress: number | null, locale?: Locale): string | null {
-  const [last, setLast] = useState<{ words: string; at: number; step: number; locale?: Locale } | null>(null);
+type GatedWords = { words: string; at: number; step: number; total?: number; locale?: Locale };
+
+export function useGatedWords(say: string | null, progress: number | null, locale?: Locale, total?: number) {
+  const [last, setLast] = useState<GatedWords | null>(null);
   const step = progress === null ? -1 : Math.floor(progress * ANNOUNCE_STEPS);
   const stale = last === null || last.locale !== locale; // a saved sentence in another language counts as none
-  const moved = last !== null && (step === -1 || step !== last.step);
-  const changed = say !== null && (stale || (moved && (say !== last.words || step !== last.step)));
+  const due = stale || step !== last?.step || total !== last?.total || (step === -1 && say !== last?.words);
+  const changed = say !== null && due;
   const remaining = stale ? 0 : ANNOUNCE_MS - (performance.now() - last.at);
 
   // Publish an eligible count in the render that received it. Only a count still inside
   // the throttle window needs a timer and a later render. This clock never steps back.
   if (say === null && last !== null) setLast(null);
-  if (changed && remaining <= 0) setLast({ words: say, at: performance.now(), step, locale });
+  if (changed && remaining <= 0) setLast({ words: say, at: performance.now(), step, total, locale });
 
   useEffect(() => {
     if (!changed || remaining <= 0) return;
-    const timer = setTimeout(() => setLast({ words: say, at: performance.now(), step, locale }), remaining);
+    const timer = setTimeout(
+      () => setLast({ words: say, at: performance.now(), step, total, locale }),
+      remaining,
+    );
     return () => clearTimeout(timer);
-  }, [changed, remaining, say, step, locale]);
+  }, [changed, remaining, say, step, total, locale]);
 
   return say === null || stale ? say : last.words;
 }
@@ -364,8 +369,9 @@ export function useConnectionNotice(
       : details && mailboxError && input.mail
         ? mailboxDetails(kind, input.mail, t, tm, locale)
         : noticeOf(kind, input, t, acts.recover !== "none", timeZone, locale);
-  const progress = kind === "firstSync" && input.mail?.total ? input.mail.count / input.mail.total : null;
-  const countLine = useGatedWords(kind === "firstSync" ? (framed?.line ?? null) : null, progress, locale);
+  const total = kind === "firstSync" ? (input.mail?.total ?? undefined) : undefined;
+  const share = total ? (input.mail?.count ?? 0) / total : null;
+  const countLine = useGatedWords(kind === "firstSync" ? (framed?.line ?? null) : null, share, locale, total);
   if (kind === null || framed === null) return null;
 
   const foldersLimited = input.mail?.reason === "organizer_folders_unavailable";

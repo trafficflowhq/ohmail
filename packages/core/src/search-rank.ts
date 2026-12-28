@@ -108,7 +108,7 @@ export const SQL_RANK_ORDER = "{rank} desc, m.date desc nulls last, m.id desc";
  * every punctuation mark would start gluing `and/or` and `see:this` into single terms, which is
  * a different rule with a different cost.
  */
-const COMPOUND = /[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)+/gu;
+const COMPOUND = /(?<![\p{L}\p{N}])[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)+/gu;
 
 /** The floor both doors already applied to a term, restated so this module can honour it. */
 const MIN_TERM_LEN = 2;
@@ -184,12 +184,9 @@ function readExclusions(q: string): { asked: string; excluded: string[] } {
   if (excluded.length === 0) return { asked: q, excluded };
   const cut = new Uint8Array(q.length);
   const mark = (i: number): boolean => i >= 0 && i < q.length && own[i] === 0 && QUERY_MARK.test(q[i]!);
-  // A separator between two exclusions goes with them: `-old & -new` is one cut, not a left-behind `&`.
-  for (const [n, o] of ops.entries()) {
+  for (const o of ops) {
     if (!o.out) continue;
-    const prev = n > 0 ? ops[n - 1]! : undefined;
-    const joined = prev !== undefined && prev.out && /^[\s&|]*$/u.test(q.slice(prev.end, o.from));
-    cut.fill(1, joined ? prev!.end : o.from, o.end);
+    cut.fill(1, o.from, o.end);
     for (let i = o.from - 1; mark(i); i--) cut[i] = 1;
     for (let i = o.end; mark(i); i++) cut[i] = 1;
   }
@@ -218,6 +215,20 @@ function readExclusions(q: string): { asked: string; excluded: string[] } {
     // An emptied group goes whole, stray separators included; a group with a cut edge loses just its ends.
     if (held.length > 0 && held.every(removed)) cut.fill(1, o, i + 1);
     else if (cut[o] === 1 || cut[i] === 1) cut[o] = cut[i] = 1;
+  }
+  // A separator run at the edge of the cuts, past the last word asked, or before the first, goes too.
+  const alive = kept.filter((x) => !removed(x));
+  const gap = (i: number): boolean => cut[i] === 0 && own[i] === 0 && /^[\s&|]$/u.test(q[i]!);
+  for (let i = 0; i < q.length; i++) {
+    if (!gap(i)) continue;
+    let j = i;
+    while (j < q.length && gap(j)) j++;
+    const left = i > 0 && cut[i - 1] === 1;
+    const right = j < q.length && cut[j] === 1;
+    const outer =
+      (left || right) && (j <= alive[0]!.start || i >= alive[alive.length - 1]!.end);
+    if ((left && right) || outer) cut.fill(1, i, j);
+    i = j - 1;
   }
   let asked = "";
   for (let i = 0; i < q.length; i++) asked += cut[i] === 1 ? " " : q[i];

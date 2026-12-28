@@ -75,6 +75,8 @@ export function companionSwitch(
       if (os !== "ios" && state === "here") dismiss();
     }, [state, os]);
     const app = door.product;
+    // Where opening can be retried: always on iOS, and on Android once the app reports itself installed.
+    const retry = os === "ios" || state === "here";
     const store = { label: t(os === "ios" ? "companion.appStore" : "companion.playStore"), onPress: () => void handle("store") };
     return (
       <>
@@ -85,9 +87,9 @@ export function companionSwitch(
           onSwitch={(to) => { if (to === (mail ? "mail" : "cal")) void handle("open"); }}
         />
         {ask ? (
-          <Dialog open title={t("companion.title", { app })} line={os === "ios" ? (failed ? t(failed, { os }) : t("companion.failed")) : t("companion.line", { app })} keysOn="cancel"
-            said={failed && os !== "ios" ? { line: t(failed, { os }), refused: true } : undefined}
-            confirm={os === "ios" ? { label: error("tryAgain"), onPress: () => void handle("open") } : store}
+          <Dialog open title={t("companion.title", { app })} line={retry ? (failed ? t(failed, { os }) : t("companion.failed")) : t("companion.line", { app })} keysOn="cancel"
+            said={failed && !retry ? { line: t(failed, { os }), refused: true } : undefined}
+            confirm={retry ? { label: error("tryAgain"), onPress: () => void handle("open") } : store}
             second={os === "ios" ? store : undefined}
             cancel={{ label: t("companion.cancel") }} onClose={dismiss}
           />

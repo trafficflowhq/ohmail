@@ -1,5 +1,7 @@
-import { WAKE_STREAM_REASK_MS } from "./wake-delay.js";
+import { WAKE_STREAM_REASK_MS, wakeDelay } from "./wake-delay.js";
 import type { WakeStreamLike } from "./sync-scheduler.js";
+
+export { wakeDelay };
 
 type Real = () => WakeStreamLike;
 interface Options {
@@ -63,13 +65,12 @@ class SharedWake implements WakeStreamLike {
   private fallback?: ReturnType<typeof setTimeout>;
   private election?: ReturnType<typeof setTimeout>;
   private hidden?: ReturnType<typeof setTimeout>;
-  private retryAt = Infinity;
+  private retryDue?: () => boolean;
   private suspended = false;
   private readonly stopWatching?: () => void;
   private pulse?: ReturnType<typeof setInterval>;
   private trailing?: ReturnType<typeof setTimeout>;
   private last = -Infinity;
-  private refused = false;
   private proven = false;
   private sequence = 0;
   private readonly stopSignOut: () => void;
@@ -112,7 +113,7 @@ class SharedWake implements WakeStreamLike {
   }
 
   settled() {
-    if (this.refused && performance.now() >= this.retryAt) this.dial();
+    if (this.retryDue?.()) this.dial();
   }
 
   silent() {
@@ -138,7 +139,7 @@ class SharedWake implements WakeStreamLike {
     const { owner, family } = this.tab;
     const seq = !this.page.shared
       ? independent
-      : t === "ping" && this.refused
+      : t === "ping" && this.retryDue !== undefined
         ? backingOff
         : String(this.sequence);
     try {
@@ -149,8 +150,8 @@ class SharedWake implements WakeStreamLike {
   }
 
   private drop() {
-    this.retryAt = Infinity;
-    this.refused = this.proven = false;
+    this.retryDue = undefined;
+    this.proven = false;
     const old = this.source;
     this.source = undefined;
     old?.close();
@@ -162,11 +163,15 @@ class SharedWake implements WakeStreamLike {
     clearTimeout(this.election);
   }
 
+  private cancelTrailing() {
+    clearTimeout(this.trailing);
+    this.trailing = undefined;
+  }
+
   private releaseLock() {
     this.withdraw();
     clearTimeout(this.hidden);
-    clearTimeout(this.trailing);
-    this.trailing = undefined;
+    this.cancelTrailing();
     clearTimeout(this.fallback);
     this.fallback = undefined;
     clearInterval(this.pulse);
@@ -255,15 +260,17 @@ class SharedWake implements WakeStreamLike {
           this.proven = false;
           if (s.readyState === 2) {
             if (!this.release) return this.leave();
-            this.refused = true;
+            this.retryDue = wakeDelay(WAKE_STREAM_REASK_MS + Math.random() * 8000);
             this.post("ping");
-            this.retryAt = performance.now() + WAKE_STREAM_REASK_MS + Math.random() * 8000;
           }
           this.connecting();
           return;
         }
         this.state = s.readyState;
         if (event !== "ready") awaitingReply = false;
+        // A real open or sync from the source is itself a drain request, so a
+        // trailing peer refresh coalesced behind it is already covered.
+        if (event === "open" || event === "sync") this.cancelTrailing();
         if (awaitingReply) return this.emit(event);
         const firstProof = !this.proven && event !== "open";
         this.proven = event !== "open" && this.state === 1;
@@ -308,7 +315,10 @@ class SharedWake implements WakeStreamLike {
           if (!this.source) this.dial();
           if (this.release)
             this.pulse = setInterval(() => {
-              if (this.current() && (this.refused || (this.proven && this.source?.readyState === 1)))
+              if (
+                this.current() &&
+                (this.retryDue !== undefined || (this.proven && this.source?.readyState === 1))
+              )
                 this.post("ping");
             }, 10_000);
           await held;
@@ -337,7 +347,8 @@ class SharedWake implements WakeStreamLike {
 
   private sync = () => {
     this.trailing = undefined;
-    if (!this.current() || !this.visible() || this.release) return;
+    // No release check here: a lock grant must not discard a refresh already owed.
+    if (!this.current() || !this.visible()) return;
     this.last = Date.now();
     this.emit("sync");
   };
@@ -375,8 +386,7 @@ class SharedWake implements WakeStreamLike {
       // keeps a follower from missing prompts for however long it was off.
       const elapsed = Date.now() - this.last;
       if (elapsed < 0 || elapsed >= 1000) {
-        clearTimeout(this.trailing);
-        this.trailing = undefined;
+        this.cancelTrailing();
         this.sync();
       } else if (!this.trailing) {
         this.trailing = setTimeout(this.sync, 1000 - elapsed);

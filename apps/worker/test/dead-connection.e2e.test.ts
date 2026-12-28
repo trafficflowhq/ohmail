@@ -502,7 +502,7 @@ describe("a dead connection is detached and re-dialled, and the row says so", ()
 
   it.each([
     { scenario: "retries when the server closes before the greeting", reply: "", retries: true },
-    { scenario: "keeps the failure path when the server explicitly refuses the greeting", reply: "* BYE Too many connections\r\n", retries: false },
+    { scenario: "waits without an error when the server names its connection cap", reply: "* BYE Too many connections\r\n", retries: false },
   ])("$scenario", async ({ reply, retries }) => {
     const server = createServer((socket) => {
       socket.on("error", () => { /* The client can close first. */ });
@@ -538,7 +538,7 @@ describe("a dead connection is detached and re-dialled, and the row says so", ()
     expect({ dials, status: row?.status, retryCount: row?.retryCount, quarantined: worker.stats().quarantined })
       .toEqual(retries
         ? { dials: 2, status: "connected", retryCount: 0, quarantined: 0 }
-        : { dials: 1, status: "error", retryCount: 1, quarantined: 1 });
+        : { dials: 1, status: "connected", retryCount: 0, quarantined: 1 });
     expect(rec.of("mailbox_connection_closed")).toHaveLength(retries ? 1 : 0);
     expect(rec.of("mailbox_quarantined")).toHaveLength(retries ? 0 : 1);
   }, 60_000);

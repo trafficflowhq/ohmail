@@ -78,6 +78,24 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.39" date="2026-12-28">
+      <description>
+        <ul>
+          <li>A conversation stands once in a long search, also when the results change while you scroll</li>
+          <li>Arrival times, meeting suggestions and searches read more of what people really send</li>
+          <li>Contacts, searches and folders find more of your mail, and invitations open at the right time</li>
+          <li>Keyboard and screen reader steps for folders, conversations and the calendar</li>
+          <li>Mail and calendar wake up with the computer, and more phone numbers and addresses can be pressed</li>
+          <li>Mailed calendars keep their times and rooms, and a letter stays unread until its text is back</li>
+          <li>Meetings land where they are dropped, and folders and mailboxes keep their order and their counts</li>
+          <li>More letters are read with their accents and times, and previews and meetings say what is really there</li>
+          <li>Older browsers can open the app again, and screen readers hear more of what changes</li>
+          <li>Short meetings no longer grow when you make them shorter, and Month returns to today</li>
+          <li>Small steps for the keyboard and for screen readers in the reader, the lists and the calendar</li>
+          <li>The keyboard keeps its place in Today, in the letter and in the calendar beside your mail</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.38" date="2026-12-28">
       <description>
         <ul>
@@ -125,13 +143,6 @@
         <ul>
           <li>Security, Devices and Account show their details in the desktop app</li>
           <li>Settings says the same on the desktop and the phone as on the web</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.34" date="2026-12-27">
-      <description>
-        <ul>
-          <li>A decision in the Screener is safe between several windows</li>
         </ul>
       </description>
     </release>

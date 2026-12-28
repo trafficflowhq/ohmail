@@ -189,10 +189,9 @@ export function useSearchResultFocus(
     const currentRow = () =>
       scroller.querySelector<HTMLElement>(".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])");
     const focused = scroller.ownerDocument.activeElement;
-    // Focus already on a live result row (Tabbed there, or on a row action) stays put; only focus outside the
-    // results is carried back.
-    const inResult = scroller.contains(focused) && focused?.closest("[data-hit]") !== null;
-    if (openId === null && before !== null && focused !== boxRef.current && !inResult) {
+    // Focus inside the results scroller — a row, or a control like Sort or Retry beside them — stays put.
+    const inside = focused !== scroller && scroller.contains(focused);
+    if (openId === null && before !== null && focused !== boxRef.current && !inside) {
       (rowOf(before) ?? currentRow() ?? boxRef.current)?.focus({ preventScroll: true });
     } else if (openId !== null && beside) {
       if (focused === boxRef.current || (before !== null && focused === rowOf(before))) {

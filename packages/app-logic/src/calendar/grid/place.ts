@@ -18,6 +18,7 @@ import {
   type PlainDate,
   type ZoneSource,
 } from "@ohmail/cal-core";
+import { dayNumberOf, daySpanOf } from "../spans/days.js";
 
 /** What a grid places: anything with an id and its two times (the end exclusive, as a calendar writes it). */
 export interface GridItem {
@@ -122,18 +123,31 @@ export function placeDays<T extends GridItem>(
       unplaced.push(item);
       continue;
     }
+    /* A clock that skips midnight shows the end past 00:00, but the event ends at the last occupied day's edge;
+       the day it is shown on stays empty for a whole end. */
+    let stop = span.to;
+    if (
+      span.fold === undefined &&
+      span.to % MINUTES_PER_DAY !== 0 &&
+      Math.floor(span.from / MINUTES_PER_DAY) !== Math.floor(span.to / MINUTES_PER_DAY)
+    ) {
+      const occupied = daySpanOf(item, zone, zones);
+      if (occupied?.endMinute === MINUTES_PER_DAY) {
+        stop = (dayNumberOf(occupied.last)! + 1) * MINUTES_PER_DAY;
+      }
+    }
     firsts.forEach((first, i) => {
       const last = first + MINUTES_PER_DAY;
       // In the day: it starts inside it, or began before and has not ended; an event of no length stands at its start.
       const inside =
-        span.to > span.from ? span.from < last && span.to > first : span.from >= first && span.from < last;
+        span.to > span.from ? span.from < last && stop > first : span.from >= first && span.from < last;
       if (!inside) return;
       timed[i]!.push({
         item,
         from: Math.max(span.from, first) - first,
-        to: Math.min(span.to, last) - first,
+        to: Math.min(stop, last) - first,
         before: span.from < first,
-        after: span.to > last,
+        after: stop > last,
         ...(span.fold && { fold: span.fold }),
       });
     });

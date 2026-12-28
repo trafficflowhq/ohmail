@@ -1,6 +1,6 @@
 import { type MailWidgetRecord, type MailWidgetRow, widgetMailLine } from "./mail-widget-record";
 import {
-  arrivalMs, consentPartition, FOLDER_OF_VIEW, isOwnSent, messagesIn, ohboxRows, presentationReader, screenerSegments,
+  arrivalMs, consentPartition, feedPartition, isOwnSent, ohboxRows, presentationReader, screenerSegments,
   triagePiles, type EngineMessage, type EntityReader,
 } from "../state/surface";
 
@@ -23,8 +23,8 @@ export function mailWidgetRecord(reader: EntityReader, showDetails = false): Mai
   const answers = triagePiles(presented).replyLater;
   return {
     foot: {
-      news: Math.min(9999, messagesIn(presented, FOLDER_OF_VIEW.reads).filter((item) => item.unread).length),
-      receipts: Math.min(9999, messagesIn(presented, FOLDER_OF_VIEW.receipts).filter((item) => item.unread).length),
+      news: Math.min(9999, feedPartition(presented, "reads").newCount),
+      receipts: Math.min(9999, feedPartition(presented, "receipts").newCount),
     },
     unread: Math.min(9999, unread.reduce((sum, entry) => sum + entry.unreadCount, 0)),
     waiting: Math.min(9999, screenerSegments(presented).waitingTotal),

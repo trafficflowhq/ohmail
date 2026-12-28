@@ -48,6 +48,17 @@ afterAll(async () => {
 /** A fault: where it stands (its kind and the element's place in the document, the same in both languages) and what it says. */
 type Fault = { at: string; said: string };
 
+/** Nothing was added or taken away for a while: a slow machine draws the cards of a stream one after the other. */
+async function settled(page: Page): Promise<void> {
+  let before = -1;
+  for (let same = 0, turn = 0; same < 4 && turn < 100; turn++) {
+    const now = await page.evaluate(() => document.body.querySelectorAll("*").length);
+    same = now === before ? same + 1 : 0;
+    before = now;
+    await page.waitForTimeout(100);
+  }
+}
+
 /** The state at `key` in `lang` at a Text size of 1.5: whether its place stood, and its faults. */
 async function look(
   page: Page,
@@ -80,7 +91,7 @@ async function look(
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
-    await page.waitForTimeout(300);
+    await settled(page);
     const faults = await page.evaluate((keyPattern) => {
       const out: { at: string; said: string }[] = [];
       const shownKey = new RegExp(keyPattern);

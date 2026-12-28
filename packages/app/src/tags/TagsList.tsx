@@ -225,7 +225,7 @@ function EveryTag({
             {heading >= win.start ? (
               <div data-index={heading}>
                 <GroupHeading
-                  count={String(g.rows.length)}
+                  count={model.count === undefined ? undefined : String(g.rows.length)}
                   expanded={!g.shut}
                   onPress={() => model.toggle(g.tag.id)}
                 >

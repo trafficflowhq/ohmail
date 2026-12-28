@@ -10,6 +10,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cssRect } from "@ohmail/app-logic/geometry";
+import { verticalReadingWheel } from "@ohmail/app-logic/keys";
 import { streamKeyIntent } from "@ohmail/app-logic/streams";
 
 /** How far a hand moves the stream before a pinned marker follows the line again, in px. */
@@ -84,6 +85,10 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
     const byHand = (): void => {
       hand.current = performance.now();
     };
+    /* A zoom or sideways wheel is not a reading hand; only a vertical reading wheel moves the stream by hand. */
+    const wheel = (event: WheelEvent): void => {
+      if (verticalReadingWheel(event)) byHand();
+    };
     /* A press on the scroller itself is its scrollbar's; a press on a message is no move. */
     const onBar = (event: PointerEvent): void => {
       if (event.target === port) byHand();
@@ -93,7 +98,7 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
       if (streamKeyIntent(event) !== null) byHand();
     };
     port.addEventListener("scroll", onScroll, { passive: true });
-    port.addEventListener("wheel", byHand, { passive: true });
+    port.addEventListener("wheel", wheel, { passive: true });
     port.addEventListener("touchmove", byHand, { passive: true });
     port.addEventListener("pointerdown", onBar);
     port.addEventListener("keydown", keys);
@@ -101,7 +106,7 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
     return () => {
       if (frame) win.cancelAnimationFrame(frame);
       port.removeEventListener("scroll", onScroll);
-      port.removeEventListener("wheel", byHand);
+      port.removeEventListener("wheel", wheel);
       port.removeEventListener("touchmove", byHand);
       port.removeEventListener("pointerdown", onBar);
       port.removeEventListener("keydown", keys);

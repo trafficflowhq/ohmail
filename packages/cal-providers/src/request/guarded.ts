@@ -202,7 +202,10 @@ function assertWriteShape(deps: GuardDeps, req: HttpRequest, url: string): boole
 }
 
 const headerOf = (res: PinnedResponse, name: string): string | null => {
-  const value = res.headers[name.toLowerCase()];
+  const key = name.toLowerCase();
+  // A server and a proxy can each send one Retry-After line; only that header is asked of the
+  // kept-apart list, so both are handed on. Every other header is read exactly as before.
+  const value = key === "retry-after" && res.stream.headersDistinct?.[key]?.length ? res.stream.headersDistinct[key] : res.headers[key];
   return value === undefined ? null : Array.isArray(value) ? value.join(", ") : value;
 };
 

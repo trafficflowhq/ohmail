@@ -2925,7 +2925,8 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
       const prevTone = b.tone;
       b.tone = nextTone(c, b.tone);
       // rowspan="0" in a grouped row means "to the end of this group" — held as 0 here,
-      // resolved once the group's rows are all in (see the walk below).
+      // resolved once the group's rows are all in (see the walk below); a positive span
+      // is clipped to the group's end there too, so a cell never borrows the next group.
       const rowspan = c.getAttribute("rowspan") ?? "";
       const zeroSpan = grouped && /^0+$/.test(rowspan.trim());
       cells.push({
@@ -2951,7 +2952,7 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
       for (let i = from; i < rows.length; i++) {
         const left = rows.length - i;
         for (const cell of rows[i]!.cells) {
-          if (cell.rowSpan === 0) cell.rowSpan = Math.min(MAX_TABLE_SPAN, left);
+          cell.rowSpan = Math.min(cell.rowSpan || MAX_TABLE_SPAN, left);
         }
       }
     } else if (tag === "caption") {

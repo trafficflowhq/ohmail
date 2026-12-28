@@ -30,7 +30,12 @@ import { importOverOf } from "../../doors/onboarding.js";
 import { useEngine } from "../../engine/context.js";
 import type { PlaceLiveArgs } from "../../lists/place-live.js";
 import { FACTS_POLL_MS, useMailState, type MailStateBinding } from "../../mail-state/mail-state-binding.js";
-import { liveMailboxes, serverUnreachable, type MailboxFacts } from "../../mail-state/mail-state.js";
+import {
+  hasMailboxFailure,
+  liveMailboxes,
+  serverUnreachable,
+  type MailboxFacts,
+} from "../../mail-state/mail-state.js";
 import { shellConsentOptions, type ShellConsentFacts } from "../../press/consent-options.js";
 import { usePresented } from "../../reading/presented-mirror.js";
 import type { ScreenerState } from "../../screener/screener-state.js";
@@ -79,6 +84,7 @@ function rowOf(
     takeoverAuthorizedAt: m.takeoverAuthorizedAt,
     organizerChecked: m.organizerChecked,
     unreachable: serverUnreachable(m),
+    failed: hasMailboxFailure(m),
     organizeConsentedAt: m.organizeConsentedAt,
     initialImportCompletedAt: m.initialImportCompletedAt,
     importOver: stripOver,

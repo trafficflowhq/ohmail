@@ -54,7 +54,7 @@ const SALES_STEP = [
 const LIKE_YOURS_CALL = /\b(?:companies|businesses|brands) like yours\b[^]{0,300}?\b(?:quick|short|brief|\d+[- ]min(?:ute)?s?) (?:call|chat)\b|\b(?:quick|short|brief|\d+[- ]min(?:ute)?s?) (?:call|chat)\b[^]{0,300}?\b(?:companies|businesses|brands) like yours\b/u;
 // An answer to the reader's own enquiry (a web form leaves no Sent copy to make the writer a
 // correspondent) is no pitch, whatever it offers.
-const REQUEST = /\b(?:dank(?:e)? fu(?:e)?r ihre anfrage|thank(?:s| you) for your (?:enquiry|inquiry|request)|as requested|wir suchen|ich suche|suchen wir|\w*bewerbung|bewerbe mich|(?:ihre|ihrer|eure|eurer) (?:stellen)?ausschreibung|ein angebot (?:machen|zusenden|schicken)|offerte (?:fu(?:e)?r uns|machen|senden|zusenden)|we are looking for|we're looking for|i am looking for|i'm looking for|looking to hire|send us a quote|a quote for|apply(?:ing)? for|my application|job (?:posting|opening|ad)\b|vacancy)/u;
+const REQUEST = /\b(?:dank(?:e)? fu(?:e)?r ihre anfrage|thank(?:s| you) for your (?:enquiry|inquiry|request)|as requested|wir suchen|ich suche|suchen wir|\w*bewerbung|bewerbe mich|(?:ihre|ihrer|eure|eurer) (?:stellen)?ausschreibung|ein angebot (?:machen|zusenden|schicken)|offerte (?:fu(?:e)?r uns|machen|senden|zusenden)|(?:we(?: are|['’]re)|i(?: am|['’]m)) looking for|looking to hire|send us a quote|a quote for|apply(?:ing)? for|my application|job (?:posting|opening|ad)\b|vacancy)/u;
 
 /** The words make a stranger's sales pitch: an offer of the writer's service and a sales step for the reader's business. */
 export function salesPitchText(text: string): boolean {

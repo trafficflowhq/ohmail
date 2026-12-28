@@ -6,6 +6,7 @@
 import { TodayList, type TodayListRow } from "@ohmail/ui/calendar";
 import { clockTime, dayShort, yearOf } from "@ohmail/app-logic/calendar";
 import { comingUpOf, todayRowsOf, type TodayRow } from "@ohmail/app-logic/calendar/beside";
+import { drawsNoWords } from "@ohmail/app-logic/reader";
 import { useFrame } from "../frame/commands.js";
 import { useLocale, useText } from "../text/index.js";
 import { useOccurrencesAhead } from "./use-occurrences.js";
@@ -35,7 +36,7 @@ export function useRowOf(): (row: TodayRow, withDay: boolean, today?: string) =>
         : withDay
           ? `${dayShort(row.day, locale, today ? yearOf(today) : undefined)} ${hour}`
           : hour,
-      title: row.title === null ? t("busy") : row.title.trim() === "" ? cal("file.untitled") : row.title,
+      title: row.title === null ? t("busy") : drawsNoWords(row.title) ? cal("file.untitled") : row.title,
       now: row.now,
       tag: row.toAnswer ? { text: t("toAnswer"), hot: true } : undefined,
       onPress: () => commands.event(row.ref),

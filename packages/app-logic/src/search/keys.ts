@@ -51,9 +51,7 @@ export function useSearchKeys(k: SearchKeysInput): void {
       disabled: beside
         ? !(inList || inReader)
         : k.previewOpen || !inList || (k.text === "" && k.onExit === "none"),
-      run: (event) => {
-        // Holding a key must not act twice: only the fresh press clears, exits or opens.
-        if (event.repeat) return;
+      run: () => {
         if (beside) k.closePreview?.();
         else if (k.text !== "" && !(k.straightBack && k.onExit !== "none")) {
           k.onQuery("");

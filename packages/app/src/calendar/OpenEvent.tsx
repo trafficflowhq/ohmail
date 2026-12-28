@@ -62,6 +62,7 @@ import {
 interface OpenEventProps {
   readonly event: CalendarEventFace;
   readonly events?: readonly CalendarEventFace[];
+  readonly beside?: readonly CalendarEventFace[];
   readonly zones: ZoneSource;
   readonly today: string;
   readonly actions: EventActions;
@@ -83,7 +84,8 @@ export function OpenEvent(props: OpenEventProps) {
   );
 }
 function OpenEventCard(props: OpenEventProps & { pending?: PendingInvitationDetails }) {
-  const { event, events, zones, today, actions, editNext, reply, pending } = props;
+  const { event, events, beside, zones, today, actions, editNext, reply, pending } = props;
+  const near = [...(events ?? []), ...(beside ?? [])];
   const { plan, commands, host } = useFrame();
   const port = host.wires.calendar;
   const t = useText("calendar");
@@ -180,7 +182,7 @@ function OpenEventCard(props: OpenEventProps & { pending?: PendingInvitationDeta
             : renderCardFoot(edit, panel, blocked, readActions.inlineRecovery)
         }
         {...readCardDetails(event, { when, rows, maps, invited, canEdit: current !== null }, t)}
-        tags={[...proposal.tags, ...eventTags(event, t), ...overlapTags(event, events ?? [], zone, zones, t)]}
+        tags={[...proposal.tags, ...eventTags(event, t), ...overlapTags(event, near, zone, zones, t, beside)]}
         close={{ label: t("closeEvent"), onPress: () => commands.event(null) }}
       />
       {plan.device !== "phone" && toolbar && (

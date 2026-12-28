@@ -82,9 +82,10 @@ export function resizeTimedRange(
   const old = start ? from : to;
   const grip = start ? segment.from : segment.to;
   const next = old - grip + snappedMinute(grip, delta) + days * dayMinutes;
-  const bounded = start
-    ? Math.min(next, Math.ceil(to / step) * step - step)
-    : Math.max(next, Math.floor(from / step) * step + step);
+  // A quarter limit that cuts into the event's own length must not stretch it on an inward pull.
+  const quarter = start ? Math.ceil(to / step) * step - step : Math.floor(from / step) * step + step;
+  const limit = to > from ? (start ? Math.max(from, quarter) : Math.min(to, quarter)) : quarter;
+  const bounded = start ? Math.min(next, limit) : Math.max(next, limit);
   const first = start ? bounded : from;
   const last = start ? to : bounded;
   const offset = Math.floor(first / dayMinutes);

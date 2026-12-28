@@ -102,16 +102,21 @@ type FetchLike = (url: string, init?: unknown) => Promise<Response>;
  * copy arrives EMPTY. An ordinary answer is never read. A read that throws says NOTHING.
  */
 export function withUpdateAnswer(inner: FetchLike, origin: string, current = () => true): FetchLike {
+  // Counts 2xx seen on this transport, in the order they arrived. A "being updated" body read AFTER a
+  // later answer is stale (the server has moved on); "too old" keeps precedence over any 2xx.
+  let recovered = 0;
   return async (url, init) => {
     const signal = (init as RequestInit | undefined)?.signal;
     const mayPublish = () => signal?.aborted !== true && current();
     const res = await inner(url, init);
     if (!sameOrigin(url, origin) || !mayPublish()) return res;
     if (res.ok) {
+      recovered += 1;
       lowerServerUpdating(origin);
       return res;
     }
     if (res.status !== 426 && res.status !== 503) return res;
+    const seenBeforeBody = recovered;
     let text: string;
     try {
       text = await res.text();
@@ -125,7 +130,8 @@ export function withUpdateAnswer(inner: FetchLike, origin: string, current = () 
       code = undefined;
     }
     const answer = updateAnswerOf(res.status, code);
-    if (answer !== null && mayPublish()) raiseUpdateAnswer({ answer, origin });
+    const stillCurrent = answer === "serverUpdating" ? recovered === seenBeforeBody : true;
+    if (answer !== null && stillCurrent && mayPublish()) raiseUpdateAnswer({ answer, origin });
     return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
   };
 }

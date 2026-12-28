@@ -58,7 +58,8 @@ export function platformZoneName(tzid: string): string | null {
   const bare = tzid.replace(VENDOR_PREFIX, "");
   if (bare.length > PLATFORM_NAME_MAX || !BEGINS_AS_A_NAME.test(bare)) return null;
   // Only an ASCII name folds onto the table's lower-case keys; anything else is looked up as asked and a miss keeps its spelling.
-  return WINDOWS_NAMES.get(OUTSIDE_ASCII.test(bare) ? bare : bare.toLowerCase()) ?? bare;
+  // A run of spaces and tabs folds to one space in the key only: a folded line can leave extra whitespace inside the name.
+  return WINDOWS_NAMES.get(OUTSIDE_ASCII.test(bare) ? bare : bare.toLowerCase().replace(/[ \t]+/g, " ")) ?? bare;
 }
 
 /* ── the platform ───────────────────────────────────────────────────────────────────────────────── */

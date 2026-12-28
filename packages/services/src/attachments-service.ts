@@ -415,7 +415,10 @@ export function zipEntryName(filename: string | null | undefined): string {
   // Windows refuses these in a basename and drops a dot or space at its end; a scan stamped
   // "10:30" would otherwise collapse onto "10_30" on extraction. Replace here so the
   // de-duplication below sees the names a Windows extractor would end up with.
-  const safe = withoutTail(cleaned.replace(/[:<>"|?*]/g, "_"));
+  const base = withoutTail(cleaned.replace(/[:<>"|?*]/g, "_"));
+  // Windows reserves these device names even with an extension, so the entry must not carry
+  // one as-is; a leading underscore keeps it extractable. Done before the caps so the prefix counts.
+  const safe = /^(?:con|prn|aux|nul|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/i.test(base) ? `_${base}` : base;
   if (safe.length <= NAME_UTF16_LIMIT && Buffer.byteLength(safe) <= NAME_BYTE_LIMIT) return safe;
   // A plain prefix cut drops the extension; keep the final one and shorten only the stem.
   const ext = safe.match(/\.[A-Za-z0-9]{1,16}$/)?.[0];

@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
-import { consumeFirstPress, isComposingKey } from "../Overlays/composing-key.js";
+import { isComposingKey } from "../Overlays/composing-key.js";
 import "./radio-lines.css";
 import { Tag } from "./Tag.js";
 
@@ -39,6 +39,11 @@ export type ChoiceStep = -1 | 0 | 1 | "first" | "last";
 
 export function choiceStep(e: KeyboardEvent<HTMLDivElement>): ChoiceStep | null {
   if (e.defaultPrevented || isComposingKey(e.nativeEvent) || e.ctrlKey || e.metaKey || e.altKey) return null;
+  // A held Enter repeats: swallow the repeats so no button clicks twice.
+  if (e.key === "Enter" && e.repeat) {
+    e.preventDefault();
+    return null;
+  }
   if (e.key === "ArrowDown" || e.key === "ArrowRight") return 1;
   if (e.key === "ArrowUp" || e.key === "ArrowLeft") return -1;
   if (e.key === "Home") return "first";
@@ -73,8 +78,7 @@ export function RadioLines<V extends string>({
     if (e.key === "Enter") {
       const form = e.currentTarget.closest("form");
       if (form === null) return;
-      // A held Enter repeats; only its first press submits, and the radio must not click again.
-      if (!consumeFirstPress(e)) return;
+      e.preventDefault();
       const controls = form.ownerDocument.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
         'button, input[type="submit"], input[type="image"]',
       );

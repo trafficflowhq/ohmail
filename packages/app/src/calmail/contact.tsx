@@ -73,7 +73,7 @@ function ContactEventsOn({ person, onClose }: Props) {
       const span = row.when;
       const end = span.endMinute ?? 0;
       /* As the rest of today weighs it: over when its end is past. A repeated hour's halves part only by the
-         moment, so where a today-ending row's times read as instants or zoned ones, the moment decides. */
+         moment, so wherever a today-ending row's times read as a timed span, floating included, the moment decides. */
       const nowMs = around.now.nowMs;
       const start =
         nowMs !== undefined && span.last === today && row.fields.start !== undefined
@@ -84,10 +84,7 @@ function ContactEventsOn({ person, onClose }: Props) {
           ? eventTimeOf(row.fields.end)
           : null;
       const at =
-        start !== null &&
-        stop !== null &&
-        (start.kind === "instant" || start.kind === "zoned") &&
-        (stop.kind === "instant" || stop.kind === "zoned")
+        start !== null && stop !== null && !span.allDay
           ? boundariesOf({ start, end: stop }, around.now.zone, around.now.zones)
           : null;
       const over =

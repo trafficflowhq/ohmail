@@ -11,7 +11,7 @@ import {
   normalizeRepeatPosition,
 } from "@ohmail/app-logic/calendar";
 import { DayField } from "./DayField.js";
-import { Button, Field, Menu, MenuItem, NativeSelect, Seg } from "@ohmail/ui/base";
+import { Button, Field, Menu, MenuItem, NativeSelect, Seg, useSaidOnArrival } from "@ohmail/ui/base";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { repeatLine } from "./EventActionQuestion.js";
 import type { EventDraft } from "./event-draft.js";
@@ -43,6 +43,8 @@ export function RepeatMenu({
   const [custom, setCustom] = useState(false);
   const intervalRef = useRef<HTMLInputElement>(null);
   const [refused, setRefused] = useState(false);
+  /* The refusal note is new to a screen reader: hold its words for a frame, keep them drawn. */
+  const held = useSaidOnArrival(refused && !custom && Boolean(repeatShapes?.length));
   const startTime = draftTimes(draft, zone).times?.start;
   const supports = (value: string) => repeatFits(value, startTime, repeatShapes);
   const presets = repeatPresets(draft.day);
@@ -91,7 +93,7 @@ export function RepeatMenu({
           ))}
           {refused && (
             <p role="status" className="oh-menu-note">
-              {t("repeat.unsupported")}
+              <span aria-hidden={held || undefined}>{t("repeat.unsupported")}</span>
             </p>
           )}
           <MenuItem onPress={() => setCustom(true)} opens="dialog">

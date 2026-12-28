@@ -207,6 +207,11 @@ export function createResurfaceWatch(budgetPerHour: number = RESURFACE_FAST_POLL
   };
 }
 
+/** A change-wait receipt is JSON; the type is matched lowercased so an odd-cased type still counts. */
+export function isChangeWaitJson(headers: Headers): boolean {
+  return headers.get("content-type")?.toLowerCase().startsWith("application/json") === true;
+}
+
 /** Keep the first few replies prompt. During a continuous import each
  * renewal can trigger a drain, so group further changes for four seconds.
  * Once a request actually waited, return to normal on that very reply. */

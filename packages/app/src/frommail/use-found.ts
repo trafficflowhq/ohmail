@@ -99,7 +99,7 @@ function outOf(port: CalendarPort): Set<string> {
  * said by its word and stops the rest; what was taken is said once at the end; while a press is owed nothing is said.
  */
 export function useAdd(port: CalendarPort, found: ReturnType<typeof useFound>) {
-  const t = useText("frommail");
+  const t = useResultText(useText("frommail"));
   const e = useResultText(useText("event"));
   const report = useReport();
   const [busy, setBusy] = useState(false);
@@ -135,7 +135,7 @@ export function useAdd(port: CalendarPort, found: ReturnType<typeof useFound>) {
           return void (heard.say !== null && report(e.current(heard.say)));
         if (heard.verdict?.kind === "taken") taken += 1;
       }
-      if (taken > 1) report(t("addedMany", { count: taken }));
+      if (taken > 1) report(t.current("addedMany", { count: taken }));
       else if (taken === 1) report(e.current("taken.create"));
     } finally {
       setBusy(false);

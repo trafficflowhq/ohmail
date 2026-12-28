@@ -10,9 +10,10 @@ import { dayBounds, narrowed, upperDate, type SearchNarrowing } from "./question
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** Without a sort instant the header decides, as in every list; without a header, the day the mailbox recorded it. */
+/** Without a readable header date the mailbox's record decides; an unreadable header is as good as none. */
 export function searchDateOf(m: EngineMessage): string | null {
-  return m.sortAt == null && m.date != null ? m.date : letterStampInstant(m);
+  if (m.sortAt == null && m.date != null && Number.isFinite(Date.parse(m.date))) return m.date;
+  return letterStampInstant(m);
 }
 
 function onSide(m: EngineMessage, address: string, dir: "any" | "from" | "to"): boolean {

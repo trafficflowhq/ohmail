@@ -35,18 +35,20 @@ import { LetterHistoryHandle } from "@ohmail/ui/mail";
 import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine/letter-layout";
 import { externalLinksEnabled, mailtoTargetOf, proseDestination, writeMailto } from "@ohmail/app-logic/session/open-external";
 import { contactRuns } from "./contact-runs";
-import { bodyCopy } from "./words";
+import { bodyCopy, bodyFormatLocale } from "./words";
 import { RenderedLinks } from "./rendered-links";
 import { ASK_ATTR, useAskPage } from "./link-ask";
 
 /**
  * Leading email quote markers — up to a little indent, then one or more `>` each optionally
  * followed by a space. The number of `>` is the quote DEPTH; the rest of the line is its content.
- * `> `, `>>`, `> > ` all parse to the depth the reader means. A `>` that introduces a numeric
- * threshold (`>= 18`, `>=20`, `>= -5 °C`, `>=+3%`) is prose, not a marker — the lookahead stops
- * consuming there.
+ * `> `, `>>`, `> > ` all parse to the depth the reader means. A `>` that introduces a quantity
+ * floor (`>= 18`, `>=20`, `>= -5 °C`, `>=+3%`, `>= €50`, `>= .5 mg`) is prose, not a marker — the
+ * lookahead stops consuming there. After the equals: horizontal whitespace (Unicode space
+ * separators too), optional sign, optional currency symbol with spacing, optional decimal mark
+ * and a digit; whitespace groups are separated by the mandatory currency symbol.
  */
-const QUOTE_PREFIX = /^[ \t]{0,3}((?:>(?!=[ \t]*[+\-\u2212]?[0-9])[ \t]?)+)/;
+const QUOTE_PREFIX = /^[ \t]{0,3}((?:>(?!=[\t\p{Zs}]*[+\-\u2212]?(?:\p{Sc}[\t\p{Zs}]*)?[.,]?\p{Nd})[ \t]?)+)/u;
 
 /**
  * Attribution lines — the sentence saying who wrote the block below, in the forms real mail uses:
@@ -773,6 +775,8 @@ function parsePlain(text: string): BodyNode[] {
 const BodyPage = memo(function BodyPage({ text, index, compact, askPage, askHref, onMount }: {
   text: string; index: number; compact?: boolean; askPage?: (url: string) => string; askHref?: (url: string) => string;
   onMount?: (node: HTMLDivElement | null, index: number) => void;
+  // Read only by memo: a page redraws when the words change, titles and all. COPY supplies the text.
+  locale: string;
 }) {
   const links: DrawnLinks = { hrefs: [], asks: [], compact, contacts: byTouch(), askPage, askHref };
   const drawn = renderNodes(parsePlain(text), `p${index}-`, NO_OWN_IMAGES, links);
@@ -808,7 +812,7 @@ function PagedBody({ text, ownEnd = true, compact, askPage, askHref }: {
   return (
     <>
       {ends.map((e, i) => (
-        <BodyPage key={i} index={i} compact={compact} text={text.slice(i === 0 ? 0 : ends[i - 1]!, e)} askPage={askPage} askHref={askHref} onMount={onMount} />
+        <BodyPage key={i} index={i} compact={compact} text={text.slice(i === 0 ? 0 : ends[i - 1]!, e)} askPage={askPage} askHref={askHref} onMount={onMount} locale={bodyFormatLocale()} />
       ))}
       {ownEnd ? <OwnEnd /> : null}
       {end < text.length ? (

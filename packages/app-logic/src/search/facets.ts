@@ -110,6 +110,8 @@ function pressedBy(pressed: Pressed, pick: SearchFacetPick): boolean {
   });
 }
 
+type StoreFacets = { q: string; facets: ServerSearchFacets; exact: boolean } | null;
+
 /**
  * THE STORE'S FACETS FOR THE TEXT THAT PRODUCED THEM, kept from the unnarrowed question so pressing one does not zero
  * the others. Kept under the text of the question that PRODUCED them (`question` is this render's): the render after
@@ -120,21 +122,19 @@ export function useStoreFacets(
   pressed: Pressed,
   question: number,
   askedText: { readonly current: { question: number; text: string } | null },
-): { q: string; facets: ServerSearchFacets; exact: boolean } | null {
-  const [storeFacets, setStoreFacets] = useState<{
-    q: string;
-    facets: ServerSearchFacets;
-    exact: boolean;
-  } | null>(null);
+): StoreFacets {
+  const [kept, setKept] = useState<StoreFacets>(null);
   const unpressed = pressed.length === 0;
+  const facets = ready?.facets;
+  const exact = !!(ready?.totalExact && ready.facetsExact);
   useEffect(() => {
     const own = askedText.current;
-    // Counted only where the facets themselves are exact: an older store's count letters, never the rows listed.
-    if (ready?.facets && unpressed && own !== null && own.question === question) {
-      setStoreFacets({ q: own.text, facets: ready.facets, exact: ready.totalExact && ready.facetsExact });
-    }
-  }, [ready?.facets, ready?.totalExact, ready?.facetsExact, unpressed, question, askedText]);
-  return storeFacets;
+    // An answer without facets empties the cache, so an earlier question's counts never stand. Counted only
+    // where the facets themselves are exact: an older store's count letters, never the rows listed.
+    if (unpressed && own?.question === question) setKept(facets ? { q: own.text, facets, exact } : null);
+  }, [facets, exact, unpressed, question, askedText]);
+  // While nothing is pressed, a read without facets answers null: the device counts its own rows.
+  return unpressed && !facets ? null : kept;
 }
 
 /**

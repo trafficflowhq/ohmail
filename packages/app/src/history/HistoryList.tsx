@@ -22,6 +22,7 @@ import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { useMailRowSelection } from "../place-list/use-row-selection.js";
+import { keepsPositionKey } from "../keys/modifier-keys.js";
 
 function useMonthPicker(...args: Parameters<typeof useMonthScroll>) {
   const { months } = args[1];
@@ -210,6 +211,10 @@ function useMonthScroll(
     const release = (): void => {
       pin.current = null;
     };
+    // A modifier or a zoom chord does not move the place: the pin must stand through it.
+    const onKey = (e: KeyboardEvent): void => {
+      if (!keepsPositionKey(e)) release();
+    };
     const look = (): void => {
       frame = 0;
       if (pin.current === null) readTop(box);
@@ -220,11 +225,11 @@ function useMonthScroll(
     box.addEventListener("scroll", onScroll, { passive: true });
     for (const event of ["wheel", "touchstart", "pointerdown"])
       box.addEventListener(event, release, { passive: true });
-    box.ownerDocument.addEventListener("keydown", release, true);
+    box.ownerDocument.addEventListener("keydown", onKey, true);
     return () => {
       box.removeEventListener("scroll", onScroll);
       for (const event of ["wheel", "touchstart", "pointerdown"]) box.removeEventListener(event, release);
-      box.ownerDocument.removeEventListener("keydown", release, true);
+      box.ownerDocument.removeEventListener("keydown", onKey, true);
       if (frame !== 0) cancelAnimationFrame(frame);
     };
   }, [scroller, months, readTop]);

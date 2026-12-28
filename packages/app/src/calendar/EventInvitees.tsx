@@ -67,7 +67,7 @@ function RoomList({
   return (
     <section>
       <GroupHeading count={String(rows.length)}>{label}</GroupHeading>
-      <ul className="cal-guest-list" role="list">
+      <ul className="cal-guest-list" role="list" aria-label={label}>
         {rows.map(({ person, answer }) => (
           <li className="cal-guest-row" key={person.address}>
             <GuestAvatar person={person} answer={groupOf(answer ?? "none")} />
@@ -172,7 +172,7 @@ export function EventInvitees({
             return (
               <section key={group}>
                 <GroupHeading count={String(members.length)}>{label}</GroupHeading>
-                <ul className="cal-guest-list" role="list">
+                <ul className="cal-guest-list" role="list" aria-label={label}>
                   {members.map(({ person, answer, organizer, optional }) => (
                     <li className="cal-guest-row" key={person.address}>
                       <GuestAvatar person={person} answer={groupOf(answer ?? "none")} />

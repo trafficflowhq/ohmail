@@ -9,7 +9,10 @@ export function HistoryAbove({ model, children }: { model: HistoryModel; childre
   const t = useText("history");
   const ohbox = useText("ohbox");
   const reader = useText("reader");
-  const unread = model.list.rows.filter((row) => row.unread).length;
+  // The blank may count only the whole list: a windowed list is a part, never the total.
+  const whole = !model.store.down && model.count === model.list.rows.length;
+  const inWhole = whole && (!model.windowed || model.windowed.total === model.list.rows.length);
+  const unread = inWhole ? model.list.rows.filter((row) => row.unread).length : 0;
   const label = unread > 0 ? ohbox("blank.unread", { count: unread }) : reader("blank.none");
   const blank = model.loading ? null : { label, hot: unread > 0 };
   const onMessageAction = model.list.verbs?.onMessageAction;

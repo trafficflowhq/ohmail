@@ -58,6 +58,7 @@ export function NoticeSplit({ place, title, icon, progressPercent, acts }: Notic
         <span
           className="oh-split-ring"
           role="progressbar"
+          aria-hidden={held}
           aria-label={title}
           aria-valuenow={progressPercent ?? undefined}
           data-unknown={progressPercent === null || undefined}

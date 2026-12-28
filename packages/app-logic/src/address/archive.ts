@@ -293,7 +293,9 @@ function useArchivePass(
     });
     return { signal, rule };
   }, [engine]);
-  useEffect(() => rule.attach(), [rule]);
+  // Per question on screen: an abandoned in-flight retry belongs to the previous question, and its
+  // re-ask budget does not carry over to the direction now shown.
+  useEffect(() => rule.attach(), [rule, address, direction, limit]);
   const put = useCallback(
     (next: { address: string; direction: AddressDirection; outcome: AddressArchive }): void => {
       signal.set(next.outcome);

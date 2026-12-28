@@ -216,9 +216,11 @@ function stand(
   layer.setAttribute("data-side", place.side);
 }
 
-/** Whether a control still stands for a tip: there, not opened, not under a layer that took over. */
+/** Whether a control still stands for a tip: there, not opened, not under a layer that took over, not out of sight. */
 function standsFor(control: HTMLElement): boolean {
-  return control.isConnected && !standsOpen(control) && !control.closest("[hidden], [inert]");
+  if (!control.isConnected || standsOpen(control) || control.closest("[hidden], [inert]")) return false;
+  /* In-place hiding (a visibility transition) keeps the box, so the computed style must say it. */
+  return control.ownerDocument.defaultView?.getComputedStyle(control).visibility !== "hidden";
 }
 
 /** Whether a control still stands where its tip was put: there, not moved, not opened, not hidden. */

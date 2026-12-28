@@ -167,8 +167,9 @@ function FoundEmpty({ create }: { create: ReturnType<typeof useNewEvent> }) {
     localCopyPending || replacing || (sync.bootstrapping && sync.failures === 0 && !sync.terminal);
   return (
     <CalendarList pending={loading}>
-      <div role={loading ? "status" : undefined}>
+      <div>
         <Empty
+          announceLabel
           label={t(loading ? "loading" : "empty")}
           act={create ? { label: t("addManually"), onPress: () => create() } : undefined}
         />

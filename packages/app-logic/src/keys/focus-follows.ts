@@ -327,12 +327,12 @@ export function FocusFollows(): null {
          behind the dialog; the key itself reaches nothing behind (the keymap asks `pageModal`). */
       const modal = focusIsLost() ? pageModal(document) : null;
       if (modal === null) return;
-      enterInto(modal);
+      if (e.key === "Tab" && (e.isComposing || e.keyCode === 229 || e.defaultPrevented)) return;
       if (e.key === "Tab") e.preventDefault();
+      if (e.key === "Tab" && e.shiftKey && tryFocus(tabbables(modal).at(-1))) return;
+      enterInto(modal);
     };
-    const onPress = (e: Event): void => {
-      lastPress = placeOf(pressTargetOf(e.target));
-    };
+    const onPress = (e: Event): void => void (lastPress = placeOf(pressTargetOf(e.target)));
     const onFocusIn = (e: FocusEvent): void => {
       lastFocus = e.target instanceof HTMLElement ? placeOf(e.target) : null;
     };

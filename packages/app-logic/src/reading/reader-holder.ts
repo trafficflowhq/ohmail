@@ -11,6 +11,7 @@
 import {
   holderIsLive, holderStopped as leaseStopped,
 } from "@trafficflow/core/reader-refusal";
+import { hasVisibleName } from "../text/idn.js";
 
 export { holderAnswered } from "@trafficflow/core/reader-refusal";
 
@@ -41,7 +42,7 @@ export interface ReaderHolderColumns {
 export function readerHolder(organizedBy?: ReaderHolderColumns | null): ReaderHolder {
   if (!organizedBy) return "nobody";
   const name = organizedBy.name;
-  return name !== null && name !== undefined && name.trim() !== "" ? "named" : "unnamed";
+  return hasVisibleName(name ?? "") ? "named" : "unnamed";
 }
 
 /**
@@ -152,7 +153,7 @@ export function phoneHolder(
   const name = organizedBy.name;
   return {
     state: holderIsLive({ by: organizedBy, state: stopped ? "stopped" : null }) ? "organizing" : "stopped",
-    named: name !== null && name !== undefined && name.trim() !== "",
+    named: hasVisibleName(name ?? ""),
   };
 }
 
@@ -248,7 +249,7 @@ export function holderSentence(
   const { who, verb } = input;
   const voice = input.voice ?? "full";
   const name = who.name;
-  const named = name !== null && name !== undefined && name.trim() !== "";
+  const named = hasVisibleName(name ?? "");
   const params: Record<string, string> = {};
   if (named) params.name = name!.trim();
   /* THE DATE IS DECIDED ON THE RAW VALUE AND RENDERED FROM `shown`.
@@ -307,7 +308,7 @@ export function holderSentence(
  */
 export function filingElsewhereKey(who: HolderWho, verb: HolderVerb, managed = true): string {
   const name = who.name;
-  const named = name !== null && name !== undefined && name.trim() !== "";
+  const named = hasVisibleName(name ?? "");
   const how = (key: string): string => (verb === "none" ? key : `${key}How`);
   /* A HOLDER THAT STOPPED FILES NOTHING, whatever its kind — the stop arm is first, so no
      sentence below can say a stopped Cloud or unnamed install files this mailbox. */

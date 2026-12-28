@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { mailboxCheckedAt } from "@ohmail/client-engine";
+import type { FirstReadProjection } from "@ohmail/wire";
 import { useBrowserOnline } from "./browser-online.js";
 import { useDemoMode, useEngine } from "../engine/context.js";
 import { mailboxErrorNeedsAction, serverUnreachable, type MailboxFacts } from "../mail-state/mail-state.js";
@@ -110,6 +111,42 @@ interface PullGate {
   retryAt: number;
 }
 
+/** One probe row against this pull's request: who is failing, and who has settled. */
+function settleRow(
+  row: MailboxFacts & FirstReadProjection,
+  requested: Map<string, PullCheck>,
+  failing: Set<string>,
+  remaining: Set<string>,
+): void {
+  const check = requested.get(row.id);
+  // A mailbox the user disconnected is gone, not failing.
+  if (row.status === "disabled") {
+    failing.delete(row.id);
+    return;
+  }
+  // An existing outage stays visible until a successful scan. Only a new
+  // failure counts as the answer to this retry.
+  const retrying =
+    row.status === "error" &&
+    check?.retryCount !== undefined &&
+    "retryCount" in row &&
+    row.retryCount === check.retryCount &&
+    !mailboxErrorNeedsAction(row);
+  const failed =
+    !retrying &&
+    (serverUnreachable(row) ||
+      row.status === "error" ||
+      row.syncBlockedReason === "awaiting_credentials" ||
+      row.syncBlockedReason === "provider_unavailable");
+  if (failed) failing.add(row.id);
+  else if (check ? !retrying && pullChecked(row, check.since) : !retrying) failing.delete(row.id);
+  // A paired desktop's local pull cannot settle a hosted request.
+  if (check && (failed || (!retrying && pullChecked(row, check.since)))) {
+    requested.set(row.id, { ...check, answer: row });
+    remaining.delete(row.id);
+  }
+}
+
 async function pullOnce(
   engine: Engine,
   probe: MailboxProbe | undefined,
@@ -167,31 +204,7 @@ async function pullOnce(
       const facts = await probe({ pull: true }).catch(() => null);
       if (!facts) continue;
       if (!active()) return;
-      for (const row of facts) {
-        const check = requested.get(row.id);
-        if (row.status === "disabled") continue;
-        // An existing outage stays visible until a successful scan. Only a new
-        // failure counts as the answer to this retry.
-        const retrying =
-          row.status === "error" &&
-          check?.retryCount !== undefined &&
-          "retryCount" in row &&
-          row.retryCount === check.retryCount &&
-          !mailboxErrorNeedsAction(row);
-        const failed =
-          !retrying &&
-          (serverUnreachable(row) ||
-            row.status === "error" ||
-            row.syncBlockedReason === "awaiting_credentials" ||
-            row.syncBlockedReason === "provider_unavailable");
-        if (failed) failing.add(row.id);
-        else if (check ? !retrying && pullChecked(row, check.since) : !retrying) failing.delete(row.id);
-        // A paired desktop's local pull cannot settle a hosted request.
-        if (check && (failed || (!retrying && pullChecked(row, check.since)))) {
-          requested.set(row.id, { ...check, answer: row });
-          remaining.delete(row.id);
-        }
-      }
+      for (const row of facts) settleRow(row, requested, failing, remaining);
       const firstFailing = [...failing][0];
       const failure: PullBinding["result"] =
         firstFailing === undefined ? undefined : { key: "pullMailboxFailed", mailboxId: firstFailing };

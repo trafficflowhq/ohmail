@@ -1711,6 +1711,8 @@
     "scopeServerMs": "{ms} ms",
     "scopeUnanswered": "Dein Server hat nicht geantwortet. Diese Treffer stammen aus den neueren Mails auf diesem Gerät.",
     "scopeFailed": "Dein Server konnte diese Suche nicht ausführen. Diese Treffer stammen aus den neueren Mails auf diesem Gerät.",
+    "scopeFailedAlone": "Dein Server konnte diese Suche nicht ausführen.",
+    "scopeUnansweredAlone": "Dein Server hat nicht geantwortet.",
     "scopeWholeRetry": "Ganzes Postfach erneut durchsuchen",
     "saidSearching": "Dein ganzes Postfach wird durchsucht …",
     "saidReading": "Deine neueren Mails werden noch gelesen. Deshalb kommen weitere Treffer dazu.",
@@ -4833,7 +4835,7 @@
     "subjectConfirmAlready": "Diese Regel hast du schon. Es wird nichts geschrieben.",
     "subjectConfirmGo": "Regel erstellen",
     "subjectTermPlaceholder": "Rechnung",
-    "subjectMatchCount": "Geht nach · {hit} von {total} passen",
+    "subjectMatchCount": "Geht nach · {hit} von {total} {hit, plural, one {passt} other {passen}}",
     "closeGroup": "Schließen",
     "routeUnsubscribe": "{sender} · Aussortiert + abmelden.",
     "routeReport": "{sender} · {place}.",
@@ -6133,7 +6135,7 @@
     "subscriptionEmpty": "Noch kein Tarif",
     "companion": {
       "title": "{app} öffnen",
-      "line": "Du findest {app} im App Store dieses Handys.",
+      "line": "Du findest {app} bei Google Play.",
       "failed": "Dieses Handy konnte die App nicht öffnen.",
       "storeFailed": "{os, select, ios {Der App Store konnte nicht geöffnet werden.} other {Google Play konnte nicht geöffnet werden.}}",
       "appStore": "App Store öffnen",
@@ -6790,7 +6792,7 @@
       },
       "filing": {
         "title": "Wird auf deinem Mailserver einsortiert",
-        "count": "{count, number} werden auf deinem Mailserver einsortiert"
+        "count": "{count, plural, one {# wird} other {# werden}} auf deinem Mailserver einsortiert"
       },
       "filingElsewhere": {
         "title": "Ein anderes ohmail sortiert ein"
@@ -6948,8 +6950,8 @@
       "searching": "Dein ganzes Postfach wird durchsucht …",
       "noRecipientsWhy": "Das sind die neueren Mails an diese Adresse. Ältere Mails an diese Adresse lassen sich noch nicht auflisten.",
       "bySenderWhy": "Dein ganzes Postfach wird nur nach Absender durchsucht. Ältere Mails an diese Adresse werden deshalb noch nicht mitgezählt.",
-      "shown": "die ersten {shown} werden gezeigt",
-      "filteredLimit": "Nur die ersten {shown} Archivtreffer wurden durchsucht.",
+      "shown": "{shown, plural, one {der erste Treffer wird gezeigt} other {die ersten {shown} werden gezeigt}}",
+      "filteredLimit": "{shown, plural, one {Nur der erste Archivtreffer wurde durchsucht.} other {Nur die ersten {shown} Archivtreffer wurden durchsucht.}}",
       "importing": "Der Rest deiner Mails ist noch nicht synchronisiert.",
       "empty": {
         "all": "Nichts von oder an {address}.",
@@ -7722,7 +7724,8 @@
     "held": {
       "from": "Ab {day}",
       "load": "Früher laden",
-      "failed": "Frühere Tage konnten nicht gelesen werden."
+      "failed": "Frühere Tage konnten nicht gelesen werden.",
+      "failedLater": "Spätere Tage konnten nicht gelesen werden."
     },
     "calendars": "Kalender",
     "settings": "Einstellungen",

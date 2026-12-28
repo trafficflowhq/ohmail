@@ -116,15 +116,20 @@ export function useStorePass(
   useEffect(() => () => walker.clear(), [walker]);
 
   const cause = walker.failureCause();
-  /* A 401 is the session's answer: still searching while the renewal is out, asked again once it lands. */
+  /* A 401 is the session's answer: still searching while the renewal is out, asked again once it lands.
+     A read the wire failed is asked again on each drain that completes — the server answering again. */
   const read = useMemo(
     () => ({
       subscribe: walker.subscribe,
       cause: () => walker.failureCause(),
       answered: () => walker.info() !== null,
       reask: () => setRetryTick((n) => n + 1),
+      drains: {
+        completed: () => engine.drainsCompleted(),
+        subscribe: (cb: () => void) => engine.subscribe(cb),
+      },
     }),
-    [walker],
+    [walker, engine],
   );
   const renewing = useSessionReask(read);
   const passState: StoreSearchState = renewing ? "searching" : walker.state();

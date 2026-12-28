@@ -84,6 +84,11 @@ export function placeSecondLine(
   locale: string,
 ) {
   if (!country || country === home || !/^[A-Z]{2}$/.test(country)) return locality;
-  const name = new Intl.DisplayNames(locale, { type: "region" }).of(country);
+  let name: string | undefined;
+  try {
+    name = new Intl.DisplayNames(locale, { type: "region" }).of(country) ?? country;
+  } catch {
+    name = country;
+  }
   return [locality, name].filter(Boolean).join(", ");
 }

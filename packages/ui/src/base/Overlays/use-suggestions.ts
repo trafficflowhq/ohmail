@@ -9,7 +9,7 @@ import {
   type SuggestionRow,
   type SuggestionVia,
 } from "./SuggestionList.js";
-import { isComposingKey } from "./composing-key.js";
+import { consumeFirstPress, isComposingKey } from "./composing-key.js";
 
 /* What a field waits for, in ms, and how much must be typed before a source is asked. A pause is no motion. */
 const MIN = 3;
@@ -315,8 +315,8 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
     const row = key === "Escape" || event.shiftKey ? null : on;
     /* Enter on a row and Esc are the list's alone. Tab goes on by itself; with no row the key is the form's own. */
     if (key === "Escape" || (key === "Enter" && row)) {
-      event.preventDefault();
       event.stopPropagation();
+      if (!consumeFirstPress(event)) return true;
     }
     if (row) take(row, key === "Enter" ? "enter" : "tab");
     else close();

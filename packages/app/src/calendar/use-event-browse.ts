@@ -171,6 +171,8 @@ function placedRows({
     keyOf: (event) => event.id,
   }).days;
   const placed = new Map<string, { id: string; day: string; upcoming: boolean }>();
+  // The wall fallback compares seconds of the day too, so a floating minute still in progress is not called ended.
+  const nowSeconds = 60 * where.now.minutes + Math.floor((where.nowMs % 60_000) / 1000);
   for (const day of sorted) {
     if (day.day > span.last) break;
     if (weekdaysOnly && weekdayOfDay(dayOfIso(day.day)!) >= 5) continue;
@@ -184,10 +186,10 @@ function placedRows({
         (row.item.start.kind === "instant" || row.item.start.kind === "zoned") &&
         (row.item.end.kind === "instant" || row.item.end.kind === "zoned");
       const bounds = here ? boundariesOf(row.item, zone, zones) : null;
-      const finished =
-        bounds === null
-          ? (row.endMinute ?? row.startMinute ?? 0) <= where.now.minutes
-          : bounds.last <= where.nowMs;
+      const endSeconds =
+        60 * (row.endMinute ?? row.startMinute ?? 0) +
+        (row.item.end.kind === "floating" ? row.item.end.wall.second : 0);
+      const finished = bounds === null ? endSeconds <= nowSeconds : bounds.last <= where.nowMs;
       const upcoming =
         day.day > where.anchor ||
         (day.day === where.anchor &&

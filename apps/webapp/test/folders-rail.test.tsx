@@ -107,7 +107,12 @@ async function mount(folders: FolderEntity[], { writable = false }: { writable?:
 }
 
 const rowLabels = (el: HTMLElement): string[] =>
-  [...el.querySelectorAll(".oh-folderfold-row > button:not([aria-expanded])")].map((row) => row.textContent?.trim() ?? "");
+  [...el.querySelectorAll(".oh-folderfold-row > button:not([aria-expanded])")].map((row) => {
+    // What the row draws: the words kept for a screen reader alone are not part of it.
+    const drawn = row.cloneNode(true) as Element;
+    for (const spoken of drawn.querySelectorAll("[hidden]")) spoken.remove();
+    return drawn.textContent?.trim() ?? "";
+  });
 
 const click = async (n: Element | null) => {
   expect(n, "expected an element to click").not.toBeNull();
