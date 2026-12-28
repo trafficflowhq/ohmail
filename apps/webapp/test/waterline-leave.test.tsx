@@ -436,7 +436,7 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
   });
 
   it("after a far jump and a wheel, the seen observer marks no card mounted above the landing", async () => {
-    vi.stubGlobal("IntersectionObserver", DeliveringIO);
+    readable();
     await mountReadsLive(FORTY, "r30");
     const landed = scrollTops.get(streamEl()) ?? 0;
     displayed = onScreen();
@@ -556,7 +556,7 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
   }
 
   it("a dwell that comes due while End is in flight marks nothing End carried off the screen", async () => {
-    vi.stubGlobal("IntersectionObserver", DeliveringIO);
+    readable();
     await mountReadsLive(FORTY, null);
     const el = streamEl();
     await wheelStream(150); // the cursor settles on r1, its foot still below the line, so its dwell starts
@@ -843,7 +843,7 @@ describe("after End rests, a frame the stream has not re-anchored yet is nobody'
 
   /** A wheel read, then End heard over frames, with r36 still landing over End's rest: what is read meanwhile. */
   async function endRestsWhileLanding(): Promise<string[]> {
-    vi.stubGlobal("IntersectionObserver", DeliveringIO);
+    readable();
     await mountReadsLive(FORTY, null);
     const el = streamEl();
     await wheelStream(900);
@@ -868,7 +868,7 @@ describe("after End rests, a frame the stream has not re-anchored yet is nobody'
   });
 
   it("content that moves while the stream's anchoring rests stays where it is, and the band reads that frame", async () => {
-    vi.stubGlobal("IntersectionObserver", DeliveringIO);
+    readable();
     await mountReadsLive(FORTY, null);
     const el = streamEl();
     await wheelStream(400);
@@ -884,7 +884,7 @@ describe("after End rests, a frame the stream has not re-anchored yet is nobody'
 describe("the read rule over every card on screen, after the reader's own scroll, press or open", () => {
   const FORTY: Row[] = Array.from({ length: 40 }, (_, i) => ({ id: `r${i}`, unread: true }));
   async function laidOut(): Promise<HTMLElement> {
-    vi.stubGlobal("IntersectionObserver", DeliveringIO);
+    readable();
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     inner = true;
     await mountReadsLive(FORTY, null, { full: true });
