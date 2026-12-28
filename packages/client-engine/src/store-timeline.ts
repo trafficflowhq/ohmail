@@ -941,6 +941,18 @@ const newLaneId = (): string =>
   `${Math.random().toString(36).slice(2, 12).padEnd(10, "0")}${(walkersMade++).toString(36)}`.slice(0, 32);
 
 /**
+ * A store on this computer answers one question at a time: the first page it is reading, and each open search's newest
+ * question behind it. One for each engine, not for each walker: a Search closed and opened again asks the same store.
+ */
+interface LocalStoreTurn { reading: object | null; readonly waiting: Map<StoreSearchWalker, () => void> }
+const localTurns = new WeakMap<OhmailEngine, LocalStoreTurn>();
+function localTurnOf(engine: OhmailEngine): LocalStoreTurn {
+  let turn = localTurns.get(engine);
+  if (!turn) localTurns.set(engine, (turn = { reading: null, waiting: new Map() }));
+  return turn;
+}
+
+/**
  * SEARCH: one question's matches, a page at a time by the store's own cursor, on the same walk as
  * History. Under relevance the rows the device painted first keep their places in page one.
  */
@@ -963,6 +975,7 @@ export class StoreSearchWalker {
    * search nobody waits for. A fresh one per question.
    */
   private asking = new AbortController();
+  private local = false;
   /** The walk's last page was cut short by the store ({@link ServerSearchWire.partial}): its "not finished" says so. */
   private cutShort = false;
   /** This question's count and facets, waiting for its hold to end; `null` once asked or free. */
@@ -990,7 +1003,14 @@ export class StoreSearchWalker {
       const first = !o.transient && this.meta === null;
       const m = first && this.marks?.epoch === epoch ? this.marks : null;
       if (m && m.sent === null) { m.sent = performance.now(); m.sentAt = Date.now(); }
-      return engine.pageSearch(key, { cursor: a, at: o.at, transient: o.transient, lane: { id: this.laneId, generation: epoch }, signal: this.asking.signal })
+      const signal = this.asking.signal;
+      const read = first && this.local ? new AbortController() : null;
+      const page = engine.pageSearch(key, {
+        cursor: a, at: o.at, transient: o.transient, lane: { id: this.laneId, generation: epoch },
+        signal, readSignal: read?.signal,
+      });
+      if (read) this.holdLocalRead(page, read, signal);
+      return page
         .then((out: ServerSearchOutcome): PageAnswer<string> => {
           const mine = first && epoch === this.epoch;
           if (epoch === this.epoch && out.state === "ready") this.cutShort = out.partial !== undefined;
@@ -1047,12 +1067,37 @@ export class StoreSearchWalker {
   readonly revision = (): number => this.signal.revision();
 
   /**
+   * Aborting the desktop bridge ends the wait, but the database keeps working. An edit invalidates
+   * the cache and the walk immediately. Keep the bridge read until it answers or reaches the ceiling.
+   */
+  private holdLocalRead(page: Promise<ServerSearchOutcome>, read: AbortController, question: AbortSignal): void {
+    const turn = localTurnOf(this.engine);
+    // The next page of an empty first one, while another open search has the turn: it is read beside it and never takes the turn.
+    if (turn.reading !== null) return;
+    const active = {};
+    turn.reading = active;
+    const release = () => {
+      if (turn.reading !== active) return;
+      clearTimeout(timer);
+      turn.reading = null;
+      if (question.aborted) read.abort();
+      for (const [walker, fire] of turn.waiting) {
+        turn.waiting.delete(walker);
+        fire();
+        if (turn.reading !== null) break;
+      }
+    };
+    const timer = setTimeout(release, STORE_ANSWER_TIMEOUT_MS);
+    void page.then(release, release);
+  }
+
+  /**
    * A NEW QUESTION: the old one's pages go, "searching" at once, the store asked after the
    * debounce, "unanswered" after {@link STORE_ANSWER_TIMEOUT_MS} — a late answer still wins.
    */
   start(
     key: StoreSearchKey, deviceKeys: (tier: "exact" | "similar") => readonly string[],
-    debounceMs = STORE_SEARCH_DEBOUNCE_MS, followupHoldMs = 0,
+    debounceMs: number | "local" = STORE_SEARCH_DEBOUNCE_MS, followupHoldMs = 0,
   ): void {
     this.stop();
     if (this.key !== null) this.engine.resetStorePages(storeSearchList(this.key));
@@ -1082,13 +1127,21 @@ export class StoreSearchWalker {
     }
     this.signal.bump();
     if (this.status === "unavailable") return;
-    // The way to the store is warmed while the debounce runs (`OhmailEngine.warmSearch`).
-    this.engine.warmSearch?.();
-    this.timers.push(setTimeout(() => {
+    this.local = debounceMs === "local";
+    const fire = () => {
       if (epoch !== this.epoch) return;
       if (this.marks?.epoch === epoch) this.marks.fired = performance.now();
       this.walk.fetch(0, null, "down");
-    }, debounceMs));
+    };
+    if (debounceMs === "local") {
+      const turn = localTurnOf(this.engine);
+      if (turn.reading !== null) turn.waiting.set(this, fire);
+      else fire();
+    } else {
+      this.engine.warmSearch?.();
+      this.timers.push(setTimeout(fire, debounceMs));
+    }
+    // From the press, also while the question waits for the store: nobody reads "searching" longer than that.
     this.armCeiling(epoch);
   }
 
@@ -1119,6 +1172,7 @@ export class StoreSearchWalker {
   /** The visit ended: nothing that answers after this is read, and nothing still asked is waited for. */
   stop(): void {
     this.epoch += 1;
+    localTurns.get(this.engine)?.waiting.delete(this);
     this.asking.abort();
     this.asking = new AbortController();
     this.cutShort = false;

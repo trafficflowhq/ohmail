@@ -71,6 +71,7 @@ export function useStorePass(
   result: LocalSearchResult | null,
   /** The question is narrowed beside its words: with none it is still asked. */
   blankAsks: boolean,
+  localStore = false,
 ): StorePass {
   /* The device's rows at this render, which the walker reads when the store's first page lands.
      Only the tier it asks for is keyed — a wordless local filter asks for neither. */
@@ -81,7 +82,7 @@ export function useStorePass(
   const [retryTick, setRetryTick] = useState(0);
   const available = engine.serverSearchAvailable();
 
-  /* Only TYPED text waits: the debounce, then its count and facets until the question has stood
+  /* Only typed text waits for a remote store. Hold its count and facets on either store for
      STORE_SEARCH_FOLLOWUP_HOLD_MS, so a prefix costs the store one page. Enter, the two "search
      again" controls, a pressed facet and a sort change settle the question: they ask at once. */
   const askedTick = useRef(retryTick);
@@ -106,13 +107,13 @@ export function useStorePass(
         ((tier === "similar" ? deviceRows.current?.similar : deviceRows.current?.items) ?? []).map((h) =>
           searchConversationKeyOf(h.message),
         ),
-      settled ? 0 : ARCHIVE_DEBOUNCE_MS,
+      localStore ? "local" : settled ? 0 : ARCHIVE_DEBOUNCE_MS,
       settled ? 0 : STORE_SEARCH_FOLLOWUP_HOLD_MS,
     );
     askedText.current = { question: walker.question(), text: trimmed, filters: storeFilters };
     return () => walker.stop();
     // `sort` and the pressed facet are NEW QUESTIONS for the store, not re-presentations.
-  }, [walker, trimmed, available, retryTick, sort, storeFilters, deviceRows, blankAsks]);
+  }, [walker, trimmed, available, retryTick, sort, storeFilters, deviceRows, blankAsks, localStore]);
   useEffect(() => () => walker.clear(), [walker]);
 
   const cause = walker.failureCause();

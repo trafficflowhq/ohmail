@@ -47,7 +47,10 @@ export function HistoryList({ plan, route }: PaneProps) {
   const selection = useMailRowSelection(model.list, { plan, route });
   const contact = useRowContact();
   /* The month on show: the one pressed (null is the undated selection), else the list's top. Undefined: no read yet. */
-  const [at, setAt] = useState<string | null | undefined>(undefined);
+  /* A press commits even where the month stands: a new object re-renders, so the pending pick is carried out. */
+  const [position, setPosition] = useState<{ month: string | null }>();
+  const at = position?.month;
+  const setAt = useCallback((month: string | null): void => setPosition({ month }), []);
   const shown = at !== undefined && months.some((m) => m.month === at) ? at : (months[0]?.month ?? null);
   /* The unfolded phone's list is too narrow for a rail beside its rows: there the years stand in the head. */
   const inHead = plan.device === "fold" && plan.pose === null;

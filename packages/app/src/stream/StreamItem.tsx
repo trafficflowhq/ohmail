@@ -1,4 +1,12 @@
-import { memo, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { drawsNoWords, type ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
@@ -50,6 +58,38 @@ interface StreamItemProps {
 }
 
 const FOLD_BUTTON = ".oh-message-more button[aria-expanded]";
+const SENDER_KEY =
+  "button.oh-messagehead-sender:not(:disabled), button.oh-messagehead-contact:not(:disabled)";
+
+const LETTER = "[data-conv-id]";
+
+type FoldSeat = { id: string; button: HTMLElement; letter: HTMLElement | null };
+
+/** The keys as the fold press leaves them: the pressed control with the letter it stands in. */
+function seatOnFold(card: RefObject<HTMLDivElement | null>, id: string): FoldSeat | null {
+  const button = card.current?.querySelector<HTMLElement>(FOLD_BUTTON);
+  return button && card.current?.ownerDocument.activeElement === button
+    ? { id, button, letter: button.closest<HTMLElement>(LETTER) }
+    : null;
+}
+
+/** After the fold, the keys come back: to the new fold control, or to the same letter's sender. */
+function returnKeysAfterFold(card: RefObject<HTMLDivElement | null>, seat: FoldSeat, id: string): void {
+  const doc = card.current?.ownerDocument;
+  if (!doc || seat.button.isConnected) return;
+  // The letter's own hook took the keys to its sheet when the control went away; that is the body too.
+  const onSheet =
+    doc.activeElement instanceof HTMLElement &&
+    doc.activeElement.tabIndex === -1 &&
+    seat.letter?.contains(doc.activeElement);
+  if (doc.activeElement !== doc.body && !onSheet) return;
+  const next = card.current?.querySelector<HTMLElement>(FOLD_BUTTON);
+  if (next) {
+    next.focus({ preventScroll: true });
+  } else if (seat.letter && card.current?.contains(seat.letter) && seat.letter.dataset.convId === id) {
+    seat.letter.querySelector<HTMLElement>(SENDER_KEY)?.focus({ preventScroll: true });
+  }
+}
 
 export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
   const {
@@ -80,29 +120,22 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
     hydrateOpened,
     conversation,
   );
-  const foldKeys = useRef<string | null>(null);
-  const seat = useReplacementFocus(
-    card,
-    ".oh-found button:not(:disabled)",
-    "button.oh-messagehead-sender:not(:disabled), button.oh-messagehead-contact:not(:disabled)",
-  );
+  const foldKeys = useRef<FoldSeat | null>(null);
+  const seat = useReplacementFocus(card, ".oh-found button:not(:disabled)", SENDER_KEY);
   const control = (): void => {
     if (phone) {
       open(m.id);
       return;
     }
-    const button = card.current?.querySelector(FOLD_BUTTON);
-    foldKeys.current = button && card.current?.ownerDocument.activeElement === button ? m.id : null;
+    foldKeys.current = seatOnFold(card, m.id);
     fold();
     if (!whole) open(m.id);
     else closeAddress(m.id);
   };
   useLayoutEffect(() => {
-    if (foldKeys.current !== m.id) return;
-    const doc = card.current?.ownerDocument;
-    if (doc && doc.activeElement === doc.body) {
-      card.current?.querySelector<HTMLElement>(FOLD_BUTTON)?.focus({ preventScroll: true });
-    }
+    const held = foldKeys.current;
+    if (held?.id !== m.id) return;
+    returnKeysAfterFold(card, held, m.id);
     foldKeys.current = null;
   }, [card, whole, m.id]);
   // A linked News card hands its landing to the thread reader.
@@ -132,7 +165,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
         )
           seat.onFocus(event);
         if (
-          foldKeys.current !== m.id &&
+          foldKeys.current?.id !== m.id &&
           !phone &&
           (whole || conversation !== undefined) &&
           !addressed &&

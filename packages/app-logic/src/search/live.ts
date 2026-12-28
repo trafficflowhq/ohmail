@@ -112,6 +112,7 @@ export interface SearchLiveOwn {
   /** The host hands a Junk window: the empty answer may point to it. */
   readonly junkWire: boolean;
   readonly tagsEnabled?: boolean;
+  readonly localStore?: boolean;
   readonly readMailboxTotal?: SearchListInput["readMailboxTotal"];
   readonly resumeId?: SearchListInput["resumeId"];
 }
@@ -241,6 +242,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     scrollerRef: own.scrollerRef,
     t: own.t,
     searchBy: own.searchBy,
+    localStore: own.localStore,
     readMailboxTotal: own.readMailboxTotal,
     people,
   });

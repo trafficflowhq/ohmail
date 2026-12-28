@@ -39,7 +39,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const trimmed = wordsAsked(asking, searchBy);
   const resting = asking.trim() === "" && !isNarrowed;
   const mailboxTotal = useMailboxTotal(scope, input.readMailboxTotal, resting);
-  const overviewPeople = usePeopleOverview(engine, apart && !narrowing.person ? input.people : undefined);
+  const overviewPeople = usePeopleOverview(engine, input.people, trimmed, apart && !narrowing.person);
   const [sort, setSort] = useSearchSort(scope, trimmed === "" && isNarrowed);
   const rows = useResultSlots(input, trimmed, sort, pressed, q);
   const trackPreviewEdit = usePreviewEdit(input, trimmed, rows.openMatches);
@@ -117,7 +117,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     cursorId: idAt(settled.at),
     facets,
     resting,
-    restingPeople: overviewPeople,
+    restingPeople: overviewPeople.people,
     mailboxTotal,
     filtered: pressed.length > 0,
     pick: (p) => {
@@ -131,7 +131,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
       else walker.more();
     },
     window: { start: win.start, end: win.end, padTop: win.padTop, padBottom: win.padBottom },
-    addressOnly: ADDRESS_QUERY.test(trimmed),
+    addressOnly: overviewPeople.addressOnly,
     listing: storeReady ? "store" : "device",
     similarFrom: similarStart(storeReady, similarOn, rows.paint),
     ...q.model,
@@ -236,18 +236,27 @@ function useMailboxTotal(
   return held?.total ?? null;
 }
 
-function usePeopleOverview(engine: SearchListInput["engine"], readPeople: SearchListInput["people"]) {
-  const peopleStamp = readPeople ? engine.read().stampOf("message") : 0;
-  return useMemo(
+/** A whole address is already the search: no ranking of the book, only the flag the screen reads. */
+function usePeopleOverview(
+  engine: SearchListInput["engine"],
+  readPeople: SearchListInput["people"],
+  trimmed: string,
+  ranking: boolean,
+) {
+  const addressOnly = ADDRESS_QUERY.test(trimmed);
+  const read = ranking && !addressOnly && readPeople !== undefined;
+  const peopleStamp = read ? engine.read().stampOf("message") : 0;
+  const people = useMemo(
     () =>
-      readPeople
+      read
         ? atStamp(
             peopleStamp,
             restingPeople(readPeople(), engine.read().list<SearchHit["message"]>("message")),
           )
         : [],
-    [readPeople, engine, peopleStamp],
+    [read, readPeople, engine, peopleStamp],
   );
+  return { people, addressOnly };
 }
 
 interface SearchInteraction {

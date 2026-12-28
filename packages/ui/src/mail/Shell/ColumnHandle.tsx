@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -49,13 +50,23 @@ export function ColumnHandle({
 }: ColumnHandleProps) {
   const from = useRef<Drag | null>(null);
   const [dragging, setDragging] = useState(false);
-  const set = (width: number) => onChange?.(Math.max(min, Math.min(max, Math.round(width))));
+  const [drawn, setDrawn] = useState(value);
+  const clamp = (width: number) => Math.max(min, Math.min(max, Math.round(width)));
+  const set = (width: number) => onChange?.(clamp(width));
   /* What a drag or an arrow step starts from: the drawn track's width when it measures, else the value. */
-  const strideFrom = () => {
+  const strideFrom = useCallback(() => {
+    const width = resizeTarget?.current ? cssRect(resizeTarget.current).width : 0;
+    return Number.isFinite(width) && width > 0 ? width : value;
+  }, [resizeTarget, value]);
+  useLayoutEffect(() => {
     const target = resizeTarget?.current;
-    const drawn = target ? cssRect(target).width : 0;
-    return Number.isFinite(drawn) && drawn > 0 ? drawn : value;
-  };
+    if (!target) return;
+    setDrawn(strideFrom());
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setDrawn(strideFrom()));
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [resizeTarget, strideFrom]);
   /* A handle that leaves the page mid-drag lets go of what the drag held. */
   useLayoutEffect(() => () => from.current?.release(), []);
 
@@ -131,7 +142,7 @@ export function ColumnHandle({
       tabIndex={0}
       aria-orientation="vertical"
       aria-label={label}
-      aria-valuenow={value}
+      aria-valuenow={clamp(resizeTarget ? drawn : value)}
       aria-valuemin={min}
       aria-valuemax={max}
       aria-keyshortcuts={onReset ? "Enter" : undefined}
