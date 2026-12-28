@@ -326,7 +326,16 @@ async function run(deps: GuardDeps, first: string, req: HttpRequest): Promise<Ht
         }
         bytes = read;
       } catch (err) {
-        return refused(failure(err));
+        const reason = failure(err);
+        // A cut after the head: the status and Retry-After arrived whole, so a GET that was told to
+        // wait keeps its pause. The body stays empty; interpretation and the cap belong to retryAfterMs.
+        const paused =
+          reason === "connection_failed" &&
+          req.method === "GET" &&
+          (res.status === 429 || res.status === 503 || res.status === 509) &&
+          (headerOf(res, "retry-after")?.trim() ?? "") !== "";
+        if (!paused) return refused(reason);
+        bytes = new Uint8Array(0);
       }
       if (bytes === null) return refused("too_large");
       return { arrived: true, status: res.status, header: (name) => headerOf(res, name), body: bytes, location: headerOf(res, "location"), url: url.href, hops: hop };

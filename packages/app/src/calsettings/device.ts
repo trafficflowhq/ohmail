@@ -33,3 +33,16 @@ export const CalendarDeviceContext = createContext<{
 
 export const CalendarPreferences = createContext<PreferenceView | null>(null);
 export const useCalendarDevice = () => useContext(CalendarDeviceContext);
+
+/** Wrap a device so a refused change (a strict false) calls failed() once; the boolean still travels on. */
+export function reportingDevice(source: ReturnType<typeof useCalendarDevice>, failed: () => void) {
+  if (source === null) return null;
+  return {
+    ...source,
+    change(patch: Partial<CalendarDeviceSettings>) {
+      const done = source.change(patch);
+      if (done === false) failed();
+      return done;
+    },
+  };
+}

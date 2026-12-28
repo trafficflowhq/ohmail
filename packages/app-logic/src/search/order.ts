@@ -21,30 +21,6 @@ function stampOf(m: EngineMessage): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
-/** Resolves `stampOf` once per message per ordering; `null` is cached too, not re-parsed. */
-function stampsResolver(): (m: EngineMessage) => number | null {
-  const cache = new Map<EngineMessage, number | null>();
-  return (m: EngineMessage) => {
-    if (!cache.has(m)) cache.set(m, stampOf(m));
-    return cache.get(m) as number | null;
-  };
-}
-
-/** `a` before `b` by date, `dir` 1 for ascending. Undated always last, never first. */
-function byDate(
-  a: EngineMessage,
-  b: EngineMessage,
-  dir: 1 | -1,
-  resolve: (m: EngineMessage) => number | null,
-): number {
-  const ta = resolve(a);
-  const tb = resolve(b);
-  if (ta === null && tb === null) return 0;
-  if (ta === null) return 1;
-  if (tb === null) return -1;
-  return (ta - tb) * dir;
-}
-
 /** The displayed order for one sort. `relevance` returns the device's own ranking UNTOUCHED. */
 export function orderHits(
   items: readonly SearchHit[],
@@ -71,19 +47,21 @@ export function orderHits(
     return decorated.map((d) => d.hit);
   }
   if (sort === "sender") {
-    // One date resolution per message per ordering: the sort compares the same letters repeatedly.
-    const resolve = stampsResolver();
-    const decorated = items.map((hit) => ({ hit, key: hit.message.from.address.toLowerCase() }));
+    const decorated = items.map((hit) => {
+      const message = hit.message;
+      return {
+        hit,
+        key: message.from.address.toLowerCase(),
+        id: message.id,
+        at: stampOf(message) ?? Number.NEGATIVE_INFINITY,
+      };
+    });
     decorated.sort((x, y) => {
-      const a = x.hit.message;
-      const b = y.hit.message;
       // Newest-first WITHIN a sender: address-major with arbitrary dates inside a block is not
       // a list anybody reads. Matches the server arm's own tiebreak.
       // Plain code-point compare on the precomputed keys: locale collation would let punctuation
       // reorder senders, unlike the mailbox key ordering the archive answers with.
-      return (
-        (x.key < y.key ? -1 : x.key > y.key ? 1 : 0) || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id)
-      );
+      return (x.key < y.key ? -1 : x.key > y.key ? 1 : 0) || y.at - x.at || y.id.localeCompare(x.id);
     });
     return decorated.map((d) => d.hit);
   }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSaidOnArrival } from "@ohmail/ui/base";
 import { DOOR_COPY } from "./door-copy.js";
 
 /**
@@ -68,6 +69,7 @@ export function BootStatus({
      belongs to the wait that is happening, not to the launch. Armed for every phase and spoken
      for one: a five-second `opening_store` is an ordinary cold start with nothing to explain. */
   const [long, setLong] = useState(false);
+  const held = useSaidOnArrival(true);
   useEffect(() => {
     setLong(false);
     const t = setTimeout(() => setLong(true), LONG_PHASE_MS);
@@ -76,7 +78,9 @@ export function BootStatus({
 
   return (
     <div className="oh-opening-line boot-foot" role="status" aria-live="polite">
-      <b className="oh-opening-say">{sentence ?? bootSentence(phase, { applied, pending })}</b>
+      <b className="oh-opening-say" aria-hidden={held || undefined}>
+        {sentence ?? bootSentence(phase, { applied, pending })}
+      </b>
       {long && phase === "migrating" ? (
         <small className="oh-opening-note">{DOOR_COPY.bootMigratingSlow}</small>
       ) : null}

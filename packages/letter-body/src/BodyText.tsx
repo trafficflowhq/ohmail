@@ -43,12 +43,13 @@ import { ASK_ATTR, useAskPage } from "./link-ask";
  * Leading email quote markers — up to a little indent, then one or more `>` each optionally
  * followed by a space. The number of `>` is the quote DEPTH; the rest of the line is its content.
  * `> `, `>>`, `> > ` all parse to the depth the reader means. A `>` that introduces a quantity
- * floor (`>= 18`, `>=20`, `>= -5 °C`, `>=+3%`, `>= €50`, `>= .5 mg`) is prose, not a marker — the
+ * floor (`>= 18`, `>=20`, `>= -5 °C`, `>=+3%`, `>= €50`, `>= CHF 100`, `>= .5 mg`) is prose, not a marker — the
  * lookahead stops consuming there. After the equals: horizontal whitespace (Unicode space
- * separators too), optional sign, optional currency symbol with spacing, optional decimal mark
- * and a digit; whitespace groups are separated by the mandatory currency symbol.
+ * separators too), optional sign, optional currency symbol or three-letter code with spacing, optional decimal
+ * mark and a digit. A quoted formula (`>=SUM(total)`) or an equals ruler keeps its marker.
  */
-const QUOTE_PREFIX = /^[ \t]{0,3}((?:>(?!=[\t\p{Zs}]*[+\-\u2212]?(?:\p{Sc}[\t\p{Zs}]*)?[.,]?\p{Nd})[ \t]?)+)/u;
+const QUOTE_PREFIX =
+  /^[ \t]{0,3}((?:>(?!=[\t\p{Zs}]*[+\-\u2212]?(?:(?:\p{Sc}|[A-Z]{3})[\t\p{Zs}]*)?[.,]?\p{Nd})[ \t]?)+)/u;
 
 /**
  * Attribution lines — the sentence saying who wrote the block below, in the forms real mail uses:

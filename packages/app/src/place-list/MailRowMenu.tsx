@@ -69,6 +69,7 @@ export function useMailRowItems(
     const action = actions[id];
     if (action) {
       items.push({
+        actionId: id,
         label: (id === "screen" ? screening : id === "read" ? reader : t)(word),
         icon,
         apart: nextGroup !== group || (items.length === 1 && Boolean(windowItem)),
@@ -144,6 +145,11 @@ export function MailRow({
     <>
       <Row
         {...props}
+        selection={
+          props.selection && props.listing
+            ? { ...props.selection, description: props.listing.name }
+            : props.selection
+        }
         messageId={messageId}
         onDoubleOpen={windows?.onPress}
         onMenu={onMenu}

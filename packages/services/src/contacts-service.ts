@@ -1,9 +1,9 @@
 import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import { requireActiveThread } from "./active-thread.js";
 import type { ContactDTO, NoteDTO, Page } from "@ohmail/wire";
-import { and, asc, eq, gt, ilike } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { contacts, contactNotes, threadNotes, threads } from "@trafficflow/db";
-import { containsPattern } from "@trafficflow/db/dialect";
+import { containsPattern, dialect } from "@trafficflow/db/dialect";
 import { claimOrLose, withAccountTx, type IdempotencyClaim, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { clampLimit, decodeListCursor, encodeListCursor } from "./pagination.js";
@@ -84,7 +84,7 @@ export class ContactsService {
           `q is ${opts.q.length} characters; the limit is ${CONTACTS_QUERY_MAX_CHARS}`,
         );
       }
-      filters.push(ilike(contacts.address, containsPattern(opts.q.trim() || opts.q)));
+      filters.push(dialect(ctx.db).ilike(contacts.address, containsPattern(opts.q.trim() || opts.q)));
     }
     if (opts.cursor) filters.push(gt(contacts.id, decodeListCursor(opts.cursor)));
 

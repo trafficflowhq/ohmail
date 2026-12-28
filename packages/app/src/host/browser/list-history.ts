@@ -49,6 +49,25 @@ function pendingIn(storage: Storage): Record<string, ListEntryPosition> {
   return parsed as Record<string, ListEntryPosition>;
 }
 
+type WatchedVisit = {
+  generation: number;
+  id: string;
+  capture: () => ListEntryPosition | undefined;
+  lost: boolean;
+};
+
+/** A save the entry refuses: its view stays for the watching visit until a fresh save supersedes it. */
+function keepRefusedSave(
+  id: string | undefined,
+  view: ListEntryPosition,
+  watched: WatchedVisit | undefined,
+  record: (id: string, view: ListEntryPosition) => void,
+): void {
+  if (id === undefined || !watched || watched.id !== id || watched.generation !== generation) return;
+  record(id, view);
+  watched.lost = true;
+}
+
 /** Popstate reaches the old list after the browser has selected the next entry. */
 export function historyListPosition(
   window: Window,
@@ -56,14 +75,7 @@ export function historyListPosition(
 ): NonNullable<HostAddress["listPosition"]> & { traversed(): void } {
   const history = window.history;
   const visited = new Map<string, { generation: number; view: ListEntryPosition | undefined }>();
-  let watched:
-    | {
-        generation: number;
-        id: string;
-        capture: () => ListEntryPosition | undefined;
-        lost: boolean;
-      }
-    | undefined;
+  let watched: WatchedVisit | undefined;
 
   function visit(): string | undefined {
     const id: unknown = history.state?.ohmailListVisit;
@@ -124,7 +136,10 @@ export function historyListPosition(
   return {
     read: () => pending(visit()) ?? intact(history.state?.ohmailListPosition),
     save(view) {
-      if (!write({ ohmailListPosition: view })) return;
+      if (!write({ ohmailListPosition: view })) {
+        keepRefusedSave(visit(), view, watched, record);
+        return;
+      }
       const id = visit();
       if (id === undefined) return;
       if (watched?.id === id) {

@@ -28,7 +28,7 @@ export interface LocaleSequencerDeps {
 }
 
 export interface LocaleSequencer {
-  /** The mount read. Applies nothing if a choice was made while it was in flight. */
+  /** The mount read. Applies nothing if a press saved a language while it was in flight. */
   boot(): Promise<void>;
   /** A press. The newest one wins, whatever order the writes settle in. */
   set(next: AppLocale | null): Promise<void>;
@@ -62,6 +62,8 @@ export function localeSequencer(deps: LocaleSequencerDeps): LocaleSequencer {
   let queue: Promise<void> = Promise.resolve();
   /** A successful write waits here: `undefined` no unpublished success, `null` System. */
   let pending: AppLocale | null | undefined;
+  /** The last press whose write succeeded — a refused or skipped one saves nothing. */
+  let savedTicket = 0;
   /** Set by {@link LocaleSequencer.dispose}. Read at every point that leaves this module. */
   let disposed = false;
 
@@ -73,9 +75,13 @@ export function localeSequencer(deps: LocaleSequencerDeps): LocaleSequencer {
     async boot() {
       const startedAt = decisions;
       const stored = await deps.read();
-      /* THE WRITE WINS. A choice made while this read was in flight is newer than anything the
-         keystore held when it started, and republishing the stored value would undo it. */
-      if (decisions !== startedAt || disposed) return;
+      /* A press made during the read takes its turn here, so the answer below can see whether it
+         saved a language. */
+      if (decisions !== startedAt) await queue;
+      /* THE WRITE WINS: a press that saved a language after this read started is newer than
+         anything the keystore held when it began, and republishing the stored value would undo
+         it. A refused or skipped press saved nothing, so it does not burn the stored value. */
+      if (savedTicket > startedAt || disposed) return;
       chosen = stored;
       deps.onChosen(stored);
       publish(resolveLocale(stored, device()));
@@ -89,8 +95,9 @@ export function localeSequencer(deps: LocaleSequencerDeps): LocaleSequencer {
         const mine = queue.then(async () => {
           if (decisions !== ticket) return;
           await deps.write(next);
-          /* Kept even when a newer press arrived mid-write: the device now holds it, and the
+          /* Recorded even when a newer press arrived mid-write: the device now holds it, and the
              newest live press publishes it below — refused or not. */
+          savedTicket = ticket;
           pending = next;
         });
         /* A refusal belongs to the press that caused it; it must not poison the presses behind. */

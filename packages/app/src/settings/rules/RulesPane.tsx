@@ -190,6 +190,7 @@ function RuleRow({ rule, model }: { readonly rule: RuleItem; readonly model: Rul
               <Slot
                 ref={slot}
                 label={t("filesInto", { place: rule.place })}
+                popup="dialog"
                 disabled={held}
                 expanded={changing && !held}
                 onPress={() => {

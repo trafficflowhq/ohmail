@@ -5,11 +5,16 @@
  * latest meeting comes first. A date query selects everything placed on that day in the reader’s time zone.
  */
 import type { ZoneSource } from "@ohmail/cal-core";
+import { withoutNameBreaks } from "@trafficflow/core/sender-name";
 import { daySpanOf, type DayId, type Placed } from "./days.js";
 
-/** Lower case, final sigma ς as σ, accents, soft hyphen and word joiners dropped, ß as ss. */
+/**
+ * Runs of full-width letters and digits normalised to plain ones (NFKC), then lower case,
+ * final sigma ς as σ, accents, soft hyphen and word joiners dropped, ß as ss.
+ */
 export const fold = (s: string): string =>
   s
+    .replace(/[Ａ-Ｚａ-ｚ０-９]+/gu, (run) => run.normalize("NFKC"))
     .toLowerCase()
     .replaceAll("ς", "σ")
     .normalize("NFD")
@@ -20,6 +25,15 @@ export const wordsOf = (s: string): string[] => splitWords(fold(s));
 
 /** Folded text broken into word units; called only when a match must be decided. */
 const splitWords = (folded: string): string[] => folded.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/**
+ * Words of a stored field. A zero-width space can split one word, so where one stands the text is also
+ * read with the invisible breaks removed; both readings join in one flat list, original words first.
+ */
+const fieldWords = (folded: string): string[] =>
+  folded.includes("\u200b")
+    ? [...splitWords(folded), ...splitWords(withoutNameBreaks(folded))]
+    : splitWords(folded);
 
 /** Text as comparable units: the string itself while all letters are plain, one entry per letter once a supplementary letter joins. */
 function units(text: string): string | readonly string[] {
@@ -182,7 +196,7 @@ export function searchEvents<T extends Placed>(q: SearchQuery<T>): SearchResult<
         const entry = cache.get(field)!;
         let match = entry.matches[i];
         if (match === undefined)
-          match = entry.matches[i] = readAs(w, (entry.words ??= splitWords(entry.folded)));
+          match = entry.matches[i] = readAs(w, (entry.words ??= fieldWords(entry.folded)));
         if (match === null) continue;
         if (match === w) {
           r = w;

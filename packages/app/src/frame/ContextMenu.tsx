@@ -22,7 +22,7 @@ export interface MenuTarget {
   anchor: HTMLElement;
 }
 
-export type ContextItem = ListMenuItem & { keepOpen?: boolean };
+export type ContextItem = ListMenuItem & { keepOpen?: boolean; actionId?: string };
 
 export function MailRowMenu({
   target,
@@ -50,8 +50,8 @@ export function MailRowMenu({
       kind="context"
       label={label ?? t("row.menu")}
     >
-      {items.map(({ apart, keepOpen, onPress, spoken, label, ...item }, index) => (
-        <Fragment key={index}>
+      {items.map(({ apart, keepOpen, actionId, onPress, spoken, label, ...item }, index) => (
+        <Fragment key={actionId ?? index}>
           {index > 0 && apart ? <MenuRule /> : null}
           <MenuItem
             {...item}

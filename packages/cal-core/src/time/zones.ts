@@ -77,11 +77,11 @@ export function platformZoneName(tzid: string): string | null {
  *     name is one formatter. No more than `PLATFORM_ZONES_HELD`, which is more than the platform
  *     has names: a formatter is made once and kept, because one that is let go is not given back at
  *     once (`limits`). Past the ceiling the one used longest ago goes first.
- *   - an offset answer, under the zone's validated name and the exact second asked: a view that
- *     lays out its days and events asks the same seconds over and over. A held answer goes back
- *     without a conversion, a zero answer included. No more than `PLATFORM_OFFSETS_HELD`; past it
- *     the answer used longest ago is worked out again when next asked. What ends in a refusal is
- *     not held.
+ *   - an offset answer, under the zone's name and the exact second asked — for UTC the name alone,
+ *     since its offset never moves: a view that lays out its days and events asks the same seconds
+ *     over and over. A held answer goes back without a conversion, a zero answer included. No more
+ *     than `PLATFORM_OFFSETS_HELD`; past it the answer used longest ago is worked out again when
+ *     next asked. What ends in a refusal is not held.
  *   - a name the platform does not know, as it was asked. A zone only its file defines is asked for
  *     here first, at every question, and the platform's "no" is a thrown error each time it is not
  *     remembered. No more than `UNKNOWN_ZONE_NAMES_HELD`, in the same order, and in a memory of
@@ -127,8 +127,11 @@ export function intlZones(): ZoneSource {
       const formatter = last.formatter;
       if (formatter === null || !Number.isFinite(epochMs)) return null;
       const whole = Math.floor(epochMs / MS_PER_SECOND) * MS_PER_SECOND;
+      // Past the range a date reaches the formatter cannot answer, so nothing is held or made.
+      if (Math.abs(whole) > 8.64e15) return null;
       // A name with a formatter is the platform's own, and holds no colon: no two keys can meet.
-      const key = last.zone + ":" + whole;
+      // UTC has one offset for every instant: one held answer serves the whole year asked in it.
+      const key = last.zone === "Etc/UTC" ? last.zone : last.zone + ":" + whole;
       const held = offsets.get(key);
       if (held !== undefined) return held;
       const f: Record<string, number> = {};

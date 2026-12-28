@@ -98,6 +98,9 @@ export function LetterRows({
         const shown = shownDateOf(m);
         const open = m.id === cursor;
         const pick = selection?.rowProps(m.id);
+        /* The place and the file once each: shown on the row and said after the spoken words. */
+        const location = where?.(m);
+        const attachment = m.hasAttachments ? file : undefined;
         return (
           <MailRow
             key={m.id}
@@ -108,10 +111,10 @@ export function LetterRows({
             subject={m.subject}
             preview={m.snippet ?? undefined}
             when={shown === null ? undefined : stamp(shown)}
-            where={where?.(m)}
+            where={location}
             tag={tag?.(m)}
             squares={squares?.(m)}
-            file={m.hasAttachments ? file : undefined}
+            file={attachment}
             unread={m.unread}
             open={open}
             onOpen={() => press(m.id)}
@@ -119,7 +122,7 @@ export function LetterRows({
             menuItems={menuItems ? (target) => menuItems(m, target) : undefined}
             listing={{
               name: `${name}: ${m.subject}`,
-              spoken: spoken(m),
+              spoken: [spoken(m), location, attachment].filter(Boolean).join(" · "),
               selected: selection?.ids.length ? pick?.picked === true : open,
               stop: open,
               place,
