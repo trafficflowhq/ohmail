@@ -82,6 +82,7 @@ function ItemRow({
   /* The total rides with the row's words when the subject does not already carry it, so a reader hears it once. */
   const amount = model.place === "receipts" ? receiptAmount(m, model.textOf(m.id)) : undefined;
   const amountSaid = amount && !saysTotal(m.subject ?? "", amount) ? amount : null;
+  const file = m.hasAttachments ? t("item.file") : undefined;
   const pick = selection.rowProps(m.id);
   const { selected, press } = useStagedRow(m.id, (model.openId ?? model.standingId) === m.id);
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(
@@ -105,7 +106,7 @@ function ItemRow({
       when={instant ? model.stamp(instant) : ""}
       whenTitle={stamp.full}
       amount={amount}
-      file={m.hasAttachments ? t("item.file") : undefined}
+      file={file}
       open={selected}
       cursor={selected && !model.openId}
       stream
@@ -123,7 +124,7 @@ function ItemRow({
         selected: selection.ids.length ? pick.picked === true : selected,
         stop: selected,
         place: position,
-        spoken: [t("item.keyboardOpen"), unread ? message("rowUnread") : null, amountSaid]
+        spoken: [t("item.keyboardOpen"), unread ? message("rowUnread") : null, file, amountSaid]
           .filter(Boolean)
           .join(". "),
       }}

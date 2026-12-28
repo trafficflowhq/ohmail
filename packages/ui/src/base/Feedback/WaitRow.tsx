@@ -24,7 +24,8 @@ export function WaitRow({ what, about, why, refused, acts }: WaitRowProps) {
   const whatId = `${own}-what`;
   const aboutId = `${own}-about`;
   const whyId = `${own}-why`;
-  const said = [whatId, about ? aboutId : undefined, whyId].filter(Boolean).join(" ");
+  const detail = [about ? aboutId : undefined, whyId].filter(Boolean).join(" ");
+  const said = [whatId, detail].filter(Boolean).join(" ");
   // When an action goes away the row itself is a safe resting point for the place.
   const seat = useRef<HTMLDivElement>(null);
   const stay = useReplacementFocus(seat, (host) => host);
@@ -33,6 +34,8 @@ export function WaitRow({ what, about, why, refused, acts }: WaitRowProps) {
       ref={seat}
       className="oh-waitrow"
       role="listitem"
+      aria-labelledby={whatId}
+      aria-describedby={detail}
       tabIndex={-1}
       data-refused={refused ? "" : undefined}
       onFocus={stay.onFocus}

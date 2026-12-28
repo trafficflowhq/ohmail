@@ -19,6 +19,8 @@ vi.mock("../../src/text/index.js", () => ({
 }));
 
 vi.mock("@ohmail/ui/base", () => ({
+  // The row's replacement-focus hook is not what these tests watch; a stand-in keeps the import whole.
+  useReplacementFocus: () => ({ onFocus: () => {}, onBlur: () => {} }),
   Button: ({
     children,
     onPress,

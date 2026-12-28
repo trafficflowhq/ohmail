@@ -1,6 +1,6 @@
 /**
  * WHAT THE OHBOX READS OFF THE PRESENTED MIRROR: its three groups, the resurfaced conversations, every message it
- * can show, the tags, and each conversation's people, length, squares and stored name. One pass each, made again
+ * can show, the tags, and each conversation's people, squares and stored name. One pass each, made again
  * when the mirror moves.
  */
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
@@ -10,7 +10,6 @@ import {
   resurfacedThreads,
   threadMarksIndex,
   threadParticipantsIndex,
-  threadSizeIndex,
   type OhboxView,
   type ResurfacedThreadRow,
 } from "@ohmail/client-engine";
@@ -46,15 +45,10 @@ export function useOhboxMirror(): OhboxMirror {
 
 const NO_PARTICIPANTS: { initials: string; hue: number }[] = [];
 
-/** The conversation's people, length, squares and stored name for a row, and the conversation a letter stands in. */
+/** The conversation's people, squares and stored name for a row, and the conversation a letter stands in. */
 export function useThreadFacts(): Pick<
   OhboxListInput,
-  | "threadParticipants"
-  | "threadCountOf"
-  | "threadMarksOf"
-  | "threadSubject"
-  | "conversationOf"
-  | "conversationReader"
+  "threadParticipants" | "threadMarksOf" | "threadSubject" | "conversationOf" | "conversationReader"
 > {
   const engine = useEngine();
   const presented = usePresented();
@@ -68,7 +62,6 @@ export function useThreadFacts(): Pick<
       );
     return out;
   }, [presented, derived]);
-  const sizes = useMemo(() => at(derived, threadSizeIndex(presented)), [presented, derived]);
   const marks = useMemo(() => at(derived, threadMarksIndex(presented)), [presented, derived]);
   /* A new asker whenever the mirror moves: what the list keeps of a row's people is the mirror's as it stands. */
   const conversationOf = useMemo(
@@ -77,7 +70,6 @@ export function useThreadFacts(): Pick<
   );
   return {
     threadParticipants: useStableCallback((threadId: string) => people.get(threadId) ?? NO_PARTICIPANTS),
-    threadCountOf: useStableCallback((threadId: string) => sizes.get(threadId)?.count ?? 0),
     threadMarksOf: useStableCallback((threadId: string) => marks.get(threadId)),
     threadSubject: useStableCallback((threadId: string) => conversationTitle(presented, threadId)),
     conversationOf,

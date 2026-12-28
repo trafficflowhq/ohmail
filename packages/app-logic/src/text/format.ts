@@ -651,7 +651,7 @@ export function recipientRows(m: EngineMessage, ownAddresses: readonly string[])
   const own = new Set(ownAddresses.map((a) => a.trim().toLowerCase()));
   const chip = (r: EmailAddress): RecipientRowChip => ({
     me: own.has(r.address.trim().toLowerCase()),
-    name: cleanDisplayName(r.name) || null,
+    name: correspondentName(r) || null,
     address: r.address,
   });
   // The reader first in its field, everyone else in header order.

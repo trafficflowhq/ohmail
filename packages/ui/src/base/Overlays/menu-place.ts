@@ -105,12 +105,16 @@ export function isNativeMenuControl(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest(`${TEXT_FIELDS}, .oh-over`);
 }
 
-function selectionUnder(target: Element): boolean {
-  const selection = target.ownerDocument.getSelection();
+function selectionUnder(
+  target: Element,
+  selection: Selection | null = target.ownerDocument.getSelection(),
+): boolean {
   if (!selection || selection.isCollapsed) return false;
-  return selection.getRangeAt(0).commonAncestorContainer.contains(target)
-    ? selection.containsNode(target, true)
-    : target.contains(selection.anchorNode) || target.contains(selection.focusNode);
+  for (let i = 0; i < selection.rangeCount; i += 1) {
+    const range = selection.getRangeAt(i);
+    if (!range.collapsed && range.intersectsNode(target)) return true;
+  }
+  return false;
 }
 
 export function keepsNativeContextMenu(target: EventTarget | null): boolean {
@@ -133,10 +137,7 @@ export function noteContextPress(event: {
   if (!(surface instanceof Element)) return;
   const contextClick = event.button === 2 || (event.button === 0 && event.ctrlKey);
   const selection = contextClick ? surface.ownerDocument.getSelection() : null;
-  pressNotes.set(
-    surface,
-    !!selection && (selection.isCollapsed || !selection.getRangeAt(0).intersectsNode(surface)),
-  );
+  pressNotes.set(surface, !!selection && !selectionUnder(surface, selection));
 }
 
 /** Drop the note a surface's press left, where the click was answered without it. */

@@ -5,7 +5,7 @@
  */
 import { useRef, useState, type ReactNode } from "react";
 import type { SearchFacetGroup, SearchFacetItem, SearchListModel } from "@ohmail/app-logic/search";
-import { Button, Menu, MenuItem } from "@ohmail/ui/base";
+import { Button, Menu, MenuItem, useReplacementFocus } from "@ohmail/ui/base";
 import { useLocale, useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
 
@@ -31,6 +31,13 @@ export function SearchFilters({
   const from = group("from");
   const folder = group("folder");
   const files = group("refine")?.items[0];
+  // The whole row keeps its place: a refresh that takes the tags away leaves the keys on the body, and the field takes them back.
+  const refine = useRef<HTMLDivElement>(null);
+  const refineFocus = useReplacementFocus(refine, (host) =>
+    tags || getComputedStyle(host).getPropertyValue("--oh-touch").trim() === "1"
+      ? undefined
+      : (model.boxRef.current ?? undefined),
+  );
   const fromPicker = (
     <FacetMenu
       word={t("facetFrom")}
@@ -52,7 +59,14 @@ export function SearchFilters({
           </Button>
         </div>
       ) : null}
-      <div className="sr-filters" data-filter-row="" role="group" aria-label={t("facetRefine")}>
+      <div
+        ref={refine}
+        {...refineFocus}
+        className="sr-filters"
+        data-filter-row=""
+        role="group"
+        aria-label={t("facetRefine")}
+      >
         {/* A restored sender stays visible and let go in people mode too. */}
         {more !== null && from?.items.some((it) => it.pressed) ? fromPicker : null}
         <FacetMenu
