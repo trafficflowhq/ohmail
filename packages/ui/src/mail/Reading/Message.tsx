@@ -93,7 +93,11 @@ export function Message({
   const amountLine = amount ? <p className="oh-text oh-display oh-message-amount">{amount}</p> : null;
   const shut = clip ? !clip.open : false;
   const waits = Boolean(lead || after || files || clip?.incomplete || clip?.pending);
-  const [cut, fits] = useFits(shut, clip?.goes, Boolean(clip?.pending));
+  const [cut, fits] = useFits(
+    shut,
+    clip?.goes,
+    clip?.pending ? "pending" : clip?.incomplete ? "partial" : "complete",
+  );
   const words = useDescriptionWords(shut ? clip?.description : undefined);
   const showClip = clip && !(shut && fits && !waits);
   const { sheet, keepKeys } = useReturnKeys(showClip);
@@ -163,7 +167,9 @@ export function Message({
 }
 
 /** Whether a cut text is whole in its box after all: measured when it is drawn and when its box changes. */
-function useFits(shut: boolean, phone = false, pending = false) {
+type FitPhase = "pending" | "partial" | "complete";
+
+function useFits(shut: boolean, phone = false, phase: FitPhase = "complete") {
   const cut = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(false);
   useLayoutEffect(() => {
@@ -191,7 +197,7 @@ function useFits(shut: boolean, phone = false, pending = false) {
       watch.observe(paper);
     }
     return () => watch.disconnect();
-    // pending renews observation when the snippet is replaced by the loaded body.
-  }, [shut, phone, pending]);
+    // phase renews observation when the snippet is replaced by the loaded body.
+  }, [shut, phone, phase]);
   return [cut, shut && fits] as const;
 }

@@ -1,5 +1,6 @@
 import { Fragment, useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../../icons/Icon.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import { isComposingKey } from "../../base/Overlays/composing-key.js";
 import { folderFindEnter } from "../../base/row-open-key.js";
@@ -74,29 +75,41 @@ function mailboxStatus(
   return { mark: null, description: `${mailbox}${keeps}` };
 }
 
+/** The find line's keys: a chord and a composition's confirmation (keyCode 229) belong elsewhere; only a plain press opens. */
+function foldKey(
+  event: KeyboardEvent<HTMLInputElement>,
+  first: FoldFolder | undefined,
+  { find, onOpen }: Pick<FolderFoldProps, "find" | "onOpen">,
+) {
+  if (event.key === "Enter") {
+    if (folderFindEnter(event) && first) onOpen?.(first.id);
+  } else if (event.key === "Escape" && find?.value) {
+    /* Esc empties the line first; with an empty line it is the rail's again. */
+    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    find.onChange?.("");
+  }
+}
+
 /** All the folders the shelf does not show, opened and shut in place in the sidebar. */
 export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch, onMenu }: FolderFoldProps) {
   const uid = useId();
-  const first = groups.flatMap((group) => group.folders)[0];
+  const found = groups.find((group) => group.folders.length > 0);
+  const first = found?.folders[0];
   const held = useSaidOnArrival(Boolean(none && !first));
-  const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      // A chord and a composition's confirmation (keyCode 229) belong elsewhere; only a plain press opens.
-      if (folderFindEnter(event) && first) onOpen?.(first.id);
-    } else if (event.key === "Escape" && find?.value) {
-      /* Esc empties the line first; with an empty line it is the rail's again. */
-      if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      find.onChange?.("");
-    }
-  };
+  const nameOf = (folder: FoldFolder) => folder.label ?? hintedName(folder) ?? folder.name;
+  // The find line says what Enter would open: the folder's name and the mailbox it lies in.
+  const words = useDescriptionWords(
+    find && first && onOpen ? [nameOf(first), found?.mailbox].filter(Boolean).join(", ") : undefined,
+  );
   return (
     <div className="oh-folderfold" data-narrow={narrow || undefined} role="tree" aria-label={label}>
       {find ? (
         <label className="oh-folderfold-find">
           <Icon name="search" size={16} />
           <input
+            {...words.attrs}
             className="oh-control oh-folderfold-line"
             type="text"
             autoComplete="off"
@@ -105,8 +118,9 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
             placeholder={find.label}
             value={find.value}
             onChange={(event) => find.onChange?.(event.target.value)}
-            onKeyDown={keys}
+            onKeyDown={(event) => foldKey(event, first, { find, onOpen })}
           />
+          {words.words}
         </label>
       ) : null}
       <div className="oh-folderfold-scroll">
@@ -124,7 +138,7 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
                   role="treeitem"
                   aria-level={(folder.depth ?? 0) + 1}
                   aria-expanded={folder.branch ? folder.branch.expanded : undefined}
-                  aria-label={folder.label ?? hintedName(folder) ?? folder.name}
+                  aria-label={nameOf(folder)}
                   {...folderTargetOf(folder.target)}
                   style={
                     folder.depth

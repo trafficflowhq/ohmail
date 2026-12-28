@@ -19,11 +19,14 @@ const GAP = 6;
 export function useSquareTip() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
+  /** The square a touch holds open: its own leaving does not close it, any other square closes as ever. */
+  const held = useRef<HTMLElement | null>(null);
   const clear = () => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
   };
+  /** Clear only when this square still holds the anchor; focus may have moved the preview on. */
+  const release = (element: HTMLElement) => setAnchor((now) => (now === element ? null : now));
   useEffect(() => clear, []);
   return {
     anchor,
@@ -31,21 +34,20 @@ export function useSquareTip() {
       if (event.pointerType === "mouse" && !held.current) setAnchor(event.currentTarget);
     },
     leave: ({ currentTarget }: { currentTarget: HTMLElement }) => {
-      // Clear only when the leaving square still holds the anchor; focus may have moved the preview on.
-      if (!held.current) setAnchor((now) => (now === currentTarget ? null : now));
+      if (held.current !== currentTarget) release(currentTarget);
     },
     showForFocus: (element: HTMLElement) => {
-      if (!held.current && element.matches(":focus-visible")) setAnchor(element);
+      if (element.matches(":focus-visible")) setAnchor(element);
     },
     down: (event: PointerEvent<HTMLElement>) => {
       if (!event.isPrimary) return;
       clear();
-      held.current = false;
+      held.current = null;
       setAnchor(null);
       if (event.pointerType !== "touch") return;
       const target = event.currentTarget;
       timer.current = setTimeout(() => {
-        held.current = true;
+        held.current = target;
         setAnchor(target);
       }, HOLD_MS);
     },
@@ -53,18 +55,19 @@ export function useSquareTip() {
       if (!event.isPrimary) return;
       clear();
       if (!held.current) return;
+      const target = event.currentTarget;
       timer.current = setTimeout(() => {
-        held.current = false;
-        setAnchor(null);
+        held.current = null;
+        release(target);
       }, STAY_MS);
     },
     cancel: (event?: PointerEvent<HTMLElement>) => {
       if (event && !event.isPrimary) return;
       clear();
-      held.current = false;
+      held.current = null;
       setAnchor(null);
     },
-    suppressClick: () => held.current,
+    suppressClick: () => held.current !== null,
   };
 }
 

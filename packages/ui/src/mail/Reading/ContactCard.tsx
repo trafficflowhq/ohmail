@@ -10,7 +10,7 @@ import {
   type MenuProps,
   type RadioLine,
 } from "../../base/index.js";
-import { choiceIndex, choiceStep } from "../../base/Primitives/RadioLines.js";
+import { takeChoiceIndex, choiceStep } from "../../base/Primitives/RadioLines.js";
 import "./contact-card.css";
 
 export interface ContactCardProps {
@@ -248,11 +248,9 @@ export function ContactDestinations({
     const n = radios.length;
     if (!n) return;
     const at = Math.max(0, radios.indexOf(document.activeElement as HTMLElement));
-    event.preventDefault();
-    event.stopPropagation();
     /* No preventScroll: on a short pane the browser must reveal the next place, off the pane
        otherwise, so the pressed key stays in sight. */
-    radios[choiceIndex(step, at, n)]!.focus();
+    radios[takeChoiceIndex(event, step, at, n)]!.focus();
   };
   const taken = goes.places.some((p) => p.value === goes.value);
   /* While the keys rest on a place, that one holds the group's only stop, checked or not. */

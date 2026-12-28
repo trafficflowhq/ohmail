@@ -2411,7 +2411,7 @@
   },
   "palette": {
     "placeholder": "Befehl eingeben …",
-    "empty": "Kein Befehl — probier „screener“, „tag“, „erscheinungsbild“ …",
+    "empty": "Kein passender Befehl. Probier ein anderes Wort.",
     "screenerScreened": "Screener: Aussortiert",
     "screenerSpam": "Spam im Screener",
     "startFR": "Antwortrunde starten",
