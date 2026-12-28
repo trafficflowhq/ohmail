@@ -1,5 +1,5 @@
 /** A rule on a subject for the sender of the open letter: the words, the place, and the mail already here. */
-import { useState } from "react";
+import { useId, useState } from "react";
 import { contactScreening } from "@ohmail/app-logic/press";
 import { browserOffline, queuedWaitOf } from "@ohmail/app-logic/press/queued-sentence";
 import {
@@ -41,6 +41,7 @@ export function SubjectContact({
   const [term, setTerm] = useState(context.token ?? context.subject);
   const [dest, setDest] = useState<ScreeningDest | null>(null);
   const [retro, setRetro] = useState(RETRO_DEFAULT_ON);
+  const statusId = useId();
   const place = places.find((place) => place.value === dest)?.label ?? "";
   const confirm = () => {
     if (!dest) return;
@@ -90,7 +91,7 @@ export function SubjectContact({
         value={term}
         onChange={setTerm}
       />
-      <p className="oh-text" role="status" aria-atomic="true">
+      <p id={statusId} className="oh-text" role="status" aria-atomic="true">
         {where}
       </p>
       <RadioLines
@@ -101,7 +102,7 @@ export function SubjectContact({
           setDest(SCREENING_DESTS.find((dest) => dest === value) ?? null);
         }}
       />
-      <Switch label={t("retroToggleAria")} on={retro} onChange={setRetro} />
+      <Switch label={t("retroToggleAria")} describedBy={statusId} on={retro} onChange={setRetro} />
       {nobody ? <p>{t(subjectOrganizerMissing)}</p> : null}
     </Dialog>
   );

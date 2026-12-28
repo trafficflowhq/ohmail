@@ -224,7 +224,7 @@ function watchReadTimers(
   const unstable = () => opts.current.readingBlocked?.() === true;
   const blocked = () => flyingRef.current || unstable();
   const rest = watchStreamRest((landed) => {
-    if (documentHidden() || blocked() || judgement.phase() !== null) return;
+    if (!pending.attended() || blocked() || judgement.phase() !== null) return;
     const l = measure();
     bottomRef.current = bottomOf(l);
     if (landed) write(rule.band(l));

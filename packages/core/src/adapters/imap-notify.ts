@@ -338,6 +338,8 @@ export class FolderWatch {
       }
       const utf8 = sessionUsesUtf8Names(own);
       own.untaggedHandlers.STATUS = (untagged) => {
+        // A late answer from the connection this one replaced must not move the gate or spend a visit.
+        if (!current()) return;
         const notice = parseStatusNotice(untagged.attributes, utf8);
         if (!notice) return;
         if (this.seeding) this.gate.seed(notice);

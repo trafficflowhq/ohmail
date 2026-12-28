@@ -4,6 +4,7 @@ import {
   useOrganizerNotices,
   type PaneNotice,
 } from "@ohmail/app-logic/mailboxes/pane/notices";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useFrame, type FrameNotice } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
 import { settingsSection } from "../../settings/menu.js";
@@ -29,12 +30,17 @@ function mailboxRows(t: Text, mailboxes: NonNullable<PaneNotice["mailboxes"]>): 
           ? t("noticeRowStopped", { name })
           : t("noticeRowStoppedUnknown")
         : (name ?? t("noticeRowUnknown"));
-    return t("noticeMailboxRow", { address, holder });
+    return t("noticeMailboxRow", { address: displayAddress(address), holder });
   });
 }
 
 function said(t: Text, n: PaneNotice): FrameNotice {
   const { title } = n;
+  // The address in the title reads like the mailbox list's: the human spelling, never the stored fact.
+  const values =
+    typeof title.values?.address === "string"
+      ? { ...title.values, address: displayAddress(title.values.address) }
+      : title.values;
   const rows = n.mailboxes && mailboxRows(t, n.mailboxes);
   const line = n.line ? t(n.line.key, n.line.values) : undefined;
   const action = (a: PaneNotice["acts"][number]) => ({
@@ -46,8 +52,8 @@ function said(t: Text, n: PaneNotice): FrameNotice {
     kind: n.kind,
     ...(n.id === undefined ? {} : { id: n.id }),
     title: title.markup
-      ? plainOf(t.rich(title.key, { ...title.values, b: plain, c: plain }))
-      : t(title.key, title.values),
+      ? plainOf(t.rich(title.key, { ...values, b: plain, c: plain }))
+      : t(title.key, values),
     ...(n.hot ? { hot: true } : {}),
     ...(line ? { line } : {}),
   };

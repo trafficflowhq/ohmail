@@ -195,9 +195,13 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     if (
       sets.length > 0 &&
       !sets.some((set) =>
-        childrenOf(set, CALDAV, "comp").some(
-          (c) => c.attributes.get("name")?.trim().toUpperCase() === "VEVENT",
-        ),
+        childrenOf(set, CALDAV, "comp").some((c) => {
+          // The server may capitalize the attribute key; the exact "name" wins, else any unprefixed
+          // key that matches ignoring case.
+          const name =
+            c.attributes.get("name") ?? [...c.attributes].find(([key]) => /^name$/i.test(key))?.[1];
+          return name?.trim().toUpperCase() === "VEVENT";
+        }),
       )
     )
       continue;

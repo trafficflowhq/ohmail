@@ -54,7 +54,7 @@ export function useColumnWidths(columns: RefObject<HTMLElement | null>): ColumnW
     return () => {
       view?.removeEventListener("pagehide", flush);
       doc?.removeEventListener("visibilitychange", onHide);
-      if (keep.current) clearTimeout(keep.current);
+      flush();
     };
   }, [columns, flush]);
   const set = useCallback(

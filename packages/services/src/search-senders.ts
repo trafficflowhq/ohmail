@@ -2,6 +2,10 @@ import { sql, type SQL } from "drizzle-orm";
 import { authScreensSql } from "@trafficflow/db";
 import type { Dialect } from "@trafficflow/db/dialect";
 
+/** The blanks JavaScript's trim strips: SQLite's own trim only knows the ASCII ones. */
+const TRIM_BLANKS =
+  " \t\n\r\f\v\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+
 /** Collapse repeated From headers before normalising their text or choosing each address's display name. */
 export function senderDirectory(
   letters: SQL,
@@ -17,7 +21,7 @@ export function senderDirectory(
       group by from_address, from_name, auth_verdict
     ), names as (
       select lower(trim(from_address)) as address,
-        case when ${authScreensSql(sql`auth_verdict`)} then '' else trim(coalesce(from_name, '')) end as name,
+        case when ${authScreensSql(sql`auth_verdict`)} then '' else trim(coalesce(from_name, ''), ${TRIM_BLANKS}) end as name,
         case when auth_verdict = 'pass' then 1 else 0 end as verified, n, recent, named_at
       from headers
     ), ranked as (

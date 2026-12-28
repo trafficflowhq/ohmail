@@ -142,7 +142,7 @@ function lastEndOf(
         last = Math.max(last, endOf(cutoff, at));
       } else {
         // An UNTIL in UTC is read on the start's own clock too, so a day-long last occurrence keeps its local end.
-        const at = untilMoment(rule.until, zones);
+        const at = untilMoment(rule.until, start, zones);
         const wall = start.kind === "zoned" ? wallIn(at, start.tzid, zones) : null;
         last = Math.max(last, at + length, wall === null ? 0 : endOf(atClock(start, wall), at));
       }
@@ -162,9 +162,15 @@ function lastEndOf(
   return last;
 }
 
-/** The latest moment an UNTIL lets a start be at: a whole day's end for a date. */
-function untilMoment(until: Until, zones: ZoneSource): number {
-  return until.kind === "date" ? momentOrUtc(until, zones) + DAY_MS : momentOrUtc(until, zones);
+/** The latest moment an UNTIL lets a start be at: for a date, the later of UTC's next midnight and the start zone's. */
+function untilMoment(until: Until, start: EventTime, zones: ZoneSource): number {
+  if (until.kind !== "date") return momentOrUtc(until, zones);
+  let bound = momentOrUtc(until, zones) + DAY_MS;
+  if (start.kind === "zoned") {
+    const nextLocalMidnight = momentOrUtc(atClock(start, shiftWall(clockOf(until), 1, 0)), zones);
+    if (nextLocalMidnight > bound) bound = nextLocalMidnight;
+  }
+  return bound;
 }
 
 /**

@@ -160,13 +160,14 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     void openMailWidget(event.generation, event.action);
   });
   const signals = phoneSignals(bridge, config.facts, () => unsentDraftsOf(engine.read()).length, frame.address);
+  const online = onlineEvents(signals.online);
   const glassFrame = { ...frame, window: postureWindow(frame.window, signals.posture) };
   const transport = config.app === "ohcal" ? engine.calendarTransport() : null;
   const setup = transport && engine.calendarSetupTransport();
   const calendar = transport ? phoneCalendarPort(engine, transport, setup ? {
       ...calendarSetupPortOf(setup, () => engine.syncOnce(), () => crypto.randomUUID()),
       factor: phoneSettingsFactor(bridge, config, "calendar", "calendar"),
-    } : undefined) : undefined;
+    } : undefined, online) : undefined;
   const timeZone = deviceZone();
   const widgets = config.app === "ohcal" ? {
     send: sendCalendar,
@@ -310,7 +311,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   const sync = (status: (s: SyncStatus) => void) =>
     startPhoneSync(engine, !calendarOnly && config.setting !== "standalone", {
       onStatus: status,
-      online: onlineEvents(signals.online),
+      online,
       listen: read,
       pushWakes: (woke) => signals.wake.subscribe(() => woke()),
     });

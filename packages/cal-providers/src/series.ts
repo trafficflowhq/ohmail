@@ -55,7 +55,8 @@ export function implicitSeriesEnd(
   if (!start) return null;
   if (duration == null) return start.kind === "date" ? addDays(start, 1) : null;
   const length = parseDuration(duration);
-  return length && addDuration(start, length, zones);
+  // "occurrence": an elapsed end that would read back as another moment is kept as the instant.
+  return length && addDuration(start, length, zones, "occurrence");
 }
 
 const DAY_MS = 86_400_000;

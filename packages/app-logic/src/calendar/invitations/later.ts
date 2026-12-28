@@ -14,7 +14,11 @@ type Letter = Pick<
   EngineMessage,
   "id" | "mailboxId" | "date" | "from" | "folder" | "invitation" | "senderCheck" | "authVerdict"
 >;
-type Said = { readonly letter: Letter; readonly invitation: MessageInvitationDTO };
+type Said = {
+  readonly letter: Letter;
+  readonly invitation: MessageInvitationDTO;
+  readonly organizerKey: string;
+};
 
 export interface LaterWord {
   readonly letter: string;
@@ -26,7 +30,7 @@ export interface LaterWord {
 const folded = (address: string | null | undefined): string => address?.trim().toLowerCase() ?? "";
 
 /** The organizer's own letters alone: a cancellation anybody could write would strike a meeting that stands. */
-function trusted({ letter, invitation }: Said): boolean {
+function trusted({ letter, invitation }: Pick<Said, "letter" | "invitation">): boolean {
   return (
     (invitation.method === "REQUEST" || invitation.method === "CANCEL") &&
     !!invitation.organizer &&
@@ -103,9 +107,10 @@ function ofThisPerson(
   byUid: ReadonlyMap<string, readonly Said[]>,
 ): Said[] {
   if (record.myAnswer === null || record.myAnswer === "declined") return [];
+  const organizerKey = folded(record.organizer?.address);
   return (byUid.get(record.uid) ?? []).filter(
-    ({ letter, invitation }) =>
-      folded(record.organizer?.address) === folded(invitation.organizer) &&
+    ({ letter, invitation, organizerKey: said }) =>
+      organizerKey === said &&
       // The server's own check: where the connection names a mailbox, its letters are the person's; where none is
       // named, the letter must be addressed to the person's own invitee.
       (mailboxId === null
@@ -149,8 +154,9 @@ export function laterWordsOf(letters: readonly Letter[], zones: ZoneSource): Lat
   for (const letter of letters) {
     const { invitation } = letter;
     if (!invitation || !trusted({ letter, invitation })) continue;
-    if (invitation.calendarEventId) put(byCopy, invitation.calendarEventId, { letter, invitation });
-    put(byUid, invitation.uid, { letter, invitation });
+    const said: Said = { letter, invitation, organizerKey: folded(invitation.organizer) };
+    if (invitation.calendarEventId) put(byCopy, invitation.calendarEventId, said);
+    put(byUid, invitation.uid, said);
   }
   if (byUid.size === 0) return () => null;
 

@@ -19,9 +19,10 @@ interface PlaceRow extends SuggestionRow {
 
 // One place is one key, wherever it came from: a saved "Grand  Hall" and a found "Grand Hall" are the same place.
 const placeKey = (value: string) => fold(value.trim()).replace(/\s+/gu, " ");
+// The signs a room is written with part its words; an "&" does not, so a name such as "B&B" stays one word.
 const words = (text: string) =>
   fold(text)
-    .split(/[\s,;\.\p{Pd}/()|@·]+/u)
+    .split(/[\s,;:\.\p{Pd}/()[\]|@·]+/u)
     .filter(Boolean);
 const link = /(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|\bwww\.|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]|$))/i;
 const noPlace = /^(call|phone|video\s+call|online)$/i;
@@ -49,8 +50,12 @@ function ownPlaces(
       continue;
     const value = record.place.trim();
     if (!seen.has(value)) {
-      const matches =
-        physicalPlace(value) && query.every((part) => words(value).some((word) => word.startsWith(part)));
+      // The venue is broken into words only when something is typed; an empty query keeps every venue.
+      let matches = physicalPlace(value);
+      if (matches && query.length > 0) {
+        const venueWords = words(value);
+        matches = query.every((part) => venueWords.some((word) => word.startsWith(part)));
+      }
       seen.set(value, matches ? placeKey(value) : null);
     }
     const key = seen.get(value);

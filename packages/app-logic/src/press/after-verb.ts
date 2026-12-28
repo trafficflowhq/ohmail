@@ -73,6 +73,12 @@ export interface ActedMarker {
 
 export const ACTED_FRESH_MS = 5_000;
 
+/** A marker is fresh between zero and the window: a clock correction can move "now" before the action. */
+export function actionIsFresh(at: number, now: number): boolean {
+  const age = now - at;
+  return age >= 0 && age <= ACTED_FRESH_MS;
+}
+
 /** A list row as the walk needs it: its key and the messages it stands for. */
 export interface RowInOrder {
   key: string;

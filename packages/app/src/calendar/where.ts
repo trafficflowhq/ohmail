@@ -302,13 +302,13 @@ export function useFacesLater(
         capped: occurrences.capped,
         hiddenBusy: occurrences.hiddenBusy,
         events: occurrences.shown
-          .filter(
-            (o) =>
-              showDeclined ||
-              o.writes.replyUnconfirmed ||
-              o.writes.refusal === "answer_unconfirmed" ||
-              shownAnswerOf(o.record) !== "declined",
-          )
+          .filter((o) => {
+            if (showDeclined || shownAnswerOf(o.record) !== "declined") return true;
+            const { replyUnconfirmed, refusal } = o.writes;
+            return (
+              replyUnconfirmed === true || refusal === "answer_unconfirmed" || refusal === "answer_unverified"
+            );
+          })
           .map((o): CalendarEventFace =>
             faceOf(
               o,

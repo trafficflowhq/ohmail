@@ -14,15 +14,22 @@ export function usePlaceKey(
 ): (event: KeyboardEvent) => Place | "first" | undefined {
   const armed = useRef<number | null>(null);
   /* Losing the focus ends the prefix: a click out and back sends no intervening keydown. Captured, so a blur inside
-     the decision counts too. A handover to another sender or mailbox ends it too, before its first keydown lands:
-     the pending s belongs to what came before it. */
+     the decision counts too. A window blur and a pointer press end it too, as the main keymap's do. A handover to
+     another sender or mailbox ends it too, before its first keydown lands: the pending s belongs to what came
+     before it. */
   useLayoutEffect(() => {
     const cleared = (): void => {
       armed.current = null;
     };
     cleared();
     globalThis.addEventListener("focusout", cleared, true);
-    return () => globalThis.removeEventListener("focusout", cleared, true);
+    globalThis.addEventListener("blur", cleared);
+    globalThis.addEventListener("pointerdown", cleared, true);
+    return () => {
+      globalThis.removeEventListener("focusout", cleared, true);
+      globalThis.removeEventListener("blur", cleared);
+      globalThis.removeEventListener("pointerdown", cleared, true);
+    };
   }, [senderAddress, mailboxId]);
   return (event) => {
     const since = armed.current;

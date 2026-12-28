@@ -2,13 +2,12 @@ import { firstNames } from "../text/first-name.js";
 import { arrivalMs, isOwnOutbound, senderKey, type OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 
-/** Newest first; a tie on a finite instant falls back to the larger id, matching the engine's list order. */
+/** Newest first; a tie on the instant — an absent one included — falls back to the larger id, matching the engine's list order. */
 const newestFirst = (a: EngineMessage, b: EngineMessage): number => {
   const ta = arrivalMs(a) ?? Number.NEGATIVE_INFINITY;
   const tb = arrivalMs(b) ?? Number.NEGATIVE_INFINITY;
   if (ta !== tb) return tb - ta;
-  if (Number.isFinite(ta)) return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
-  return 0;
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 };
 
 /** The mailboxes of the received copies covered by an Ohbox row. */

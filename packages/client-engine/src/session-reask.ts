@@ -126,11 +126,11 @@ export function createSessionReask(
   };
   const onDrain = (): void => {
     const drains = read.drains;
-    if (!drains || read.answered() || !wireFailed(read.cause())) return;
+    if (!drains) return;
     const n = drains.completed();
-    if (n <= wireSeen) return;
-    wireSeen = n;
-    if (wireAsks >= REASK_MAX) return;
+    const fresh = n > wireSeen;
+    if (fresh) wireSeen = n;
+    if (!fresh || read.answered() || !wireFailed(read.cause()) || wireAsks >= REASK_MAX) return;
     wireAsks += 1;
     ourAsk = true;
     read.reask();

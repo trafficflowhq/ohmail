@@ -199,7 +199,10 @@ export function hasVisibleName(name: string): boolean {
  * hand; centralised so the decode cannot be forgotten at the next one.
  */
 export function displayAddressee(name: string | null | undefined, address: string): string {
-  return name && hasVisibleName(name) ? name : displayAddress(address);
+  // A name that only repeats the address gives way to the readable form, the same comparison
+  // correspondentName makes: a mailer that copies the address into the name field would otherwise
+  // print the encoded domain beside the decoded one.
+  return name && hasVisibleName(name) && name.trim() !== address.trim() ? name : displayAddress(address);
 }
 
 /**

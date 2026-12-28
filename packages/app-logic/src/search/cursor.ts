@@ -56,9 +56,10 @@ export function useSearchCursor(
   // A step whose slot the list does not reach yet keeps that slot, unless the person opened the listed row.
   const atSlot = held.pending && held.i >= count && !opened ? held.i : Math.max(at, 0);
   useEffect(() => {
-    if (openId !== null && atId === openId) {
-      if (pos.asked !== asked || pos.i !== atSlot || pos.id !== openId) {
-        setPos({ asked, i: atSlot, id: openId });
+    // The resumed hit is held once it is listed, then the row settles and follows the list without any flag.
+    if (opened || (pos.resume === true && listed !== null && listed === held.id)) {
+      if (pos.asked !== asked || pos.i !== atSlot || pos.id !== listed || pos.resume === true) {
+        setPos({ asked, i: atSlot, id: listed });
       }
     } else if (pos.asked !== asked) setPos({ asked, i: 0, id: null });
     // A deliberate step onto an empty slot waits there until the hit arrives, then holds it, however the list shifts.
@@ -67,7 +68,21 @@ export function useSearchCursor(
     } else if (pos.i !== atSlot || (pos.id !== null && pos.id !== atId)) {
       setPos({ asked, i: atSlot, id: pos.id === null ? null : atId });
     }
-  }, [pos.asked, pos.i, pos.id, pos.pending, asked, atSlot, atId, openId, at, listed]);
+  }, [
+    pos.asked,
+    pos.i,
+    pos.id,
+    pos.pending,
+    pos.resume,
+    asked,
+    atSlot,
+    atId,
+    openId,
+    at,
+    listed,
+    opened,
+    held.id,
+  ]);
   return {
     at,
     stepTo: (i) => {

@@ -299,6 +299,8 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   const say = (report: UpdateReport): void => {
     announceVersion(report.version);
     const standing = currentUpdateOffer();
+    /* A server's own answer is the one line a report with nothing to say must not withdraw. */
+    const standingAnswer = standing !== null && isUpdateAnswerKind(standing.kind);
     // A press from this card rechecks the feed before it can start streaming bytes.
     const startingDownload =
       report.state === "checking" &&
@@ -310,7 +312,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
       ? { kind: "downloading", key: "starting", progressPercent: null }
       : lineOf(report);
     if (line === null) {
-      if (standing !== null && isUpdateAnswerKind(standing.kind)) return;
+      if (standingAnswer) return;
       /* An offer stands through a scheduled check: it comes back with the same answer or could not reach the feed. */
       if (standing?.kind === "available" && scheduledCheckUnder(report)) return;
       announceUpdate(null);
@@ -328,7 +330,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
       return;
     }
     if (!mayStand(line, report)) {
-      if (standing !== null) announceUpdate(null);
+      if (standing !== null && !standingAnswer) announceUpdate(null);
       return;
     }
     announceUpdate(line);

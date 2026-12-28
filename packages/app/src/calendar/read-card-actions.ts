@@ -8,6 +8,7 @@ import { NONE } from "../host/index.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { isEmailAddress } from "@ohmail/app-logic/writing/compose";
 import { useText, useTimeZone } from "../text/index.js";
+import { useResultLookup } from "../text/reader.js";
 import { useOpenNewDraft } from "./draft-undo.js";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import { draftForDuplicate } from "./edit-draft.js";
@@ -27,6 +28,7 @@ export function useReadCardActions(
 ) {
   const t = useText("calendar");
   const settings = useText("calsettings");
+  const lookup = useResultLookup();
   const report = useReport();
   const setup = useSetupPort();
   const mirror = useCalendarMirror();
@@ -71,7 +73,9 @@ export function useReadCardActions(
           label: t("actions.hideCalendar"),
           icon: "x",
           onPress: () =>
-            void setCalendar(calendar.id, { shown: false }).catch(() => report(settings("notSaved"))),
+            void setCalendar(calendar.id, { shown: false }).catch(() =>
+              report((lookup?.current("calsettings") ?? settings)("notSaved")),
+            ),
         }
       : undefined;
   return {

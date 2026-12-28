@@ -80,6 +80,7 @@ const CLOCKS: readonly string[] = [
   "Pacific/Pago_Pago",
   "Etc/GMT+12",
   "Africa/Casablanca",
+  "Asia/Almaty",
 ];
 
 /** Two clocks are compared over whole years from the first day on: every change that comes back each year lies in them. */

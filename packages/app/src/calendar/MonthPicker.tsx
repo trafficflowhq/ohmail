@@ -37,12 +37,17 @@ export const miniDay = (
 
 /**
  * The month on screen: `home`'s, or the one browsed to from it. A month browsed to belongs to the place it was
- * browsed from (`from`); where that moved, it is dropped.
+ * browsed from (`from`), and holds a month a day of the range can stand in; where either moved, it is dropped.
  */
-export function useBrowsedMonth(from: string, home: string) {
+export function useBrowsedMonth(from: string, home: string, min?: string, max?: string) {
   const [browse, setBrowse] = useState<{ from: string; month: string } | null>(null);
-  if (browse && browse.from !== from) setBrowse(null);
-  const month = browse?.from === from ? browse.month : home;
+  const valid =
+    browse !== null &&
+    browse.from === from &&
+    (min === undefined || browse.month >= monthOfDay(min)) &&
+    (max === undefined || browse.month <= monthOfDay(max));
+  if (browse && !valid) setBrowse(null);
+  const month = browse && valid ? browse.month : home;
   const step = (by: number) => () => setBrowse({ from, month: shiftMonth(month, by) });
   return { month, step };
 }
@@ -89,7 +94,7 @@ export function MonthPicker({
   const weekStart = useCalendarDevice()?.settings.weekStart ?? 0;
   const at = value ?? today;
   const home = monthOfDay(min && at < min ? min : max && at > max ? max : at);
-  const { month, step } = useBrowsedMonth(`${value}/${home}`, home);
+  const { month, step } = useBrowsedMonth(`${value}/${home}`, home, min, max);
   // A day outside the month shown is not said to be picked, even where its month holds the value.
   const picked = value !== null && monthOfDay(value) === month ? value : null;
   const head = useMonthHead(month, today, step);

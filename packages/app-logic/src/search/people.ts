@@ -22,8 +22,19 @@ function foldName(s: string): string {
 /** The text is one whole address of the book: nearer than any name prefix. */
 const EXACT_ADDRESS = -1;
 
+/** The folded query with whether it counts as three letters (not UTF-16 units) to match inside a name. */
+function foldQuery(t: string): { q: string; infix: boolean } {
+  const q = foldName(t);
+  return { q, infix: [...q].length >= 3 };
+}
+
 /** How near a person is to the text: −1 is the exact address, 0 the nearest name, null not meant at all. */
-function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string, q: string): number | null {
+function rankOf(
+  p: Pick<AddressBookEntry, "name" | "address">,
+  t: string,
+  query: { q: string; infix: boolean },
+): number | null {
+  const { q, infix } = query;
   const address = p.address.toLowerCase();
   if (address === t) return EXACT_ADDRESS;
   const name = p.name.toLowerCase();
@@ -32,14 +43,14 @@ function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string, q: str
   if (name.split(/\s+/).some((w) => w.startsWith(t)) || folded.includes(" " + q)) return 1;
   const domain = address.slice(address.lastIndexOf("@") + 1);
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
-  if (q.length > 2 && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;
+  if (infix && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;
   // The book stores the punycode form; the search shows the readable one, so match it as a second spelling.
   if (!address.includes("xn--")) return null;
   const shown = foldName(displayAddress(p.address));
   if (shown === q) return EXACT_ADDRESS;
   const shownDomain = shown.slice(shown.lastIndexOf("@") + 1);
   if (shown.startsWith(q) || shownDomain.startsWith(q)) return 2;
-  if (q.length > 2 && (shown.includes(q) || shownDomain.includes(q))) return 3;
+  if (infix && (shown.includes(q) || shownDomain.includes(q))) return 3;
   return null;
 }
 
@@ -50,12 +61,12 @@ function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string, q: str
 export function onePersonMeant(text: string, book: readonly AddressBookEntry[]): AddressBookEntry | null {
   const t = text.trim().toLowerCase();
   if (t === "") return null;
-  const q = foldName(t);
+  const query = foldQuery(t);
   let best: AddressBookEntry | null = null;
   let bestRank = Number.POSITIVE_INFINITY;
   let atBest = 0;
   for (const p of book) {
-    const rank = rankOf(p, t, q);
+    const rank = rankOf(p, t, query);
     if (rank === EXACT_ADDRESS) return p;
     if (rank === null || rank > bestRank) continue;
     if (rank < bestRank) {
@@ -87,11 +98,11 @@ export function peopleFor<T extends Pick<AddressBookEntry, "name" | "address" | 
   book: readonly T[],
 ): T[] {
   const t = text.trim().toLowerCase();
-  const q = foldName(t);
+  const query = foldQuery(t);
   const now = Date.now();
   const ranked: { p: T; rank: number; activity: number }[] = [];
   for (const p of book) {
-    const rank = t === "" ? 0 : rankOf(p, t, q);
+    const rank = t === "" ? 0 : rankOf(p, t, query);
     if (rank !== null) ranked.push({ p, rank, activity: activity(p, now) });
   }
   return ranked

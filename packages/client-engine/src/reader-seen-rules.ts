@@ -106,6 +106,14 @@ export function createThreadRead(): ThreadRead {
   /** First lines that held in view for a whole dwell of the entered visit. */
   const leadHeld = new Set<string>();
 
+  /** Mark unread, and any read-to-unread turn the record sees: the letter is unread again from scratch. */
+  function keepUnread(id: string): void {
+    kept.add(id);
+    since.delete(id);
+    edgeSeen.delete(id);
+    leadHeld.delete(id);
+  }
+
   return {
     enter(now) {
       if (enteredAt === Number.NEGATIVE_INFINITY) enteredAt = now;
@@ -116,12 +124,7 @@ export function createThreadRead(): ThreadRead {
     get enteredAt() {
       return enteredAt;
     },
-    keepUnread(id) {
-      kept.add(id);
-      since.delete(id);
-      edgeSeen.delete(id);
-      leadHeld.delete(id);
-    },
+    keepUnread,
     release(id) {
       kept.delete(id);
     },
@@ -132,7 +135,7 @@ export function createThreadRead(): ThreadRead {
       for (const p of panels) {
         present.add(p.id);
         const unread = unreadNow.has(p.id);
-        if (unread && wasUnread.get(p.id) === false) kept.add(p.id);
+        if (unread && wasUnread.get(p.id) === false) keepUnread(p.id);
         wasUnread.set(p.id, unread);
         const open = unread && !kept.has(p.id) && !returned.has(p.id);
         if (view !== null && open && (inside(p.first, view) || (p.ready && inside(p.end, view)))) edgeSeen.add(p.id);

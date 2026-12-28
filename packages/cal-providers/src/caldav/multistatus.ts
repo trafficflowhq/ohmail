@@ -94,6 +94,19 @@ function statusOf(line: string): number {
 }
 
 /**
+ * A direct response status. A page cut (507) is known by its tabs too, on a single line. Every other status with
+ * tabs stays unread: the whole answer is then asked for again, after the delay the server named.
+ */
+function responseStatusOf(line: string): number {
+  const plain = statusOf(line);
+  if (plain !== 0) return plain;
+  const trimmed = line.trim();
+  if (/[\r\n]/.test(trimmed)) return 0;
+  const withSpaces = statusOf(trimmed.replace(/\t/g, " "));
+  return withSpaces === 507 ? withSpaces : 0;
+}
+
+/**
  * A 200 the server separates with tabs or wraps across a line break; a truncated one stays 0.
  * Only a complete success is allowed once the text holds line breaks, nothing else is widened.
  */
@@ -381,7 +394,7 @@ function readDav(body: Uint8Array, limits: MultistatusLimits, complete?: Complet
             break;
           case "status":
             if (at.response!.status !== null) at.incomplete = true;
-            at.response!.status = statusOf(own);
+            at.response!.status = responseStatusOf(own);
             break;
           case "blockStatus": {
             if (at.block!.status !== 0) at.incomplete = true;

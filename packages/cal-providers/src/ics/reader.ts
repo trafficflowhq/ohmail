@@ -94,15 +94,37 @@ const foldBetweenBytes = (body: Uint8Array, at: number): number => {
   return marker + 1 - at;
 };
 
-/** A feed may open with a byte order mark: those two byte pairs name utf-16le or utf-16be, else UTF-8. */
-const markEncoding = (body: Uint8Array): "utf-16le" | "utf-16be" | null => {
+/** The head of a calendar file the byte pairs are read against when no mark says the byte order. */
+const BEGIN = "BEGIN:VCALENDAR";
+
+/**
+ * The encoding of a feed: a byte order mark still decides first. An unmarked body of even length
+ * may be utf-16 anyway: its first pairs must read the calendar's head, with every partner byte
+ * zero and the letters compared without case, so a plain UTF-8 file never matches.
+ */
+const feedEncoding = (body: Uint8Array): "utf-16le" | "utf-16be" | null => {
   if (body[0] === 0xff && body[1] === 0xfe) return "utf-16le";
   if (body[0] === 0xfe && body[1] === 0xff) return "utf-16be";
-  return null;
+  if (body.length < 2 * BEGIN.length || body.length % 2 !== 0) return null;
+  // A B beside the zero of a pair names the byte order: first byte holds it for utf-16le, second for utf-16be.
+  const first: "utf-16le" | "utf-16be" | null =
+    body[0] === 0x42 || body[0] === 0x62 ? "utf-16le" : body[1] === 0x42 || body[1] === 0x62 ? "utf-16be" : null;
+  if (first === null) return null;
+  const lower = first === "utf-16le";
+  for (let i = 0; i < BEGIN.length; i++) {
+    const own = lower ? i * 2 : i * 2 + 1;
+    const partner = lower ? i * 2 + 1 : i * 2;
+    if (body[partner] !== 0) return null;
+    if (String.fromCharCode(body[own]!).toLowerCase() !== BEGIN[i]!.toLowerCase()) return null;
+  }
+  // The head must be followed by a line break, CR or LF.
+  const after = lower ? 2 * BEGIN.length : 2 * BEGIN.length + 1;
+  if (body[after] !== 0x0d && body[after] !== 0x0a) return null;
+  return first;
 };
 
 function readBody(body: Uint8Array): string {
-  const marked = markEncoding(body);
+  const marked = feedEncoding(body);
   if (marked !== null) {
     // The decoder strips the mark itself; a throw falls through to the plain byte path.
     try {

@@ -38,9 +38,8 @@ export function cleanFileName(raw: string): string {
   let name = last.replace(UNSAFE, "").replace(/\s+/g, " ").trim().replace(/^[. ]+/, "").trim();
   if (name === "" || name === "." || name === "..") return FALLBACK;
   if (name.length > NAME_MAX || (pieceBytes(name) ?? 0) > PICKER_MAX_BYTES) {
-    // two pieces for one letter may spell a fitting name in one: try the composed spelling before cutting
-    const composed = name.normalize("NFC");
-    if (composed.length <= NAME_MAX && (pieceBytes(composed) ?? Infinity) <= PICKER_MAX_BYTES) return composed;
+    // the composed spelling is one character where two were: even a stem that still must be cut keeps the accent
+    name = name.normalize("NFC");
   }
   if (name.length > NAME_MAX) {
     const dot = name.lastIndexOf(".");

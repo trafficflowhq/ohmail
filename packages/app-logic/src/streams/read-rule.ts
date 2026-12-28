@@ -309,7 +309,10 @@ function streamObservation(
     band(l) {
       if (!visit.bandDriven || l.viewHeight <= 0) return [];
       rememberShown(l, shownIds, shownPreviews);
-      return reads.write(band.read(l, (item) => reads.readable(item, true)));
+      /* A card only the band saw needs a ready body or measured lines to read; a blank one owes nothing. */
+      return reads.write(
+        band.read(l, (item) => (item.ready || shownPreviews.has(item.id)) && reads.readable(item, true)),
+      );
     },
     settled(l) {
       visit.lastTop = l.scrollTop;

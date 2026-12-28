@@ -13,6 +13,7 @@ import { Button, Icon, MenuRule } from "@ohmail/ui/base";
 import { SyncMeter } from "@ohmail/ui/sync-trigger";
 import { NONE } from "../host/index.js";
 import { useLocale, useText, type Text } from "../text/index.js";
+import { useResultLookup } from "../text/reader.js";
 import { FrameContext, type FrameInner, useFrame } from "./commands.js";
 import {
   mailboxActivity,
@@ -329,6 +330,7 @@ function Problem({
   const { refresh } = useMailState();
   const t = useText("sync");
   const box = useText("mailboxes");
+  const lookup = useResultLookup();
   const wire = host.wires.mailboxes;
   const auth = row.issue === "waitingSignIn";
   // A row retry needs a verified id. An account pull takes no id.
@@ -348,7 +350,12 @@ function Problem({
       void wire.resync(retry.id).then((answer) => {
         if (!syncMayRead(host.engine)) return;
         if (answer.ok) void refresh();
-        report(answer.ok ? box("syncQueued") : t("checkFailed"));
+        // The report lands after the press and after the panel closed: read the language on screen then.
+        report(
+          answer.ok
+            ? (lookup?.current("mailboxes") ?? box)("syncQueued")
+            : (lookup?.current("sync") ?? t)("checkFailed"),
+        );
       });
     }
   };

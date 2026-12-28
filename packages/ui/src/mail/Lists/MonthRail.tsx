@@ -34,28 +34,30 @@ export interface MonthRailProps {
  */
 export function MonthRail({ label, entries, current, spaced, onPick, children }: MonthRailProps) {
   /* A scroll can take the step under the keys away; the new current step then takes the place. */
-  const steps = useRef<HTMLElement | null>(null);
-  /* No current year is left (say, the undated tail is gone): the last remaining year is the nearest step. */
-  const keys = useReplacementFocus(steps, 'button[aria-current="true"]', "button:last-child");
+  /* The whole box is the root: it stands with and without steps, so the keys can always be carried. */
+  const rail = useRef<HTMLDivElement | null>(null);
+  /* With steps, the current step or the last one; without, the tabbable row or the untabbable one. */
+  const bare = entries.length === 0;
+  const keys = useReplacementFocus(
+    rail,
+    bare
+      ? '.oh-monthrail-list .oh-row-open[tabindex="0"]'
+      : '.oh-monthrail-steps button[aria-current="true"]',
+    bare ? '.oh-monthrail-list .oh-row-open[tabindex="-1"]' : ".oh-monthrail-steps button:last-child",
+  );
   /* The same box with and without steps: rows that stand before the steps arrive keep their nodes, and the keys. */
   if (entries.length === 0)
     return (
-      <div className="oh-monthrail" data-spaced={spaced ? "" : undefined} data-bare="">
+      <div ref={rail} className="oh-monthrail" data-spaced={spaced ? "" : undefined} data-bare="">
         <div key="list" className="oh-monthrail-list">
           {children}
         </div>
       </div>
     );
   return (
-    <div className="oh-monthrail" data-spaced={spaced ? "" : undefined}>
+    <div ref={rail} className="oh-monthrail" data-spaced={spaced ? "" : undefined}>
       <div key="keep" className="oh-monthrail-keep">
-        <nav
-          ref={steps}
-          className="oh-monthrail-steps"
-          aria-label={label}
-          onFocus={keys.onFocus}
-          onBlur={keys.onBlur}
-        >
+        <nav className="oh-monthrail-steps" aria-label={label} onFocus={keys.onFocus} onBlur={keys.onBlur}>
           {entries.map((entry) => (
             <button
               key={entry.id}

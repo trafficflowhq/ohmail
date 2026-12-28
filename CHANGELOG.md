@@ -21,6 +21,102 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.40] — 2026-12-28
+
+### Calendars from files keep their hours, and a waiting change on the phone goes out when it is connected
+
+Calendar files with offsets of hours alone or an empty zone name are read at the right time, and a
+noon end and all-day events are found in letters as they are written.
+
+A calendar change that waits on the phone goes out as soon as the phone is connected again, and a tap
+on the calendar widget opens in the zone on screen.
+
+### Copy, focus and spoken words follow what is on screen
+
+A second marked passage can be copied, a press elsewhere with a pen or finger ends the copying of the
+letter before, and the reading place stays with the keyboard's own zoom keys.
+
+When a button or the last tag goes away the keyboard stays near it. Attachments, folders and
+mailboxes are named for screen readers.
+
+### Held keys act once, and the calendar shows and says what is there
+
+A held key no longer files the next letter or closes what it just opened, and the date above an open
+letter changes with the day.
+
+The week asks only for the days it shows, the chosen hour stays in view when a phone is turned, and
+marks and switches say what they mean. A tag name that is too long says why it cannot be saved.
+
+### More calendar servers and files are read as they are, and a phone that comes back asks for new mail
+
+Calendar files in UTF-16 without a mark, servers that write their answers with tabs or capitals, and
+dates with a space before the time are read. The last evening class of a series stays in its range.
+
+A phone that returns to the front asks for mail again even while an older request is under way, and a
+page with one large group in many letters loads with less work.
+
+### Move shows the right folders, and the keyboard and a dragged letter go where you mean
+
+Move lists the folders of the mailbox now selected, and dragging a letter after a lost release takes the
+letter in hand. The keyboard returns to the menu's own button only when nothing else took it.
+
+All-day meetings on the same day are told apart by their room, a rule repeated in two mailboxes keeps its
+newest place, and the calendar says when its first load has stopped.
+
+### Moving meetings keeps their length and stops when you say so
+
+A meeting of several days keeps its days when its start moves, Escape ends a move before the pointer
+has moved, and a drag ends when the phone leaves the page.
+
+One swipe on a wide phone goes to the next week, Search from More opens on the month on screen, and
+an alert for a whole day names the right day.
+
+### News and letters count as read only when you have seen them, and more people are found in search
+
+A card without words, a card that disappears or a window that lost its focus no longer marks News read.
+A letter another device marks unread is read anew.
+
+A single Chinese character finds a recipient, and a quoted name in a search may hold a space. Receipts
+show the grand total also when it is written with €.
+
+### Notices, commands and meetings say what they mean, and the last column width is kept
+
+Each dismiss button says which notice it closes, filtering the commands says the new first one, and
+tentative meetings are named.
+
+A column keeps the width you gave it last, the date picker stays on a month that can be picked, and a
+return time in the hour the clocks skip is shown as it will be.
+
+### Older letters and invitations are read more completely, and News waits for your eyes
+
+Soft-wrapped letters keep their accents, and a letter behind a mail program's build number is read
+again.
+
+News stay unread when you switch windows, a repeating meeting moves with its pattern, and calendar
+files can be dragged from a letter onto the desktop. A phone hears each event once.
+
+### Screen readers hear the time and what a new try will repeat
+
+The current time is named among the hours, and Try again says what it will try. A letter in the search
+and in the agenda says whether it is unread.
+
+The keyboard keeps its place when a folder path or the meetings of a day change.
+
+### Search in History and Spam finds what is there, and copied and weekly meetings keep their time
+
+A search in History keeps an older letter when new mail comes in, Spam is searched the same way in both
+of its parts, and a tab that wakes up knows whether it is online.
+
+A meeting copied over the end of summer time keeps its hours, a weekly meeting in Outlook ends where it
+should, and copying an open meeting works in the desktop window.
+
+### Tests know today's calendar marks, and an older help bubble stands on its own again
+
+The month's days carry their date and the current hour is marked for screen readers, so three stored prints of
+the calendar are renewed after a comparison. A letter's test names the full date its heading needs.
+
+The older help bubble no longer borrows a helper of the new components.
+
 ## [2.2.39] — 2026-12-28
 
 ### A conversation stands once in a long search, also when the results change while you scroll
@@ -26376,7 +26472,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.39...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.40...HEAD
+[2.2.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.40
 [2.2.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.39
 [2.2.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.38
 [2.2.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.37

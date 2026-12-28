@@ -33,12 +33,21 @@ export function historyPosition(window: Window) {
     return remembered.get(state) ?? null;
   }
 
+  /** A browser may refuse a write on the entry it stands; the entry then keeps its bare state and the position is kept in memory alone. */
+  function stamp(position: EntryPosition) {
+    try {
+      markEntry(window, { ohmailPosition: position });
+    } catch {
+      // The mark is refused; nothing here needs the entry to carry it.
+    }
+  }
+
   function remember(position: EntryPosition, guessed = false): EntryPosition {
     first = false;
     last = position;
     size = history.length;
     if (!guessed && position.sequence !== "browser" && Number.isFinite(size)) {
-      if (history.state == null) markEntry(window, { ohmailPosition: position });
+      if (history.state == null) stamp(position);
       else if (typeof history.state === "object") remembered.set(history.state, position);
     }
     return position;
@@ -59,7 +68,7 @@ export function historyPosition(window: Window) {
           size === history.length &&
           !known()
         )
-          markEntry(window, { ohmailPosition: last });
+          stamp(last);
         return remember(known() ?? last);
       }
       const found = known();

@@ -8,6 +8,7 @@ import type { Text } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
 import type { EventActions } from "./use-event-actions.js";
 import type { MessageDTO } from "@ohmail/wire";
+import { calendarCommandBlocked } from "./event-card-keys.js";
 
 export function proposalDetails(
   actions: EventActions,
@@ -86,6 +87,7 @@ function KeepTime({ t, name, time, send }: { t: Text; name: string; time: string
     <div
       ref={panel}
       onKeyDown={(event) => {
+        if (calendarCommandBlocked(event.repeat, event.nativeEvent)) return;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();

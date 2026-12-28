@@ -54,7 +54,7 @@ import {
   setConnectionState,
   storeProviderSchedule,
 } from "./state.js";
-import type { CalendarSyncDeps, CalendarSyncOutcome, DueConnection } from "./types.js";
+import type { CalendarNoticeInput, CalendarSyncDeps, CalendarSyncOutcome, DueConnection } from "./types.js";
 import { readStoredZones } from "./stored-zones.js";
 import { checkOutlookReplies } from "./write-reply-check.js";
 import {
@@ -138,6 +138,15 @@ function upgradeAt(token: string | null): number {
   if (!token?.startsWith(MS_UPGRADE_PREFIX)) return 0;
   const at = Number(token.slice(MS_UPGRADE_PREFIX.length));
   return Number.isSafeInteger(at) && at > 0 ? at : 0;
+}
+
+/** Coverage of the provider's channels, asked only while the turn can still read a page. */
+export async function coverageForTurn(
+  pagesLeft: number,
+  deps: Pick<CalendarSyncDeps, "noticeCoverage">,
+  noticeInput: CalendarNoticeInput,
+): Promise<ReadonlyMap<string, number> | undefined> {
+  return pagesLeft <= 0 ? undefined : deps.noticeCoverage?.(noticeInput);
 }
 
 interface TurnOptions {
@@ -644,7 +653,7 @@ async function turnOf(
     deadline: deps.clock.now() + turn.ms,
   };
   const noticeInput = { db, key, provider: p, connection: signIn.connection, calendars, signal };
-  const noticeCoverage = await deps.noticeCoverage?.(noticeInput);
+  const noticeCoverage = await coverageForTurn(budget.pagesLeft, deps, noticeInput);
   const reading: ReadingContext = {
     deps,
     db,

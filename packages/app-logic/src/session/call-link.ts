@@ -23,7 +23,9 @@ export function dialled(text: string): string | null {
   const written = plainSeparators(text).trim();
   const international = /^(?:\+|00)/.test(written);
   const plain = (
-    international ? written.replace(/[ ./-]?\(0\)[ ./-]?/, " ").replace(/^00(?: (?=[1-9]))?/, "+") : written
+    international
+      ? written.replace(/[ ./-]?\(0\)[ ./-]?/, " ").replace(/^00(?:[ ./-](?=[1-9]))?/, "+")
+      : written
   )
     .replace(/([ ./-]?)\((\d+)\)([ ./-]?)/, (_, left, area, right) => (left || " ") + area + (right || " "))
     .trim();

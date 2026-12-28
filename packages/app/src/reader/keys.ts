@@ -11,6 +11,7 @@ import { useOptionalKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys"
 import { deleteKeyBindings } from "@ohmail/app-logic/press/delete-undo";
 import type { MessageAction } from "@ohmail/app-logic/press/actions";
 import type { ListVisit } from "@ohmail/app-logic/reading";
+import { freshPress } from "../frame/chords.js";
 import { useText, type Text } from "../text/index.js";
 import type { Verbs } from "./actions/use-verbs.js";
 
@@ -101,7 +102,10 @@ function filingKeys(t: Text, open: LetterKeyDoors | null): KeyBinding[] {
     when: outsideText,
     disabled: open === null,
     disabledReason: open === null ? "no_cursor" : undefined,
-    run,
+    /* A held filing key acts once: a repeat never files the next letter. */
+    run: (event) => {
+      if (freshPress(event)) run();
+    },
   });
   return [
     file("a", t("key.answerLater"), () => open?.verbs.act("later")),

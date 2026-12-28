@@ -1829,7 +1829,10 @@ export interface FilingFacts {
 /** What the strip renders once the filing arm has fired. See {@link FilingArm}. */
 export interface FilingReport {
   arm: FilingArm;
-  /** Outstanding filings across the live mailboxes — `due + deferred`. */
+  /**
+   * The report's own scope — `due + deferred`: across the covered mailboxes for the ordinary
+   * arms, and for `elsewhere` the holder's mailbox alone, since that sentence names the holder.
+   */
   count: number;
   /** How many of {@link count} are asleep. */
   deferred: number;
@@ -1985,6 +1988,9 @@ function filingReportOf(live: MailboxFacts[], now: number): FilingReport | null 
       ...base,
       ...about([elsewhere], last),
       arm: "elsewhere",
+      // The sentence is about THIS mailbox's decisions, not the account total.
+      count: elsewhere.filing.due + elsewhere.filing.deferred,
+      deferred: elsewhere.filing.deferred,
       // The SCHEDULE is withheld deliberately: it is our ladder, and it is not what these rows
       // are waiting for.
       reason: null, nextAttemptAt: null,
@@ -2418,8 +2424,12 @@ function climb(input: MailStateInputs): MailState {
   // `typeof === "number"` and `> 0`: an absent field must produce silence,
   // and "Filing 0 messages" is a sentence about nothing. Summed across live
   // mailboxes; the address is named only when there is exactly one.
-  const filing = live.filter((m) => typeof m.pendingMoves === "number" && m.pendingMoves > 0);
-  const outstanding = filing.reduce((n, m) => n + (m.pendingMoves ?? 0), 0);
+  /* Both wires describe the same rows — the legacy count and the aggregate — so one mailbox
+     contributes ONE number, never the sum of both representations of it. */
+  const pendingOf = (m: MailboxFacts) =>
+    Math.max(m.pendingMoves ?? 0, m.filing ? m.filing.due + m.filing.deferred : 0);
+  const filing = live.filter((m) => pendingOf(m) > 0);
+  const outstanding = filing.reduce((n, m) => n + pendingOf(m), 0);
   // And WHY they are outstanding, when the server can say (mail 0097): the
   // count fires the arm; this decides which of four sentences it renders
   // ({@link FilingArm}). The report is derived over the mailboxes that
@@ -2435,12 +2445,8 @@ function climb(input: MailStateInputs): MailState {
       key: "filing",
       // The mirror is not the subject here, but every state carries it for context.
       count: mirrored,
-      // The LEGACY count where it exists, and the report's own total where the aggregate is the
-      // only thing on the wire. They are the same number on a current server (`due + deferred`
-      // IS `pendingMoves`); they differ only for a mailbox whose row predates one of the two,
-      // and taking the larger would double-count nothing while taking `outstanding` alone would
-      // report zero for a client whose server sends the split and not the count.
-      pending: Math.max(outstanding, report?.count ?? 0),
+      // The account total: each mailbox contributes its own larger representation, never both.
+      pending: outstanding,
       address: filing.length === 1 ? filing[0]!.address : null,
       filing: report,
       // TIME-DEPENDENT, so the strip runs its own clock: nothing in the MIRROR changes when the

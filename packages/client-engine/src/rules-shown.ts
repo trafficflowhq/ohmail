@@ -50,7 +50,13 @@ export function rulesShown(
       const k = ruleKeyOf(r);
       const list = variants.get(k);
       if (!list) variants.set(k, [r]);
-      else if (!list.some((v) => sameVariant(v, r))) list.push(r);
+      else {
+        const at = list.findIndex((v) => sameVariant(v, r));
+        if (at === -1) list.push(r);
+        // A repeat keeps the representative but takes the newest date, so the row's place in the
+        // list never depends on which profile came first.
+        else list[at] = { ...list[at]!, createdAt: rulesNewestFirst([list[at]!, r])[0]!.createdAt };
+      }
     }
   }
   const held = heldKeys(profiles, localByKey, opts);

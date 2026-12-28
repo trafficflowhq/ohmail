@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { fold } from "@ohmail/app-logic/calendar";
+import { labelKey } from "@ohmail/app-logic/text";
 import { Field, Menu, MenuItem } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
 import { knownZones, zoneCity, zoneForCity, zoneName } from "./zone-names.js";
@@ -20,7 +21,7 @@ export function ZoneMenu({
   const searchRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const zones = [...new Set([zone, "UTC", ...knownZones()])];
   // Spacing like the names, so a pasted id matches too.
-  const spaced = zoneName(query.trim()).toLowerCase();
+  const spaced = labelKey(zoneName(query)).toLowerCase();
   const term = fold(spaced);
   const city = term && zoneForCity(spaced);
   const matches = zones

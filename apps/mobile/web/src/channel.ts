@@ -7,6 +7,7 @@
  */
 import type { Refused } from "../../src/shell/bridge-kinds";
 import { framesOf, Joiner } from "../../src/shell/framing";
+import { dispatchAll } from "./cells";
 import type { PagePort } from "./port";
 
 /** Native answered with a refusal, or the page stopped waiting. */
@@ -99,7 +100,7 @@ export function createChannel<Ev>(
       return;
     }
     if (typeof m.type === "string") {
-      for (const handle of listeners) handle(m as unknown as Ev);
+      dispatchAll(listeners, m as unknown as Ev);
       return;
     }
     const waiting = typeof m.id === "number" ? pending.get(m.id) : undefined;

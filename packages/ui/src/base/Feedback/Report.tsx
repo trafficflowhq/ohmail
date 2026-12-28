@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { animate, motionShape } from "../../motion/motion.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
 import { Button } from "../Primitives/Button.js";
@@ -87,6 +87,8 @@ export function Report(props: ReportProps) {
   const detail = props.kind === "why" ? props.why : props.line;
   /* Said when it appears: its words are given to a screen reader once the region stands; its way back at once. */
   const held = useSaidOnArrival(true) ? true : undefined;
+  /* Which words a dismissal describes: one of several notices standing at once shares the label otherwise. */
+  const named = useId();
   return (
     <div
       ref={el}
@@ -100,7 +102,11 @@ export function Report(props: ReportProps) {
       data-leaving={leaving ? "" : undefined}
     >
       {detail !== undefined ? (
-        <p className="oh-text oh-report-why" aria-hidden={held}>
+        <p
+          className="oh-text oh-report-why"
+          id={props.kind === "why" && props.act ? named : undefined}
+          aria-hidden={held}
+        >
           <b className="oh-report-verdict">
             <EndDot kind="ink">{children}</EndDot>
           </b>{" "}
@@ -121,6 +127,7 @@ export function Report(props: ReportProps) {
           size="s"
           keyHint={props.kind === "why" ? undefined : props.undo?.keyHint}
           shortcut={props.kind === "why" ? undefined : props.undo?.keyHint}
+          describedBy={props.kind === "why" && props.act ? named : undefined}
           onPress={press.onPress}
         >
           {press.label}

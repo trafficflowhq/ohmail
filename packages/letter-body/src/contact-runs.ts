@@ -119,9 +119,9 @@ function phoneRuns(text: string, lead: string, tail: string): ContactRun[] {
     const callable = number.startsWith("+")
       ? abroad(number, before, after)
       : CALL.test(before) &&
-        (NATIONAL.test(number) ||
-          AMERICAN.test(number) ||
-          (number.startsWith("00") && abroad(number.replace(/^00 ?/, "+"), before, after)));
+        (number.startsWith("00")
+          ? abroad(number.replace(/^00[ ./-]?/, "+"), before, after)
+          : NATIONAL.test(number) || AMERICAN.test(number));
     const href = callable ? dialled(number) : null;
     if (href !== null) runs.push({ at: match.index, text: text.slice(match.index, match.index + end), kind: "phone", href });
   }

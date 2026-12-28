@@ -22,6 +22,7 @@ import {
 import { useFrame, useReport } from "../frame/commands.js";
 import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import { useText } from "../text/index.js";
+import { useResultLookup } from "../text/reader.js";
 import { useResultText } from "../text/use-result-text.js";
 import { CalendarLine } from "./CalendarLine.js";
 import { setupFaultKeyOf } from "./setup-fault.js";
@@ -241,10 +242,12 @@ export function useKeepGoing(
 ): () => void {
   const { host, commands } = useFrame();
   const report = useReport();
-  const t = useText("calsetup");
+  const fallback = useText("calsetup");
+  const lookup = useResultLookup();
   return () => {
     if (port !== null && connection !== null)
       sayWhenRead(host.engine, port, connection, (read) => {
+        const t = lookup?.current("calsetup") ?? fallback;
         const show = {
           action: t("calendars.readyShow"),
           onAction: () => commands.go({ place: "calsettings", sub: "calaccounts" }),

@@ -292,15 +292,16 @@ describe("what the page hands the frame", () => {
   const paired = { setting: "managed", scope: "p0", accountId: "acct-1", serverName: "Fixture server", os: "android", build: { version: null, commit: null } } as const;
   /** A window with an address bar: a fragment, its history, and its `hashchange`. */
   function windowWith(hash: string) {
-    const listeners = new Set<() => void>();
+    const listeners = new Map<string, Set<(event: Event) => void>>();
     let at = hash;
-    const announce = () => { for (const l of [...listeners]) l(); };
+    // As a browser does it: each listener hears its own kind of event, and is given it.
+    const announce = (event: Event) => { for (const l of [...(listeners.get(event.type) ?? [])]) l(event); };
     const win = {
-      location: { get hash() { return at; }, set hash(next: string) { at = next; announce(); } },
+      location: { get hash() { return at; }, set hash(next: string) { at = next; announce(new Event("hashchange")); } },
       history: { state: null, replaceState: (_s: unknown, _t: string, next: string) => { at = next; } },
-      dispatchEvent: () => { announce(); return true; },
-      addEventListener: (_t: string, l: () => void) => listeners.add(l),
-      removeEventListener: (_t: string, l: () => void) => listeners.delete(l),
+      dispatchEvent: (event: Event) => { announce(event); return true; },
+      addEventListener: (type: string, l: (event: Event) => void) => { listeners.set(type, (listeners.get(type) ?? new Set()).add(l)); },
+      removeEventListener: (type: string, l: (event: Event) => void) => { listeners.get(type)?.delete(l); },
       innerWidth: 412, innerHeight: 915,
     };
     return win as unknown as Window;

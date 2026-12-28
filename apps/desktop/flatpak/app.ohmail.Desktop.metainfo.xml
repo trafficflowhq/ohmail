@@ -78,6 +78,24 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.40" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Calendars from files keep their hours, and a waiting change on the phone goes out when it is connected</li>
+          <li>Copy, focus and spoken words follow what is on screen</li>
+          <li>Held keys act once, and the calendar shows and says what is there</li>
+          <li>More calendar servers and files are read as they are, and a phone that comes back asks for new mail</li>
+          <li>Move shows the right folders, and the keyboard and a dragged letter go where you mean</li>
+          <li>Moving meetings keeps their length and stops when you say so</li>
+          <li>News and letters count as read only when you have seen them, and more people are found in search</li>
+          <li>Notices, commands and meetings say what they mean, and the last column width is kept</li>
+          <li>Older letters and invitations are read more completely, and News waits for your eyes</li>
+          <li>Screen readers hear the time and what a new try will repeat</li>
+          <li>Search in History and Spam finds what is there, and copied and weekly meetings keep their time</li>
+          <li>Tests know today's calendar marks, and an older help bubble stands on its own again</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.39" date="2026-12-28">
       <description>
         <ul>
@@ -135,14 +153,6 @@
           <li>The app starts with less to load</li>
           <li>Returning to the phone after sign-in</li>
           <li>Less to load when mail opens</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.35" date="2026-12-27">
-      <description>
-        <ul>
-          <li>Security, Devices and Account show their details in the desktop app</li>
-          <li>Settings says the same on the desktop and the phone as on the web</li>
         </ul>
       </description>
     </release>

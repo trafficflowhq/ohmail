@@ -4,7 +4,7 @@
  * (`moveLettersIntoFolder`: the move every place sends, through the frame's one press seam, one sentence and one
  * Undo). Null where nothing can be moved into a folder here: no folders in the mirror, no press seam, no frame.
  */
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import type { EntityReader } from "@ohmail/client-engine";
 import type { DragSource, RailDropTarget } from "@ohmail/app-logic/lists/drag-source";
@@ -82,19 +82,18 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
 export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
   const offer = useFolderMoveOffer();
   const t = useText("folder");
-  const [find, setFind] = useState("");
-  /* The folders and whether a find line exists depend only on the selection: compute them before any return,
-     so a shrinking selection can clear a typed find and the first short render stays unfiltered. */
+  const [find, setFind] = useState<{ mailboxId: string; value: string } | null>(null);
+  /* The folders and whether a find line exists depend only on the selection: compute them before any return.
+     A typed find belongs to the folders of its mailbox: a selection in another mailbox starts with an empty find,
+     and so does one too short for the find line to show. */
   const all = offer === null ? [] : offer.into(ids);
   const many = all.length > FIND_AT;
-  /* A closed menu keeps no typed find: the bulk toolbar stays mounted, so a fresh selection must start clean,
-     and so must a selection too short for the find line to show. */
-  useEffect(() => {
-    if (!many || ids.length === 0) setFind("");
-  }, [many, ids.length]);
+  const scope = many && ids.length > 0 ? all[0]!.folder.mailboxId : null;
+  if (find !== null && find.mailboxId !== scope) setFind(null);
+  const typed = find !== null && find.mailboxId === scope ? find.value : "";
   if (offer === null) return undefined;
   if (all.length === 0) return undefined;
-  const looked = many ? find.trim().toLowerCase() : "";
+  const looked = many ? typed.trim().toLowerCase() : "";
   const shown = looked === "" ? all.slice(0, many ? FIND_AT : all.length) : matchingFolders(all, looked);
   return {
     folders: shown.map(({ folder, disabled }) => ({
@@ -107,8 +106,10 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
       ? {
           label: t("rail.find"),
           placeholder: t("rail.find"),
-          value: find,
-          onChange: setFind,
+          value: typed,
+          onChange: (value: string) => {
+            if (scope !== null) setFind({ mailboxId: scope, value });
+          },
           none: t("rail.none"),
         }
       : undefined,

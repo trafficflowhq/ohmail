@@ -5,8 +5,9 @@ import {
   type SessionRenewalDoor,
 } from "@ohmail/client-engine";
 import type { EngineMessage, SearchPlaceCount } from "@ohmail/wire";
+import { browserOnlineNow, NetworkContext, subscribeBrowserNetwork } from "../session/browser-online.js";
 import { displayNameKey } from "../text/label-key.js";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 type InventoryEngine = Pick<OhmailEngine, "read" | "searchPlaces">;
 type InventoryScope = string | null | false;
@@ -30,6 +31,7 @@ export function useSearchPlaceInventory(
     places: readonly SearchPlaceCount[];
   }>();
   const serverPlaces = answer?.engine === engine && answer.scope === scope ? answer.places : null;
+  const network = useContext(NetworkContext);
   useEffect(() => {
     if (!engine || !enabled || scope === false || serverPlaces !== null) return;
     let current = true;
@@ -54,12 +56,22 @@ export function useSearchPlaceInventory(
       });
     };
     const stop = renewal?.onRenewed(read);
+    // When the route comes back, a first answer that stayed null deserves one more ask.
+    const onlineNow = network?.read ?? browserOnlineNow;
+    let online = onlineNow();
+    const dropNetwork = (network?.subscribe ?? subscribeBrowserNetwork)(() => {
+      const up = onlineNow();
+      const was = online;
+      online = up;
+      if (!was && up) read();
+    });
     read();
     return () => {
       current = false;
       stop?.();
+      dropNetwork();
     };
-  }, [engine, scope, enabled, renewal, serverPlaces]);
+  }, [engine, scope, enabled, renewal, serverPlaces, network]);
   const messageStamp =
     enabled && engine !== null && serverPlaces === null ? engine.read().stampOf("message") : 0;
   return useMemo(() => {

@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from "react";
+import { preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { Icon } from "../../icons/Icon.js";
 import "./letter-history.css";
 
@@ -26,6 +27,7 @@ export function LetterHistoryHandle({ label, open, onPress, controls, buttonRef 
       className="oh-control oh-history-handle"
       aria-expanded={open}
       aria-controls={controls}
+      onKeyDown={preventRepeatedEnter}
       onClick={onPress}
     >
       <Icon name="more" size={16} />

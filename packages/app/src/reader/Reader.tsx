@@ -157,8 +157,6 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
     step,
     walk,
     verbs,
-    person,
-    closeCard,
     scroller,
   } = view;
   const shownSubject = pending?.subject ?? threadSubject;
@@ -198,6 +196,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
         kind="reading"
         extendTop={!phone}
         flushFoot
+        scrollLabel={threaded && !eachSubject && shownSubject.trim() ? shownSubject : undefined}
         manualScrollAnchor={threaded}
         label={text("reader")("pane")}
         back={back}
@@ -256,7 +255,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
         )}
         {newestFirst ? null : <SentReplies reply={reply} letters={letters} />}
       </Sheet>
-      <Contact person={person} onClose={closeCard} />
+      <Contact person={view.person} onClose={view.closeCard} />
       {readerWindow.menu}
     </div>
   );

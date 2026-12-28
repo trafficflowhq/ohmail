@@ -1,5 +1,6 @@
 import { keyboardLift } from "../ui/keyboard-lift";
 import type { PostureNative } from "../ui/posture/posture-native";
+import { watchNativeFolds } from "../ui/posture/watch-folds";
 import type { FoldReading } from "./bridge-kinds";
 
 function pageFolds(folds: FoldReading["folds"], top: number): FoldReading["folds"] {
@@ -13,11 +14,9 @@ export function foldReading(native: PostureNative | null, top = 0): FoldReading 
 }
 
 export function watchFolds(native: PostureNative | null, changed: (reading: FoldReading) => void, top = 0) {
-  const subscription = native?.addListener?.("onFoldsChanged", ({ folds }) => {
-    changed({ folds: pageFolds(folds, top), hasFold: native.getHasFold() });
+  return watchNativeFolds(native, (folds, hasFold) => {
+    changed({ folds: pageFolds(folds ?? [], top), hasFold });
   });
-  changed(foldReading(native, top));
-  return () => subscription?.remove();
 }
 
 export function pageKeyboardHeight(platform: string, height: number, bottom: number): number {

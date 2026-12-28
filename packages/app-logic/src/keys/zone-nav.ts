@@ -374,6 +374,8 @@ export function leaveRail(): void {
 
 /** ↑/↓ inside the rail: the next row that accepts focus, so a closed group is no stop. */
 function railStep(dir: 1 | -1): void {
+  // A step the person made outranks any still-pending initial-focus walk of the summon.
+  cancelSummonWalk();
   const items = railItems();
   const cur = document.activeElement;
   const at = cur instanceof HTMLElement ? items.indexOf(cur) : -1;

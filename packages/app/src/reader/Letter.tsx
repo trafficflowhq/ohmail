@@ -16,6 +16,7 @@ import {
   withheldKeyOf,
 } from "@ohmail/app-logic/reader";
 import { useLiveBody } from "@ohmail/app-logic/reading";
+import { hasVisibleName } from "@ohmail/app-logic/text/idn";
 import { endOpen, markLetterShell } from "@ohmail/app-logic/session/ui-vitals";
 import { useFrame } from "../frame/commands.js";
 import { useSignal } from "../frame/feeds.js";
@@ -49,9 +50,10 @@ const KEPT = {
   withheldTooLarge: "tooLarge",
 } as const;
 
-/** The sheet's heading: the letter's own subject when it has words, else the column's caption. */
+/** The sheet's heading: the letter's own subject when it draws words, else the column's caption. */
 const sheetHeading = (own: string, caption: string | undefined, wanted: boolean): string | undefined =>
-  (wanted && own.trim() ? own : undefined) ?? (caption && caption.trim() ? caption : undefined);
+  (wanted && hasVisibleName(own) ? own : undefined) ??
+  (caption && hasVisibleName(caption) ? caption : undefined);
 export function Letter(props: LetterViewProps) {
   const {
     message,

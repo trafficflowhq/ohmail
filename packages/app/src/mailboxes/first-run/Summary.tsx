@@ -2,7 +2,7 @@
  * The hand-off shows how many senders still wait, or the reader's relationship to its organizer.
  * Open ohmail and the optional pairing action still end the setup run.
  */
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Page, Sentence } from "@ohmail/ui/base";
 import { ConsentContext } from "@ohmail/app-logic/consent";
 import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
@@ -63,6 +63,12 @@ export function Summary(props: StepProps): ReactNode {
   const t = useText("calsettings");
   const words = useResultText(t);
   const pending = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      pending.current = false;
+    },
+    [],
+  );
   const [enabling, setEnabling] = useState(false);
   const save = settings?.save ?? NONE;
   const calendarOffered =
@@ -81,6 +87,7 @@ export function Summary(props: StepProps): ReactNode {
     pending.current = true;
     setEnabling(true);
     const enabled = await save({ enabled: true });
+    if (!pending.current) return;
     pending.current = false;
     setEnabling(false);
     if (address.read() !== current) return;
