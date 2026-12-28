@@ -102,7 +102,7 @@ export function CalendarRail({
               aria-label={account.name}
             >
               <p className="oh-text oh-calrail-caption" data-account-action={account.action ? "" : undefined}>
-                {account.name}
+                <span aria-hidden="true">{account.name}</span>
                 {account.warning && (
                   <span role="img" aria-label={account.warning}>
                     <SaveMark kind="warn" />

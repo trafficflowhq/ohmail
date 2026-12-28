@@ -43,6 +43,7 @@ import { useAgendaScroll } from "./use-agenda-scroll.js";
 import { HeldNotice } from "../calendar/HeldNotice.js";
 import { useLocale, useText } from "../text/index.js";
 import { miniDayActivity } from "./mini-day-activity.js";
+import { foldedWords } from "./folded-words.js";
 import "./agenda.css";
 
 export { miniDayActivity };
@@ -313,6 +314,7 @@ function Row({
   const description = useRowDescription(e.waits && !("letter" in e), e.status);
   /* Without the listing the description never reaches the button, so the label carries it. */
   const extra = listing ? undefined : cancelled ? e.status?.text : description;
+  const [say, fold] = foldedWords(words, row, day, input, locale);
   const content = (
     <AgendaRow
       listing={listing && { ...listing, description }}
@@ -321,8 +323,8 @@ function Row({
       mark={{ kind: "calendar", tone: e.tone }}
       title={e.title}
       label={
-        cancelled || extra
-          ? [e.title, words, e.second, ...e.people, cancelled ? calendar("edit.cancelled") : undefined, extra]
+        cancelled || extra || fold
+          ? [e.title, say, e.second, ...e.people, cancelled ? calendar("edit.cancelled") : undefined, extra]
               .filter(Boolean)
               .join(" · ")
           : undefined

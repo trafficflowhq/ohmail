@@ -1,4 +1,5 @@
 import { viewOnlyOf } from "@ohmail/app-logic/calendar";
+import { faultToShow } from "@ohmail/app-logic/calendar/setup";
 import { RefusalLine } from "@ohmail/ui/base";
 import { useFrame } from "../frame/commands.js";
 import { fragmentOf } from "../frame/route.js";
@@ -19,12 +20,15 @@ export function CalendarAccess({ calendars, connections }: Pick<Props, "calendar
     (connection) =>
       connection.status === "active" &&
       connection.lastSyncedAt === null &&
+      faultToShow(connection.errorCode) === null &&
       !calendars.some((c) => c.connectionId === connection.id),
   );
   if (loading) return <RefusalLine start>{t("create.loadingCalendars")}</RefusalLine>;
   return (
     <>
-      <RefusalLine start>{`${t("create.noWriteAccess")} ${t("edit.askAccess")}`}</RefusalLine>
+      <RefusalLine start>
+        {calendars.length ? `${t("create.noWriteAccess")} ${t("edit.askAccess")}` : t("create.noWriteAccess")}
+      </RefusalLine>
       <a
         href={fragmentOf(accounts)}
         onClick={(event) => {
