@@ -1,6 +1,7 @@
 import type { ComposeAttachment, EngineMessage } from "@ohmail/wire";
 import { GATE_FOLDER } from "@trafficflow/core/destinations";
 import { calendarPartRank } from "@trafficflow/core/ics";
+import { recoverCalendarText } from "@trafficflow/core/attachment-limits";
 import type { ScheduleFilesAnswer } from "../adapters/adapter.js";
 import { askFaultOf } from "../attachment-reask.js";
 import { retypedBlob } from "../bytes-blob.js";
@@ -1246,33 +1247,12 @@ export abstract class EngineAttachments extends EngineHydration {
 /** The engine's class as this file's bodies name it: the statics they read are declared here. */
 const OhmailEngine = EngineAttachments;
 
-/**
- * The utf-8 read of a calendar part, kept — except where the bytes say UTF-16 and the utf-8 read could
- * only see replacement characters and NULs. Then the same bounded blob is re-read in the order the
- * leading mark names; anything unexpected (no mark, odd bytes, failing read or decode, or a decode
- * that is not a calendar) keeps the text the utf-8 read gave.
- */
+/** The utf-8 read of a calendar part; where it holds NULs the bytes may be UTF-16 and the shared recovery re-reads them. */
 async function readCalendarBlobText(blob: Blob): Promise<string> {
   const text = await blob.text();
-  const misread =
-    text.charCodeAt(0) === 0xfffd && text.charCodeAt(1) === 0xfffd && text.includes("\0") &&
-    !/begin:(vcalendar|vevent)/i.test(text);
-  if (!misread) return text;
-  let bytes: ArrayBuffer;
+  if (!text.includes("\0")) return text;
   try {
-    bytes = await blob.arrayBuffer();
-  } catch {
-    return text;
-  }
-  const view = new Uint8Array(bytes);
-  const encoding =
-    view[0] === 0xff && view[1] === 0xfe ? "utf-16le"
-    : view[0] === 0xfe && view[1] === 0xff ? "utf-16be"
-    : null;
-  if (!encoding) return text;
-  try {
-    const decoded = new TextDecoder(encoding, { fatal: true }).decode(bytes);
-    return /^begin:vcalendar/i.test(decoded.trimStart()) ? decoded : text;
+    return recoverCalendarText(new Uint8Array(await blob.arrayBuffer()), text);
   } catch {
     return text;
   }

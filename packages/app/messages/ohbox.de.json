@@ -217,7 +217,7 @@
       "screen": "Einordnen",
       "screenCommit": "Einordnen",
       "screenConfirm": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}. Es entsteht keine Regel.",
-      "screenConfirmRules": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}. Es entsteht eine Regel.",
+      "screenConfirmRules": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}. {rules, plural, one {Es entsteht eine Regel} other {Es entstehen # Regeln}}.",
       "screenBlocked": "{count, plural, one {1 Nachricht kann nicht verschoben werden, weil ihr Postfach ohmails Ordner blockiert} other {# Nachrichten können nicht verschoben werden, weil ihre Postfächer ohmails Ordner blockieren}}.",
       "screenNothing": "Schon dort.",
       "screenTo": "Einordnen in",

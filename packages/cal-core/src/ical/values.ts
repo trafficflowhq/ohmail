@@ -216,10 +216,10 @@ export interface Period {
 export function parsePeriod(value: string): Period | null {
   const slash = value.indexOf("/");
   if (slash < 0) return null;
-  const start = parseDateTime(value.slice(0, slash).trim());
+  const start = parseDateTime(compactCalendarTime(value.slice(0, slash).trim()));
   const rest = value.slice(slash + 1).trim();
   if (start === null) return null;
-  const end = parseDateTime(rest);
+  const end = parseDateTime(compactCalendarTime(rest));
   if (end !== null) return { start, end, duration: null };
   const duration = parseDuration(rest);
   return duration === null || duration.negative ? null : { start, end: null, duration };

@@ -6,7 +6,7 @@
  * Memoized on the texts map, which the engine replaces when texts land and drops on release.
  */
 import {
-  calendarEventKey, distinctCalendarEvents, isCalendarMime, parseIcsEvent, type DistinctCalendarEvent,
+  distinctCalendarEvents, isCalendarMime, parseIcsEvent, type DistinctCalendarEvent,
 } from "@trafficflow/core/ics";
 import type { OhmailEngine } from "./engine.js";
 
@@ -62,9 +62,10 @@ function coveredCalendarParts(
   const files = calendar.filter((item) => item.calendarBody !== true);
   let ids = NO_IDS;
   if (calendar.length > 1) {
-    // Coverage is per revision: two files of one event at different SEQUENCEs are two copies a
-    // person can save, and neither covers the other. A file carrying a second whole event gets a
-    // disjoint key of its whole text, so only identical multi-event texts cover one another.
+    // Coverage is per parsed event: two files cover one another only when everything the event
+    // says is the same, so a moved start or room at one SEQUENCE stays two copies to save. A file
+    // carrying a second whole event gets a disjoint key of its whole text, so only identical
+    // multi-event texts cover one another.
     const keyOf = (id: string): string | null => {
       const text = texts.get(id);
       if (text === undefined) return null;
@@ -72,7 +73,7 @@ function coveredCalendarParts(
       if (!event) return null;
       const markers = /^BEGIN:VEVENT[ \t]*$/gim;
       if (markers.test(text) && markers.test(text)) return `multi:${text}`;
-      return JSON.stringify([calendarEventKey(event), event.sequence ?? null]);
+      return JSON.stringify(event);
     };
     const named = new Set<string>();
     const hidden = new Set<string>();
