@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.41" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Conversations name everyone who wrote, and the keyboard and Back return to the right place</li>
+          <li>Dialogs, recipients and the calendar react to what is really there</li>
+          <li>Files are found by their full name, meetings say how long they last, and the keyboard keeps its place</li>
+          <li>Links, forwarded letters and reminders are read as they were meant, and keys act on what you see</li>
+          <li>Search starts sooner on this computer</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.40" date="2026-12-28">
       <description>
         <ul>
@@ -139,20 +150,6 @@
           <li>Links inside a letter can be reached with the keyboard</li>
           <li>Meetings are read as they were written</li>
           <li>Search goes on where it paused</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.36" date="2026-12-27">
-      <description>
-        <ul>
-          <li>Confirm Cloud sign-in in your browser</li>
-          <li>Switching Cloud accounts on desktop</li>
-          <li>Signing in without a default browser</li>
-          <li>A simpler first sign-in</li>
-          <li>A lighter start for the inbox</li>
-          <li>The app starts with less to load</li>
-          <li>Returning to the phone after sign-in</li>
-          <li>Less to load when mail opens</li>
         </ul>
       </description>
     </release>

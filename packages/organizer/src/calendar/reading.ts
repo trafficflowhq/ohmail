@@ -846,6 +846,7 @@ async function finishReading(
       apply,
       [],
       reading.heldCancellations.map((c) => c.uid),
+      "series",
     );
     if (stored === "gone") return { kind: "gone" };
     const series = new Set(stored.filter((s) => s.recurrenceId === "").map((s) => s.uid));
@@ -862,7 +863,7 @@ async function finishReading(
     const stored =
       reading.seen.size + reading.masters.size === 0
         ? []
-        : await storedRowsOf(apply, [], [...reading.seen.keys(), ...reading.masters.keys()]);
+        : await storedRowsOf(apply, [], [...reading.seen.keys(), ...reading.masters.keys()], "series");
     if (stored === "gone") return { kind: "gone" };
     const seriesOf = new Map(stored.filter((s) => s.recurrenceId === "").map((s) => [s.uid, s]));
     // A day the pages showed is there: where a series keeps it among its excluded days, it comes back.

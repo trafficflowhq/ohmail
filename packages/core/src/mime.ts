@@ -236,13 +236,15 @@ export function automaticAnswerByHeaders(m: CalendarHeaderFacts): boolean {
 /**
  * A calendar part's stored type keeps its iTIP method as the MIME parameter it arrived as
  * (`text/calendar; method=REPLY`): the .ics bytes are never persisted, so this is the method's only
- * stored home. Calendar parts only, and only a token (`/^[A-Z-]{1,16}$/i`, uppercased); every other
- * part keeps its base type. The fingerprint reads the base type (`identity.ts` `baseContentType`).
+ * stored home. Calendar parts only, and only a token — spaces or tabs around it allowed, the
+ * token itself `/^[A-Z-]{1,16}$/i`, uppercased; every other part keeps its base type.
+ * The fingerprint reads the base type (`identity.ts` `baseContentType`).
  */
 export function withCalendarMethod(baseType: string, method: unknown): string {
   if (!isCalendarMime(baseType)) return baseType;
-  if (typeof method !== "string" || !/^[A-Z-]{1,16}$/i.test(method)) return baseType;
-  return `${baseType}; method=${method.toUpperCase()}`;
+  if (typeof method !== "string") return baseType;
+  const token = /^[ \t]*([A-Z-]{1,16})[ \t]*$/i.exec(method)?.[1];
+  return token ? `${baseType}; method=${token.toUpperCase()}` : baseType;
 }
 
 /**

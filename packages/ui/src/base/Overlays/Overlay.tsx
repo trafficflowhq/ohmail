@@ -1,6 +1,5 @@
 import { useContext, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { isComposingKey } from "./composing-key.js";
-import { closeTopmost, useOverlayEscape } from "./overlay-escape.js";
+import { closeTopmost, overlayKeyTaken, useOverlayEscape } from "./overlay-escape.js";
 import { cycleTab, reachable, useOverlayFocus } from "./overlay-focus.js";
 import { portalRenderer } from "./portal-renderer.js";
 import "./overlay.css";
@@ -74,8 +73,8 @@ export function Overlay({
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    // A key mid-composition finishes the candidate, not the overlay: leave it to the browser.
-    if (isComposingKey(e.nativeEvent)) return;
+    // A key a field already cancelled or that ends a composition is not the overlay's: leave it be.
+    if (overlayKeyTaken(e.nativeEvent)) return;
     if (onKey?.(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();

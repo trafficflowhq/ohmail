@@ -2,7 +2,7 @@
  * Days, months and clock times in the reader's language. A day is a civil date: it is written through
  * the platform's formatter at UTC midnight of that date, so no zone can move it to another day.
  */
-import { dayNumberOf, monthOfDay, type DayId, type MonthId } from "./days.js";
+import { dayNumberOf, monthOfDay, readerZones, type DayId, type MonthId } from "./days.js";
 
 const made = new Map<string, Intl.DateTimeFormat>();
 function formatter(locale: string, options: Intl.DateTimeFormatOptions, zone = "UTC"): Intl.DateTimeFormat {
@@ -67,10 +67,17 @@ export const clockTime = (minute: number, locale: string): string =>
     new Date(Date.UTC(2024, 0, 1, Math.floor(minute / 60) % 24, minute % 60)),
   );
 
+/** A zone written as a bare offset is never handed to the platform: the offset is applied through UTC. */
+function formatAt(atMs: number, zone: string, locale: string, options: Intl.DateTimeFormatOptions): string {
+  const offset = zone.startsWith("+") || zone.startsWith("-") ? readerZones().offsetAt(zone, atMs) : null;
+  if (offset !== null) return formatter(locale, options, "UTC").format(atMs + offset);
+  return formatter(locale, options, zone).format(atMs);
+}
+
 /** A calendar day key and a clock reading for a notification in the calendar's zone. */
-export const dayKeyAt = (atMs: number, zone: string): DayId => formatter("sv-SE", {}, zone).format(atMs);
+export const dayKeyAt = (atMs: number, zone: string): DayId => formatAt(atMs, zone, "sv-SE", {});
 export const clockTimeAt = (atMs: number, zone: string): string =>
-  formatter("en-GB", { hour: "2-digit", minute: "2-digit" }, zone).format(atMs);
+  formatAt(atMs, zone, "en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export const yearOf = (id: DayId): string => id.slice(0, 4);
 export const sameMonth = (a: DayId, b: DayId): boolean => monthOfDay(a) === monthOfDay(b);

@@ -3,6 +3,7 @@ import { Button, EndDot } from "@ohmail/ui/base";
 import { Gloss } from "@ohmail/ui/body-parts";
 import { SettingActs, SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { filerKey } from "@ohmail/app-logic/mail-state/mail-state";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { mailboxCheckedAt } from "@ohmail/app-logic/mailboxes/pane/rows";
 import {
   notCheckedOf,
@@ -241,7 +242,7 @@ export function RowLines(props: Opened): ReactNode {
   const [first, form] = useRowForm(props);
   const erasing = Boolean(m.erasure);
   return (
-    <div className="mbx-row-lines" data-mailbox="" role="group" aria-label={m.address}>
+    <div className="mbx-row-lines" data-mailbox="" role="group" aria-label={displayAddress(m.address)}>
       <Status {...props} />
       {first ? form : null}
       <p className="mbx-section-label">{say({ key: "details" })}</p>

@@ -23,6 +23,7 @@ import {
   ruleMatchKey,
 } from "@ohmail/client-engine";
 import type { DecisionDestination } from "../screener/decision.js";
+import { hasVisibleName } from "../text/idn.js";
 import { RETRO_DEFAULT_ON, RETRO_VISIBLE_MOVES, type ScreeningDest } from "./sender-screening.js";
 import type { QueuedWait } from "./queued-sentence.js";
 
@@ -78,13 +79,6 @@ export const MAX_SUBJECT_TERM_CHARS = 200;
  */
 export const MAX_SUBJECT_SCAN = 300;
 
-/**
- * A token that is nothing but one empty or whitespace-only bracket pair (`[   ]`, `( )`, `{}`)
- * names no word: a rule keyed on it also catches every blank-bracketed subject the sender writes.
- * Anchored, so it covers exactly the whole token and not a placeholder inside real words.
- */
-const EMPTY_BRACKET_PAIR = /^[\[\(\{]\s*[\]\)\}]$/;
-
 /** An inferred label must hold one letter, in any script: dates with punctuation (dots, slashes)
  * are still dates, not words, and a rule keyed on one would catch the sender's whole year of mail. */
 const LABEL_HAS_WORD_CHAR = /\p{L}/u;
@@ -111,7 +105,7 @@ function candidatesOf(line: string, labels: boolean): string[] {
   // unclosed bracket cannot make one token swallow the rest of the line.
   for (const m of line.matchAll(/\[([^[\]]{1,80})\]|\(([^()]{1,80})\)|\{([^{}]{1,80})\}/g)) {
     const token = m[0]!.trim();
-    if (token.length >= MIN_SUBJECT_TOKEN_CHARS && !EMPTY_BRACKET_PAIR.test(token)) {
+    if (token.length >= MIN_SUBJECT_TOKEN_CHARS && hasVisibleName(token.slice(1, -1))) {
       out.push({ token, rank: 0 });
     }
   }

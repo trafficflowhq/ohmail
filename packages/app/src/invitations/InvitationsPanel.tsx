@@ -19,7 +19,7 @@ import {
 import { useFrame, useReport, useSelectionBar } from "../frame/commands.js";
 import type { CalendarPanelProps } from "../frame/contract.js";
 import { eventRefString } from "../frame/product.js";
-import { calendarComposing } from "../calendar/event-card-keys.js";
+import { calendarCommandBlocked } from "../calendar/event-card-keys.js";
 import { useLetterWay } from "../calendar/use-event-letters.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
@@ -159,8 +159,8 @@ function PanelOn({
 function keysOf(step: (by: number) => void, close: () => void) {
   return (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    /* While an IME is converting, its keys belong to the candidate list, not to the rows. */
-    if (calendarComposing(event.nativeEvent)) return;
+    /* While an IME is converting, its keys belong to the candidate list, not to the rows. A held Escape acts once. */
+    if (calendarCommandBlocked(event.key === "Escape" && event.repeat, event.nativeEvent)) return;
     /* The registry's rule, not exact letters: a capital from caps lock still walks, a shifted arrow belongs to no one. */
     const matches = (chord: string) => chordMatches(chord, event.nativeEvent);
     if (matches("j") || matches("ArrowDown")) step(1);

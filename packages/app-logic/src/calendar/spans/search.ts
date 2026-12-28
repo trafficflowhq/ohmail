@@ -87,6 +87,9 @@ function readAs(w: string, words: readonly string[]): string | null {
   if (wu.length < 4) return null;
   for (const t of words) {
     const tu = units(t);
+    // One insertion, omission, substitution or swap must leave a letter in common in the two
+    // opening pairs; four typed letters or more make this safe even for the shortest prefix.
+    if (wu[0] !== tu[0] && wu[0] !== tu[1] && wu[1] !== tu[0] && wu[1] !== tu[1]) continue;
     if (distance(wu, tu, 1) <= 1) return t;
     // A typed prefix near the word start: compare the prefix at n, n+1 and n−1 letters.
     for (const n of [wu.length, wu.length + 1, wu.length - 1]) {

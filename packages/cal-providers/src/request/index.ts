@@ -4,6 +4,7 @@
  * pinned connection (`guarded.ts`).
  */
 import type { ZoneSource } from "@ohmail/cal-core";
+import { listedRetryMs } from "@trafficflow/core/drain-policy";
 import { MAX_RETRY_AFTER_MS, MAX_VALIDATOR_CHARS } from "../limits.js";
 import type { Clock } from "../port.js";
 import type { ProviderRefusal } from "../refusals.js";
@@ -109,11 +110,6 @@ export { fixedHostRequest } from "./fixed-host.js";
 export { hopOf, originOf, type Hop } from "./shape.js";
 
 const SECONDS = /^(\d+)(?:\.(\d+))?$/;
-const WEEKDAY = /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)$/i;
-const HTTP_DATE = /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+GMT$/i;
-/** A bare asctime carries no zone but means UTC; the day is space-padded when under ten. */
-const ASCETIME =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
 
 /**
  * How long the answer asks to be left alone (Retry-After, in seconds or as a date), in milliseconds:
@@ -126,40 +122,12 @@ export function retryAfterMs(res: HttpResponse, clock: Clock, ceiling = MAX_RETR
   if (raw === null) return null;
   const text = raw.trim();
   const now = clock.now();
-  const list = listOfDelays(text, now);
+  const list = listedRetryMs(text, now, (field) => {
+    const seconds = SECONDS.exec(field);
+    return seconds === null ? null : fractionalSecondsMs(seconds[1]!, seconds[2] ?? "");
+  });
   const ms = list !== null ? list : Date.parse(text) - now;
   return Number.isNaN(ms) ? null : Math.min(Math.max(ms, 0), ceiling);
-}
-
-/**
- * Several delays asked for at once: comma-separated values, each seconds or a whole date, a bare
- * weekday field belonging to the date that follows it. Empty fields are set aside before pairing.
- * The longest wait is returned when every value reads, one complete delay included; `null` leaves
- * the whole line to the reading it had.
- */
-function listOfDelays(text: string, now: number): number | null {
-  const fields = text
-    .split(",")
-    .map((field) => field.trim())
-    .filter((field) => field !== "");
-  let longest: number | null = null;
-  for (let at = 0; at < fields.length; at++) {
-    let field = fields[at]!;
-    if (WEEKDAY.test(field) && at + 1 < fields.length) {
-      field = `${field}, ${fields[at + 1]!}`;
-      at++;
-    }
-    let ms: number;
-    const seconds = SECONDS.exec(field);
-    if (seconds !== null) ms = fractionalSecondsMs(seconds[1]!, seconds[2] ?? "");
-    else {
-      const parsed = httpDateMs(field, now);
-      if (parsed === null) return null;
-      ms = parsed;
-    }
-    if (longest === null || ms > longest) longest = ms;
-  }
-  return longest;
 }
 
 /**
@@ -171,19 +139,6 @@ function fractionalSecondsMs(whole: string, fraction: string): number {
   let ms = Number(whole) * 1000 + Number((fraction + "000").slice(0, 3));
   if (/[1-9]/.test(fraction.slice(3))) ms += 1;
   return ms;
-}
-
-/** One field as a whole HTTP date, in milliseconds from `now`, or null when the field is no date. */
-function httpDateMs(field: string, now: number): number | null {
-  if (HTTP_DATE.test(field)) {
-    const parsed = Date.parse(field);
-    return Number.isFinite(parsed) ? parsed - now : null;
-  }
-  if (ASCETIME.test(field)) {
-    const parsed = Date.parse(`${field} GMT`);
-    return Number.isFinite(parsed) ? parsed - now : null;
-  }
-  return null;
 }
 
 /** A body as text: UTF-8, a byte-order mark taken off. No other character set is honoured. */

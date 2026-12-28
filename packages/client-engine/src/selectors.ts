@@ -1342,11 +1342,13 @@ function participantsOfMembers(members: EngineMessage[]): EmailAddress[] {
   const seen = new Set<string>();
   const out: EmailAddress[] = [];
   for (const m of sorted) {
-    const key = senderKey(m.from.address);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(m.from);
-    if (out.length >= THREAD_PARTICIPANTS_MAX) break;
+    for (const author of m.authors?.length ? m.authors : [m.from]) {
+      const key = senderKey(author.address);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(author);
+      if (out.length >= THREAD_PARTICIPANTS_MAX) return out;
+    }
   }
   // A single distinct sender is not a conversation of people — the numeric badge says more than
   // one lone circle would, so leave that to the caller by answering "no participants".

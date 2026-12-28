@@ -79,7 +79,7 @@ function byDays(value: string): ByDay[] | null {
   const out: ByDay[] = [];
   const seen = new Set<string>();
   for (const part of members(value)) {
-    const m = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/.exec(part.toUpperCase());
+    const m = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/.exec(part);
     if (!m) return null;
     const ordinal = m[1] === undefined ? 0 : Number(m[1]);
     if (m[1] !== undefined && (ordinal === 0 || Math.abs(ordinal) > 53)) return null;
@@ -111,11 +111,11 @@ function until(value: string): Until | null {
 /** The rule a RRULE value holds, or `null` when it is not one this reader can follow exactly. */
 export function parseRRule(value: string): RRule | null {
   const parts = new Map<string, string>();
-  for (const segment of value.trim().split(";")) {
+  for (const segment of value.trim().toUpperCase().split(";")) {
     if (segment.trim() === "") continue;
     const eq = segment.indexOf("=");
     if (eq <= 0) return null;
-    const key = segment.slice(0, eq).trim().toUpperCase();
+    const key = segment.slice(0, eq).trim();
     if (!PART_NAMES.has(key)) return null;
     const text = segment.slice(eq + 1).trim();
     // A field written again is an echo only while it says the same thing; a different value stays unreadable.
@@ -128,7 +128,7 @@ export function parseRRule(value: string): RRule | null {
     return v;
   };
   // The word itself is the table's, not a piece of the text read.
-  const written = (take("FREQ") ?? "").toUpperCase();
+  const written = take("FREQ") ?? "";
   const freq = FREQUENCIES.find((f) => f === written);
   if (freq === undefined) return null;
   const whole = (key: string, fallback: number | null): number | null | undefined => {
@@ -146,10 +146,10 @@ export function parseRRule(value: string): RRule | null {
     return v === undefined ? NONE : numbers(key, v, min, max, signed);
   };
   const untilText = take("UNTIL");
-  const end = untilText === undefined ? null : until(untilText.toUpperCase());
+  const end = untilText === undefined ? null : until(untilText);
   const dayText = take("BYDAY");
   const days: readonly ByDay[] | null = dayText === undefined ? NONE : byDays(dayText);
-  const weekStartText = (take("WKST") ?? "MO").toUpperCase();
+  const weekStartText = take("WKST") ?? "MO";
   const weekStart = WEEKDAYS.find((d) => d === weekStartText);
   const lists = {
     bySecond: list("BYSECOND", 0, 60, false),
@@ -164,7 +164,7 @@ export function parseRRule(value: string): RRule | null {
   // RFC 7529's calendar scale: the Gregorian one, skipping nothing, is the rule as it stands.
   const scale = take("RSCALE");
   const skip = take("SKIP");
-  if ((scale !== undefined && scale.toUpperCase() !== "GREGORIAN") || (skip !== undefined && skip.toUpperCase() !== "OMIT")) return null;
+  if ((scale !== undefined && scale !== "GREGORIAN") || (skip !== undefined && skip !== "OMIT")) return null;
   if (parts.size > 0 || days === null || (untilText !== undefined && end === null) || weekStart === undefined) return null;
   // "The UNTIL or COUNT rule parts are OPTIONAL, but they MUST NOT occur in the same 'recur'": which of the two ends such a rule is nobody's to guess.
   if (count !== null && end !== null) return null;

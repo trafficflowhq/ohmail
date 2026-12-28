@@ -39,9 +39,14 @@ export function closeLayers(left: number): void {
   for (const it of opened.slice(left).reverse()) it.close();
 }
 
+/** True when something already took the key: a field cancelled it, or a composition ends with it. */
+export function overlayKeyTaken(event: KeyboardEvent): boolean {
+  return event.defaultPrevented || isComposingKey(event);
+}
+
 function outside(event: KeyboardEvent): void {
-  // Key code 229 is the input method's Escape: it ends a composition, not the layer.
-  if (event.key !== "Escape" || isComposingKey(event) || !opened.at(-1)?.box) return;
+  // A key a field already cancelled, or the input method's Escape (code 229), ends nothing here.
+  if (event.key !== "Escape" || overlayKeyTaken(event) || !opened.at(-1)?.box) return;
   const at = event.target instanceof Node ? event.target : null;
   // A fresh key inside a box reaches that box; a repeat of a held key never does.
   if (at && !event.repeat && opened.some((o) => o.box?.current?.contains(at))) return;

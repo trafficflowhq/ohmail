@@ -56,7 +56,12 @@ export function useFilterPosition(
   }, [capture, scroller, filtering, linked, landed, route]);
   useLayoutEffect(() => {
     const before = mark.current;
-    if (filtering || !before || before.route !== route) return;
+    if (filtering || !before) return;
+    if (before.route !== route) {
+      // Only a replay already under way is abandoned; before that the mark still owes its saved place.
+      if (before.hands !== undefined) mark.current = null;
+      return;
+    }
     // Reinstating the address is not a new request to land at the top of that card.
     landed.current = before.flight;
     // A fold since the mark stays folded: the live landing says the link is shut.

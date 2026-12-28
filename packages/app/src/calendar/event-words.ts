@@ -73,7 +73,11 @@ export function eventWhen(
   const from = clockTime(span.startMinute, locale);
   const finish = b && daySpanOf({ start: b, end: b }, zone, zones);
   if (finish && finish.first !== span.first && finish.startMinute !== null) {
-    return `${date}, ${from}–${endDate(finish.first)}, ${clockTime(finish.startMinute, locale)}`;
+    const crossDate = `–${endDate(finish.first)}, ${clockTime(finish.startMinute, locale)}`;
+    const tail = length
+      ? endClockSuffix({ start: a, end: b || a }, null, finish.startMinute, zone, zones, locale, crossDate)
+      : crossDate;
+    return `${date}, ${from}${tail}`;
   }
   if (!length || span.endMinute === null) return `${date}, ${from}`;
   const suffix = endClockSuffix(
@@ -98,9 +102,9 @@ function endClockSuffix(
   zone: string,
   zones: ZoneSource,
   locale: string,
+  suffix = `–${clockTime(endMinute, locale)}`,
 ): string {
   const folded = startMinute !== null && endMinute <= startMinute;
-  const suffix = `–${clockTime(endMinute, locale)}`;
   const between = boundariesOf(event, zone, zones);
   if (folded) {
     if (!between || between.last <= between.first) return "";

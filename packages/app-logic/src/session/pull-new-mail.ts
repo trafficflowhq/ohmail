@@ -119,9 +119,12 @@ function settleRow(
   remaining: Set<string>,
 ): void {
   const check = requested.get(row.id);
-  // A mailbox the user disconnected is gone, not failing.
+  // A mailbox the user disconnected is gone, not failing: its check, cached
+  // answer and arrival eligibility retire with it.
   if (row.status === "disabled") {
     failing.delete(row.id);
+    remaining.delete(row.id);
+    requested.delete(row.id);
     return;
   }
   // An existing outage stays visible until a successful scan. Only a new

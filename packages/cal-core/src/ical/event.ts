@@ -7,7 +7,7 @@ import { parseRRule, formatRRule, type RRule } from "../recur/rrule.js";
 import { MS_PER_SECOND, wallSeconds } from "../time/arith.js";
 import type { Duration } from "../time/duration.js";
 import type { EventTime, Instant, Wall } from "../time/types.js";
-import { componentsOf, propertyOf, withProperty, withPropertyAt, type Component, type Param, type Property } from "./component.js";
+import { componentsOf, propertiesOf, propertyOf, withProperty, withPropertyAt, type Component, type Param, type Property } from "./component.js";
 import { makeParam, paramOf, sameName } from "./lines.js";
 import { escapeText, formatDuration, formatInstant, mailAddressOf, parseDateTime, parseDuration, parsePeriod, splitTextList, timeOf, timeProperty, timesOf, unescapeText } from "./values.js";
 
@@ -113,8 +113,8 @@ const SEQUENCE_MAX = 2 ** 31 - 1;
 
 const text = (p: Property | null): string | null => (p === null ? null : unescapeText(p.value));
 const word = (p: Property | null): string | null => (p === null ? null : p.value.trim().toUpperCase());
-const moment = (p: Property | null): Instant | null => {
-  const t = p === null ? null : timeOf(p);
+const moment = (p: Property): Instant | null => {
+  const t = timeOf(p);
   return t !== null && t.kind === "instant" ? t : null;
 };
 const upper = (p: Property, name: string): string | null => {
@@ -166,16 +166,25 @@ function attendeeOf(p: Property): Attendee {
   };
 }
 
+/** A broken line before the real one must not blind the reader: first line that reads wins. */
+function firstReadable<T>(lines: readonly Property[], read: (p: Property) => T | null): T | null {
+  for (const p of lines) {
+    const t = read(p);
+    if (t !== null) return t;
+  }
+  return null;
+}
+
 function alarmOf(c: Component): Alarm {
-  const p = propertyOf(c, "TRIGGER");
-  let trigger: Alarm["trigger"] = null;
-  if (p !== null) {
+  // An empty or unreadable trigger line before a real one must not blind the reminder: first that reads wins.
+  const trigger = firstReadable<Alarm["trigger"]>(propertiesOf(c, "TRIGGER"), (p) => {
     const at = timeOf(p);
     const duration = parseDuration(p.value);
     const related = upper(p, "RELATED") ?? "";
-    if (duration !== null) trigger = { kind: "relative", duration, to: related === "END" ? "END" : "START" };
-    else if (at !== null && at.kind === "instant") trigger = { kind: "absolute", at };
-  }
+    if (duration !== null) return { kind: "relative", duration, to: related === "END" ? "END" : "START" };
+    if (at !== null && at.kind === "instant") return { kind: "absolute", at };
+    return null;
+  });
   return { action: word(propertyOf(c, "ACTION")), trigger, component: c };
 }
 
@@ -226,13 +235,7 @@ export function eventOf(component: Component): CalEvent {
   const all = (name: string): readonly Property[] => lines.get(name) ?? NO_LINES;
   const prop = (name: string): Property | null => lines.get(name)?.[0] ?? null;
   // A broken line before the real one must not blind the reader: first line that reads wins.
-  const firstRead = <T>(name: string, read: (p: Property) => T | null): T | null => {
-    for (const p of all(name)) {
-      const t = read(p);
-      if (t !== null) return t;
-    }
-    return null;
-  };
+  const firstRead = <T>(name: string, read: (p: Property) => T | null): T | null => firstReadable(all(name), read);
   // A caption repeated by the writer may hold blanks first; the view shows the first with a word.
   const displayText = (name: string): string | null =>
     firstRead(name, (p) => {
@@ -253,9 +256,9 @@ export function eventOf(component: Component): CalEvent {
     recurrenceId: recurrence === null ? null : timeOf(recurrence),
     thisAndFuture: recurrence !== null && upper(recurrence, "RANGE") === "THISANDFUTURE",
     sequence: Number.isInteger(sequenceNumber) && sequenceNumber <= SEQUENCE_MAX ? sequenceNumber : null,
-    dtstamp: moment(prop("DTSTAMP")),
-    created: moment(prop("CREATED")),
-    lastModified: moment(prop("LAST-MODIFIED")),
+    dtstamp: firstRead("DTSTAMP", moment),
+    created: firstRead("CREATED", moment),
+    lastModified: firstRead("LAST-MODIFIED", moment),
     start: time("DTSTART"),
     end: time("DTEND"),
     duration: firstRead("DURATION", (p) => parseDuration(p.value)),

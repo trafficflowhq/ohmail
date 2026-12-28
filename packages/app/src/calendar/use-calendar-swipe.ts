@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
 
 /** Date surfaces take a horizontal swipe while leaving vertical scrolling to their sheet. */
 export function useCalendarSwipe(step?: (direction: -1 | 1) => void, fold?: (folded: boolean) => void) {
@@ -11,16 +11,37 @@ export function useCalendarSwipe(step?: (direction: -1 | 1) => void, fold?: (fol
     start.current = null;
     return began;
   };
+  /** A second finger means a pinch, not a swipe: drop the tracked start of this gesture. */
+  const cancelSecondTouch = useCallback((event: { pointerType: string; isPrimary: boolean }) => {
+    if (event.pointerType !== "touch" || event.isPrimary) return false;
+    start.current = null;
+    return true;
+  }, []);
+  const guard = useRef<{ doc: Document; listener: (event: Event) => void } | null>(null);
+  const enabled = Boolean(step);
+  useEffect(() => {
+    if (!enabled) return;
+    // A pinch may straddle the grid and a sibling button, so the whole document watches for it.
+    return () => {
+      if (guard.current) guard.current.doc.removeEventListener("pointerdown", guard.current.listener, true);
+      guard.current = null;
+      start.current = null;
+    };
+  }, [enabled]);
   if (!step) return undefined;
   return {
     "data-calendar-swipe": "",
     onPointerDown(event: PointerEvent<HTMLElement>) {
       consumed.current = false;
-      if (event.pointerType === "touch" && !event.isPrimary) {
-        // A second finger joins: the gesture is a pinch, not a swipe.
-        start.current = null;
-        return;
+      if (!guard.current && event.target instanceof Element) {
+        const listener = (native: Event) => {
+          // The document hands a plain Event; a real pointerdown always carries the two fields we read.
+          cancelSecondTouch(native as Event & { pointerType: string; isPrimary: boolean });
+        };
+        guard.current = { doc: event.target.ownerDocument, listener };
+        guard.current.doc.addEventListener("pointerdown", listener, true);
       }
+      if (cancelSecondTouch(event)) return;
       if (event.pointerType !== "touch" || !event.isPrimary) return;
       start.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     },

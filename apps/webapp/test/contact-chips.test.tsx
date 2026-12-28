@@ -269,7 +269,7 @@ describe("the contact popover", () => {
     await click(itemByText("Rule on a subject"));
     const dialog = screen.getByRole("dialog", { name: "Rule on a subject" });
     expect(within(dialog).getByRole("textbox", { name: "Subject has" })).toBeTruthy();
-    expect(within(dialog).getByText(/^Goes to · \d+ of \d+ match$/)).toBeTruthy();
+    expect(within(dialog).getByText(/^Goes to · \d+ of \d+ match(es)?$/)).toBeTruthy();
     await click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(newRules()).toEqual([]);
   });

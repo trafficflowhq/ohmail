@@ -198,7 +198,7 @@ export function folderRowCommands({
   rail: Text;
   writable?: FolderCommands;
   mayEdit: (id: string) => boolean;
-  openMenu: (key: string, at: FolderMenu["at"], fromShelf?: true) => void;
+  openMenu: (key: string, at: FolderMenu["at"], fromShelf?: true, opener?: HTMLElement) => void;
 }) {
   return (folder: FolderEntity, fromShelf?: true) => {
     const busy = folder.op !== undefined && folder.op.error === undefined;
@@ -221,7 +221,7 @@ export function folderRowCommands({
             expanded={menu?.key === key && menu.fromShelf === fromShelf}
             onPress={({ currentTarget }) => {
               const { right, bottom } = cssRect(currentTarget);
-              openMenu(key, { x: right, y: bottom }, fromShelf);
+              openMenu(key, { x: right, y: bottom }, fromShelf, currentTarget);
             }}
           />
         ) : undefined,
