@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 
 /** The verb a swipe lands on. */
@@ -54,6 +55,33 @@ interface Swiping {
   style: CSSProperties | undefined;
 }
 
+type Tray = NonNullable<RowSwipe["tray"]>;
+
+/** One choice of the tray. A description that only repeats the word is not a description, so it is left out. */
+function TrayChoice({ tray, choice }: { tray: Tray; choice: Tray["choices"][number] }) {
+  const { attrs: said, words } = useDescriptionWords(
+    choice.description !== choice.label ? choice.description : undefined,
+  );
+  return (
+    <button
+      type="button"
+      className="oh-row-tray-button"
+      data-suggested={choice.suggested ? "" : undefined}
+      disabled={!tray.open}
+      onClick={(event) => {
+        const row = event.currentTarget.closest("[data-swipe-slot]")?.querySelector<HTMLElement>("[data-id]");
+        tray.close();
+        if (row) choice.press(row);
+      }}
+      {...said}
+    >
+      <Icon name={choice.icon} size={20} />
+      {choice.label}
+      {words}
+    </button>
+  );
+}
+
 /** What a pulled row draws: its place while it is pulled, and the verb behind it. */
 export function rowSwipe(swipe: RowSwipe | undefined): Swiping {
   const dx = swipe?.pulled ?? 0;
@@ -65,24 +93,7 @@ export function rowSwipe(swipe: RowSwipe | undefined): Swiping {
       back: (
         <div className="oh-row-tray" role="group" aria-label={tray.label} data-swipe-tray="">
           {tray.choices.map((choice) => (
-            <button
-              type="button"
-              className="oh-row-tray-button"
-              data-suggested={choice.suggested ? "" : undefined}
-              aria-description={choice.description}
-              key={choice.label}
-              disabled={!tray.open}
-              onClick={(event) => {
-                const row = event.currentTarget
-                  .closest("[data-swipe-slot]")
-                  ?.querySelector<HTMLElement>("[data-id]");
-                tray.close();
-                if (row) choice.press(row);
-              }}
-            >
-              <Icon name={choice.icon} size={20} />
-              {choice.label}
-            </button>
+            <TrayChoice key={choice.label} tray={tray} choice={choice} />
           ))}
         </div>
       ),

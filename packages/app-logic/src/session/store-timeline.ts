@@ -15,6 +15,7 @@ import {
   type TimelineSegment,
 } from "@ohmail/client-engine";
 import { useSessionReask } from "./session-reask.js";
+import { readerZone } from "../reader/head-model.js";
 
 export type TimelineState = StoreTimelineState;
 
@@ -45,10 +46,11 @@ export function useStoreTimeline(
   mirrorRows: readonly EngineMessage[],
 ): StoreTimelineView {
   const walker = useMemo(() => new StoreTimelineWalker(engine), [engine]);
+  const zone = readerZone(); // travel: a new zone retires the visit and re-reads the timeline
   useEffect(() => {
     walker.start();
     return () => walker.stop();
-  }, [walker]);
+  }, [walker, zone]);
   const rev = useSyncExternalStore(walker.subscribe, walker.revision, walker.revision);
   const raw = walker.state();
   /* A 401 is the session's answer: loading while the renewal is out, asked again once it lands. */

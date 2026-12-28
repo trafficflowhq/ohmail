@@ -33,6 +33,7 @@ export interface FileTileProps {
 /** A file on a message, a draft or a waiting sender's letter. */
 export function FileTile({ kind, name, wrapName, size, look, main, save, off, onMenu }: FileTileProps) {
   const sizeId = useId();
+  const describedBy = size ? sizeId : undefined;
   /* The tile and the arrow are the very same press under the very same name: one action, one Tab stop. */
   const samePress =
     main !== undefined &&
@@ -61,7 +62,7 @@ export function FileTile({ kind, name, wrapName, size, look, main, save, off, on
           type="button"
           className="oh-control oh-file-main"
           aria-label={main.label}
-          aria-describedby={size ? sizeId : undefined}
+          aria-describedby={describedBy}
           aria-busy={main.busy || (samePress && save?.busy) || undefined}
           onMouseDown={main.onMouseDown}
           onClick={main.onPress}
@@ -79,6 +80,7 @@ export function FileTile({ kind, name, wrapName, size, look, main, save, off, on
             icon="download"
             label={save.label}
             busy={save.busy}
+            describedBy={describedBy}
             stop={samePress ? false : undefined}
             onPress={save.onPress}
           />

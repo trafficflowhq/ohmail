@@ -15,7 +15,7 @@ import { useMovingRows } from "../../place-list/use-moving-rows.js";
 import { useText, type Text } from "../../text/index.js";
 import { type useScreener, useScreenerBeside } from "../contract.js";
 import { PlaceMenu } from "../sender/PlaceMenu.js";
-import { participantsOf, peopleOf } from "../sender/Sentence.js";
+import { participantsOf, peopleOf, whoOf } from "../sender/Sentence.js";
 
 type SenderSlot = { index: number; at: number; of: number };
 
@@ -117,7 +117,7 @@ export function SenderRow({
   const newest = sender.held[sender.held.length - 1];
   const swipe = useScreenedRow(sender, selection?.active ? undefined : place?.choices, newest?.id, contact);
   const name = sender.from.name?.trim();
-  const who = participantsOf(sender) ?? (name || sender.from.address);
+  const who = participantsOf(sender) ?? whoOf(sender);
   const subject = newest?.subject ?? "";
   const unread = !decided && sender.held.some((h) => h.unread === true);
   const pick = selection?.rowProps(sender.id);
@@ -128,7 +128,7 @@ export function SenderRow({
       messageId={newest?.id}
       {...pick}
       who={who}
-      address={name && !sender.conversation ? sender.from.address : undefined}
+      address={name && !sender.conversation ? displayAddress(sender.from.address) : undefined}
       keepAddressDomain={
         Boolean(place || !name) && (plan.device !== "phone" || sender.segment !== "screened_out")
       }

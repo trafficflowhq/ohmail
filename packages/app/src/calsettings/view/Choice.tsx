@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import { Field, Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import { SettingLine } from "@ohmail/ui/mail";
+import { zoneForCity } from "../../calendar/zone-names.js";
 
 export interface ChoiceItem {
   readonly key: string;
@@ -39,6 +40,7 @@ function AvailableChoice({ label, value, items, onPick, find }: AvailableChoiceP
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState("");
   const typed = words.trim().toLowerCase();
+  const resolvedZone = find && typed !== "" ? zoneForCity(typed) : undefined;
   const shown = find
     ? items
         // Match the key too: a zone pasted from a calendar file uses its identifier, not the shown label.
@@ -46,7 +48,8 @@ function AvailableChoice({ label, value, items, onPick, find }: AvailableChoiceP
           (item) =>
             typed === "" ||
             item.label.toLowerCase().includes(typed) ||
-            item.key.toLowerCase().includes(typed),
+            item.key.toLowerCase().includes(typed) ||
+            item.key === resolvedZone,
         )
         .slice(0, find.most)
     : items;

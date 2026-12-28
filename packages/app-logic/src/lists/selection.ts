@@ -90,6 +90,7 @@ export function useListSelection<Member extends { readonly id: string }>(
   useLayoutEffect(() => {
     const previous = before.current;
     before.current = rows;
+    const previousAnchor = anchor.current;
     if (anchor.current !== null && !indices.has(anchor.current)) anchor.current = null;
     if (live.size === picked.size) return;
     const gone = new Map<string, Member>();
@@ -102,7 +103,10 @@ export function useListSelection<Member extends { readonly id: string }>(
     const kept = [...picked].map((id) => {
       if (live.has(id)) return id;
       const was = gone.get(id);
-      return was && successor?.(was, rows);
+      const heir = was && successor?.(was, rows);
+      /* The range keeps its start where the picked row's replacement stands. */
+      if (id === previousAnchor && heir !== undefined && indices.has(heir)) anchor.current = heir;
+      return heir;
     });
     setPicked(new Set(kept.filter((id) => id !== undefined)));
   }, [rows, indices, picked, live, successor]);

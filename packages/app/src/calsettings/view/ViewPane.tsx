@@ -12,7 +12,12 @@ import { NONE } from "../../host/index.js";
 import type { PaneBodyProps, PaneSummary } from "../../settings/contract.js";
 import { useLocale, useText, useTimeZone } from "../../text/index.js";
 import { useCalendarMirror, useSetupPort } from "../../calsetup/index.js";
-import { CALENDAR_OPEN_VIEWS, useCalendarDevice, type CalendarDeviceSettings } from "../device.js";
+import {
+  CALENDAR_OPEN_VIEWS,
+  reportingDevice,
+  useCalendarDevice,
+  type CalendarDeviceSettings,
+} from "../device.js";
 import { hoursInView } from "../hours.js";
 import { useCalendarSettings } from "../settings-read.js";
 import { Choice, type ChoiceItem } from "./Choice.js";
@@ -59,19 +64,8 @@ export function ViewPane(_: PaneBodyProps) {
   }, [notSavedNow]);
   const mirror = useCalendarMirror();
   const given = useSetupPort();
-  const source = useCalendarDevice();
   // The phone returns false when storage refuses; say so rather than let the switch fall silent.
-  const device =
-    source === null
-      ? null
-      : {
-          ...source,
-          change(patch: Partial<CalendarDeviceSettings>) {
-            const done = source.change(patch);
-            if (done === false) report(t("notSaved"));
-            return done;
-          },
-        };
+  const device = reportingDevice(useCalendarDevice(), () => report(t("notSaved")));
   const { said, save } = useCalendarSettings(mirror?.port ?? null, given === NONE ? "none" : given);
   if (mirror === null) {
     return (

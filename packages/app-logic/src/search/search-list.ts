@@ -64,11 +64,9 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     t,
   });
   const asked = JSON.stringify([trimmed, sort, pressed, narrowing]);
-  const idAt = (i: number) => {
-    const x = hitAt(i);
-    return x === null || x === "gone" ? null : x.message.id;
-  };
-  const cursor = useSearchCursor(asked, length, idAt, input.openId, input.resumeId);
+  const idAt = (i: number) => idOf(hitAt, i);
+  const openRow = rows.openRowId ?? input.openId;
+  const cursor = useSearchCursor(asked, length, idAt, openRow, input.resumeId, rows.openRowIndex);
   const settled = pastHidden(cursor, hitAt, length);
   const walked = length - rows.offset;
   const { win, want } = useStoreWindow(walker, storeReady, walked, rev, scrollerRef, rows.offset);
@@ -145,6 +143,12 @@ export function useSearchList(input: SearchListInput): SearchListModel {
       if ((trimmed || isNarrowed) && store.available) store.retry();
     },
   };
+}
+
+/** The message id a rendered slot stands for, null when the slot holds no hit. */
+function idOf(hitAt: Slots["hitAt"], i: number): string | null {
+  const x = hitAt(i);
+  return x === null || x === "gone" ? null : x.message.id;
 }
 
 /** Keep linked tag filters available to restore while they are suspended. */
@@ -364,8 +368,8 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
   useSearchKeys({
     t,
     searchBy: input.searchBy,
-    /* Escape clears the field as it stands, an operator still being typed too. */
-    text: query.trim(),
+    /* Escape sees the field as it stands, spaces and operators too: spaces alone are cleared, not exited. */
+    text: query,
     onQuery,
     onExit,
     straightBack: input.straightBack === true,

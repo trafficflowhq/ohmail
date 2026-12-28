@@ -124,7 +124,9 @@ function countSlots(
 ) {
   let removed = 0;
   let confirmed = 0;
-  let openShown = false;
+  // The row that stands for the open letter, so the cursor can start on it without a second scan.
+  let openRowId: string | null = null;
+  let openRowIndex = -1;
   let hasOwed = false;
   const ranks: number[] = [];
   for (let i = 0; i < walked; i++) {
@@ -135,11 +137,16 @@ function countSlots(
       confirmed++;
       // Past the first gap, a match keeps its own spoken place; the gaps are not counted.
       if (finished && removed > 0) ranks[i] = confirmed;
-      if (hit.message.id === openId || (openKey !== null && searchConversationKeyOf(hit.message) === openKey))
-        openShown = true;
+      if (
+        hit.message.id === openId ||
+        (openKey !== null && openRowId === null && searchConversationKeyOf(hit.message) === openKey)
+      ) {
+        openRowId = hit.message.id;
+        openRowIndex = i;
+      }
     }
   }
-  return { removed, confirmed, openShown, hasOwed, ranks };
+  return { removed, confirmed, openRowId, openRowIndex, hasOwed, ranks };
 }
 
 /**
@@ -204,13 +211,13 @@ export function useResultSlots(
   const walked = ready === null ? paint.shown.length : storeLength;
   const conv = openResult && openResult.id === openId ? searchConversationKeyOf(openResult) : null;
   const finished = ready !== null && walker.atEnd();
-  const { removed, confirmed, openShown, hasOwed, ranks } = countSlots(slots, walked, openId, conv, finished);
+  const counted = countSlots(slots, walked, openId, conv, finished);
+  const { removed, confirmed, openRowId, openRowIndex, hasOwed, ranks } = counted;
   const liveOpen =
-    ready !== null && narrowing.unread && !openShown && openResult && openResult.id === openId
+    ready !== null && narrowing.unread && openRowId === null && openResult && openResult.id === openId
       ? engine.storePageRow(openResult)
       : null;
-  const kept = liveOpen === null ? null : present(liveOpen);
-  const retained = retainedHit(kept, pressed, narrowing, result);
+  const retained = retainedHit(liveOpen === null ? null : present(liveOpen), pressed, narrowing, result);
   const asked = store.askedText.current;
   const currentAnswer = asked?.text === text && asked.filters === storeFilters;
   const deviceOnly =
@@ -221,11 +228,11 @@ export function useResultSlots(
   // A device miss or the first archive page alone cannot rule out a letter elsewhere in the archive.
   let openMatches: boolean | undefined;
   if (ready === null) {
-    if (deviceOnly && !result?.indexing) openMatches = openShown;
+    if (deviceOnly && !result?.indexing) openMatches = openRowId !== null;
   } else if (currentAnswer) {
     const retainedMatches =
       retained !== null && (text === "" || result?.items.some((hit) => hit.message.id === openId));
-    if (openShown || retainedMatches) openMatches = true;
+    if (openRowId !== null || retainedMatches) openMatches = true;
     else if (walker.atEnd() && !hasOwed && !result?.indexing) openMatches = false;
   }
   const offset = retained === null ? 0 : 1;
@@ -276,6 +283,8 @@ export function useResultSlots(
     },
     offset,
     openKey: conv,
+    openRowId,
+    openRowIndex,
     openMatches,
     /* The spoken places count the matches only, so the list's size is the matches plus any kept opening row. */
     spokenSize: spoken ? confirmed + offset : undefined,

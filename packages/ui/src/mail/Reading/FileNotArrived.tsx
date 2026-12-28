@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Button, mailContextTrigger, type Point } from "../../base/index.js";
 import "./file-not-arrived.css";
 import "./file-tile.css";
-import { WarnRow } from "./WarnRow.js";
+import { keepTheKeys, WarnRow } from "./WarnRow.js";
 
 interface Tile {
   /** What it is, as a few letters: "PDF", "MOV". */
@@ -82,6 +82,7 @@ export function FileNotArrived(props: FileNotArrivedProps) {
             }
             busy={props.way.busy}
             onPress={props.way.onPress}
+            ref={keepTheKeys}
           >
             {props.way.label}
           </Button>

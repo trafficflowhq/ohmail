@@ -122,7 +122,11 @@ export function useWholeFind<Row extends { readonly id: string }>(
     setWalk({ asked, ...IDLE });
     if (asked === "") return undefined;
     const timer = setTimeout(() => go(n, asked, null, []), SETTLE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      /* Leaving retires the request too: both checks in step then drop an answer already in flight. */
+      question.current += 1;
+    };
   }, [asked, list, go]);
 
   const more = useCallback(() => {

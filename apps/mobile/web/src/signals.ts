@@ -7,7 +7,7 @@
 import type { BackSignal, HostAddress, FoldReading, KeyboardReading, LinkIn, LinkedDraft, SafeInsets, Signal, WakeSignal } from "@ohmail/app/host";
 import { takeCall } from "@ohmail/app-logic/session/call-link";
 import { enableExternalLinks, externalTargetOf } from "@ohmail/app-logic/session/open-external";
-import { closeTopOverlay } from "@ohmail/ui/base";
+import { closeTopOverlay, openLayers } from "@ohmail/ui/base";
 import { parseMailto, type MailNotice, type NOTICE_COUNT_MAX, type NoticePermission } from "./engine-package";
 import type * as Wire from "../../src/shell/bridge-kinds";
 import type { ShellConfig } from "../../src/shell/bridge-kinds";
@@ -130,7 +130,7 @@ export function phoneSignals(bridge: Bridge, facts: ShellConfig["facts"], unsent
           const askForDraft = () => address?.heldBefore("", () => finish(), { signal: control.signal, keep }) === true;
 
           async function finish(checkForDraft = false): Promise<boolean> {
-            if (!await prepare() || !current()) {
+            if (!await prepare() || !current() || (checkForDraft && openLayers() > 0)) {
               keep();
               return false;
             }

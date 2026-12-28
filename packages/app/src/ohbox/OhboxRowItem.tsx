@@ -224,7 +224,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
           unread: unread ? t("row.unread") : t("row.read"),
           marks: marksWords,
           file,
-          identity: [senderCheck?.title, delivery].filter(Boolean).join(" · "),
+          identity: [senderCheck?.title, delivery, tag?.name].filter(Boolean).join(" · "),
         }),
         selected: picked ?? open,
         place,

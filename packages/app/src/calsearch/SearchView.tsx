@@ -7,6 +7,7 @@
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { eventRowLabel, useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { calendarComposing } from "../calendar/event-card-keys.js";
+import { spokenState } from "../calendar/chip-label.js";
 import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
@@ -334,7 +335,6 @@ function useSearchCursor(
   const openDate = (day: DayId) => acts.view("day", day);
   /* The event under the cursor: what Enter opens, and what the live words name. */
   const active = found.hits[at - firstHit];
-
   /* Set only by the arrows that move the cursor, so nothing else scrolls the list. */
   const pendingReveal = useRef(false);
   useLayoutEffect(() => {
@@ -344,7 +344,6 @@ function useSearchCursor(
     const row = list?.querySelector<HTMLElement>("[data-cursor]");
     if (list && row) revealInScroller(list, row);
   }, [at, listRef]);
-
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     // While an input method composes, its arrows belong to it, not to the cursor.
     if (calendarComposing(e.nativeEvent)) return;
@@ -368,7 +367,8 @@ function useSearchCursor(
     setNavigated(false);
     setCursor(0);
   };
-  const say = walkedWords(navigated, at, found.hits.length, found.date, active, locale, thisYear);
+  const calendar = useText("calendar");
+  const say = walkedWords(navigated, at, found.hits.length, found.date, active, locale, thisYear, calendar);
   const field = { onBlur: () => setNavigated(false), onKeyDown: keys };
   return { at, listRef, preview, listing, openDate, firstHit, field, reset, say, active, navigated };
 }
@@ -382,6 +382,7 @@ function walkedWords(
   active: SearchHit<ViewEvent> | undefined,
   locale: string,
   thisYear: string,
+  calendar: Parameters<typeof spokenState>[2],
 ): string {
   if (!walking) return "";
   if (date && at === 0) return dayShort(date, locale, thisYear);
@@ -390,6 +391,7 @@ function walkedWords(
     dayShort(active.day, locale, thisYear),
     active.startMinute === null ? null : clockTime(active.startMinute, locale),
     active.item.title,
+    active.item.state === "off" ? spokenState("off", "letter" in active.item, calendar) : null,
   ]
     .filter((word): word is string => word !== null)
     .join(" ");

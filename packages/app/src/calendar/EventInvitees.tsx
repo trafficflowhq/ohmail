@@ -100,14 +100,19 @@ export function EventInvitees({
   /* A room or a resource is booked, not invited: listed apart, and out of the guests' counts. */
   const rooms = guests.filter(({ resource }) => resource === true);
   const roomRows = rooms.map((person) => ({ person, answer: sent.get(keyOf(person.address)) }));
-  const guestRows = guests
-    .filter(({ resource }) => resource !== true)
-    .map((person) => ({
-      person,
-      answer: sent.get(keyOf(person.address)),
-      organizer: false,
-      optional: person.role === "optional",
-    }));
+  /* One guest per address key: two spellings of one address are one seat. */
+  const seats = new Map<string | number, CalendarInvitee>();
+  guests.forEach((person, index) => {
+    if (person.resource === true) return;
+    const key = keyOf(person.address);
+    seats.set(key ?? index, person);
+  });
+  const guestRows = [...seats.values()].map((person) => ({
+    person,
+    answer: sent.get(keyOf(person.address)),
+    organizer: false,
+    optional: person.role === "optional",
+  }));
   const compactCounts = GROUPS.flatMap((group) => {
     const count = guestRows.filter(({ answer }) => answer === group).length;
     return count ? [`${count} ${t("edit.guestAnswer", { answer: group })}`] : [];

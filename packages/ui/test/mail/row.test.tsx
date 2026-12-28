@@ -323,7 +323,7 @@ describe("Row", () => {
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ");
-    expect(said.replace(/\s+/g, " ").trim()).toBe("1 full · lichtgrat.example");
+    expect(said.replace(/\s+/g, " ").trim()).toBe("2 1 full · lichtgrat.example");
     expect(entry.hasAttribute("aria-current")).toBe(false);
   });
 

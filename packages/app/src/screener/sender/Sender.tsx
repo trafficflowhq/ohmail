@@ -20,11 +20,26 @@ import { KeptPanel } from "./Kept.js";
 import { useNewestFirst } from "./newest.js";
 import { Panel } from "./Panel.js";
 import { PlaceMenu } from "./PlaceMenu.js";
-import { DecisionLines, Sentence, whoOf } from "./Sentence.js";
+import { DecisionLines, participantsOf, Sentence, whoOf } from "./Sentence.js";
 
 export interface SenderWindow {
   key: string;
   from: number;
+}
+
+/* The card stands at the name that was pressed: the address under the sentence, or a letter's sender. */
+function useCardAnchor(
+  cardFrom: RefObject<Element | null>,
+  cardAt: RefObject<Element | null>,
+): RefObject<Element | null> {
+  return useMemo(
+    () => ({
+      get current() {
+        return cardFrom.current ?? cardAt.current;
+      },
+    }),
+    [cardFrom, cardAt],
+  );
 }
 
 function useSenderWindow(view: ScreenerView, phoneWindow: RefObject<SenderWindow | null> | undefined) {
@@ -68,19 +83,12 @@ export function Sender({
   const slotAt = useRef<HTMLButtonElement | null>(null);
   const cardAt = useRef<HTMLButtonElement | null>(null);
   const scopeAt = useRef<HTMLButtonElement | null>(null);
-  /* The card stands at the name that was pressed: the address under the sentence, or a letter's sender. */
   const cardFrom = useRef<Element | null>(null);
-  const cardAnchor = useMemo(
-    (): RefObject<Element | null> => ({
-      get current() {
-        return cardFrom.current ?? cardAt.current;
-      },
-    }),
-    [],
-  );
+  const cardAnchor = useCardAnchor(cardFrom, cardAt);
   const { open, entered, held, scroller, ready, from, busy, shown } = useSenderWindow(view, phoneWindow);
   if (open === null) return null;
   const sender = viewSender(open);
+  const label = participantsOf(sender) ?? whoOf(sender);
   const account = model.accountScope ?? null;
   const decided = view.decided.some((d) => d.sender.id === sender.id);
   const waiting = view.segment === "waiting";
@@ -95,7 +103,7 @@ export function Sender({
   return (
     <Sheet
       kind="reading"
-      label={whoOf(sender)}
+      label={label}
       back={{ word: t("title"), onPress: view.close }}
       scroller={scroller}
       manualScrollAnchor
@@ -120,7 +128,7 @@ export function Sender({
       head={waiting ? <DecisionLines sender={sender} /> : undefined}
       foot={waiting ? <Panel view={view} /> : <KeptPanel view={view} />}
     >
-      <div className="sc-held-letters" role="feed" aria-label={whoOf(sender)} aria-busy={busy}>
+      <div className="sc-held-letters" role="feed" aria-label={label} aria-busy={busy}>
         {shown.map((letter, index) => (
           <HeldLetter
             key={letter.id}

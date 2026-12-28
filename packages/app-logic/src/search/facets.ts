@@ -18,6 +18,7 @@ import { displayNameKey } from "../text/label-key.js";
 import type { Translator } from "../text/translator.js";
 import type { DevicePaint } from "./local-pass.js";
 import { folderKeyOf, folderPicks, useSearchPlaceInventory } from "./place-inventory.js";
+import { apartSenderLabels, relabeledSenders } from "./sender-labels.js";
 import type { StorePass } from "./store-pass.js";
 import type { SearchFacetGroup, SearchFacetItem, SearchFacetPick, SearchListInput } from "./types.js";
 
@@ -207,23 +208,14 @@ export function facetGroupsOf(
       // A name of only invisible break controls reads as nothing on screen; the address wears the row then.
       const key = displayNameKey(name ?? "");
       const label = key ? (name ?? "") : displayAddress(raw);
-      return { raw, label, key: key || displayNameKey(displayAddress(raw)), keys };
+      return { raw, label, keys };
     });
-    // Precomposed and decomposed spellings of one accented name look alike; one NFC key counts and reserves both.
-    const shared = new Map<string, number>();
-    for (const { key } of named) {
-      shared.set(key, (shared.get(key) ?? 0) + 1);
-    }
-    // A name that equals another sender's displayed address would label that sender's own row twice;
-    // the addresses on offer are reserved once here, and such a row wears its own address instead.
-    const reserved = new Set(named.map((one) => displayNameKey(displayAddress(one.raw))));
+    // One display name over different addresses, or one that reads as another's address: each wears its address.
+    const worn = apartSenderLabels(named);
     groups.push({
       group: "from",
       items: named
-        .map(({ key, ...one }) => ({
-          ...one,
-          label: (shared.get(key) ?? 0) > 1 || reserved.has(key) ? displayAddress(one.raw) : one.label,
-        }))
+        .map(({ raw, label, keys }) => ({ raw, keys, label: worn.get(raw) ?? label }))
         .sort((a, b) => b.keys.size - a.keys.size)
         .slice(0, 5)
         .map(({ raw, label, keys }) => item({ group: "from", key: label, raw }, label, keys.size)),
@@ -260,7 +252,11 @@ export function withPressed(groups: SearchFacetGroup[], pressed: Pressed): Searc
         ? undefined
         : items.find((other) => other.pick.group === "folder" && displayNameKey(other.pick.key) === name);
     const whole = twin && f.raw !== undefined ? f.raw : f.label;
-    const it: SearchFacetItem = { pick: filterPick(f, whole), label: whole, count: null, pressed: true };
+    // A restored sender joins the chips already on the list: a name it shares with one puts both on their addresses.
+    const joined = f.group === "from" && f.raw !== undefined ? relabeledSenders(items, f.raw, f.label) : null;
+    if (joined) items = joined.items;
+    const worn = joined ? joined.label : whole;
+    const it: SearchFacetItem = { pick: filterPick(f, worn), label: worn, count: null, pressed: true };
     if (twin && twin.pick.group === "folder") {
       const { raw, ...rest } = twin.pick;
       if (raw !== null) {
