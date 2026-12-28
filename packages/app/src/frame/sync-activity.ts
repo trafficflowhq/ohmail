@@ -11,6 +11,7 @@ import {
   type MailboxFacts,
 } from "@ohmail/app-logic/mail-state";
 import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
+import { wakeDelay } from "@ohmail/app-logic/session/shared-wake";
 import { SYNC_FAILURE_STREAK, syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 import { cssRect, type Point } from "@ohmail/ui/base";
 import { NONE, type HostContract } from "../host/index.js";
@@ -59,21 +60,22 @@ export function useActivitySnapshot(
     setSnapshot(null);
     if (!open || mailboxes === NONE) return;
     let closed = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let waiting: Document | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let due: (() => boolean) | null = null;
+    const doc = trigger.current?.ownerDocument;
+    const win = doc?.defaultView;
     const wake = () => {
-      const doc = waiting;
-      waiting = null;
-      doc?.removeEventListener("visibilitychange", wake);
-      if (!closed) void read();
+      if (closed || !due || !due()) return;
+      void read();
     };
     async function read() {
+      clearTimeout(timer);
+      timer = undefined;
+      due = null;
       if (closed || mailboxes === NONE || !syncMayRead(engine)) return;
-      const doc = trigger.current?.ownerDocument;
       if (doc?.hidden) {
-        // Due but hidden: the document itself wakes the next read, no timer is armed.
-        waiting = doc;
-        doc.addEventListener("visibilitychange", wake);
+        // Due but hidden: a visible return event wakes the next read, no timer is armed.
+        due = () => true;
         return;
       }
       try {
@@ -86,13 +88,19 @@ export function useActivitySnapshot(
       } catch {
         if (!closed) setSnapshot(null);
       }
-      if (!closed) timer = setTimeout(read, POLL_MS);
+      if (!closed) {
+        due = wakeDelay(POLL_MS);
+        timer = setTimeout(read, POLL_MS);
+      }
     }
+    doc?.addEventListener("visibilitychange", wake);
+    win?.addEventListener("pageshow", wake);
     void read();
     return () => {
       closed = true;
       clearTimeout(timer);
-      waiting?.removeEventListener("visibilitychange", wake);
+      doc?.removeEventListener("visibilitychange", wake);
+      win?.removeEventListener("pageshow", wake);
     };
   }, [engine, mailboxes, open, readIndex, trigger]);
   return open && snapshot?.engine === engine && syncMayRead(engine) ? snapshot : null;

@@ -127,16 +127,18 @@ function metaCharset(bytes: Buffer): string | undefined {
     const own = said.get("charset")?.trim();
     if (own !== undefined) return /^[\w.:-]+$/.test(own) ? own : undefined;
     const equiv = said.get("http-equiv")?.trim().toLowerCase();
-    if (equiv !== undefined) {
-      if (equiv !== "content-type") return undefined;
+    if (equiv === "content-type") {
       const inContent = /;\s*charset\s*=\s*(?:"([\w.:-]+)"|'([\w.:-]+)'|([\w.:-]+))\s*(?:;|$)/i.exec(
         said.get("content") ?? "",
       );
       return inContent === null ? undefined : (inContent[1] ?? inContent[2] ?? inContent[3]);
     }
-    // Only nonempty named metadata that declares nothing steps past, and only when its tag closes cleanly.
+    // Only non-declaring metadata steps past: a name without an equiv, or a compatibility tag with content.
     const named = said.get("name")?.trim();
-    if (named === undefined || named === "") return undefined;
+    const steps =
+      (named !== undefined && named !== "" && equiv === undefined) ||
+      (equiv === "x-ua-compatible" && (said.get("content")?.trim() ?? "") !== "");
+    if (!steps) return undefined;
     const next = tagEnd(head, from, true);
     if (next < 0) return undefined;
     at = next + 1;

@@ -11,7 +11,7 @@ import {
   type MailState,
   type StoreRefusals,
 } from "@ohmail/app-logic/mail-state/mail-state";
-import { shortCivilDateStamp } from "@ohmail/app-logic/text/format";
+import { dayValue, shortCivilDateStamp as civilStamp } from "@ohmail/app-logic/text/format";
 import {
   isSignInError,
   MIRROR_STORE_REFUSED_DETAIL,
@@ -192,11 +192,11 @@ const dayIn = (at: Date, timeZone: string): string =>
   );
 
 /** Offline, and since when the copy last synced: the hour and minute today, the date before today, or nothing known. */
-function offlineTitle(asOf: string | null | undefined, t: Text, timeZone: string, locale: Locale): string {
+function offlineTitle(asOf: string | null | undefined, t: Text, zone: string, locale: Locale): string {
   const at = asOf ? new Date(asOf) : null;
   if (at === null || Number.isNaN(at.getTime())) return t("connection.offline.title");
-  if (dayIn(at, timeZone) === dayIn(new Date(), timeZone)) return t("connection.offline.since", { time: at });
-  return t("connection.offline.sinceDay", { day: shortCivilDateStamp(dayIn(at, timeZone), locale) });
+  if (dayIn(at, zone) === dayIn(new Date(), zone)) return t("connection.offline.since", { time: at });
+  return t("connection.offline.sinceDay", { day: civilStamp(dayValue(at.toISOString(), zone), locale) });
 }
 
 /** The words of each state; `acts` are added by the caller. */

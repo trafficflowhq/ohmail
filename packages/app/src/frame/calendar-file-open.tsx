@@ -161,10 +161,16 @@ export function CalendarFileChooser({
       cancel={{ label: t("closeEvent") }}
     >
       {events.map((event, index) => {
+        const locationHere = event.location?.trim() || "";
+        const summaryHere = event.summary?.trim() ?? "";
+        const organizerHere = event.organizer?.email ?? null;
         const description = [
           event.cancelled ? t("edit.cancelled") : null,
           rangeDescriptionOf(event),
-          event.location?.trim(),
+          locationHere,
+          organizerHere !== null && organizerHere !== locationHere && organizerHere !== summaryHere
+            ? organizerHere
+            : null,
         ]
           .filter(Boolean)
           .join(" · ");

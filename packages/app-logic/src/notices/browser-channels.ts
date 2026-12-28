@@ -12,6 +12,7 @@ import { scopeMayMount } from "../storage/scope.js";
 import { isDemoOwned } from "../storage/storage-owner.js";
 import type { LocalSweep } from "../session/boot-cache.js";
 import { localStorageDoor, type DurableWrite } from "../storage/durable.js";
+import { watchStored } from "../storage/persisted-ui.js";
 
 export { channelsAreLive, DEFAULT_CHANNELS } from "@ohmail/client-engine";
 
@@ -190,7 +191,8 @@ export async function postCalendarSummaryOnce(
 /*
  * WHEN THIS DEVICE'S CHOICES ARE WRITTEN. The notices' caller reads the choices at each settle of the copy; a switch
  * pressed with no mail moving must reach it at once too, or an alert a surface already holds would ring until the next
- * settle. Moved by a press here and by another tab's write of either record.
+ * settle. Moved by a press here, by another tab's write of either record, and by a page restored
+ * from the browser's cache.
  */
 let choicesStamp = 0;
 const choicesHeard = new Set<() => void>();
@@ -198,20 +200,19 @@ function choicesWritten(): void {
   choicesStamp += 1;
   for (const heard of [...choicesHeard]) heard();
 }
-function choicesStored(event: StorageEvent): void {
-  if (
-    event.key === null ||
-    event.key.startsWith(`${NOTIFICATION_CHANNELS_KEY}.`) ||
-    event.key.startsWith(`${CALENDAR_NOTICES_KEY}.`)
-  )
-    choicesWritten();
+function isChoicesKey(name: string): boolean {
+  return name.startsWith(`${NOTIFICATION_CHANNELS_KEY}.`) || name.startsWith(`${CALENDAR_NOTICES_KEY}.`);
 }
+let stopChoices: (() => void) | null = null;
 function hearChoices(heard: () => void): () => void {
-  if (choicesHeard.size === 0) globalThis.addEventListener?.("storage", choicesStored);
+  if (stopChoices === null) stopChoices = watchStored(isChoicesKey, choicesWritten);
   choicesHeard.add(heard);
   return () => {
     choicesHeard.delete(heard);
-    if (choicesHeard.size === 0) globalThis.removeEventListener?.("storage", choicesStored);
+    if (choicesHeard.size === 0 && stopChoices !== null) {
+      stopChoices();
+      stopChoices = null;
+    }
   };
 }
 const choicesNow = (): number => choicesStamp;

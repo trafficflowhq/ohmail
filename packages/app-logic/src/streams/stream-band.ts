@@ -11,7 +11,13 @@ export function createStreamBand() {
   let heads = new Set<string>();
   const crossed = new Set<string>();
   const sample = (look: StreamLook): void => {
-    heads = new Set(look.items.filter((item) => headInBand(item, look)).map((item) => item.id));
+    /* A blank head proves nothing: its body may land after the card has left the band, and then
+       the crossing would read text no one saw. Only a ready body or measured lines earn it. */
+    heads = new Set(
+      look.items
+        .filter((item) => headInBand(item, look) && (item.ready || item.lines !== undefined))
+        .map((item) => item.id),
+    );
   };
   const clear = (): void => {
     heads.clear();

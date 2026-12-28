@@ -79,7 +79,11 @@ export function orderHits(
       const b = y.hit.message;
       // Newest-first WITHIN a sender: address-major with arbitrary dates inside a block is not
       // a list anybody reads. Matches the server arm's own tiebreak.
-      return x.key.localeCompare(y.key) || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
+      // Plain code-point compare on the precomputed keys: locale collation would let punctuation
+      // reorder senders, unlike the mailbox key ordering the archive answers with.
+      return (
+        (x.key < y.key ? -1 : x.key > y.key ? 1 : 0) || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id)
+      );
     });
     return decorated.map((d) => d.hit);
   }

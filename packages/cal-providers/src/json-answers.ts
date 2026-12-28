@@ -122,7 +122,10 @@ export const MAX_REMINDER_MINUTES = 40_320;
  * A reminder a provider keeps as a number of minutes before the start, as the calendar's own
  * reminder: shown, or for `mail` sent. `null` for a number no provider writes.
  */
-export function reminderOf(minutes: unknown, mail = false): Component | null {
+export function reminderOf(raw: unknown, mail = false): Component | null {
+  // Some servers quote the minutes; a short text that reads back as itself stands for the number.
+  const parsed = typeof raw === "string" && raw.length <= 5 ? Number(raw) : raw;
+  const minutes = typeof raw === "string" && String(parsed) === raw ? parsed : raw;
   if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_REMINDER_MINUTES) return null;
   const line = (name: string, value: string) => ({ name, params: [], value });
   return {

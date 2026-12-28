@@ -235,11 +235,19 @@ export function WindowKeys() {
   const windows = useOpenWindow();
   const frame = useContext(FrameContext)?.api;
   const current = useWindowHost()?.current;
-  const target = (event?: KeyboardEvent): WindowTarget | null => {
+  const target = (event?: KeyboardEvent): WindowTarget | HTMLButtonElement | null => {
     const element = event?.target instanceof Element ? event.target : null;
     const product = element?.closest<HTMLElement>("[data-window-product]")?.dataset.windowProduct;
     if (product === "mail" || product === "cal") return { kind: product };
     if (!frame || frame.route.stage !== null || frame.over !== null) return null;
+    // A context menu stands outside its opener, so the key loses the target; run the printed row instead.
+    const menu = element?.closest<HTMLElement>('[role="menu"][data-kind="context"]');
+    if (menu && windows?.shortcut) {
+      const row = Array.from(
+        menu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"][aria-keyshortcuts]'),
+      ).find((item) => item.getAttribute("aria-keyshortcuts") === windows.shortcut);
+      if (row) return row;
+    }
     const message = element?.closest<HTMLElement>(
       "[data-message-id], [data-conv-id], [data-read-column], [data-stream-item]",
     );
@@ -269,6 +277,11 @@ export function WindowKeys() {
               // A held key sends repeats of the same press; one press opens one window.
               if (event.repeat) return;
               const next = target(event);
+              // The menu row owns closing and opening; the press runs it as a click.
+              if (next instanceof HTMLButtonElement) {
+                next.click();
+                return;
+              }
               if (next) windows.open(next);
             },
           },

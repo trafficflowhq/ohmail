@@ -47,6 +47,22 @@ function decodeWideText(view: DataView, little: boolean): string {
   return offset < view.byteLength ? out + "\uFFFD" : out;
 }
 
+/** Unmarked text only as UTF-16 when its first byte pairs are plain letters, tab or breaks. */
+function unmarkedTextEncoding(bytes: Uint8Array): string {
+  const wide = (little: boolean) => {
+    for (let index = 0; index < 8; index += 1) {
+      const high = little ? bytes[index * 2 + 1] : bytes[index * 2];
+      const low = little ? bytes[index * 2] : bytes[index * 2 + 1];
+      if (high !== 0 || (low !== 9 && low !== 13 && low !== 10 && (low < 32 || low > 126))) return false;
+    }
+    return true;
+  };
+  const pairs = bytes.length >= 16 && bytes.length % 2 === 0;
+  if (pairs && wide(true)) return "utf-16le";
+  if (pairs && wide(false)) return "utf-16be";
+  return "utf-8";
+}
+
 function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; list: boolean }) {
   const t = useText("attachmentPreview");
   const [result, setResult] = useState<{ text: string; tail: string; truncated: boolean } | "failed" | null>(
@@ -56,7 +72,8 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
     let live = true;
     const bounded = blob.slice(0, MAX_TEXT_CHARS * 4);
     // Every text path follows its byte-order mark; UTF-32 before UTF-16. Unmarked plain
-    // text tries strict UTF-8, then windows-1252 for legacy notes; lists stay forgiving.
+    // text reads as UTF-16 only when its first pairs look like plain letters, else strict
+    // UTF-8, then windows-1252 for legacy notes; lists stay forgiving.
     const read = bounded.arrayBuffer().then((buffer) => {
       const bytes = new Uint8Array(buffer);
       const is32le = bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0x00 && bytes[3] === 0x00;
@@ -68,7 +85,7 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
       if (!list && !marked) {
         try {
           // Stream true tolerates an incomplete final sequence when the byte cap cut it.
-          return new TextDecoder("utf-8", { fatal: true }).decode(buffer, {
+          return new TextDecoder(unmarkedTextEncoding(bytes), { fatal: true }).decode(buffer, {
             stream: blob.size > bounded.size,
           });
         } catch {
