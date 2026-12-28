@@ -14,6 +14,7 @@ import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
 import { GroupHeading, ListLine, Row } from "@ohmail/ui/mail";
 import { RowSlice } from "../place-list/WindowRows.js";
+import { ReadState } from "../text/ReadState.js";
 import { useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
 import { hitWho, markedSubject } from "./row-words.js";
@@ -205,7 +206,7 @@ export function SearchHitRow({
       when={beside.words.stamp(m)}
       where={beside.words.place(m)}
       file={m.hasAttachments ? ohbox("row.file") : undefined}
-      squares={marks ? <ConversationSquares marks={marks} /> : undefined}
+      squares={marks ? <ConversationSquares marks={marks} /> : <ReadState unread={m.unread} />}
       unread={m.unread}
       cursor={cursor}
       open={open}

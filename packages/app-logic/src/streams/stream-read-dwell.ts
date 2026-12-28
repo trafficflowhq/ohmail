@@ -71,10 +71,10 @@ export function watchPreviewDwell(
   const lostAttention = (): void => {
     enteredAt = Number.NEGATIVE_INFINITY;
     judgement.suspend();
+    clearRest?.();
     clear();
   };
   const visibility = (): void => {
-    if (documentHidden()) clearRest?.();
     if (!attended()) lostAttention();
   };
   doc.addEventListener("visibilitychange", visibility);

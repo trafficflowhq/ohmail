@@ -96,8 +96,11 @@ export async function followWidget(
     if (!target || !current()) return;
     if (generation.split("/")[1]?.startsWith("j")) {
       const hit = widgetOccurrence(store, zone, target);
-      const href = verifiedCallLink(hit?.record.callLink);
-      const end = hit ? startMsOf(hit.occurrence.end, zone, readerZones()) : null;
+      // No join for an all-day event, or one with no stated end and no length.
+      if (!hit || hit.occurrence.start.kind === "date") return;
+      if (hit.record.end === null && hit.record.duration === null) return;
+      const href = verifiedCallLink(hit.record.callLink);
+      const end = startMsOf(hit.occurrence.end, zone, readerZones());
       const now = Date.now();
       if (href && end !== null && now >= target.startMs - 600_000 && now <= end) join?.(href);
       return;

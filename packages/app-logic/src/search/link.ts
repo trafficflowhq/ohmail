@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { displayAddress } from "../text/idn.js";
 import { filterOf, NONE_PRESSED, type Pressed } from "./facets.js";
 import { folderKeyOf } from "./place-inventory.js";
 import { dayBounds, narrowed, type SearchNarrowing } from "./question.js";
@@ -37,7 +38,8 @@ export function filtersFromLink(words: LinkWords, t: Translator): Pressed {
       : folderLeaf
         ? [filterOf({ group: "folder", key: folderLeaf, raw: null }, t)]
         : []),
-    ...(sender ? [filterOf({ group: "from", key: sender, raw: sender }, t)] : []),
+    // The chip reads with its readable domain; the store and the link keep the trimmed address as it was.
+    ...(sender ? [filterOf({ group: "from", key: displayAddress(sender), raw: sender }, t)] : []),
     ...(files === "1" ? [filterOf({ group: "refine" }, t)] : []),
     ...(tag ? [filterOf({ group: "tag", key: tag, raw: tag }, t)] : []),
   ];

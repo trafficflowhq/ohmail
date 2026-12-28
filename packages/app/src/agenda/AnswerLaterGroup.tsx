@@ -6,6 +6,7 @@ import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { displayTime } from "@ohmail/app-logic/text/format";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import type { EngineMessage } from "@ohmail/wire";
+import { ReadState } from "../text/ReadState.js";
 import { useFrame } from "../frame/commands.js";
 
 export function AnswerLaterGroup({ zone }: { zone: string }) {
@@ -37,6 +38,7 @@ function AnswerLaterRows({ zone }: { zone: string }) {
                 subject={message.subject}
                 when={displayTime(message, now) || undefined}
                 unread={message.unread}
+                squares={<ReadState unread={message.unread} />}
                 onOpen={() => commands.go({ place: "later", open: message.id }, { entered: true })}
               />
             </div>

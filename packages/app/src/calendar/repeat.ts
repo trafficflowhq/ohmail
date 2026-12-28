@@ -61,12 +61,19 @@ export function repeatOnDay(value: string | null | undefined, from: string, to: 
   const rule = value ? parseRRule(value) : null;
   if (!rule || from === to || !dayOfIso(from) || !dayOfIso(to)) return value;
   // Match the pattern alone: any stride follows the ordinary weekly or monthly preset, and the stride returns after.
-  const plain = normalizedRule(formatRRule({ ...rule, interval: 1, count: null, until: null }));
-  const at = repeatPresets(from).findIndex((preset) => normalizedRule(preset) === plain);
+  // Position comparison keeps a weekday the same when the month number changes; week start rides back from the rule.
+  const plain = normalizedRule(formatRRule({ ...rule, interval: 1, count: null, until: null }), true);
+  const at = repeatPresets(from).findIndex((preset) => normalizedRule(preset, true) === plain);
   const next = at < 0 ? null : repeatPresets(to)[at];
   const moved = next ? parseRRule(next) : null;
   return moved
-    ? formatRRule({ ...moved, interval: rule.interval, count: rule.count, until: rule.until })
+    ? formatRRule({
+        ...moved,
+        weekStart: rule.weekStart,
+        interval: rule.interval,
+        count: rule.count,
+        until: rule.until,
+      })
     : value;
 }
 

@@ -66,7 +66,7 @@ export function threadWalk(g: WalkGeometry): Walk {
   const rise = Math.max(0, line0 - lineStart);
   const span0 = Math.min(max, Math.max(0, view));
   // the end: how far the line comes down so the last top is on it at the scroll's end
-  const slide = Math.max(0, last - max - line0);
+  const slide = Math.max(0, last - max - (lineStart + rise));
   const span1 = span0;
   const start1 = max - span1;
   const opened = n > 0 ? (g.opened >= 0 && g.opened < n ? g.opened : n - 1) : -1;

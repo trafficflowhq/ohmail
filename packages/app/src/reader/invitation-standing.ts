@@ -51,7 +51,11 @@ export function useStanding(
     () => (mirror && stamp !== undefined ? invitationLetters(mirror, stamp) : []),
     [mirror, stamp],
   );
-  const here = useMemo(() => invitationStandingOf(message, letters), [message, letters]);
+  // A linked Outlook card supplies the meeting apart from its plain letter, so compare with what the card shows.
+  const here = useMemo(
+    () => invitationStandingOf({ ...message, invitation }, letters),
+    [message, invitation, letters],
+  );
   const standing = here.cancelled || here.replacedBy ? here : (told ?? here);
   const cancelled = invitation.method === "CANCEL" || record?.status === "cancelled" || standing.cancelled;
   return {

@@ -252,7 +252,13 @@ export function layItems<T extends Placed>(
   const laid: Laid<T>[] = [];
   let unplaced = 0;
   for (const item of items) {
-    const s = daySpanOf(item, zone, zones);
+    const start = item.start.kind === "zoned" ? instantOf(item.start, zones) : item.start;
+    if (start === null) {
+      unplaced++;
+      continue;
+    }
+    const placed = start === item.start ? item : { start, end: item.end === item.start ? start : item.end };
+    const s = daySpanOf(placed, zone, zones);
     if (s === null) {
       unplaced++;
       continue;
@@ -260,11 +266,11 @@ export function layItems<T extends Placed>(
     const first = dayNumberOf(s.first)!;
     const last = dayNumberOf(s.last)!;
     const moment =
-      item.start.kind === "floating"
-        ? instantOfFloating(item.start, zone, zones)
-        : item.start.kind === "date"
+      start.kind === "floating"
+        ? instantOfFloating(start, zone, zones)
+        : start.kind === "date"
           ? null
-          : instantOf(item.start, zones);
+          : start;
     laid.push({
       orderMinute: moment === null ? first * 1440 + (s.startMinute ?? 0) : moment.epochMs / 60_000,
       key: keyOf(item),
