@@ -1792,3 +1792,44 @@ it("reaches the same threads after busy locks and a cancelled cursor write", asy
   expect(await left()).toBe(0);
   expect(await s.membership()).toBe(s.target);
 }, 30000);
+
+it("agrees with the full hub guard at every citation seek on the server", async () => {
+  const { checkCitationWindow } = await import("./_thread-citation-window.js");
+  await checkCitationWindow(owned.db);
+});
+
+it("resolves a pending anchor without rereading the passed window and finishes both walks", async () => {
+  const s = await split();
+  const { db, accountId } = s;
+  await db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  const filler = await s.thread(id());
+  await db.execute(sql`with recent as (
+    insert into messages(account_id, mailbox_id, thread_id, date, body_hash, dedup_key, created_at, updated_at)
+    select ${accountId}, ${s.mailboxId}, ${filler}, now(), g::text, g::text, now() - interval '1 day', now() - interval '1 day'
+    from generate_series(1,2000) g
+    returning account_id, id
+  ) insert into message_bodies(account_id, message_id, headers) select account_id, id, '{}' from recent`);
+  const [after] = await db.execute(sql`select id, date::text from messages where account_id = ${accountId}
+    order by date desc nulls last, id desc offset 1999 limit 1`);
+  await db.insert(passProgress).values([
+    { accountId, subjectId: accountId, job: "thread_anchors", cursor: JSON.stringify({ pending: [s.middle], scanned: true }) },
+    { accountId, subjectId: accountId, job: "thread_citations", startedAt: new Date(), cursor: JSON.stringify({ after }) },
+  ]);
+  const steps: string[] = [];
+  await db.transaction(async tx => {
+    // Only the older reply can be read. Opening a filler header fails its JSON cast.
+    await tx.execute(sql`create temporary view message_bodies as
+      select account_id, message_id, case when headers = '{}'::jsonb then message_id::text::jsonb else headers end as headers
+      from public.message_bodies`);
+    await repairThreadAnchors(tx, accountId, undefined, undefined, step => steps.push(step), "slice");
+    await tx.execute(sql`drop view pg_temp.message_bodies`);
+  });
+  expect(steps).toContain("verdictPage");
+  expect(await s.membership()).toBe(s.target);
+  for (let i = 0; i < 10; i++) if (!(await s.repair())) break;
+  for (const job of ["thread_anchors", "thread_citations"]) {
+    const [mark] = await db.select().from(passProgress)
+      .where(and(eq(passProgress.accountId, accountId), eq(passProgress.job, job)));
+    expect(mark?.doneAt).toBeInstanceOf(Date);
+  }
+});
