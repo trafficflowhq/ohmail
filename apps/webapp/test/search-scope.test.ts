@@ -6,6 +6,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { within } from "@testing-library/react";
 import { enterSearchRoute, findSearchField, RegisteredSearch, typeSearch } from "./search-registered-fixture";
+import { drawnText } from "./_drawn-text.js";
 import {
   MemoryMirrorStore,
   OhmailEngine,
@@ -143,7 +144,7 @@ const text = (): string => host.textContent ?? "";
 const resultsCount = (): string | null =>
   within(host).getByRole("heading", { name: (name) => name.startsWith(messages.search.results) }).textContent;
 const hits = (): string[] =>
-  [...host.querySelectorAll('[role="listitem"] .oh-row-subject')].map((n) => n.textContent ?? "");
+  [...host.querySelectorAll('[role="listitem"] .oh-row-subject')].map(drawnText);
 
 describe("the local pass still paints first, with no round trip", () => {
   it("local hits are on screen BEFORE the archive is asked anything", async () => {

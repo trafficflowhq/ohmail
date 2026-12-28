@@ -5,6 +5,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { within } from "@testing-library/react";
 import { enterSearchRoute, findSearchField, RegisteredSearch, searchField, typeSearch } from "./search-registered-fixture";
+import { drawnText } from "./_drawn-text.js";
 import {
   MemoryMirrorStore,
   OhmailEngine,
@@ -105,9 +106,9 @@ async function settleArchive(): Promise<void> {
   });
 }
 
-const subjects = (): string[] => [...host.querySelectorAll('[role="listitem"] .oh-row-subject')].map((n) => n.textContent ?? "");
+const subjects = (): string[] => [...host.querySelectorAll('[role="listitem"] .oh-row-subject')].map(drawnText);
 const similarSubjects = (): string[] =>
-  [...host.querySelectorAll('[data-similar="hit"] .oh-row-subject')].map((n) => n.textContent ?? "");
+  [...host.querySelectorAll('[data-similar="hit"] .oh-row-subject')].map(drawnText);
 const heading = () => within(host).queryByText(messages.search.similarHead);
 
 const CORPUS = [

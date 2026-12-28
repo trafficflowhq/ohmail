@@ -73,6 +73,8 @@ function overAt(g: Gesture, x: number, y: number): RailDropTarget | null {
 interface PointerLike {
   pointerId?: number;
   button: number;
+  /** The buttons held during this event; absent where the host does not report them. */
+  buttons?: number;
   clientX: number;
   clientY: number;
   pointerType?: string;
@@ -221,6 +223,21 @@ function gestureOf(e: PointerLike, rows: string, engine: OhmailEngine): Gesture 
   };
 }
 
+/** An engine swapped under a live gesture: end the old one, ghost included. */
+function endIfEngineReplaced(
+  g: Gesture | null,
+  engine: OhmailEngine,
+  feed: Feed<Dragging | null>,
+  remove: (el: HTMLElement) => void,
+): void {
+  if (g === null || g.engine === engine) return;
+  g.cancelled = true;
+  g.doc.body.classList.remove("dnd-active");
+  feed.set(null);
+  if (g.ghost !== null) remove(g.ghost);
+  g.ghost = null;
+}
+
 /**
  * A new press of the same pointer proves the press before it ended, even when its release was lost outside the
  * window. End that drag, ghost included, so this press starts its own.
@@ -250,14 +267,8 @@ export function useRailDrag(opts: {
   const { ghosts, remove, leave } = useGhosts();
 
   useLayoutEffect(() => {
-    const g = gestureRef.current;
-    if (g === null || g.engine === engine) return;
     // Hide the old row immediately. Keep the release listener long enough to consume its click.
-    g.cancelled = true;
-    g.doc.body.classList.remove("dnd-active");
-    feed.set(null);
-    if (g.ghost !== null) remove(g.ghost);
-    g.ghost = null;
+    endIfEngineReplaced(gestureRef.current, engine, feed, remove);
   }, [engine, feed, remove]);
 
   const onPointerDown = useCallback(
@@ -267,6 +278,8 @@ export function useRailDrag(opts: {
       const g = gestureRef.current ? null : gestureOf(e, rows, engine);
       if (g === null) return;
       const { win } = g;
+      /* Bit one of the press: a later move with no button is a hover after a lost release, not a drag. */
+      const pressHeld = ((e.buttons ?? 0) & 1) !== 0;
       gestureRef.current = g;
       const teardown = (): void => {
         detach.current = null;
@@ -279,9 +292,16 @@ export function useRailDrag(opts: {
         feed.set(null);
         gestureRef.current = null;
       };
+      const cancel = (): void => {
+        if (g.ghost) remove(g.ghost);
+        g.ghost = null;
+        teardown();
+      };
       const onMove = (ev: PointerEvent): void => {
         const p = ev as unknown as PointerLike;
         if (!owned(ev, g) || g.cancelled || g.engine !== latest.current.engine) return;
+        /* The button came up while the pointer was away: end the gesture with the same cleanup as a blur. */
+        if (pressHeld && p.buttons === 0) return cancel();
         if (!g.dragging) {
           if (Math.hypot(p.clientX - g.startX, p.clientY - g.startY) < DRAG_SLOP_PX) return;
           const source = latest.current.sourceFor(g.rowId);
@@ -314,11 +334,6 @@ export function useRailDrag(opts: {
           leave(g, "settle");
           latest.current.onDrop(over, source);
         } else leave(g, "spring");
-      };
-      const cancel = (): void => {
-        if (g.ghost) remove(g.ghost);
-        g.ghost = null;
-        teardown();
       };
       const onCancel = (ev: PointerEvent): void => {
         if (owned(ev, g)) cancel();

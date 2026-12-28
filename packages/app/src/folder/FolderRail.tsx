@@ -135,10 +135,8 @@ function useFolderRail(props: FolderRailProps) {
 
   const unread = (f: FolderEntity, deep: boolean): number =>
     deep ? (totals.get(shelfKeyOf(f)) ?? 0) : (counts.get(shelfKeyOf(f)) ?? 0);
-  const said = (f: FolderEntity, n: number) => {
-    const name = folderLeafOf(f.name);
-    return n > 0 ? { count: String(n), label: t("rail.unread", { name, count: n }) } : {};
-  };
+  const said = (name: string, n: number) =>
+    n > 0 ? { count: String(n), label: t("rail.unread", { name, count: n }) } : {};
   const targetOf = (f: FolderEntity) => ({ id: f.id, mailbox: f.mailboxId, name: f.name });
   const dropOf = (f: FolderEntity): "ready" | "over" | undefined =>
     drag === null || !drag.takes(f) ? undefined : drag.over === shelfKeyOf(f) ? "over" : "ready";
@@ -231,6 +229,7 @@ function shelfLabelOf(
   folder: FolderEntity,
   name: string | undefined,
   shelf: readonly FolderEntity[],
+  spoken: string,
 ): string | undefined {
   const leaf = displayNameKey(folderLeafOf(folder.name));
   const twins = shelf.filter((f) => f !== folder && displayNameKey(folderLeafOf(f.name)) === leaf);
@@ -242,11 +241,7 @@ function shelfLabelOf(
     twins.some((g) => g.mailboxId !== folder.mailboxId && displayNameKey(g.name) === path)
       ? folder.mailbox
       : undefined;
-  return [
-    name || folderLeafOf(folder.name),
-    parent === null ? undefined : parent.split("/").join(" › "),
-    mailbox,
-  ]
+  return [name || spoken, parent === null ? undefined : parent.split("/").join(" › "), mailbox]
     .filter(Boolean)
     .join(", ");
 }
@@ -292,14 +287,14 @@ export function FolderRail(props: FolderRailProps) {
         onToggle={() => setShown(!shown)}
         /* Every folder as its tree stands in the shelf's place: none is listed twice. */
         folders={shelfed.map((f) => {
-          const words = said(f, unread(f, false));
-          const hint = shelfHintOf(f, shelfed);
+          const command = rowCommand(f, true);
+          const words = said(command.name, unread(f, false));
           return {
             id: shelfKeyOf(f),
-            ...rowCommand(f, true),
+            ...command,
             ...words,
-            hint,
-            label: shelfLabelOf(f, words.label, shelfed),
+            hint: shelfHintOf(f, shelfed),
+            label: shelfLabelOf(f, words.label, shelfed, command.name),
             current: shelfKeyOf(f) === open,
             drop: dropOf(f),
             target: targetOf(f),
@@ -327,14 +322,15 @@ export function FolderRail(props: FolderRailProps) {
               form: nameEdit?.mailbox === g.mailboxId ? nameForm : undefined,
               folders: g.rows.map((row) => {
                 const key = shelfKeyOf(row.folder);
-                const name = folderLeafOf(row.folder.name);
+                const command = rowCommand(row.folder);
+                const name = command.name;
                 const isOpen = branches.has(key);
                 const parent = query ? folderParentOf(row.folder.name) : null;
                 const hint = parent?.split("/").join(" › ");
-                const unreadWords = said(row.folder, unread(row.folder, row.branch && !isOpen));
+                const unreadWords = said(name, unread(row.folder, row.branch && !isOpen));
                 return {
                   id: key,
-                  ...rowCommand(row.folder),
+                  ...command,
                   depth: row.depth,
                   ...unreadWords,
                   hint,
