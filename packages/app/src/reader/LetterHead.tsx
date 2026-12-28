@@ -386,11 +386,12 @@ function detailLines({
   const to = message.to ?? [];
   const cc = message.cc ?? [];
   const inFolder = mailbox ? t("detail.where", { place: location, mailbox }) : location;
+  const [writer, own] = [nameOf(message.from), message.from.address];
   return [
     ...(date ? [{ term: t("sent"), value: date }] : []),
     message.authors
       ? { term: t("from"), value: message.authors.map(whole).join(", ") }
-      : { term: t("from"), value: nameOf(message.from), note: message.from.address },
+      : { term: t("from"), value: writer, note: writer === own ? undefined : own },
     ...(to.length > 0 ? [{ term: t("detail.to"), value: to.map(whole).join(", ") }] : []),
     ...(cc.length > 0 ? [{ term: t("detail.cc"), value: cc.map(whole).join(", ") }] : []),
     ...(bcc.length > 0 ? [{ term: t("detail.bcc"), value: bcc.map(whole).join(", ") }] : []),

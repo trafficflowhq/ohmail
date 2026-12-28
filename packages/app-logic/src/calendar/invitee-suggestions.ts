@@ -8,7 +8,19 @@ export function calendarInviteeSuggestions(
   exclude: readonly string[],
   mode: "picker" | "quick" = "picker",
 ) {
+  return calendarInviteeLookup(reader, exclude)(typed, mode);
+}
+
+/**
+ * THE BOOK BUILT ONCE, THEN QUERIED: the open guest picker holds this across keystrokes, so each
+ * key re-runs the match instead of walking every message again. Rebuild when the mirror moves.
+ */
+export function calendarInviteeLookup(reader: EntityReader, exclude: readonly string[]) {
   const people = addressBook(reader, { exclude });
+  return (typed: string, mode: "picker" | "quick" = "picker") => suggest(people, typed, mode);
+}
+
+function suggest(people: ReturnType<typeof addressBook>, typed: string, mode: "picker" | "quick") {
   const query = typed.trim();
   if (mode === "quick") {
     // Quick add needs the person the typed word names exactly, however the

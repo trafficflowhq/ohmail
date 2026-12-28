@@ -11,6 +11,8 @@ import type { Text } from "../text/index.js";
  * already states.
  */
 export function addressEmpty(model: AddressModel, t: Text, search: Text, detailed: boolean): string {
+  // No archive answers here, so only the device's mirror was searched: say that scope, not "nothing".
+  if (model.archive?.archive?.state === "unavailable") return search("noLocalMatch");
   if (model.side === "to" && model.archive?.coverage === "senders-only") return search("saidBoundedEmpty");
   // A ready pass still importing means older mail is not searched yet, even when coverage is complete.
   const pass = model.archive?.archive;

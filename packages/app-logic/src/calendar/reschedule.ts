@@ -95,7 +95,14 @@ export function snappedMinute(origin: number, delta: number): number {
 }
 
 /** The vertical destination in its own day, shared by the visible drag and the write. */
-export function moveTime(item: GridItem, delta: number, snap: boolean, zone: string, zones: ZoneSource) {
+export function moveTime(
+  item: GridItem,
+  delta: number,
+  snap: boolean,
+  zone: string,
+  zones: ZoneSource,
+  keepInDay = true,
+) {
   const span = wallSpanOf(item, zone, zones, "second");
   if (!span) return null;
   const step = 15;
@@ -109,7 +116,8 @@ export function moveTime(item: GridItem, delta: number, snap: boolean, zone: str
   // Target and ceiling stand apart: a drag never pulls the meeting across its own start.
   const target = snap ? snappedMinute(start, delta) : proposed;
   const ceiling = snap ? Math.floor(last / step) * step : Math.max(last, start);
-  const bounded = Math.min(Math.max(target, 0), ceiling);
+  // A trip that leaves its day keeps the target whole: the day bound belongs to a single day only.
+  const bounded = keepInDay ? Math.min(Math.max(target, 0), ceiling) : target;
   const minute = delta > 0 ? Math.max(bounded, start) : delta < 0 ? Math.min(bounded, start) : start;
   return { minute, minutes: Math.round((minute - start) * 60) / 60, length };
 }

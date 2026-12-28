@@ -87,6 +87,12 @@ const settle = (
   if (to) moveTo(to.id);
 };
 
+/** The month's keys left for the typing beside it: a real control outside the grid holds the focus. */
+const typedOutside = (el: HTMLDivElement | null) => {
+  const active = el?.ownerDocument.activeElement;
+  return !!el && !!active && active !== el.ownerDocument.body && !el.contains(active);
+};
+
 export function useDayKeys(
   days: MiniMonthDay[],
   size: MiniMonthProps["size"],
@@ -114,8 +120,7 @@ export function useDayKeys(
     seenPick.current = pickId;
     if (was === pickId || !pickId || beyond.current) return;
     const el = grid.current;
-    const active = el?.ownerDocument.activeElement;
-    if (el && active && el.contains(active)) return;
+    if (el && el.contains(el.ownerDocument.activeElement)) return;
     setHeld(null);
   }, [pickId]);
 
@@ -146,6 +151,7 @@ export function useDayKeys(
     const b = beyond.current;
     if (!b || b.from === firstId) return;
     beyond.current = null;
+    if (typedOutside(grid.current)) return;
     if (b.extra) {
       const control = b.to === "before" ? before.current : after.current;
       if (control && !control.disabled) {

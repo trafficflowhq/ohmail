@@ -18,6 +18,7 @@ import { useCalendarLetter } from "../calendar/use-event-letters.js";
 import { letterLabel } from "../calendar/letter-label.js";
 import { whenOf } from "../invitations/index.js";
 import { useAdd, useDismissFound, useFound } from "./use-found.js";
+import { useFoundLoading } from "./use-found-loading.js";
 import "./from-mail-card.css";
 
 export function FromMailReading(props: PaneProps) {
@@ -43,6 +44,7 @@ function ReadingOn({ port, route, plan }: PaneProps & { readonly port: CalendarP
   if (found === null) return null;
   const { rows, today, target, toneOf, onCalendar } = found;
   if (row === undefined) {
+    if (rows.length === 0) return <EmptyReading />;
     const waiting = target === null ? 0 : foundCountOf(rows);
     return <BlankColumn hot={waiting > 0}>{t("waiting", { count: waiting })}</BlankColumn>;
   }
@@ -115,4 +117,11 @@ function ReadingOn({ port, route, plan }: PaneProps & { readonly port: CalendarP
       <div className="cal-found-ways">{ways}</div>
     </div>
   );
+}
+
+/** Nothing found yet: mail may still be read, so wait before saying there is nothing to add. */
+function EmptyReading() {
+  const t = useText("frommail");
+  const loading = useFoundLoading();
+  return <BlankColumn hot={false}>{loading ? t("loading") : t("waiting", { count: 0 })}</BlankColumn>;
 }

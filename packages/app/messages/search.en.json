@@ -144,7 +144,7 @@
   },
   "palette": {
     "placeholder": "Type a command…",
-    "empty": "No command — try “screener”, “tag”, “theme”…",
+    "empty": "No matching command. Try another word.",
     "screenerScreened": "Screener: Screened out",
     "screenerSpam": "Screener: Spam",
     "startFR": "Start Reply Run",

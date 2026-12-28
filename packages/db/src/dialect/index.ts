@@ -373,26 +373,29 @@ export function orSidesOf(q: string): string[] | null {
 }
 
 /** Every typed token, `or` and stopwords included: a quoted span or a run of non-separators. */
-function queryTokens(q: string): Array<QueryOperand & { readonly negated: boolean }> {
-  const out: Array<QueryOperand & { readonly negated: boolean }> = [];
+function queryTokens(q: string): Array<QueryOperand & { readonly negated: boolean; readonly start: number }> {
+  const out: Array<QueryOperand & { readonly negated: boolean; readonly start: number }> = [];
   let dashes = 0;
   for (let i = 0; i < q.length;) {
     const c = q[i]!;
     if (QUERY_SEPARATOR.test(c)) { i++; continue; }
     if (c === "-") { dashes++; i++; continue; }
     let text: string;
+    let start: number;
     const quoted = c === '"';
     if (quoted) {
       const close = q.indexOf('"', i + 1);
       text = q.slice(i + 1, close < 0 ? q.length : close);
+      start = i + 1;
       i = close < 0 ? q.length : close + 1;
     } else {
       let j = i;
       while (j < q.length && q[j] !== '"' && !QUERY_SEPARATOR.test(q[j]!)) j++;
       text = q.slice(i, j);
+      start = i;
       i = j;
     }
-    out.push({ text, quoted, negated: dashes % 2 === 1 });
+    out.push({ text, quoted, negated: dashes % 2 === 1, start });
     dashes = 0;
   }
   return out;
@@ -560,11 +563,28 @@ export const ESZETT_FOLD_MAX = 3;
  * alone, so a query without them reads exactly as before. The first form is always the folded one.
  */
 export function eszettForms(text: string): string[] {
-  // An excluded word (`-strasse`) is never folded: OR-ing the forms would let each form's exclusion
-  // admit the other, so such a text reads as typed. The tokenizer owns quote boundaries and dash parity.
-  if (text.includes("-") && queryTokens(text).some((t) => t.negated && /ss|ß|ẞ/i.test(t.text))) return [text];
-  const folded = text.replace(/[ßẞ]/g, "ss");
-  const at = [...folded.matchAll(/ss/gi)].map((m) => m.index).slice(0, ESZETT_FOLD_MAX);
+  // An excluded word (`-strasse`) stays literal, so each form's exclusion never admits the other;
+  // the positive gaps around it fold, so both spellings still read. The tokenizer owns quote
+  // boundaries and dash parity.
+  let folded = "";
+  const at: number[] = [];
+  const feed = (slice: string): void => {
+    const converted = slice.replace(/[ßẞ]/g, "ss");
+    for (const m of converted.matchAll(/ss/gi)) {
+      if (at.length >= ESZETT_FOLD_MAX) break;
+      at.push(folded.length + m.index);
+    }
+    folded += converted;
+  };
+  let cursor = 0;
+  if (text.includes("-")) {
+    for (const t of queryTokens(text).filter((t) => t.negated)) {
+      feed(text.slice(cursor, t.start));
+      folded += t.text;
+      cursor = t.start + t.text.length;
+    }
+  }
+  feed(text.slice(cursor));
   if (at.length === 0) return [text];
   const forms: string[] = [];
   for (let mask = 0; mask < 1 << at.length; mask++) {

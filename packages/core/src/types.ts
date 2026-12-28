@@ -305,7 +305,7 @@ export function folderNameError(path: string): FolderNameError | null {
   // personal-namespace server files every user folder under the INBOX prefix (measured live —
   // a root-named create lands as `INBOX/<name>` and its rename must re-spell that full path),
   // so refusing the segment would ban renaming anything such a mailbox holds.
-  if (/^inbox$/i.test(path)) return "reserved";
+  if (/^inbox$/i.test(path) || isSentFolderPath(path)) return "reserved";
   if ((DESTINATIONS as readonly string[]).includes(path)) return "reserved";
   return null;
 }

@@ -218,7 +218,16 @@ function readExclusions(q: string): { asked: string; excluded: string[] } {
   }
   // A separator run at the edge of the cuts, past the last word asked, or before the first, goes too.
   const alive = kept.filter((x) => !removed(x));
-  const gap = (i: number): boolean => cut[i] === 0 && own[i] === 0 && /^[\s&|]$/u.test(q[i]!);
+  const gap = (i: number): boolean => {
+    if (cut[i] !== 0 || own[i] !== 0) return false;
+    const c = q[i]!;
+    if (/^[\s&|]$/u.test(c)) return true;
+    // A mark alone between two whitespaces is a separator, not part of a search ("ab : -old");
+    // one touching a word belongs to it.
+    return (
+      c !== "(" && c !== ")" && QUERY_MARK.test(c) && /\s/u.test(q[i - 1] ?? "") && /\s/u.test(q[i + 1] ?? "")
+    );
+  };
   for (let i = 0; i < q.length; i++) {
     if (!gap(i)) continue;
     let j = i;

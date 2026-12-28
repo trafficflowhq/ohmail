@@ -105,9 +105,9 @@ function FolderColumn({
           }
         />
       ) : null}
-      {model.goneName !== null ? <Empty label={t("gone", { name: model.goneName })} /> : null}
+      {model.goneName !== null ? <Empty label={t("gone", { name: model.goneName })} announceLabel /> : null}
       {find.tail}
-      {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} /> : null}
+      {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} announceLabel /> : null}
       {model.loading ? <Empty label={t("loading")} /> : null}
       <div role="status" className="oh-vh">
         {speaksOlder ? moveWord("olderLoading") : null}

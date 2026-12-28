@@ -44,12 +44,14 @@ function GuestAvatar({
 
 /** The name and address of one guest row, read with the decoded domain. */
 function GuestWords({ person, optional }: { person: Person; optional?: string }) {
+  const shown = displayAddressee(person.name, person.address);
+  const address = displayAddress(person.address);
   return (
     <span className="cal-guest-person">
-      <b>{displayAddressee(person.name, person.address)}</b>
+      <b>{shown}</b>
       {optional !== undefined && <span className="oh-vh"> {optional}</span>}
-      {person.name?.trim() && person.name.toLowerCase() !== person.address.toLowerCase() && (
-        <small className="cal-guest-meta">{displayAddress(person.address)}</small>
+      {shown.trim().toLowerCase() !== address.trim().toLowerCase() && (
+        <small className="cal-guest-meta">{address}</small>
       )}
     </span>
   );

@@ -348,8 +348,8 @@ export function armTips(view: Window): () => void {
   };
   /* A press, a drag, another size, another window: the tip is gone, and a press ends the walk of the keys. */
   const gone = (event: Event) => {
-    if (event.type === "pointerdown") walking = false;
-    if (event.type === "blur") over = null;
+    if (event.type === "pointerdown" || event.type === "pagehide") walking = false;
+    if (event.type === "blur" || event.type === "pagehide") over = null;
     hide(false);
   };
   /* What scrolls takes the control with it; a list that scrolls elsewhere in the window leaves the tip alone. */
@@ -363,7 +363,7 @@ export function armTips(view: Window): () => void {
   const on = listeners.signal;
   listen(view, on, "pointerover pointerout", pointer);
   listen(view, on, "pointerdown dragstart", gone);
-  listen(view, on, "resize blur", gone, false);
+  listen(view, on, "resize blur pagehide", gone, false);
   listen(view, on, "keydown", key);
   listen(view, on, "focusin", focusIn);
   listen(view, on, "focusout", focusOut);

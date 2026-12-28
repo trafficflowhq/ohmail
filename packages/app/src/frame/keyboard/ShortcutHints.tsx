@@ -75,6 +75,14 @@ function watchHold(
 ): () => void {
   const modifier = mod === "⌘" ? "Meta" : "Control";
   const down = new Set<string>();
+  // Some keyboards send no code for punctuation and pair Shift+? with a bare "/".
+  // The physical code is the stable identity; the legacy number pairs press and release when it is missing.
+  const identity = (event: KeyboardEvent) =>
+    event.code && event.code !== "Unidentified"
+      ? event.code
+      : event.keyCode && event.keyCode !== 229
+        ? `num-${event.keyCode}`
+        : event.key;
   let timer: number | undefined;
   let held = false;
   const stop = () => {
@@ -94,7 +102,7 @@ function watchHold(
         if (event.key !== modifier) stop();
         return;
       }
-      down.add(event.code || event.key);
+      down.add(identity(event));
       stop();
       if (
         media.matches ||
@@ -116,7 +124,7 @@ function watchHold(
   view.addEventListener(
     "keyup",
     (event) => {
-      down.delete(event.code || event.key);
+      down.delete(identity(event));
       // macOS can drop keyup for keys used in a Command chord.
       if (event.key === "Meta") down.clear();
       stop();

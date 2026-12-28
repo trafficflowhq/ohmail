@@ -67,6 +67,22 @@ function cityKey(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 }
 
+/**
+ * German name to zone city, so a lookup costs one map hit. Each name is also
+ * indexed with its umlauts expanded (ä → ae, ö → oe, ü → ue), the way a
+ * keyboard without umlaut keys spells them.
+ */
+const germanLookup: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>();
+  for (const [city, name] of Object.entries(germanCities)) {
+    const key = city.toLowerCase();
+    map.set(cityKey(name), key);
+    const expanded = name.toLowerCase().replace(/ä/gu, "ae").replace(/ö/gu, "oe").replace(/ü/gu, "ue");
+    map.set(cityKey(expanded), key);
+  }
+  return map;
+})();
+
 export function zoneForCity(city: string): string | undefined {
   const typed = cityKey(zoneName(city));
   if (typed === "gmt" || typed === "utc") return "UTC";
@@ -76,8 +92,7 @@ export function zoneForCity(city: string): string | undefined {
   const prefix = split === -1 ? "" : typed.slice(0, split + 1);
   const word = (split === -1 ? typed : typed.slice(split + 1)).replace(/[.'\u2019]/gu, "");
   // German names name the city alone, so the lookup applies to the part after the slash.
-  const german = Object.entries(germanCities).find(([, name]) => cityKey(name) === word);
-  const bareCity = german?.[0].toLowerCase() ?? word;
+  const bareCity = germanLookup.get(word) ?? word;
   for (const spelling of [bareCity, citySpellings[bareCity]]) {
     if (!spelling) continue;
     const match = zones.find(

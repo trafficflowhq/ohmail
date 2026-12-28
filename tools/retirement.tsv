@@ -1352,6 +1352,7 @@ packages/app/test/place-list/list-actions-in-a-browser.test.tsx	source-text	thro
 packages/app/test/place-list/reserved-space-in-a-browser.test.ts	source-text	reads source as text (css): the shipped sheets, laid out in Chromium with and without less motion	layer 2	frame	
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
 packages/app/test/reader/pagelessproof.test.ts	source-text	reads source as text (mjs): the preview's frame, a script of its own that no test can import	layer 5	unassigned	
+packages/app/test/reader/paperthaw.test.ts	source-text	reads source as text (mjs): the PDF frame's own script, which runs only in its frame	layer 2	unassigned	
 packages/app/test/screener/sections-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the Screener's section names at the largest text laid out in Chromium	layer 2	places	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
 packages/app/test/settings/dates-whole-in-a-browser.test.tsx	source-text	the account panes, About and the plan row under the product styles, laid out at phone width in Chromium	layer 2	settings	

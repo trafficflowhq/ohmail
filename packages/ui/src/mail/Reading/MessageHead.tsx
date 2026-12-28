@@ -349,12 +349,12 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
         const more =
           !combined && group.people.length > people.length ? details?.more?.(group, people) : undefined;
         return (
-          <Fragment key={group.word}>
+          <Fragment key={index}>
             {index > 0 ? " · " : null}
             <span className="oh-messagehead-field" data-recipient-field={group.word}>
               <span>{group.word} </span>
               {people.map((person, at) => (
-                <Fragment key={at}>
+                <Fragment key={JSON.stringify([at, person.title ?? person.name])}>
                   {at ? <span className="oh-messagehead-sep">{separator(person)}</span> : null}
                   <MessageHeadPerson person={person} />
                 </Fragment>

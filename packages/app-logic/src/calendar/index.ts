@@ -27,7 +27,7 @@ export {
 } from "@ohmail/cal-core";
 export { withCalendarFields } from "@ohmail/client-engine/calendar-acts";
 export { hueOf, viewOnlyOf } from "./offers.js";
-export { calendarInviteeSuggestions } from "./invitee-suggestions.js";
+export { calendarInviteeLookup, calendarInviteeSuggestions } from "./invitee-suggestions.js";
 export { invitedByOthers } from "./invitations/index.js";
 export { shownAnswerOf } from "./invitations/index.js";
 export { calEventOf, keyTimeOf, recordAtOccurrence, seriesOfRecords, type RecordSeries } from "./records.js";

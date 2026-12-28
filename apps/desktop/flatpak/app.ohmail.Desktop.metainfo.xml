@@ -78,6 +78,18 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.42" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Instructions keep their numbers, quotations are said, and the calendar's lists tell equal entries apart</li>
+          <li>Menus, focus and the calendar's words stay with what is on screen</li>
+          <li>New mail and meetings are noticed in more places, and older files keep their times</li>
+          <li>Older and foreign letters are read with their dates and accents, and receipts wait until they were seen</li>
+          <li>The keyboard and the reading place come back where you were, and streets are found in both spellings</li>
+          <li>The keyboard reaches every choice and stays on it, and dialogs say what they are about</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.41" date="2026-12-28">
       <description>
         <ul>
@@ -141,15 +153,6 @@
           <li>Scans keep apart in Download all on Windows, and invitations name their calendar</li>
           <li>Search order and the calendar's side panel follow you between windows, and one-off meetings keep their time</li>
           <li>The phone widget counts every unread letter, and a folder is found by the letters you see</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.37" date="2026-12-27">
-      <description>
-        <ul>
-          <li>Links inside a letter can be reached with the keyboard</li>
-          <li>Meetings are read as they were written</li>
-          <li>Search goes on where it paused</li>
         </ul>
       </description>
     </release>

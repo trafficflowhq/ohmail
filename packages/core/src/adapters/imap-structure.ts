@@ -18,27 +18,40 @@ function unpad(s: string): string {
   return s.slice(from, to);
 }
 
+/** A fold continuation joins: a line break with blanks becomes one space, in a name or a value. */
+const unfold = (s: string): string => s.replace(/\r?\n[ \t]+/g, " ");
+
+/** Rank of a name as a charset label: 0 exact, 1 padded, 2 folded onto the next line, -1 not one. */
+function charsetRank(key: string): number {
+  if (key === "charset") return 0;
+  if (unpad(key) === "charset") return 1;
+  return unpad(unfold(key)) === "charset" ? 2 : -1;
+}
+
 /** Own string-valued entries only, keys lowercased; anything else a server sent is dropped.
- * Content parameters also pick the charset label: the last nonblank canonical key, else the first
- * nonblank padded one (its last value where it is repeated), so a blank canonical value does not mask a usable label. */
+ * Content parameters also pick the charset label, ranked by the name: exact, then padded, then one
+ * folded onto the next line, each only with a value that has a nonblank part (a repeated name keeps
+ * its last value), so a blank canonical value does not mask a usable label. */
 function paramsOf(v: unknown, content: boolean): Record<string, string> {
   if (v === null || typeof v !== "object") return {};
-  let winner: [string, string] | undefined;
+  let winner: { key: string; value: string; rank: number } | undefined;
   const pairs = Object.entries(v as Record<string, unknown>)
     .filter((e): e is [string, string] => typeof e[1] === "string")
     .map(([k, val]) => {
       const key = k.toLowerCase();
-      if (content && unpad(key) === "charset") {
-        const unfolded = val.replace(/\r?\n[ \t]+/g, " ");
-        if (/[^ \t]/.test(unfolded) && (key === "charset" || winner === undefined || winner[0] === key)) {
-          winner = [key, QUOTED_CHARSET.exec(unfolded)?.[2] ?? val];
+      if (content) {
+        const rank = charsetRank(key);
+        const unfolded = unfold(val);
+        const beats = winner === undefined || rank < winner.rank || key === winner.key;
+        if (rank >= 0 && /[^ \t]/.test(unfolded) && beats) {
+          winner = { key, value: QUOTED_CHARSET.exec(unfolded)?.[2] ?? val, rank };
         }
       }
       return [key, val];
     });
   const params = Object.fromEntries(pairs);
   if (!content || winner === undefined) return params;
-  return { ...params, charset: winner[1] };
+  return { ...params, charset: winner.value };
 }
 
 /** A matching pair of single or double quotes around a charset token is a label some servers add; strip that pair only. */

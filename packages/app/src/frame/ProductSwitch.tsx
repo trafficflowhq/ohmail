@@ -1,13 +1,7 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  type ComponentType,
-  type KeyboardEvent,
-  type MouseEvent,
-} from "react";
+import { createContext, useContext, type ComponentType, type KeyboardEvent, type MouseEvent } from "react";
 import { MailRowMenu, type MenuTarget } from "./ContextMenu.js";
 import { useOpenWindow } from "./windows.js";
+import { useWindowMenu } from "./use-window-menu.js";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { Switcher, type SwitcherProps } from "@ohmail/ui/mail";
 import { cssPoint } from "@ohmail/app-logic/geometry";
@@ -47,7 +41,6 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
   const t = useText("frame");
   const offered = useSwitchOffered();
   const windows = useOpenWindow();
-  const [menu, setMenu] = useState<(MenuTarget & { product: Product }) | null>(null);
   function openMenu(to: Product, event: MouseEvent<HTMLButtonElement> | KeyboardEvent<HTMLButtonElement>) {
     event.preventDefault();
     setMenu({
@@ -59,8 +52,7 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
   const calendar = host.features.calendar;
   const CompanionSwitch = useContext(CompanionSwitchContext);
   const builtIn = !CompanionSwitch && offered && calendar !== NONE && host.capabilities.products === "both";
-  /* The switch is gone or has no window to name: the menu is over, cleared so it cannot come back later. */
-  if (menu !== null && (!builtIn || windows === null)) setMenu(null);
+  const [menu, setMenu] = useWindowMenu<MenuTarget & { product: Product }>(builtIn && windows !== null);
   if (CompanionSwitch) return <CompanionSwitch kind={kind} onRail={onRail} />;
   if (!builtIn) return null;
   const props: SwitcherProps = {

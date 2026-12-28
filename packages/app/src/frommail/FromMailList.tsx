@@ -9,7 +9,6 @@ import { useId, useState, type MouseEventHandler } from "react";
 import { Button, Empty, RefusalLine, Slot } from "@ohmail/ui/base";
 import { CalendarSquare, type CalendarTone } from "@ohmail/ui/calendar";
 import { ListHead, Sheet } from "@ohmail/ui/mail";
-import { useLocalCopyPending, useMirrorReplacing, useSyncStatus } from "@ohmail/app-logic/engine";
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
 import type { FoundRow } from "@ohmail/app-logic/calendar/found";
 import { useFrame } from "../frame/commands.js";
@@ -21,6 +20,7 @@ import { whenOf } from "../invitations/index.js";
 import { DraftCalendarMenu } from "../calendar/DraftCalendarMenu.js";
 import { useNewEvent } from "../calendar/use-new-event.js";
 import { useAdd, useFound } from "./use-found.js";
+import { useFoundLoading } from "./use-found-loading.js";
 import "./from-mail-list.css";
 
 export function FromMailList(props: PaneProps) {
@@ -160,11 +160,7 @@ const destinationOf = (
 
 function FoundEmpty({ create }: { create: ReturnType<typeof useNewEvent> }) {
   const t = useText("frommail");
-  const sync = useSyncStatus();
-  const localCopyPending = useLocalCopyPending();
-  const replacing = useMirrorReplacing();
-  const loading =
-    localCopyPending || replacing || (sync.bootstrapping && sync.failures === 0 && !sync.terminal);
+  const loading = useFoundLoading();
   return (
     <CalendarList pending={loading}>
       <div>

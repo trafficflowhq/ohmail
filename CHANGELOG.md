@@ -21,6 +21,56 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.42] — 2026-12-28
+
+### Instructions keep their numbers, quotations are said, and the calendar's lists tell equal entries apart
+
+A letter keeps the sender's own step numbers, quoted passages and tickets are named for screen readers, and
+older tablets without some language functions open the Ohbox.
+
+Search results in the calendar that sound alike say their place in the list, a locked calendar says so in Day
+and Week, and Zuerich is found as a time zone.
+
+### Menus, focus and the calendar's words stay with what is on screen
+
+Keys step through the News you see while another list loads, a list keeps its place when a phone is unfolded
+during a refresh, and the controls of a PDF work after going back.
+
+Guests without a visible name are named once, and identical meetings in a calendar file are told apart by who
+invites.
+
+### New mail and meetings are noticed in more places, and older files keep their times
+
+A second tab catches up when it missed a signal, mail comes in after the computer's clock was corrected, and
+folders with an "&" in their name are recognized on newer servers.
+
+An overnight meeting lands on the quarter hour you chose, invitations say how long a meeting lasts when the
+clocks change, and a time zone written with spaces around it is read.
+
+### Older and foreign letters are read with their dates and accents, and receipts wait until they were seen
+
+Mail in Cyrillic, dates with German month names and text files in UTF-16 are read as they were written, and a
+masked reference stays masked in the list.
+
+A receipt whose text arrives late stays unread, senders keep their order while results arrive, and a
+folder name that belongs to Sent is refused before it is sent off.
+
+### The keyboard and the reading place come back where you were, and streets are found in both spellings
+
+Closing a meeting keeps the keyboard in the calendar, Back keeps the newest place in a list, and an Ohbox
+visit is noted before a tab goes to sleep.
+
+Typing 15 in the time picker shows that hour, a search in a contact says when only this device was searched,
+and both spellings of a street are found beside an excluded word.
+
+### The keyboard reaches every choice and stays on it, and dialogs say what they are about
+
+The field for finding a folder is reached with Tab in Move, and the keyboard stays on the recipient, the scope
+or the letter you had, also when the language or the conversation changes.
+
+A dialog about blocked pictures says what was blocked, an empty folder says so, and the folder search names
+what Enter opens.
+
 ## [2.2.41] — 2026-12-28
 
 ### Conversations name everyone who wrote, and the keyboard and Back return to the right place
@@ -26510,7 +26560,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.41...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.42...HEAD
+[2.2.42]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.42
 [2.2.41]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.41
 [2.2.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.40
 [2.2.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.39

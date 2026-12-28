@@ -473,7 +473,9 @@ function compoundSqliteWord(operand: QueryOperand): SQL | null {
   // The same word character ranges the unstemmed tables use. GLOB needs literal codepoints.
   const edge = ONE_TOKEN.source.slice(2, -3).replace(/\\u([0-9A-F]{4})/g, (_, code: string) =>
     String.fromCharCode(Number.parseInt(code, 16)));
-  const matches = (source: SQL): SQL => sql`(${sql.join(eszettForms(prefix.text).map((term) => {
+  // FTS finds both spellings of an accent, but GLOB checks stored code points: check each term composed and decomposed.
+  const spellings = [...new Set(eszettForms(prefix.text).flatMap((term) => [term, term.normalize("NFD")]))];
+  const matches = (source: SQL): SQL => sql`(${sql.join(spellings.map((term) => {
     const glob = compoundGlob(term);
     const endings = decimal ? ["", `[^${edge}.]*`, ".", `.[^${edge}]*`] : ["*"];
     // A decimal only opens after a boundary that is not a digit's dot, so 2.3.14 stays out.

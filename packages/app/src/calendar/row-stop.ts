@@ -42,9 +42,9 @@ export function useRowDescription(waits: boolean, status: { text: string } | nul
 }
 
 /**
- * The row's name where the drawn words do not say enough. A later letter says its word on the second
- * line already, so a letter's row stays without a name. The listing's description carries waiting and
- * status; the name adds only a cancellation.
+ * The row's name where the drawn words do not say enough. A letter's row takes no suffix because its word
+ * stands on the second line already, but a failed save still names itself. The listing's description
+ * carries waiting and status; the name adds a cancellation, an unlisted wait, and the status.
  */
 export function eventRowLabel(
   item: ViewEvent,
@@ -52,14 +52,16 @@ export function eventRowLabel(
   calendar: Text,
   listed: boolean,
 ): string | undefined {
-  if ("letter" in item && item.letter) return undefined;
+  const letter = "letter" in item ? item.letter : undefined;
+  const suffix = letter
+    ? undefined
+    : item.state === "off"
+      ? calendar("edit.cancelled")
+      : !listed && item.waits
+        ? calendar("toAnswer")
+        : undefined;
+  const status = listed ? undefined : item.status?.text;
+  if (suffix === undefined && status === undefined) return undefined;
   const parts = [item.title, words, item.second, ...item.people];
-  if (listed) {
-    if (item.state !== "off") return undefined;
-    return [...parts, calendar("edit.cancelled")].filter(Boolean).join(" · ");
-  }
-  const suffix =
-    item.state === "off" ? calendar("edit.cancelled") : item.waits ? calendar("toAnswer") : undefined;
-  if (suffix === undefined && item.status?.text === undefined) return undefined;
-  return [...parts, suffix, item.status?.text].filter(Boolean).join(" · ");
+  return [...parts, suffix, status].filter(Boolean).join(" · ");
 }
