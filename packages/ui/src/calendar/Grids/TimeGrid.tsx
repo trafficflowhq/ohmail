@@ -198,6 +198,7 @@ function Column({
         data-cal-drop-kind="time"
         role="group"
         aria-label={day.label}
+        aria-current={day.picked || undefined}
         {...attrs}
         tabIndex={onDayContextMenu ? (day.cursor ? 0 : -1) : undefined}
         onKeyDown={

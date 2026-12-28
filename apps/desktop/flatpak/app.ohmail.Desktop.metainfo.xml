@@ -78,6 +78,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.43" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Conversation repair can finish in large mailboxes</li>
+          <li>Focus, status lines and motion in the calendar and the letter keep to what you do</li>
+          <li>Letters open again after the connection is back, and meetings are read from more files and letters</li>
+          <li>Repeating meetings, guests' answers and Outlook invitations are followed as they are meant</li>
+          <li>The keyboard and the reading place stay put, and names read the same everywhere</li>
+          <li>The keyboard stays where it was when something goes away, and names tell equal things apart</li>
+          <li>Typing with an input method keeps your place, and more calendar files show their meeting</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.42" date="2026-12-28">
       <description>
         <ul>
@@ -134,25 +147,6 @@
           <li>Short meetings no longer grow when you make them shorter, and Month returns to today</li>
           <li>Small steps for the keyboard and for screen readers in the reader, the lists and the calendar</li>
           <li>The keyboard keeps its place in Today, in the letter and in the calendar beside your mail</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.38" date="2026-12-28">
-      <description>
-        <ul>
-          <li>A meeting alert says the time that is left, and arrow keys walk the open menu on a narrow window</li>
-          <li>A tag dropped on a letter is the one under the pointer, and the calendar is right after a pause</li>
-          <li>Attachments open faster on the phone, and back closes the inner window first</li>
-          <li>Calendars of the same name are told apart, and a trip shows both time zones</li>
-          <li>Cancelled meetings are no longer shown as running, and the time zone search takes your typing at once</li>
-          <li>The choice in a calendar field is said once</li>
-          <li>The keyboard returns to its place after signing in again</li>
-          <li>Newsletters keep their accents, and a meeting with two schedules shows both</li>
-          <li>Newsletters stay unread when you switch tabs, and a suggested meeting keeps its own end</li>
-          <li>People are found by the domain you see, and repeated meetings from Google keep their skipped days</li>
-          <li>Scans keep apart in Download all on Windows, and invitations name their calendar</li>
-          <li>Search order and the calendar's side panel follow you between windows, and one-off meetings keep their time</li>
-          <li>The phone widget counts every unread letter, and a folder is found by the letters you see</li>
         </ul>
       </description>
     </release>

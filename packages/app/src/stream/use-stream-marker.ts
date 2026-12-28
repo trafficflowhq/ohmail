@@ -11,7 +11,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cssRect } from "@ohmail/app-logic/geometry";
 import { verticalReadingWheel } from "@ohmail/app-logic/keys";
-import { streamKeyIntent } from "@ohmail/app-logic/streams";
+import { listenStreamTouch, streamKeyIntent } from "@ohmail/app-logic/streams";
 
 /** How far a hand moves the stream before a pinned marker follows the line again, in px. */
 const LET_GO_PX = 24;
@@ -99,7 +99,7 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
     };
     port.addEventListener("scroll", onScroll, { passive: true });
     port.addEventListener("wheel", wheel, { passive: true });
-    port.addEventListener("touchmove", byHand, { passive: true });
+    const stopTouch = listenStreamTouch(port, byHand);
     port.addEventListener("pointerdown", onBar);
     port.addEventListener("keydown", keys);
     measure();
@@ -107,7 +107,7 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
       if (frame) win.cancelAnimationFrame(frame);
       port.removeEventListener("scroll", onScroll);
       port.removeEventListener("wheel", wheel);
-      port.removeEventListener("touchmove", byHand);
+      stopTouch();
       port.removeEventListener("pointerdown", onBar);
       port.removeEventListener("keydown", keys);
     };

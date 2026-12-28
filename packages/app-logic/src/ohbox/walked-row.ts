@@ -73,15 +73,16 @@ export function useWalkedSquares(
   const messages = useMemo((): readonly EngineMessage[] => {
     const drawn = held.snap;
     if (drawn === null) return [];
+    if (!conversationOf) return drawn.messages;
     const anchor = drawn.openedId ?? drawn.messages[0]?.id ?? null;
-    let now = anchor !== null && conversationOf ? conversationOf(anchor) : [];
+    let now = anchor !== null ? conversationOf(anchor) : [];
     /* The opened letter may have left the mirror (read, then gone): the row's own target still stands in the
        conversation as it is, so ask it once — never a second ask while the first answers. */
-    if (now.length === 0 && conversationOf) {
+    if (now.length === 0) {
       const target = row.openTarget.id;
       if (target !== anchor) now = conversationOf(target);
     }
-    return now.length > 0 ? (newestFirst ? [...now].reverse() : now) : drawn.messages;
+    return newestFirst ? [...now].reverse() : now;
   }, [held, conversationOf, newestFirst, row.openTarget.id]);
   const kinds = useMemo(() => messages.map(threadMarkOf), [messages]);
   if (snap === null || messages.length < 2) return null;

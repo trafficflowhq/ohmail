@@ -2,6 +2,7 @@ import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
 import { addDays, dayOfIso, weekdayOfDay } from "@ohmail/app-logic/calendar";
 import { isCalendarPlace, takesEvent } from "../frame/product.js";
 import { useFrame } from "../frame/commands.js";
+import { useFrameElement } from "../frame/FrameRoot.js";
 import type { CalendarPlaceId, Route, RouteTarget } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import { useText, type Text } from "../text/index.js";
@@ -60,6 +61,7 @@ export function calendarSearchRoute(route: Route): RouteTarget {
 
 export function CalendarKeys() {
   const { commands, route, host } = useFrame();
+  const frame = useFrameElement();
   const t = useText("calendar");
   const ts = useText("calsettings");
   const check = useCalendarCheck();
@@ -79,7 +81,18 @@ export function CalendarKeys() {
     }),
     ...(check ? [calendarKey(CALENDAR_KEYS.check, ts("accounts.checkNow"), check.run)] : []),
     {
-      ...calendarKey(CALENDAR_KEYS.search, t("search"), () => commands.go(calendarSearchRoute(route))),
+      ...calendarKey(CALENDAR_KEYS.search, t("search"), () => {
+        // On search results the slash goes back to the field with its words selected, keeping them on screen.
+        if (route.place === "calsearch" && route.open === null && route.words.panel === undefined) {
+          const field = frame?.current?.querySelector<HTMLInputElement>("input.cal-sr-input");
+          if (field) {
+            field.focus({ preventScroll: true });
+            field.setSelectionRange(0, field.value.length);
+            return;
+          }
+        }
+        commands.go(calendarSearchRoute(route));
+      }),
       when: route.open === null ? undefined : fromCalendarReadCard,
     },
     calendarKey(CALENDAR_KEYS.fromMail, t("fromMail"), () => commands.go({ place: "frommail" })),

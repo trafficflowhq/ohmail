@@ -2,14 +2,13 @@
  * THE AGENDA: days as groups from its first day on, whole days first, then by the hour. Beside a view it
  * is a panel whose first day is today while the span on screen holds today, else the span's first day;
  * on a phone it is a place of its own, the month small over the list. It lists the days it is handed a count
- * of, and asks for more at its foot as it is scrolled: the body works out the occurrences of exactly those days.
- * Where the list reaches past what this device holds, it says so.
+ * of, asks for more at its foot, and says so where the list reaches past what this device holds.
  */
 import { miniDay } from "../calendar/MonthPicker.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { CalendarList } from "../calendar/patterns.js";
-import { useRowStop, useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
+import { useRowStop, useCalendarHold, useRowDescription, rowKey } from "../calendar/row-stop.js";
 import { useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { Button } from "@ohmail/ui/base";
@@ -114,9 +113,10 @@ export function AgendaView({
     [first, days, input.today, input.zone, input.zones, input.events, from],
   );
   const items = groups.flatMap((g) => g.rows);
+  const keys = groups.flatMap((g) => g.rows.map((r) => rowKey(g.day, r.key)));
   // The open trip stays open from the first day the list holds it, even when it began before.
   const openIndex = items.findIndex((r) => r.item.id === input.open);
-  const listing = useRowStop(items.length, openIndex);
+  const listing = useRowStop(keys, openIndex);
   const opened = openIndex < 0 ? undefined : items[openIndex];
   const hasOpenRow = openIndex >= 0;
   useAgendaScroll(first, hasOpenRow, openRow, scroller, input.open, from);
@@ -232,7 +232,7 @@ function agendaGroups({
           <div role="list" className="cal-ag-rows">
             {g.rows.map((r, dayIndex) => (
               <Row
-                key={`${g.day}|${r.key}`}
+                key={rowKey(g.day, r.key)}
                 listing={listing?.(index++, dayIndex + 1, count)}
                 row={r}
                 day={g.day}

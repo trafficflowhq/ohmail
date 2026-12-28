@@ -53,6 +53,17 @@ export function Columns({
   const modal = over && plan.ribbon !== "push";
   const readingBox = useRef<HTMLElement>(null);
   useOverlayFocus(over, readingBox, focusReading);
+  /* Where the opener is gone, the return lands on nothing; hand the keys to the list region instead. */
+  const wasOver = useRef(false);
+  useLayoutEffect(() => {
+    const before = wasOver.current;
+    wasOver.current = over;
+    if (before && !over && plan.columns === 1 && wide === null) {
+      const column = listColumn.current;
+      if (column?.isConnected && column.ownerDocument.activeElement === column.ownerDocument.body)
+        column.focus({ preventScroll: true });
+    }
+  }, [over, plan.columns, wide]);
   useLayoutEffect(() => {
     const node = readingBox.current;
     if (over && plan.device === "phone" && node) {

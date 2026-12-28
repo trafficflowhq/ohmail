@@ -3,7 +3,14 @@
  * reader does not understand whole is `null`: a repeat drawn wrong is worse than a repeat not drawn,
  * and the rule's own text stays in the calendar's tree either way.
  */
-import { parseDate, parseDateTime, formatDate, formatInstant, formatWall } from "../ical/values.js";
+import {
+  compactCalendarTime,
+  parseDate,
+  parseDateTime,
+  formatDate,
+  formatInstant,
+  formatWall,
+} from "../ical/values.js";
 import { MS_PER_SECOND, wallSeconds, WEEKDAYS, type Weekday } from "../time/arith.js";
 import type { FloatingTime, Instant, PlainDate } from "../time/types.js";
 
@@ -97,13 +104,9 @@ function byDays(value: string): ByDay[] | null {
 const PART_NAMES: ReadonlySet<string> = new Set(["FREQ", "INTERVAL", "COUNT", "UNTIL", "BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH", "BYSETPOS", "WKST", "RSCALE", "SKIP"]);
 
 function until(value: string): Until | null {
-  // An exported calendar may write the date or clock with its separators; fold them away first so the compact readers see one form.
-  const compact = value
-    .replace(/^(\d{4})-(\d{2})-(\d{2})(?=T|$)/, "$1$2$3")
-    .replace(/^(\d{8}T\d{2}):(\d{2})(?::(\d{2}))?/, "$1$2$3");
-  const day = parseDate(compact);
+  const day = parseDate(compactCalendarTime(value));
   if (day !== null) return day;
-  const at = parseDateTime(compact);
+  const at = parseDateTime(compactCalendarTime(value));
   if (at === null) return null;
   return at.utc ? { kind: "instant", epochMs: wallSeconds(at.wall) * MS_PER_SECOND } : { kind: "floating", wall: at.wall };
 }

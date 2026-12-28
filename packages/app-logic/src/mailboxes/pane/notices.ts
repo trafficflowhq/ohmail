@@ -89,6 +89,14 @@ function changeKey(notice: OrganizerNotice): string {
   return `${notice.id}@${notice.at}`;
 }
 
+function withoutKeys<T>(m: ReadonlyMap<string, T>, keys: Iterable<string>): ReadonlyMap<string, T> {
+  let next: Map<string, T> | null = null;
+  for (const key of keys) {
+    if (m.has(key)) (next ??= new Map(m)).delete(key);
+  }
+  return next ?? m;
+}
+
 export function useOrganizerNotices(input: OrganizerNoticesInput): PaneNotice[] {
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(() => new Set());
   const [refused, setRefused] = useState<ReadonlyMap<string, Refused>>(() => new Map());
@@ -101,6 +109,8 @@ export function useOrganizerNotices(input: OrganizerNoticesInput): PaneNotice[] 
   const dismiss = (rows: readonly OrganizerNotice[]): void => {
     const press: object = {};
     for (const n of rows) pressOf.current.set(changeKey(n), press);
+    /* A retried dismissal drops the earlier refusal at once, so the stale offline word does not stand over it. */
+    setRefused((m) => withoutKeys(m, rows.map(changeKey)));
     const settle = (key: string, why: Refused | null): void => {
       if (pressOf.current.get(key) !== press) return;
       pressOf.current.delete(key);
@@ -184,24 +194,8 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
     }
     for (const id of retired) lifetimes.current.delete(id);
     if (retired.size === 0) return;
-    setSaid((m) => {
-      let next: Map<string, GapSaid> | null = null;
-      for (const id of retired) {
-        if (m.has(id)) {
-          (next ??= new Map(m)).delete(id);
-        }
-      }
-      return next ?? m;
-    });
-    setAnswered((m) => {
-      let next: Map<string, string> | null = null;
-      for (const id of retired) {
-        if (m.has(id)) {
-          (next ??= new Map(m)).delete(id);
-        }
-      }
-      return next ?? m;
-    });
+    setSaid((m) => withoutKeys(m, retired));
+    setAnswered((m) => withoutKeys(m, retired));
   }, [input.facts]);
   const { answer } = input;
   const offers = gapOffers(input.facts);
@@ -210,15 +204,12 @@ export function useGapNotices(input: GapNoticesInput): PaneNotice[] {
   const reply = (o: GapOffer, file: boolean): void => {
     const life: object = {};
     lifetimes.current.set(o.id, life);
+    /* A retried answer drops the mailbox's earlier word at once, so the stale offline warning does not stand over it. */
+    setSaid((m) => withoutKeys(m, [o.id]));
     void answer(o.id, { file, count: o.count, strangers: o.strangers })
       .then(
         () => {
           if (lifetimes.current.get(o.id) !== life) return;
-          setSaid((m) => {
-            const next = new Map(m);
-            next.delete(o.id);
-            return next;
-          });
           setAnswered((m) => new Map(m).set(o.id, pairOf(o)));
         },
         (err: unknown) => {

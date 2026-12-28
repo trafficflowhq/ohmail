@@ -126,7 +126,7 @@ describe("the calendar on a contact card", () => {
   it("shows the calendar actions only when the account has a calendar", async () => {
     await withMountedSender(async ({ sheet }) => {
       expect(sheet.queryByRole("heading", { name: "Coming up" })).toBeNull();
-      expect(sheet.queryByRole("menuitem", { name: "All events" })).toBeNull();
+      expect(sheet.queryByRole("menuitem", { name: "Search events" })).toBeNull();
       expect(sheet.queryByRole("menuitem", { name: "New event" })).toBeNull();
     });
   });
@@ -134,7 +134,7 @@ describe("the calendar on a contact card", () => {
   for (const [label, route, actionRole] of [
     [/Tech check.*To answer/i, /#\/cal\/week\/2026-09-10\/e\/invitation/, "button"],
     [/From the letter.*From mail/i, /#\/cal\/from-mail\/e\/suggestion/, "button"],
-    ["All events", /#\/cal\/find/, "menuitem"],
+    ["Search events", /#\/cal\/find/, "menuitem"],
     ["New event", /#\/cal\/week\?panel=new/, "menuitem"],
   ] as const) {
     it(`opens the calendar's existing action for ${label}`, async () => {

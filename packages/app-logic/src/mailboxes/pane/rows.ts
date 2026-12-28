@@ -36,8 +36,11 @@ export function importStamp(row: MailboxRow | undefined): string | null | undefi
  * is read by the account's own stamp alone: its device stamp says how far the copy is, not the mailbox.
  */
 export function firstReadRunning(row: MailboxRow): boolean {
-  const stamp = "hostedLastSyncAt" in row ? row.hostedImportCompletedAt : row.initialImportCompletedAt;
-  return row.status === "connected" && stamp === null && mailboxCheckedAt(row) !== null;
+  const local = !("hostedLastSyncAt" in row);
+  const stamp = local ? row.initialImportCompletedAt : row.hostedImportCompletedAt;
+  /* On a local row, mail already on disk proves the reading started before the check stamp lands. */
+  const started = mailboxCheckedAt(row) !== null || (local && (row.messageCount ?? 0) > 0);
+  return row.status === "connected" && stamp === null && started;
 }
 
 /**

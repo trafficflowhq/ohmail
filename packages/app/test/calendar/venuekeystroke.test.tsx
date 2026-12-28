@@ -32,6 +32,7 @@ vi.mock("@ohmail/ui/base", () => ({
   Icon: () => null,
   SuggestionList: () => null,
   SuggestionCredit: () => null,
+  useSaidOnArrival: () => false,
 }));
 
 function Harness() {

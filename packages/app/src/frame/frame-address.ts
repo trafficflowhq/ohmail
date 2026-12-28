@@ -13,6 +13,13 @@ export const noticePlaceAt = (host: FrameHost, fragment: string) => {
   return notice?.fragment === fragment ? notice.place : null;
 };
 
+/** Two words are the same question when every field beside the reference agrees, name by name. */
+function sameWords(a: Route["words"], b: Route["words"]) {
+  const fields = new Map(Object.entries(b).filter(([key]) => key !== "local"));
+  const own = Object.entries(a).filter(([key]) => key !== "local");
+  return own.length === fields.size && own.every(([key, value]) => fields.get(key) === value);
+}
+
 /** Only an opaque reference travels through history. Reload, a shared link or a new account
  * has no corresponding question. Filters can contain typed words too. */
 function localSearches() {
@@ -33,6 +40,12 @@ function localSearches() {
       const widening = (here.place === "trash" || here.place === "folder") && next.words.q;
       if (!widening && !here.words.local && !next.words.local) return next;
       if (next.words.local && questions.get(next.words.local) === next.words) return next;
+      // One preview replacing another keeps the question the list opened with, by name, not by order.
+      if (here.place === "search" && next.place === "search" && here.open !== null && next.open !== null) {
+        const kept = questions.get(here.words.local ?? "");
+        const same = next.words.local === undefined || next.words.local === here.words.local;
+        if (kept !== undefined && same && sameWords(kept, next.words)) return { ...next, words: kept };
+      }
       // Plain HTTP on a private network has getRandomValues but no randomUUID.
       const local =
         crypto.randomUUID?.() ??

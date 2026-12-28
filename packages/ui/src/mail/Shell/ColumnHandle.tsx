@@ -37,22 +37,31 @@ interface Drag {
   release: () => void;
 }
 
-/** A person's own width for a column. Nothing is drawn at rest. Desktop only. */
-export function ColumnHandle({
-  column,
-  label,
-  value,
-  min,
-  max,
-  resizeTarget,
-  onChange,
-  onReset,
-}: ColumnHandleProps) {
-  const from = useRef<Drag | null>(null);
-  const [dragging, setDragging] = useState(false);
+/**
+ * The width asked for last, until a frame has drawn it: WebKit measures the old track up to then, even once the new
+ * width is set, and quick or held arrows would all step from the same place.
+ */
+function useUndrawnWidth() {
+  const asked = useRef<number | null>(null);
+  const frame = useRef(0);
+  const settle = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    asked.current = null;
+  }, []);
+  const ask = (width: number) => {
+    settle();
+    asked.current = width;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = requestAnimationFrame(settle);
+    });
+  };
+  useLayoutEffect(() => settle, [settle]);
+  return { ask, settle, width: () => asked.current };
+}
+
+/** The width the column stands at now, followed as it changes. */
+function useDrawnWidth(value: number, resizeTarget: ColumnHandleProps["resizeTarget"]) {
   const [drawn, setDrawn] = useState(value);
-  const clamp = (width: number) => Math.max(min, Math.min(max, Math.round(width)));
-  const set = (width: number) => onChange?.(clamp(width));
   /* What a drag or an arrow step starts from: the drawn track's width when it measures, else the value. */
   const strideFrom = useCallback(() => {
     const width = resizeTarget?.current ? cssRect(resizeTarget.current).width : 0;
@@ -67,6 +76,30 @@ export function ColumnHandle({
     observer.observe(target);
     return () => observer.disconnect();
   }, [resizeTarget, strideFrom]);
+  return { drawn, strideFrom };
+}
+
+/** A person's own width for a column. Nothing is drawn at rest. Desktop only. */
+export function ColumnHandle({
+  column,
+  label,
+  value,
+  min,
+  max,
+  resizeTarget,
+  onChange,
+  onReset,
+}: ColumnHandleProps) {
+  const from = useRef<Drag | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const { drawn, strideFrom } = useDrawnWidth(value, resizeTarget);
+  const clamp = (width: number) => Math.max(min, Math.min(max, Math.round(width)));
+  const undrawn = useUndrawnWidth();
+  const set = (width: number) => {
+    const next = clamp(width);
+    undrawn.ask(next);
+    onChange?.(next);
+  };
   /* A handle that leaves the page mid-drag lets go of what the drag held. */
   useLayoutEffect(() => () => from.current?.release(), []);
 
@@ -79,6 +112,7 @@ export function ColumnHandle({
     if (event.key === "Enter" && onReset) {
       if (event.repeat || event.ctrlKey || event.shiftKey) return;
       event.preventDefault();
+      undrawn.settle();
       onReset();
       return;
     }
@@ -86,7 +120,7 @@ export function ColumnHandle({
     if (event.ctrlKey && (event.key === "Home" || event.key === "End")) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
-      set(strideFrom() + (event.key === "ArrowLeft" ? -STEP : STEP));
+      set((undrawn.width() ?? strideFrom()) + (event.key === "ArrowLeft" ? -STEP : STEP));
       return;
     }
     if (event.key === "Home" || event.key === "End") {

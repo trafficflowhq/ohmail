@@ -27,6 +27,7 @@ import type {
   CalendarWriteFault,
 } from "@ohmail/wire";
 import type { CalendarPort, CalendarRefusalWord, CalendarVerdict, HeldSpan } from "./port.js";
+import { spanLoadOf } from "./span-load.js";
 
 export { refusalWordOf };
 
@@ -67,11 +68,12 @@ export function calendarPortOf(parts: PortParts) {
     drafts.retire();
   };
   let own = 0;
-  const changed = () => {
+  const publish = (settled?: () => void) => {
     own += 1;
-    reportSettled();
+    settled?.();
     for (const listener of [...listeners]) listener();
   };
+  const changed = () => publish(reportSettled);
   const transport = calendarWriteTransport(parts.transport, verdicts);
   const queue = new CalendarWriteQueue(parts.engine.store, transport, {
     keepRefusals: parts.keepRefusals,
@@ -149,7 +151,7 @@ export function calendarPortOf(parts: PortParts) {
     ...(parts.setSuggestionDismissed ? { setSuggestionDismissed: parts.setSuggestionDismissed } : {}),
     setup: parts.setup,
     held: parts.held,
-    load: parts.load,
+    load: spanLoadOf(parts.load, parts.held, publish),
     version: () => parts.engine.read().version() * 1_000_003 + own,
     subscribe(listener) {
       listeners.add(listener);
@@ -256,11 +258,9 @@ function draftReportsOf(
   const unsentCreates = new Map<string, EventWithWrites>();
   const onCalDav = (record: CalendarEventRecord) => {
     const calendar = engine.store.get<CalendarRecord>("calendar", record.calendarId);
-    return (
-      !!calendar &&
-      engine.store.get<CalendarConnectionRecord>("calendar_connection", calendar.connectionId)?.provider ===
-        "caldav"
-    );
+    const connection =
+      calendar && engine.store.get<CalendarConnectionRecord>("calendar_connection", calendar.connectionId);
+    return connection?.provider === "caldav";
   };
   const watch = (
     eventId: string,

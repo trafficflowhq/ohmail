@@ -21,3 +21,12 @@ export function pageMarks(window: Window): object {
 export function markEntry(window: Window, words: object): void {
   window.history.replaceState({ ...pageMarks(window), ...window.history.state, ...words }, "");
 }
+
+/** A state write on the entry is optional: a browser may refuse it, and that must not break the turn. */
+export function tryHistoryMark(write: () => void): void {
+  try {
+    write();
+  } catch {
+    // Refused: the entry keeps its earlier state.
+  }
+}

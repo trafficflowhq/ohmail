@@ -34,20 +34,19 @@ export function streamKeyIntent(e: KeyboardEvent): "end" | "page" | null {
 /** A finger drawn this far, and more up or down than sideways, is a hand on a stream that fits whole. */
 const TOUCH_SLOP_PX = 10;
 
-export function listenToTouch(
+/** Hears one finger's travel up or down, past a tap's drift. `upright`: it went further up or down than sideways. */
+export function listenStreamTouch(
   el: HTMLElement,
-  rule: StreamReadRule,
-  now: () => number,
-  still: (by: StreamHand) => void,
-  countHand: () => void,
+  move: (upright: boolean) => void,
+  down?: () => void,
+  up?: () => void,
 ) {
   let touchFrom: { x: number; y: number } | null = null;
   const onTouchStart = (e: TouchEvent): void => {
     const t = e.touches[0];
     /* Only a lone finger can carry a card; a second finger on the screen is a pinch, not a hand. */
     touchFrom = e.touches.length === 1 && t ? cssPoint(t) : null;
-    countHand();
-    rule.touchDown(now());
+    down?.();
   };
   const onTouchMove = (e: TouchEvent): void => {
     if (e.touches.length !== 1) {
@@ -66,14 +65,11 @@ export function listenToTouch(
     const at = cssPoint(t);
     const dy = Math.abs(at.y - touchFrom.y);
     /* A tap with a few px of drift stays a tap: only real travel puts a hand on the stream. */
-    if (dy > TOUCH_SLOP_PX && dy > Math.abs(at.x - touchFrom.x)) {
-      rule.hand("touch", now(), true);
-      still("touch");
-    }
+    if (dy > TOUCH_SLOP_PX) move(dy > Math.abs(at.x - touchFrom.x));
   };
   const onTouchEnd = (): void => {
     touchFrom = null;
-    rule.touchUp(now());
+    up?.();
   };
   el.addEventListener("touchstart", onTouchStart, { passive: true });
   el.addEventListener("touchmove", onTouchMove, { passive: true });
@@ -85,6 +81,30 @@ export function listenToTouch(
     el.removeEventListener("touchend", onTouchEnd);
     el.removeEventListener("touchcancel", onTouchEnd);
   };
+}
+
+export function listenToTouch(
+  el: HTMLElement,
+  rule: StreamReadRule,
+  now: () => number,
+  still: (by: StreamHand) => void,
+  countHand: () => void,
+) {
+  return listenStreamTouch(
+    el,
+    (upright) => {
+      if (!upright) return;
+      rule.hand("touch", now(), true);
+      still("touch");
+    },
+    () => {
+      countHand();
+      rule.touchDown(now());
+    },
+    () => {
+      rule.touchUp(now());
+    },
+  );
 }
 
 export function listenToKeys(

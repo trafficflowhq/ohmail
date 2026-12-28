@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { ChangeEvent, KeyboardEvent, MouseEvent, Ref } from "react";
+import type { ChangeEvent, CompositionEvent, KeyboardEvent, MouseEvent, Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { Avatar } from "./Avatar.js";
 import type { SuggestionField } from "../Overlays/use-suggestions.js";
@@ -11,6 +11,8 @@ export interface FindFieldProps {
   label: string;
   value: string;
   onChange?: (value: string) => void;
+  /** A change while an input method is still writing (composing) goes here instead of `onChange`. */
+  onComposingChange?: (value: string) => void;
   placeholder?: string;
   /** The sign before the words. Left out: `search`. */
   sign?: IconName;
@@ -57,6 +59,7 @@ export function FindField(props: FindFieldProps) {
     label,
     value,
     onChange,
+    onComposingChange,
     placeholder,
     sign = "search",
     chip,
@@ -76,7 +79,15 @@ export function FindField(props: FindFieldProps) {
     autoComplete: "off",
     value,
     readOnly: !onChange,
-    onChange: (event: ChangeEvent<HTMLInputElement>) => onChange?.(event.currentTarget.value),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      const composing = (event.nativeEvent as InputEvent).isComposing;
+      const pick = composing ? (onComposingChange ?? onChange) : onChange;
+      pick?.(event.currentTarget.value);
+    },
+    /* The last composing change went aside, and no further change need follow: the finished words are given here. */
+    onCompositionEnd: onComposingChange
+      ? (event: CompositionEvent<HTMLInputElement>) => onChange?.(event.currentTarget.value)
+      : undefined,
   };
   /* A press on the field's noninteractive area is a press on the field: the keys go to the words, not a control. */
   const toWords = (event: MouseEvent<HTMLDivElement>) => {

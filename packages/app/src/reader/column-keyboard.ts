@@ -21,7 +21,11 @@ export function useKeyboardStays(
   useLayoutEffect(
     () => () => {
       const mine = scrollerOf(root.current);
-      keyboard.current = mine !== null && mine.contains(mine.ownerDocument.activeElement);
+      const active = mine?.ownerDocument.activeElement ?? null;
+      /* Squares in the bar or the gutter stand outside the scroller but still belong to this column. */
+      const squares =
+        active !== null && root.current?.contains(active) && active.closest(".oh-readsquares") !== null;
+      keyboard.current = mine !== null && (mine.contains(active) || Boolean(squares));
     },
     [root, keyboard],
   );

@@ -1,3 +1,4 @@
+import { foldedWords } from "../agenda/folded-words.js";
 import { HeldRow } from "../calendar/HeldRow.js";
 import { CalendarList } from "../calendar/patterns.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
@@ -74,7 +75,14 @@ export function PickedDay({
               "timeEditable" in r.item &&
               r.item.timeEditable === true;
             // The waiting dot is silent to a screen reader; a letter's word stands on the second line already.
-            const label = eventRowLabel(r.item, words, calendar, false);
+            const [say, fold] = foldedWords(words, r, input.anchor, input, locale);
+            const named = eventRowLabel(r.item, say, calendar, false);
+            const isLetter = "letter" in r.item && r.item.letter;
+            const label =
+              named ??
+              (!isLetter && fold
+                ? [r.item.title, say, r.item.second, ...r.item.people].filter(Boolean).join(" · ")
+                : undefined);
             return (
               <div key={r.key} role="listitem">
                 <HeldRow

@@ -75,6 +75,7 @@ export function SearchField({
       placeholder={person === null ? t("placeholder") : t("inTheirMail")}
       value={model.query}
       onChange={onType}
+      onComposingChange={(q) => model.type(q)}
       onKeyDown={keys}
       took={took}
       chip={

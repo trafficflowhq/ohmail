@@ -1537,7 +1537,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    */
   private carriedDialect: Dialect | null;
 
-  constructor(private readonly db: Db, carried?: Dialect) {
+  constructor(
+    private readonly db: Db,
+    carried?: Dialect,
+    private readonly repairStep?: NonNullable<Parameters<typeof probeThreadAnchors>[3]>["step"],
+  ) {
     this.carriedDialect = carried ?? null;
   }
 
@@ -3297,6 +3301,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // The repair also uses this lookup for unplaced letters. Keep the account
     // and header together in the index condition before statistics catch up.
     const account = this.d.name === "pg" ? pgOnly(sql`(select ${accountId}::uuid)`) : accountId;
+    this.repairStep?.("parentLookup");
     const rows = await this.db.select({
       id: messages.id, header: messages.messageIdHeader, threadId: messages.threadId,
       from: messages.fromAddress, subject: messages.subject,
@@ -3312,6 +3317,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       // A separately placed copy must not steal replies from the anchored letter.
       // Without a unique anchor this candidate cannot decide between histories.
       if (matches.some((r) => r.threadId && r.threadId !== hit!.threadId)) {
+        this.repairStep?.("parentAnchor");
         const [anchor] = await this.db.select({ id: threads.id }).from(threads)
           .where(and(eq(threads.accountId, accountId), eq(threads.rootMessageIdHeader, candidate)));
         const placed = anchor && matches.find((r) => r.threadId === anchor.id);
@@ -3409,6 +3415,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // the block this method is normally called from — the ingest's persist transaction. The getter
     // above says this in its own words; it was written here the other way first and three pipeline
     // cases said so.
+    this.repairStep?.("upsert");
     if (this.d.name === "sqlite") return this.upsertThreadOnDeviceStore(input);
 
     const rows = await this.db.insert(threads).values({
@@ -3467,6 +3474,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * two mailboxes of one account folding into the same thread serialize.
    */
   async mergeThreadMessage(threadId: string, input: ThreadMergeInput): Promise<boolean> {
+    this.repairStep?.("members");
     const rows = await this.d.forUpdate(
       this.db.select({
         participants: threads.participants, lastMessageAt: threads.lastMessageAt,
@@ -3488,6 +3496,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       && (row.lastMessageAt === null || input.lastMessageAt.getTime() > row.lastMessageAt.getTime());
     if (!grew && !advance) return false;
 
+    this.repairStep?.("updateThread");
     await this.db.update(threads).set({
       ...(grew ? { participants: [...byAddress.values()] } : {}),
       ...(advance ? { lastMessageAt: input.lastMessageAt } : {}),
@@ -3505,6 +3514,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * ingest of an out-of-order sibling must not undo.
    */
   async setMessageThread(messageId: string, threadId: string): Promise<boolean> {
+    this.repairStep?.("attach");
     const rows = await this.db.update(messages)
       .set({ threadId, updatedAt: new Date() })
       .where(and(eq(messages.id, messageId), sql`${messages.threadId} is null`))
@@ -3530,7 +3540,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   }
 
   async probeThreadAnchors(accountId: string, messageId: string, restored = false): Promise<ThreadChange[]> {
-    return probeThreadAnchors?.(this.db, accountId, [messageId], { restored, index: true }) ?? [];
+    return probeThreadAnchors?.(this.db, accountId, [messageId], { restored, index: true, step: this.repairStep }) ?? [];
   }
 
   async admissionThreadForRule(accountId: string, ruleId: string): Promise<string | null> {
@@ -6167,8 +6177,8 @@ export async function retireFolderPreferences(
 
 export const { probeThreadAnchors, repairThreadAnchors, safeAnchorGroup }: ReturnType<typeof threadAnchorResolver> = threadAnchorResolver?.({
   participantLimit: MAX_THREAD_PARTICIPANTS,
-  resolveMissing: async (tx, accountId, row) => {
-    const result = await resolveThread(new DrizzleRepo(tx as never), {
+  resolveMissing: async (tx, accountId, row, step) => {
+    const result = await resolveThread(new DrizzleRepo(tx as never, undefined, step), {
       accountId,
       messageId: row.id,
       messageIdHeader: row.own,

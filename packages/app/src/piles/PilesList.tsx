@@ -196,7 +196,7 @@ function PileColumn({ plan, route, model }: Pick<PaneProps, "plan" | "route"> & 
         quick ? (
           <QuickNone place={model.pile} matched={0} />
         ) : (
-          <Empty label={t("empty")} />
+          <Empty label={t("empty")} announceLabel />
         )
       ) : (
         <RowSlice

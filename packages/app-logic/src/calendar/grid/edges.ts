@@ -39,14 +39,14 @@ export interface FreeStretch {
 
 const FREE_FROM = 60;
 
-/** The free stretches of one day of an hour or more, between events (each segment counts to its end). `elapsed` replaces a gap's wall length by the real one; `null` keeps the wall length. */
+/** The free stretches of one day of an hour or more, between events (only segments with real length count to their end; a zero-length reminder cuts nothing). `elapsed` replaces a gap's wall length by the real one; `null` keeps the wall length. */
 export function freeStretches(
   segments: readonly Segment[],
   elapsed?: (s: FreeStretch) => number | null,
 ): FreeStretch[] {
   const out: FreeStretch[] = [];
   let busyTo: number | null = null;
-  for (const s of [...segments].sort((a, b) => a.from - b.from)) {
+  for (const s of segments.filter((s) => s.to > s.from).sort((a, b) => a.from - b.from)) {
     if (busyTo !== null && s.from > busyTo) {
       const gap: FreeStretch = { at: (busyTo + s.from) / 2, minutes: s.from - busyTo };
       const minutes = elapsed?.(gap) ?? gap.minutes;

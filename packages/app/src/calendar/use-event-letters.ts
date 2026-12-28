@@ -63,7 +63,7 @@ export function useLetterWay() {
 }
 
 function useOpenCalendarLetter() {
-  const { commands } = useFrame();
+  const { host, commands } = useFrame();
   const mirror = usePresentedMirror();
   return (letter: MessageDTO) => {
     const view = locationOfMailView(placeOfFolder(letter.folder));
@@ -72,7 +72,13 @@ function useOpenCalendarLetter() {
       : mirror
           ?.list<FolderEntity>("folder")
           .find((folder) => folder.mailboxId === letter.mailboxId && folder.name === letter.folder);
-    const to = view ?? (folder ? { place: "folder" as const, sub: folder.id } : null);
+    const to =
+      view ??
+      (folder ? { place: "folder" as const, sub: folder.id } : null) ??
+      // No view and no folder entry: History holds every letter still on the device.
+      (host.capabilities.products === "both" && host.features.places.history !== NONE
+        ? { place: "history" as const, sub: null }
+        : null);
     return to ? () => commands.go({ ...to, open: letter.id }, { entered: true }) : undefined;
   };
 }

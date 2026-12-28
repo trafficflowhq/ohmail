@@ -5,19 +5,28 @@ import { CalendarMenu } from "./event-menu-trigger.js";
 import { useMailPatterns } from "./patterns.js";
 import { useText, type Text } from "../text/index.js";
 
-export function useRowStop(total: number, open: number) {
-  const [cursor, setCursor] = useState(0);
+/** One row's key across the whole list: a trip has separate rows on separate days. */
+export function rowKey(day: string, key: string) {
+  return `${day}|${key}`;
+}
+
+/** The stop follows the selected key, not its place: rows added before it leave the keys on the same row. */
+export function useRowStop(keys: readonly string[], open: number) {
+  const [pair, setPair] = useState({ key: "", index: 0 });
   const enabled = useMailPatterns();
-  const at = open >= 0 ? open : Math.min(cursor, Math.max(0, total - 1));
+  const openKey = open >= 0 ? keys[open] : "";
   useLayoutEffect(() => {
-    if (enabled && open >= 0) setCursor(open);
-  }, [enabled, open]);
+    if (enabled && open >= 0) setPair({ key: openKey, index: open });
+  }, [enabled, openKey, open]);
+  const remembered = keys.indexOf(pair.key);
+  const clamped = Math.min(pair.index, Math.max(0, keys.length - 1));
+  const at = open >= 0 ? open : remembered >= 0 ? remembered : clamped;
   return enabled
     ? (index: number, position: number, size: number) => ({
         position,
         total: size,
         stop: index === at,
-        select: () => setCursor(index),
+        select: () => setPair({ key: keys[index], index }),
       })
     : undefined;
 }

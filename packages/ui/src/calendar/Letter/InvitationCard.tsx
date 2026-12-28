@@ -116,6 +116,7 @@ export function InvitationCard({
       {when || was ? (
         <p className="oh-text oh-invcard-when">
           {was ? <s className="oh-invcard-was">{was}</s> : null}
+          {when && was ? <span className="oh-vh">{", "}</span> : null}
           {when}
         </p>
       ) : null}

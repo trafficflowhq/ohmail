@@ -14,6 +14,7 @@ import { quickSearchFromName, useQuickSearchFrom } from "../place-list/QuickFind
 import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { pageModal } from "@ohmail/app-logic/session/modal-gate";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import {
@@ -105,15 +106,11 @@ function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside):
  * person set, never per key.
  */
 function useNamed(person: SearchPerson | null, book: SearchBeside["people"]): string | null {
-  return useMemo(
-    () =>
-      person === null
-        ? null
-        : person.name === null || (book !== NONE && sharesName(person, book()))
-          ? person.address
-          : person.name,
-    [person, book],
-  );
+  return useMemo(() => {
+    if (person === null) return null;
+    const shared = person.name !== null && book !== NONE && sharesName(person, book());
+    return displayAddressee(shared ? null : person.name, person.address);
+  }, [person, book]);
 }
 
 function fieldActions(model: SearchListModel, beside: SearchBeside, people: boolean) {
@@ -189,8 +186,9 @@ export function useSearchResultFocus(
     const currentRow = () =>
       scroller.querySelector<HTMLElement>(".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])");
     const focused = scroller.ownerDocument.activeElement;
-    // Focus inside the results scroller — a row, or a control like Sort or Retry beside them — stays put.
-    const inside = focused !== scroller && scroller.contains(focused);
+    // Focus inside the whole list — the filter header or the results — stays put.
+    const list = scroller.closest<HTMLElement>("[data-filter-list]") ?? scroller;
+    const inside = focused !== scroller && list.contains(focused);
     if (openId === null && before !== null && focused !== boxRef.current && !inside) {
       (rowOf(before) ?? currentRow() ?? boxRef.current)?.focus({ preventScroll: true });
     } else if (openId !== null && beside) {

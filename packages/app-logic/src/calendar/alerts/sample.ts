@@ -107,19 +107,22 @@ export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSam
     // A cancelled event announces no guest answers; the next active sample starts fresh.
     if (mine || !organizes || record.status === "cancelled") continue;
     // A verified alias organizer's own seat is not a guest answer, and a booked room is not a guest.
-    // One pass under the address key, so one guest listed under two spellings of a host is one guest.
-    const sets = COUNTED.map(() => new Set<string | null>());
-    let guest = false;
+    // One seat per address key, set in record order, so the last eligible answer under a spelling
+    // is the seat's answer, as the card under the notice reads it.
+    const seats = new Map<string | null, CalendarAnswer>();
     for (const i of record.invitees) {
       if (i.resource === true) continue;
       const key = addressOf(i.address);
       if (own.has(key) || (record.ownOrganizer === true && organizer === key)) continue;
-      guest = true;
-      sets[COUNTED.indexOf(i.answer)]?.add(key);
+      seats.set(key, i.answer);
     }
-    if (!guest) continue;
-    const [yes, maybe, no] = COUNTED.map((_, i) => sets[i]!.size);
-    answers.set(record.id, [yes!, maybe!, no!]);
+    if (seats.size === 0) continue;
+    const counts: [number, number, number] = [0, 0, 0];
+    for (const answer of seats.values()) {
+      const slot = COUNTED.indexOf(answer);
+      if (slot !== -1) counts[slot]! += 1;
+    }
+    answers.set(record.id, counts);
   }
   return { invitations, standing, answers, found: new Set(input.suggestions.map((s) => s.id)) };
 }

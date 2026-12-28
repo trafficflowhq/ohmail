@@ -80,9 +80,9 @@ const wholeIn = (v: unknown, min: number, max: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
 const wordOf = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null =>
   typeof v === "string" && Object.hasOwn(table, v) ? table[v]! : null;
-/** Graph may hand a weekday word with an initial capital; the table holds it lower case. */
-const weekdayOf = (v: unknown): string | null =>
-  typeof v === "string" && v.length <= 9 ? wordOf(WEEKDAYS, v.toLowerCase()) : null;
+/** Graph may hand a table word with an initial capital; the tables hold them lower case. */
+const patternWord = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null =>
+  typeof v === "string" && v.length <= 9 ? wordOf(table, v.toLowerCase()) : null;
 
 function dateOf(v: unknown): PlainDate | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof v === "string" && v.length === 10 ? v : "");
@@ -96,7 +96,7 @@ function weekdaysOf(v: unknown): string | null {
   if (!Array.isArray(v) || v.length === 0 || v.length > 7) return null;
   const days = new Set<string>();
   for (const one of v) {
-    const day = weekdayOf(one);
+    const day = patternWord(WEEKDAYS, one);
     if (day === null) return null;
     days.add(day);
   }
@@ -127,7 +127,7 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
   if (interval === null) return null;
   const parts: string[] = [];
   const days = (): string | null => weekdaysOf(pattern.daysOfWeek);
-  const place = (): number | null => (pattern.index === undefined ? 1 : wordOf(PLACES, pattern.index));
+  const place = (): number | null => (pattern.index === undefined ? 1 : patternWord(PLACES, pattern.index));
   const dayOfMonth = (): number | null => wholeIn(pattern.dayOfMonth, 1, 31);
   const month = (): number | null => wholeIn(pattern.month, 1, 12);
   switch (pattern.type) {
@@ -137,7 +137,8 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
     case "weekly": {
       const on = days();
       // "firstDayOfWeek ... Default is sunday."
-      const begins = pattern.firstDayOfWeek === undefined ? "SU" : weekdayOf(pattern.firstDayOfWeek);
+      const begins =
+        pattern.firstDayOfWeek === undefined ? "SU" : patternWord(WEEKDAYS, pattern.firstDayOfWeek);
       if (on === null || begins === null) return null;
       parts.push("FREQ=WEEKLY", `BYDAY=${on}`, `WKST=${begins}`);
       break;

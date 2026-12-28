@@ -269,6 +269,7 @@
     "atTime": "{day}, {time}",
     "interval": "{first} – {last}",
     "unreadable": "Der Kalender kann auf diesem Gerät nicht gelesen werden.",
+    "noticeEventUnavailable": "Dieser Termin kann nicht geöffnet werden.",
     "file": {
       "tooLarge": "Diese Kalenderdatei ist zu groß zum Öffnen.",
       "invalid": "Diese Kalenderdatei konnte nicht gelesen werden.",

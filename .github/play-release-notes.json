@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "New mail is noticed in a second tab and after the computer's clock was corrected.\nMail in Cyrillic and with German dates is read as it was written.\nThe keyboard stays where you are in lists, menus and the calendar.\nMany small corrections for mail, search and calendar."
+    "text": "Replies join their conversations again, also in very large mailboxes.\nA letter opened while you were offline loads as soon as you are back.\nRepeating meetings, guests' answers and Outlook invitations are followed as they are meant.\nMany small corrections for the keyboard, search and the calendar."
   },
   {
     "language": "de-DE",
-    "text": "Neue Mails erscheinen auch in einem zweiten Tab und nach einer Korrektur der Uhrzeit.\nMails in kyrillischer Schrift und mit deutschen Datumsangaben werden richtig gelesen.\nDie Tastatur bleibt in Listen, Menüs und im Kalender dort, wo du bist.\nViele kleine Korrekturen für Mail, Suche und Kalender."
+    "text": "Antworten finden wieder in ihre Unterhaltung, auch in sehr großen Postfächern.\nEine Nachricht, die du offline geöffnet hast, lädt, sobald du wieder verbunden bist.\nWiederkehrende Termine, Antworten von Gästen und Outlook-Einladungen werden richtig übernommen.\nViele kleine Korrekturen für Tastatur, Suche und Kalender."
   }
 ]
