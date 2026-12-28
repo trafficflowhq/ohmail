@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import {
   BODY_FETCH_TIMEOUT_MS,
   bodyOf,
+  decodeMailSnippet,
   isJunkHuskLeaving,
   isProtectedMessage,
   JUNK_REFILL_BOUND_MS,
@@ -193,7 +194,7 @@ export function useLetterBody(message: EngineMessage, retryOnSession = true): Me
   }, [engine, failed, id, retryOnSession]);
   return body === null
     ? {
-        text: message.snippet,
+        text: decodeMailSnippet(message.snippet),
         state: "snippet",
         html: null,
         loadedRemoteContent: false,
@@ -253,7 +254,7 @@ export function useStoreLetterBody(message: EngineMessage | null) {
     state: full ? "full" : ready?.withheld ? "withheld" : out === null ? "loading" : "failed",
     withheld: ready?.withheld,
     ...(full && ready.damaged === true ? { damaged: true as const } : {}),
-    text: full ? ready.text : message.snippet,
+    text: full ? ready.text : decodeMailSnippet(message.snippet),
     html: full ? ready.html : null,
     loadedRemoteContent: false,
     unsubscribe: "no_header",

@@ -88,6 +88,7 @@ export function companionSwitch(
         />
         {ask ? (
           <Dialog open title={t("companion.title", { app })} line={retry ? (failed ? t(failed, { os }) : t("companion.failed")) : t("companion.line", { app })} keysOn="cancel"
+            announceLine={retry}
             said={failed && !retry ? { line: t(failed, { os }), refused: true } : undefined}
             confirm={retry ? { label: error("tryAgain"), onPress: () => void handle("open") } : store}
             second={os === "ios" ? store : undefined}

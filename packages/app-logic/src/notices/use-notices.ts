@@ -21,6 +21,7 @@ import {
 import { CalendarSummary } from "./calendar-summary.js";
 import { InvitationHistory, mayDeliver, scheduleNoticeWake } from "./notice-delivery.js";
 import type { HostNoticeEmitter, NoticeReads, NoticesMount } from "./notice-reads.js";
+import { previewSender } from "./preview-sender.js";
 import type { ToldDevices } from "./told-devices.js";
 
 export { devicesListedOf, showDevicesListed } from "./devices-listed.js";
@@ -115,9 +116,7 @@ export class NoticeCaller {
         letter !== undefined && choices.showMailDetails === true
           ? reader.get<EngineMessage>("message", letter)
           : undefined;
-      const sender = message?.from
-        ? (cleanNoticeText(message.from.name ?? "") ?? cleanNoticeText(message.from.address))
-        : null;
+      const sender = message?.from ? previewSender(message.from) : null;
       const subject = message ? cleanNoticeText(message.subject) : null;
       const allowed = this.deliveryGuard(notice, scope, before);
       const current = () =>

@@ -27,12 +27,12 @@ export const CONNECT_FAULT_KEYS = {
   unavailable: "fault.unreachable",
   timeout: "fault.unreachable",
   connection_failed: "fault.unreachable",
-  provider_off: "fault.unreachable",
+  provider_off: "oauth.provider_off",
   too_large: "fault.unreadable",
   unreadable: "fault.unreadable",
   unsupported: "fault.unreadable",
   unknown: "fault.unknown",
-} as const satisfies Readonly<Record<CalendarSyncFault, `fault.${string}`>>;
+} as const satisfies Readonly<Record<CalendarSyncFault, `fault.${string}` | "oauth.provider_off">>;
 
 export type ConnectFaultKey = (typeof CONNECT_FAULT_KEYS)[CalendarSyncFault];
 

@@ -94,6 +94,6 @@ describe("a timed refusal names its clock reading beside the day", () => {
     render(<CalendarActivity />);
     const buttons = screen.getAllByRole("button", { name: "openEvent" });
     expect(buttons).toHaveLength(3);
-    expect(saidFirst(buttons[2] as HTMLElement)).toBe("Review Monday 7 December");
+    expect(saidFirst(buttons[2] as HTMLElement)).toBe("Review Monday 7 December Team");
   });
 });

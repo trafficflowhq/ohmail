@@ -94,11 +94,15 @@ export function EditorActionBar({
               </MenuItem>
             ))}
           {timeZone && (
-            <MenuItem onPress={() => show({ anchor: more, kind: "zone" })}>{t("create.timeZone")}</MenuItem>
+            <MenuItem opens="dialog" onPress={() => show({ anchor: more, kind: "zone" })}>
+              {t("create.timeZone")}
+            </MenuItem>
           )}
           {!ordinaryOnly && (
             <>
-              <MenuItem onPress={() => show({ anchor: more, kind: "busy" })}>{t("create.showAs")}</MenuItem>
+              <MenuItem opens="menu" onPress={() => show({ anchor: more, kind: "busy" })}>
+                {t("create.showAs")}
+              </MenuItem>
               <MenuItem
                 checked={draft.private}
                 onPress={() => {

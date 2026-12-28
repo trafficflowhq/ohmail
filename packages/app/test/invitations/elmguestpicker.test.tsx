@@ -18,6 +18,7 @@ function rowOf(title: string, recordId: string): InvitationRow {
     ref: { event: "supper", occurrence: null, day: DAY },
     recordId,
     title,
+    organizer: "",
     day: DAY,
     answer: "tentative",
     cancelled: false,

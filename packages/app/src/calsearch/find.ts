@@ -27,20 +27,23 @@ export function findCalendarEvents(
     text = weekday !== null;
   }
   // Decoding a guest address is costly; one map per call serves every event.
-  const shownOf = new Map<string, string>();
+  const spellingsOf = new Map<string, string[]>();
   const appendWords = (out: (string | null | undefined)[], text: string) => {
-    out.push(text);
-    let shown = shownOf.get(text);
-    if (shown === undefined) {
-      shown = displayAddress(text);
-      // A stored readable domain gets its encoded spelling back, so a copied address still finds the event.
-      if (shown === text && text.includes("@")) {
+    let spellings = spellingsOf.get(text);
+    if (spellings === undefined) {
+      spellings = [text];
+      const shown = displayAddress(text);
+      if (shown !== text) spellings.push(shown);
+      // A stored domain in one spelling gets its other spelling too, so a copied address still finds the event.
+      if (text.includes("@")) {
         const key = contactAddressKey(text);
-        if (key !== null && /[@.]xn--/.test(key) && key !== text.trim().toLowerCase()) shown = key;
+        if (key !== null && /[@.]xn--/.test(key) && key !== text.trim().toLowerCase() && key !== shown) {
+          spellings.push(key);
+        }
       }
-      shownOf.set(text, shown);
+      spellingsOf.set(text, spellings);
     }
-    if (shown !== text) out.push(shown);
+    for (const spelling of spellings) out.push(spelling);
   };
   return searchEvents({
     query,

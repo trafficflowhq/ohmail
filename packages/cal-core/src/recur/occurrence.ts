@@ -2,10 +2,10 @@
  * One occurrence of a series as a component of its own: what an edit of one day, or an answer to
  * one day, is made on, so that the series stays as it was.
  */
-import { propertyOf, withProperty, type Component, type Param } from "../ical/component.js";
+import { propertyOf, withProperty, type Component } from "../ical/component.js";
 import { ANSWER_PARAMS, eventOf, withParam, type CalEvent } from "../ical/event.js";
 import { sameName } from "../ical/lines.js";
-import { timeProperty } from "../ical/values.js";
+import { timeOf, timeProperty } from "../ical/values.js";
 import { isValidWall, resolveWall, wallIn } from "../time/arith.js";
 import type { EventTime, ZoneSource } from "../time/types.js";
 import { recurrenceKeyOf, recurrenceKeyString, type RecurrenceKey } from "./key.js";
@@ -40,17 +40,25 @@ export function changedOccurrence(o: Occurrence, zones: ZoneSource): CalEvent {
   const base = o.event;
   if (base.recurrenceId !== null && !base.thisAndFuture) return base;
   const from = base.component;
-  const params = (name: string): readonly Param[] => propertyOf(from, name)?.params ?? [];
+  // One source line each for start and end: the first that reads, else the first by name. An empty
+  // line before the real one must not stand where the real one was to be replaced.
+  const source = (name: string) => from.properties.find((p) => sameName(p.name, name) && timeOf(p) !== null) ?? propertyOf(from, name);
+  const startLine = source("DTSTART");
+  const endLine = source("DTEND");
   const id = timeProperty("RECURRENCE-ID", timeOfKey(o.key, base.recurrenceId ?? base.start ?? o.start, zones));
   const kept = from.properties
-    .filter((p) => !NOT_OF_ONE_DAY.some((name) => sameName(p.name, name)))
+    .filter(
+      (p) =>
+        !NOT_OF_ONE_DAY.some((name) => sameName(p.name, name)) &&
+        (sameName(p.name, "DTSTART") || sameName(p.name, "DTEND") ? p === startLine || p === endLine : true),
+    )
     .map((p) => (sameName(p.name, "ATTENDEE") ? ANSWER_PARAMS.reduce((line, name) => withParam(line, name, null), p) : p));
   const at = kept.findIndex((p) => sameName(p.name, "DTSTART"));
   let component: Component = { ...from, properties: at < 0 ? [...kept, id] : [...kept.slice(0, at), id, ...kept.slice(at)] };
-  component = withProperty(component, "DTSTART", timeProperty("DTSTART", o.start, params("DTSTART")));
+  component = withProperty(component, "DTSTART", timeProperty("DTSTART", o.start, startLine?.params ?? []));
   // An added period may run past the series' own length: its end is written down, for the inherited DURATION would cut it short.
-  const longPeriod = o.source === "rule" && propertyOf(from, "DTEND") === null && base.added.some((a) => (a.end !== null || a.duration !== null) && recurrenceKeyString(recurrenceKeyOf(a.start, zones)) === recurrenceKeyString(o.key));
-  if (propertyOf(from, "DTEND") !== null) component = withProperty(component, "DTEND", timeProperty("DTEND", o.end, params("DTEND")));
+  const longPeriod = o.source === "rule" && endLine === null && base.added.some((a) => (a.end !== null || a.duration !== null) && recurrenceKeyString(recurrenceKeyOf(a.start, zones)) === recurrenceKeyString(o.key));
+  if (endLine !== null) component = withProperty(component, "DTEND", timeProperty("DTEND", o.end, endLine.params ?? []));
   else if (longPeriod) component = withProperty(withProperty(component, "DURATION", null), "DTEND", timeProperty("DTEND", o.end));
   return eventOf(component);
 }

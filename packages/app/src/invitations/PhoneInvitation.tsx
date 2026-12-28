@@ -213,21 +213,26 @@ export function PhoneInvitation({
         {GROUPS.map((key) =>
           groups[key].length ? (
             <MenuGroup key={key} title={t(`group.${key}`)}>
-              {groups[key].map((item) => (
-                <MenuItem
-                  key={item.recordId}
-                  checked={item === row}
-                  label={
-                    list ? `${item.title} · ${whenOf(item.when, item.day, today, locale, t)}` : undefined
-                  }
-                  onPress={() => {
-                    setList(false);
-                    show(item);
-                  }}
-                >
-                  {item.title}
-                </MenuItem>
-              ))}
+              {groups[key].map((item) => {
+                // Rows with one name are told apart by who invited.
+                const who = list ? item.organizer.trim() : "";
+                return (
+                  <MenuItem
+                    key={item.recordId}
+                    checked={item === row}
+                    label={
+                      list ? `${item.title} · ${whenOf(item.when, item.day, today, locale, t)}` : undefined
+                    }
+                    spokenDescription={who && who !== item.title.trim() ? who : undefined}
+                    onPress={() => {
+                      setList(false);
+                      show(item);
+                    }}
+                  >
+                    {item.title}
+                  </MenuItem>
+                );
+              })}
             </MenuGroup>
           ) : null,
         )}

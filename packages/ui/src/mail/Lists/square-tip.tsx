@@ -4,16 +4,19 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
 import "../../base/Overlays/menu.css";
 import { between, EDGE } from "../../base/Overlays/menu-place.js";
 import { portalRenderer } from "../../base/Overlays/portal-renderer.js";
+import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
 import { cssRect, cssViewport } from "../../base/ui-zoom.js";
 
 const HOLD_MS = 380;
 const STAY_MS = 1100;
+const DISMISS_KEY = "Escape";
 const GAP = 6;
 
 export function useSquareTip() {
@@ -28,8 +31,21 @@ export function useSquareTip() {
   /** Clear only when this square still holds the anchor; focus may have moved the preview on. */
   const release = (element: HTMLElement) => setAnchor((now) => (now === element ? null : now));
   useEffect(() => clear, []);
+  const cancel = (event?: PointerEvent<HTMLElement>) => {
+    if (event && !event.isPrimary) return;
+    clear();
+    held.current = null;
+    setAnchor(null);
+  };
   return {
     anchor,
+    /** A plain Escape takes the preview on this square down; the letter and the focus stay. True: the key was its. */
+    escape: (event: KeyboardEvent<HTMLElement>, square: HTMLElement): boolean => {
+      if (event.key !== DISMISS_KEY || event.shiftKey || square !== anchor || held.current) return false;
+      event.stopPropagation();
+      if (consumeFirstPress(event)) cancel();
+      return true;
+    },
     enter: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType === "mouse" && !held.current) setAnchor(event.currentTarget);
     },
@@ -61,12 +77,7 @@ export function useSquareTip() {
         release(target);
       }, STAY_MS);
     },
-    cancel: (event?: PointerEvent<HTMLElement>) => {
-      if (event && !event.isPrimary) return;
-      clear();
-      held.current = null;
-      setAnchor(null);
-    },
+    cancel,
     suppressClick: () => held.current !== null,
   };
 }

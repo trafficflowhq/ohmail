@@ -242,7 +242,7 @@ function watchReadTimers(
   const band = watchStreamBand(
     el,
     unstable,
-    () => documentHidden() || judgement.phase() !== null || flyingRef.current,
+    () => !pending.attended() || judgement.phase() !== null || flyingRef.current,
     () => write(rule.band(measure())),
   );
   return { measure, write, blocked, pending, band, rest, receiptAttended };
@@ -301,7 +301,7 @@ function bindReadScroller(
       return;
     }
     bottomRef.current = bottomOf(l);
-    write(rule.look(l, !documentHidden(), own || inFlight || judgingRef.current, receiptAttended()));
+    write(rule.look(l, pending.attended(), own || inFlight || judgingRef.current, receiptAttended()));
     pending.observe(l);
     rest.arm();
   };

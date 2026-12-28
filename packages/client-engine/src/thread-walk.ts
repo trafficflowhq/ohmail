@@ -53,11 +53,14 @@ export function threadWalk(g: WalkGeometry): Walk {
   const n = g.tops.length;
   const max = Math.max(0, Number.isFinite(g.max) ? g.max : 0);
   const view = Number.isFinite(g.view) ? g.view : 0;
-  // a panel not laid out yet takes the previous top: the order never reverses
+  // a panel not laid out yet takes the previous top for layout, but keeps its own answer:
+  // only measured panels become current, and the order never reverses
   const tops: number[] = [];
+  const measured: boolean[] = [];
   for (let k = 0; k < n; k++) {
     const t = Number.isFinite(g.tops[k]) ? g.tops[k] : 0;
     tops.push(k > 0 ? Math.max(t, tops[k - 1]) : t);
+    measured.push(Number.isFinite(g.tops[k]));
   }
   const last = n > 0 ? tops[n - 1] : 0;
   const line0 = WALK_LINE * view;
@@ -93,8 +96,8 @@ export function threadWalk(g: WalkGeometry): Walk {
     const line = L(c);
     let i = 0;
     for (let k = 1; k < n; k++) {
-      if (tops[k] <= line + 0.5) i = k;
-      else break;
+      if (tops[k] > line + 0.5) break;
+      if (measured[k]) i = k;
     }
     return i;
   }

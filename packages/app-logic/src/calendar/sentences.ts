@@ -19,7 +19,7 @@ export const FAULT_KEYS = {
   ended: "fault.gone",
   not_a_calendar: "fault.gone",
   no_service: "fault.unreachable",
-  throttled: "fault.unreachable",
+  throttled: "fault.throttled",
   unavailable: "fault.unreachable",
   timeout: "fault.unreachable",
   connection_failed: "fault.unreachable",

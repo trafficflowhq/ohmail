@@ -8,7 +8,7 @@ import type { Limits } from "../limits.js";
 import type { Duration } from "../time/duration.js";
 import type { ZoneSource } from "../time/types.js";
 import { fileZones, firstOf, type ZoneDefinition } from "../time/zones.js";
-import { MAX_ZONE_NAME_CHARS } from "../limits.js";
+import { MAX_CALENDAR_NAME_CHARS, MAX_ZONE_NAME_CHARS } from "../limits.js";
 import { componentsOf, parseComponents, propertyOf, withComponent, writeComponent, type Component, type DroppedComponent, type Property, type ReadRefusal, type Written } from "./component.js";
 import { eventOf, type CalEvent } from "./event.js";
 import { sameName } from "./lines.js";
@@ -175,8 +175,10 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
     }
   }
   if (refresh === null) refresh = firstStated;
+  // The name shown is one that fits the display limit; if none does, the original long text stands.
+  const nameLines = ["NAME", "X-WR-CALNAME"];
   return {
-    name: firstVisible(["NAME", "X-WR-CALNAME"]),
+    name: firstVisible(nameLines, MAX_CALENDAR_NAME_CHARS) ?? firstVisible(nameLines),
     description: firstVisible(["DESCRIPTION", "X-WR-CALDESC"]),
     color: text("COLOR"),
     refreshInterval: refresh !== null && !refresh.negative ? refresh : null,

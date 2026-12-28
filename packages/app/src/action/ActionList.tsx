@@ -131,6 +131,7 @@ function ActionRow({
   const open = m.id === model.list.cursor;
   const ask = m.needsAction;
   const due = ask?.deadline ? t("row.by", { date: dueDay(locale, ask.deadline) }) : undefined;
+  const file = m.hasAttachments ? t("row.file") : undefined;
   const instant = letterStampInstant(m);
   const done = model.doneOffered(m) ? { label: t("row.done"), icon: "check" as const } : null;
   const notAction = model.answers ? { label: t("row.notAction"), icon: "x" as const } : null;
@@ -152,7 +153,7 @@ function ActionRow({
       preview={ask ? undefined : (m.snippet ?? undefined)}
       when={instant ? model.stamp(instant) : undefined}
       where={model.origin(m)}
-      file={m.hasAttachments ? t("row.file") : undefined}
+      file={file}
       unread={m.unread}
       open={open}
       quicks={quicks}
@@ -167,7 +168,9 @@ function ActionRow({
       }}
       listing={{
         name: `${name}: ${m.subject}`,
-        spoken: [ask?.reason, due, m.unread ? t("row.unread") : t("row.read")].filter(Boolean).join(", "),
+        spoken: [ask?.reason, due, m.unread ? t("row.unread") : t("row.read"), file]
+          .filter(Boolean)
+          .join(", "),
         selected: open,
         stop: open,
         place: { at, of },

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import { Icon, useSaidOnArrival } from "@ohmail/ui/base";
 import { TimeField } from "@ohmail/ui/calendar";
 import { useText } from "../text/index.js";
@@ -16,11 +16,14 @@ export interface Hour {
   readonly unread: boolean;
   readonly set: (text: string) => void;
   readonly leave: () => void;
+  /** The typed field, so a caller may bring focus back to it. */
+  readonly inputRef?: RefObject<HTMLInputElement | null>;
 }
 
 export function useHour(start: string): Hour {
   const [text, setText] = useState(start);
   const [left, setLeft] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const minutes = parseTimeInput(text);
   const clock = minutes === null ? null : clockValue(minutes);
   const set = useCallback((next: string) => {
@@ -31,6 +34,7 @@ export function useHour(start: string): Hour {
     text,
     clock,
     unread: left && clock === null,
+    inputRef,
     set,
     leave: () => {
       setLeft(true);
@@ -79,6 +83,7 @@ export function HourField({
       <TimeField
         label={label}
         value={hour.text}
+        ref={hour.inputRef}
         refused={refused || hour.unread}
         describedBy={describedBy}
         expanded={anchor !== null}

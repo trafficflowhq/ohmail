@@ -82,7 +82,7 @@ function ConnectedActivity({ header }: { header: boolean }) {
     const add = (key: string, label: string, refusal?: Refusal, dayKey?: string) => {
       if (listed.has(key)) return;
       listed.add(key);
-      changes.push({ item, key, label, refusal, dayKey, viewOnly });
+      changes.push({ item, key, label, refusal, dayKey, viewOnly, calendarName: calendar.name });
     };
     for (const refusal of item.refusals ?? [])
       add(refusal.key ?? refusal.writeId ?? item.record.id, e("notSaved"), refusal);
@@ -174,6 +174,7 @@ type Change = {
   refusal?: Refusal;
   dayKey?: string;
   viewOnly: boolean;
+  calendarName: string;
 };
 
 function waitingFor(item: EventWithWrites) {
@@ -290,6 +291,7 @@ function ChangeRow({
           <>
             {record.title}
             {day ? <span className="oh-vh">{` ${dayLong(day, locale)}${clock}`}</span> : null}
+            {change.calendarName ? <span className="oh-vh">{` ${change.calendarName}`}</span> : null}
           </>
         }
         why={label}

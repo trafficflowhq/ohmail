@@ -10,6 +10,7 @@
 import type { Folder } from "@ohmail/wire";
 import { createContext, useContext, useEffect, useSyncExternalStore, type MutableRefObject } from "react";
 import type { ShellDispatch } from "@ohmail/app-logic/press/shell-dispatch";
+import { contactAddressKey } from "@ohmail/app-logic/calendar/beside";
 import { mailboxLabelKey, mailboxLabelResolver, type MailboxLabelFact } from "@ohmail/app-logic/reader";
 import { ownAddressesOf, type rosterStateOf } from "@ohmail/app-logic/mail-state/mail-state";
 import { hasVisibleName } from "@ohmail/app-logic/text/idn";
@@ -149,22 +150,24 @@ export function useRoomFill(room: Room, { seam, rows }: RoomFill): void {
             (m): m is MailboxLabelFact => typeof m.id === "string" && typeof m.address === "string",
           );
     const statuses = new Map((labels ?? []).map((m) => [m.id, (m as { status?: unknown }).status] as const));
+    /* Both spellings of a non-ASCII host name one contact, so names are kept under one key. */
+    const key = (address: string): string => contactAddressKey(address) ?? address;
     /* Addresses a row that is not disabled names: a disabled row never wins for those. */
     const named = new Set(
-      (labels ?? []).filter((m) => statuses.get(m.id) !== "disabled").map((m) => m.address.toLowerCase()),
+      (labels ?? []).filter((m) => statuses.get(m.id) !== "disabled").map((m) => key(m.address)),
     );
     const names = new Map(
       (labels ?? []).flatMap((m) => {
         const name = m.displayName?.trim();
         if (!name || !hasVisibleName(name)) return [];
-        if (statuses.get(m.id) === "disabled" && named.has(m.address.toLowerCase())) return [];
-        return [[m.address.toLowerCase(), name] as const];
+        if (statuses.get(m.id) === "disabled" && named.has(key(m.address))) return [];
+        return [[key(m.address), name] as const];
       }),
     );
     words.set({
       key: `${mailboxLabelKey(labels)}${JSON.stringify([...statuses])}`,
       of: mailboxLabelResolver(labels),
-      nameOf: (address) => names.get(address.toLowerCase()) ?? null,
+      nameOf: (address) => names.get(key(address)) ?? null,
       statusOf: (id) => {
         const status = statuses.get(id);
         return typeof status === "string" ? status : null;

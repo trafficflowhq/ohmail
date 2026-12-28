@@ -30,6 +30,8 @@ export function useGridKeys({
   const t = useText("calendar");
   const [picked, setPicked] = useState<{ span: string; minute: number } | null>(null);
   const span = `${where?.place ?? ""}/${where?.anchor ?? ""}`;
+  // A pick belongs to one place and day; a change of either drops it now, so returning never rearms the old hour.
+  if (picked !== null && picked.span !== span) setPicked(null);
   const minute = picked?.span === span ? picked.minute : null;
   // A week with weekend columns hidden has none on a Saturday or Sunday, so the hour keys have nowhere to stand.
   const grid =

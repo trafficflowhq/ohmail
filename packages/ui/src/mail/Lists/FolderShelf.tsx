@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import { RailEntry } from "../Shell/RailEntry.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import "./folder-shelf.css";
 
 export interface ShelfFolder {
@@ -73,8 +74,11 @@ export const hintedName = (folder: { name: string; hint?: string; count?: string
 /** The few folders the rail has room for, and the one fold that opens the rest. */
 export function FolderShelf(props: FolderShelfProps) {
   const { label, expanded, onToggle, folders, onOpen, onMenu, all, children } = props;
+  const root = useRef<HTMLDivElement>(null);
+  /* When "Show fewer" goes away, the keyboard comes back to the Folders line. */
+  const replacement = useReplacementFocus(root, ':scope > button.oh-railentry[data-kind="fold"]');
   return (
-    <div className="oh-foldershelf">
+    <div className="oh-foldershelf" ref={root}>
       <RailEntry kind="fold" expanded={expanded} onPress={onToggle}>
         {label}
       </RailEntry>
@@ -120,7 +124,7 @@ export function FolderShelf(props: FolderShelfProps) {
         : null}
       {expanded ? children : null}
       {expanded && all ? (
-        <span className="oh-foldershelf-all">
+        <span className="oh-foldershelf-all" {...replacement}>
           <RailEntry
             kind="sub"
             expanded={all.expanded}

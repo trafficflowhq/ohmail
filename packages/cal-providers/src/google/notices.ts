@@ -20,7 +20,7 @@ import { GOOGLE_NOTICE_MAX_MS, MAX_NOTICE_ID_CHARS, NOTICE_MIN_LIFE_MS } from ".
 import type { Answer, CalendarNotices, NoticeChannel } from "../port.js";
 import { retryAfterMs, type AdapterDeps, type HttpResponse } from "../request/index.js";
 import { GOOGLE_CALENDAR_BASE } from "./hosts.js";
-import { googleAuthorization, quotaSpent } from "./reader.js";
+import { googleAuthorization, googleReadFailure } from "./reader.js";
 
 const STOP = `${GOOGLE_CALENDAR_BASE}/channels/stop`;
 
@@ -35,13 +35,8 @@ export function makeNotices(deps: AdapterDeps): CalendarNotices {
   function refusalOf(res: HttpResponse): Refused {
     const wait = retryAfterMs(res, deps.clock);
     if (res.status >= 300 && res.status < 400) return refuse("redirect_invalid");
-    if (res.status === 401) return refuse("sign_in_refused");
-    if (res.status === 403) return quotaSpent(res.body) ? refuse("throttled", wait) : refuse("forbidden");
-    if (res.status === 404 || res.status === 410) return refuse("not_found");
     if (res.status === 400) return refuse("unsupported");
-    if (res.status === 429) return refuse("throttled", wait);
-    if (res.status >= 500) return refuse("unavailable", wait);
-    return refuse("unknown");
+    return googleReadFailure(res.status, res.body, wait, false, deps.fixes);
   }
 
   async function post(

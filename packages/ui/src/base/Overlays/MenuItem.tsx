@@ -1,5 +1,6 @@
 import { useId, type MouseEventHandler, type ReactNode, type Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
+import { DescriptionWords } from "../DescriptionWords.js";
 import { Dot } from "../Primitives/Dot.js";
 import { KeyHint } from "../Primitives/KeyHint.js";
 import { TagDot } from "../Primitives/TagDot.js";
@@ -11,6 +12,8 @@ export interface MenuItemProps {
   label?: string;
   className?: string;
   description?: string;
+  /** Said when the name alone cannot tell this choice from its neighbours. */
+  spokenDescription?: string;
   icon?: IconName;
   /** A person or a coloured mark alongside the choice. */
   leading?: ReactNode;
@@ -46,6 +49,7 @@ export function MenuItem({
   label,
   className,
   description,
+  spokenDescription,
   icon,
   leading,
   note,
@@ -67,7 +71,9 @@ export function MenuItem({
   const descriptionId = useId();
   // A note under a plainly named row has no other spoken place: let it be the description.
   const noteSpoken = Boolean(note) && !description && label === children;
-  return (
+  // A spoken description has no printed place, so it lives in hidden words beside the button.
+  const spokenHidden = !description && !noteSpoken && Boolean(spokenDescription);
+  const button = (
     <button
       ref={ref}
       type="button"
@@ -78,7 +84,7 @@ export function MenuItem({
       aria-keyshortcuts={disabled ? undefined : shortcut}
       data-shortcut-hint={shortcut ? (shortcutHint ?? keyHint) : undefined}
       aria-label={label ?? (description ? children : undefined)}
-      aria-describedby={description || noteSpoken ? descriptionId : undefined}
+      aria-describedby={description || noteSpoken || spokenDescription ? descriptionId : undefined}
       disabled={disabled}
       data-sub={hue === undefined ? undefined : ""}
       data-stacked={stacked ? "" : undefined}
@@ -107,5 +113,13 @@ export function MenuItem({
       ) : null}
       {keyHint ? <KeyHint unsaid>{keyHint}</KeyHint> : null}
     </button>
+  );
+  return spokenHidden ? (
+    <>
+      {button}
+      <DescriptionWords id={descriptionId} text={spokenDescription ?? ""} />
+    </>
+  ) : (
+    button
   );
 }

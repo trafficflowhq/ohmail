@@ -1,6 +1,6 @@
-import { useId, type KeyboardEvent, type Ref } from "react";
+import { useId, type Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
-import { isComposingKey } from "../Overlays/composing-key.js";
+import { fieldKey } from "./field-key.js";
 import "./field.css";
 import { useBox } from "./secret.js";
 
@@ -132,9 +132,6 @@ export function Field({
     spellCheck: false,
     onBlur: onLeave,
   } as const;
-  const enter = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && !e.repeat && !isComposingKey(e.nativeEvent)) onEnter?.();
-  };
   const urgent = Boolean(refusal && refusalAlert);
   return (
     <div
@@ -170,7 +167,7 @@ export function Field({
           autoComplete={autoComplete}
           list={list}
           onChange={(e) => onChange?.(e.currentTarget.value)}
-          onKeyDown={onEnter ? enter : undefined}
+          onKeyDown={onEnter ? (e) => fieldKey(e, onEnter) : undefined}
         />
       )}
       {refusal ? (

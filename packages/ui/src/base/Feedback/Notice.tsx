@@ -139,6 +139,7 @@ function NoticeCard({
       onBlur={replacement.onBlur}
       className="oh-notice"
       role="status"
+      tabIndex={progressPercent === undefined ? -1 : undefined}
       aria-labelledby={small ? titleId : undefined}
       data-place={place}
       data-progress={progress || undefined}

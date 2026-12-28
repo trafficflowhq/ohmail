@@ -106,20 +106,37 @@ const feedEncoding = (body: Uint8Array): "utf-16le" | "utf-16be" | null => {
   if (body[0] === 0xff && body[1] === 0xfe) return "utf-16le";
   if (body[0] === 0xfe && body[1] === 0xff) return "utf-16be";
   if (body.length < 2 * BEGIN.length || body.length % 2 !== 0) return null;
+  // Step over blank CR or LF pairs until the head: a pair only counts when it is a whole CR or LF,
+  // in the pair's own byte order, so a plain UTF-8 file never matches.
+  const isBlankPair = (lower: boolean, at: number): boolean => {
+    const own = lower ? at : at + 1;
+    const partner = lower ? at + 1 : at;
+    const value = body[own];
+    return (value === 0x0d || value === 0x0a) && body[partner] === 0;
+  };
+  // Step once per byte order: a feed is one order or the other, never both at once.
+  let offset = 0;
+  for (const lower of [true, false]) {
+    let seen = 0;
+    while (seen + 2 <= body.length && isBlankPair(lower, seen)) seen += 2;
+    if (seen > offset) offset = seen;
+  }
   // A B beside the zero of a pair names the byte order: first byte holds it for utf-16le, second for utf-16be.
+  const at = body[offset];
   const first: "utf-16le" | "utf-16be" | null =
-    body[0] === 0x42 || body[0] === 0x62 ? "utf-16le" : body[1] === 0x42 || body[1] === 0x62 ? "utf-16be" : null;
+    at === 0x42 || at === 0x62 ? "utf-16le" : body[offset + 1] === 0x42 || body[offset + 1] === 0x62 ? "utf-16be" : null;
   if (first === null) return null;
   const lower = first === "utf-16le";
+  const head = body.subarray(offset);
   for (let i = 0; i < BEGIN.length; i++) {
     const own = lower ? i * 2 : i * 2 + 1;
     const partner = lower ? i * 2 + 1 : i * 2;
-    if (body[partner] !== 0) return null;
-    if (String.fromCharCode(body[own]!).toLowerCase() !== BEGIN[i]!.toLowerCase()) return null;
+    if (head[partner] !== 0) return null;
+    if (String.fromCharCode(head[own]!).toLowerCase() !== BEGIN[i]!.toLowerCase()) return null;
   }
   // The head must be followed by a line break, CR or LF.
   const after = lower ? 2 * BEGIN.length : 2 * BEGIN.length + 1;
-  if (body[after] !== 0x0d && body[after] !== 0x0a) return null;
+  if (head[after] !== 0x0d && head[after] !== 0x0a) return null;
   return first;
 };
 
@@ -309,10 +326,15 @@ export function makeIcsReader(deps: AdapterDeps, limits: IcsLimits): CalendarRea
       const read = calendarsOf(got.text);
       if (!read.ok) return read;
       const info = calendarInfo(read.calendars[0]!);
-      // A combined feed may name its calendar on a later block: take the first usable name in file order.
+      // A combined feed may name its calendar or state its zone only on a later block: scan the blocks in file order, keeping the first usable value of each.
       let name = shown(info.name, MAX_CALENDAR_NAME_CHARS);
-      for (let i = 1; name === null && i < read.calendars.length; i++) name = shown(calendarInfo(read.calendars[i]!).name, MAX_CALENDAR_NAME_CHARS);
-      return { ok: true, value: [{ id: CALENDAR_ID, name, color: shown(info.color, MAX_COLOR_CHARS), writable: false, byToken: false, zone: info.timezone }] };
+      let zone = info.timezone;
+      for (let i = 1; (name === null || zone === null) && i < read.calendars.length; i++) {
+        const next = calendarInfo(read.calendars[i]!);
+        name ??= shown(next.name, MAX_CALENDAR_NAME_CHARS);
+        zone ??= next.timezone;
+      }
+      return { ok: true, value: [{ id: CALENDAR_ID, name, color: shown(info.color, MAX_COLOR_CHARS), writable: false, byToken: false, zone }] };
     },
 
     async readChanges(c, _calendar, since, _page, signal) {

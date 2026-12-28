@@ -66,14 +66,14 @@ describe("a translated field word keeps the keyboard on its recipient", () => {
     expect(document.activeElement).toBe(kim);
   });
 
-  it("gives a new contact in the same place its own control, not the focus", () => {
+  it("gives a new contact in the same place its own control, and the keyboard stays in the field", () => {
     const view = render(head());
     const kim = screen.getByRole("button", { name: "Kim" });
     kim.focus();
     view.rerender(head({ secondName: "Lou", secondTitle: "lou@lichtgrat.example" }));
-    expect(screen.getByRole("button", { name: "Lou" })).toBeTruthy();
-    expect(document.activeElement, "focus passed to the new contact").not.toBe(
-      screen.getByRole("button", { name: "Lou" }),
-    );
+    const lou = screen.getByRole("button", { name: "Lou" });
+    expect(kim.isConnected, "Kim's control became Lou's").toBe(false);
+    // The person in hand went away: the field's last name takes the keys, so they do not fall to the page.
+    expect(document.activeElement).toBe(lou);
   });
 });

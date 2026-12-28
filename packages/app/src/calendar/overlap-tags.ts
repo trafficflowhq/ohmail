@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { boundariesOf, type ZoneSource } from "@ohmail/app-logic/calendar";
 import type { Text } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -35,4 +36,18 @@ export function overlapTags(
       ? [{ text: t("edit.overlaps", { title: other.title }), tone: other.tone }]
       : [];
   });
+}
+
+export function useOverlapTags(
+  event: CalendarEventFace | undefined,
+  faces: readonly CalendarEventFace[] | undefined,
+  zone: string,
+  zones: ZoneSource,
+  t: Text,
+  beside?: readonly CalendarEventFace[],
+) {
+  return useMemo(
+    () => (event ? overlapTags(event, faces ?? [], zone, zones, t, beside) : []),
+    [event, faces, zone, zones, t, beside],
+  );
 }

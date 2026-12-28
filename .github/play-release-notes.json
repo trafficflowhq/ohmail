@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "Replies join their conversations again, also in very large mailboxes.\nA letter opened while you were offline loads as soon as you are back.\nRepeating meetings, guests' answers and Outlook invitations are followed as they are meant.\nMany small corrections for the keyboard, search and the calendar."
+    "text": "Words in quotation marks are searched as words, and paths in quotes are found.\nNews stays unread while the window is in the background.\nCalendar files keep their time zones, guests and last day.\nMany small corrections for screen readers, menus and long letters."
   },
   {
     "language": "de-DE",
-    "text": "Antworten finden wieder in ihre Unterhaltung, auch in sehr großen Postfächern.\nEine Nachricht, die du offline geöffnet hast, lädt, sobald du wieder verbunden bist.\nWiederkehrende Termine, Antworten von Gästen und Outlook-Einladungen werden richtig übernommen.\nViele kleine Korrekturen für Tastatur, Suche und Kalender."
+    "text": "Wörter in Anführungszeichen werden als Wörter gesucht, und Pfade in Anführungszeichen werden gefunden.\nNews bleiben ungelesen, solange das Fenster im Hintergrund ist.\nKalenderdateien behalten ihre Zeitzonen, Gäste und den letzten Tag.\nViele kleine Korrekturen für Bildschirmleser, Menüs und lange Nachrichten."
   }
 ]

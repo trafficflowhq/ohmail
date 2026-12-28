@@ -112,7 +112,7 @@ function responseStatusOf(line: string): number {
  */
 function wrappedStatusOf(line: string): number {
   const trimmed = line.trim();
-  if (/[\r\n]/.test(trimmed)) return /^HTTP\/\d+(?:\.\d+)?[ \t\r\n]+200(?:[ \t\r\n]+OK)?$/.test(trimmed) ? 200 : 0;
+  if (/[\r\n]/.test(trimmed)) return /^HTTP\/\d+(?:\.\d+)?[ \t\r\n]+200(?:[ \t\r\n]+[Oo][Kk])?$/.test(trimmed) ? 200 : 0;
   return statusOf(trimmed.replace(/\t/g, " ")) === 200 ? 200 : 0;
 }
 

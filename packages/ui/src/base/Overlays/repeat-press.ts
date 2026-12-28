@@ -13,6 +13,7 @@ export function guardRepeatPress(event: MouseEvent<HTMLButtonElement>, { scrim =
   const stop = () => {
     win.removeEventListener("click", repeat, true);
     win.removeEventListener("pointerdown", backdrop, true);
+    win.removeEventListener("pagehide", stop);
     win.clearTimeout(timer);
   };
   const swallow = (next: globalThis.MouseEvent) => {
@@ -30,5 +31,6 @@ export function guardRepeatPress(event: MouseEvent<HTMLButtonElement>, { scrim =
   };
   const timer = win.setTimeout(stop, 350);
   win.addEventListener("click", repeat, true);
+  win.addEventListener("pagehide", stop);
   if (scrim) win.addEventListener("pointerdown", backdrop, true);
 }

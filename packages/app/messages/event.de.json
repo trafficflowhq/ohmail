@@ -22,6 +22,7 @@
       "notAllowed": "Der Kalender lässt diese Änderung nicht zu.",
       "gone": "Der Termin ist nicht mehr in diesem Kalender.",
       "unreachable": "Der Kalender war nicht erreichbar.",
+      "throttled": "Der Kalender hat uns gebeten, vor dem nächsten Versuch zu warten.",
       "notKept": "Der Kalender hat diese Änderung nicht so übernommen.",
       "repliesUnsupported": "Dieser Kalender kann keine Antworten auf Einladungen senden.",
       "inviteesUnsupported": "Dieser Kalender kann keine Einladungen senden.",

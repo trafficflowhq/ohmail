@@ -1,3 +1,5 @@
+import { graphemeSegments } from "../base/graphemes.js";
+
 /**
  * HOW MUCH OF A MESSAGE BODY ONE PAINT LAYS OUT. A 2 MiB plain-text body drawn whole held the
  * window's main thread 0.8-1.0 s on WebKitGTK and built a 60,000-node accessibility tree on
@@ -69,6 +71,13 @@ export function pageEnd(
     if (/\s/.test(text.slice(at, at + 1))) space = at;
   }
   if (space >= floor && space > start) return space + 1;
+  // The grapheme-safe hard cut: a page must not end inside a grapheme (an accent, a flag, a
+  // skin tone). Where that grapheme begins before the cut, move the bound back to its start.
+  // A run of flags is paired from its beginning, so the look back does not start inside one.
+  let left = Math.max(start, limit - 64);
+  while (left > start && /[\ud83c\udde6-\uddff]/.test(text.charAt(left))) left -= 1;
+  const seg = graphemeSegments(text.slice(left, limit + 2))?.containing(limit - left);
+  if (seg && seg.index > 0 && left + seg.index < limit) return left + seg.index;
   const before = text.charCodeAt(limit - 1);
   const after = text.charCodeAt(limit);
   // Never end between the halves of an emoji pair: give the high half back so the pair stays whole.
