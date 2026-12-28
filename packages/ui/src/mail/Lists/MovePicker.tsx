@@ -110,6 +110,23 @@ export function MovePickerFolders({
 /** The Move menu once a person has folders: the app's places first, then the folders of the letter's own mailbox. */
 export function MovePicker(props: MovePickerProps) {
   const { open, onClose, anchor, label, title, places, find, mailbox, folders, onMove } = props;
+  // A plain Tab steps onto the find line instead of closing; every other key stays with the menu.
+  const findKey = (event: KeyboardEvent<HTMLDivElement>): boolean => {
+    if (
+      event.key !== "Tab" ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.defaultPrevented
+    )
+      return false;
+    const line = event.currentTarget.querySelector<HTMLInputElement>("input.oh-movepicker-line");
+    if (!line || event.target === line) return false;
+    event.preventDefault();
+    line.focus();
+    return true;
+  };
   return (
     <Menu
       open={open}
@@ -120,6 +137,7 @@ export function MovePicker(props: MovePickerProps) {
       right={props.right}
       label={label}
       title={title}
+      onKey={find ? findKey : undefined}
     >
       {places.map((place) => (
         <MenuItem key={place.id} onPress={() => onMove?.(place.id)}>

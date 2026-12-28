@@ -56,7 +56,14 @@ export function historyListPosition(
 ): NonNullable<HostAddress["listPosition"]> & { traversed(): void } {
   const history = window.history;
   const visited = new Map<string, { generation: number; view: ListEntryPosition | undefined }>();
-  let watched: { generation: number; id: string; capture: () => ListEntryPosition | undefined } | undefined;
+  let watched:
+    | {
+        generation: number;
+        id: string;
+        capture: () => ListEntryPosition | undefined;
+        lost: boolean;
+      }
+    | undefined;
 
   function visit(): string | undefined {
     const id: unknown = history.state?.ohmailListVisit;
@@ -118,9 +125,18 @@ export function historyListPosition(
     read: () => pending(visit()) ?? intact(history.state?.ohmailListPosition),
     save(view) {
       if (!write({ ohmailListPosition: view })) return;
-      // A pending visit watch has not consumed yet would still beat the fresh save.
       const id = visit();
-      if (id !== undefined && watched?.id !== id && pending(id)) drop(id);
+      if (id === undefined) return;
+      if (watched?.id === id) {
+        // This watcher failed to copy its pending place; the fresh save supersedes it.
+        if (watched.lost) {
+          drop(id);
+          watched.lost = false;
+        }
+        return;
+      }
+      // A pending visit watch has not consumed yet would still beat the fresh save.
+      if (pending(id)) drop(id);
     },
     capture: () => (watched?.generation === generation ? watched.capture() : undefined),
     traversed() {
@@ -133,15 +149,19 @@ export function historyListPosition(
     watch(capture) {
       const existing = visit();
       const id = existing ?? Math.random().toString(36).slice(2);
-      const returned = pending(existing);
-      if (returned || !existing) {
-        if (!write({ ohmailListVisit: id, ...(returned && { ohmailListPosition: returned }) })) {
-          return () => {};
+      let lost = false;
+      if (!existing) {
+        if (!write({ ohmailListVisit: id })) return () => {};
+      } else {
+        const returned = pending(existing);
+        if (returned) {
+          if (write({ ohmailListVisit: id, ohmailListPosition: returned })) drop(id);
+          // The copy was refused: keep the pending place and still watch this visit.
+          else lost = true;
         }
       }
-      if (returned) drop(id);
 
-      const current = { generation, id, capture };
+      const current = { generation, id, capture, lost };
       watched = current;
       return () => {
         if (watched === current) watched = undefined;

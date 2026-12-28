@@ -1,6 +1,6 @@
 import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Button } from "./Button.js";
-import { choiceIndex, choiceStep } from "./RadioLines.js";
+import { takeChoiceIndex, choiceStep } from "./RadioLines.js";
 import "./choice-tiles.css";
 
 export interface ChoiceTile<V extends string> {
@@ -40,8 +40,7 @@ export function ChoiceTiles<V extends string>(props: ChoiceTilesProps<V>) {
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = choiceStep(e);
     if (step === null || !step) return;
-    e.preventDefault();
-    tiles()[choiceIndex(step, stop, options.length)]?.focus();
+    tiles()[takeChoiceIndex(e, step, stop, options.length)]?.focus();
   };
   const entered = (e: FocusEvent<HTMLDivElement>) => {
     const at = tiles().indexOf(e.target);

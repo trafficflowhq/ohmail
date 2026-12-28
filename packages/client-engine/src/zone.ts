@@ -126,6 +126,10 @@ function bucketOffset(ms: number, zone: string, width: number): number | null {
 }
 
 function hourOffset(ms: number, zone: string): number | null {
+  /* A bare signed HH:MM zone names one fixed offset forever — no transition exists inside it — so
+     the same day answers every instant: the epoch's day bucket, one key probed once for the whole
+     cache's life, replaces a bucket per day of the list. */
+  if (/^[+-]\d{2}:\d{2}$/.test(zone)) return bucketOffset(0, zone, DAY_MS);
   return bucketOffset(ms, zone, DAY_MS) ?? bucketOffset(ms, zone, HOUR_MS);
 }
 

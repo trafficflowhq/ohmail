@@ -45,6 +45,8 @@ export function MailRowMenu({
       onClose={onClose}
       anchor={target.at}
       returnFocus={target.anchor}
+      /* The opener is the place: a keyboard invocation, so the arrows walk the menu. */
+      initialFocusOnTouch={target.at === target.anchor}
       kind="context"
       label={label ?? t("row.menu")}
     >

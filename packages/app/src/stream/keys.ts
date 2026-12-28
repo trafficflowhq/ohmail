@@ -6,7 +6,7 @@
  * THE CURSOR FIRST (`staged`, as the Ohbox's list): the row a step comes to is shown as the cursor's at once, and the
  * stream opens it once that frame is painted. A step before then walks on from the row shown; only the last opens.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { isTypingTarget } from "@ohmail/app-logic/keys";
 import { modalIsOpen, pageModal } from "@ohmail/app-logic/session/modal-gate";
 import type { StagedCursor } from "@ohmail/app-logic/ohbox";
@@ -33,7 +33,10 @@ export function useStreamKeys(
   staged?: StagedCursor,
 ): void {
   const latest = useRef(model);
-  latest.current = model;
+  // Only a committed render reaches here: a suspended one never steps what is on screen.
+  useLayoutEffect(() => {
+    latest.current = model;
+  }, [model]);
   useEffect(() => {
     const win = root?.ownerDocument.defaultView;
     if (!on || !win) return;

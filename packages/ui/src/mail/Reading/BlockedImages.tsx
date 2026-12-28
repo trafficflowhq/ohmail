@@ -60,11 +60,12 @@ export function BlockedImages({
         onClose={onClose}
         anchor={chip ?? undefined}
         label={caption}
+        describedBy={`${description}-note`}
         kind="card"
         right
         anchored
       >
-        <p className="oh-text oh-blocked-said" role="note">
+        <p id={`${description}-note`} className="oh-text oh-blocked-said" role="note">
           {sentence}
         </p>
         {pictures ? (

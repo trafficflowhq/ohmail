@@ -368,7 +368,7 @@ function useSearchCursor(
     setNavigated(false);
     setCursor(0);
   };
-  const say = walkedWords(navigated, at, found.date, active, locale, thisYear);
+  const say = walkedWords(navigated, at, found.hits.length, found.date, active, locale, thisYear);
   const field = { onBlur: () => setNavigated(false), onKeyDown: keys };
   return { at, listRef, preview, listing, openDate, firstHit, field, reset, say, active, navigated };
 }
@@ -377,6 +377,7 @@ function useSearchCursor(
 function walkedWords(
   walking: boolean,
   at: number,
+  count: number,
   date: DayId | null,
   active: SearchHit<ViewEvent> | undefined,
   locale: string,
@@ -385,11 +386,13 @@ function walkedWords(
   if (!walking) return "";
   if (date && at === 0) return dayShort(date, locale, thisYear);
   if (!active) return "";
-  return [
+  const words = [
     dayShort(active.day, locale, thisYear),
     active.startMinute === null ? null : clockTime(active.startMinute, locale),
     active.item.title,
   ]
     .filter((word): word is string => word !== null)
     .join(" ");
+  /* Two events with the same words read as one; the position in the whole list tells them apart. */
+  return count > 1 ? `${words} (${at + 1 - (date ? 1 : 0)}/${count})` : words;
 }

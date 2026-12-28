@@ -144,7 +144,7 @@ const DE_WEEKDAYS_SHORT = indexed([["mo"], ["di"], ["mi"], ["do"], ["fr"], ["sa"
 const DE_MONTHS = indexed(
   [
     ["januar", "jänner", "jaenner", "jan", "jän", "jaen"],
-    ["februar", "feb", "feber"],
+    ["februar", "feb", "febr", "feber"],
     ["märz", "mär", "mrz", "maerz"],
     ["april", "apr"],
     ["mai"],

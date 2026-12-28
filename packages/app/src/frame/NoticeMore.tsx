@@ -6,12 +6,14 @@
 import { useSyncExternalStore } from "react";
 import { Dialog } from "@ohmail/ui/base";
 import type { NoticeStore } from "./notice-store.js";
-import { useText } from "../text/index.js";
+import { useText, useTextPending } from "../text/index.js";
 
 export function NoticeMore({ store }: { store: NoticeStore }) {
   const t = useText("frame");
+  const pending = useTextPending();
   const more = useSyncExternalStore(store.subscribe, store.readMore, store.readMore);
-  if (more === null) return null;
+  /* While the catalogue is on its way the details may have no title yet: like the slot, they wait. */
+  if (more === null || (pending && more.title === "")) return null;
   return (
     <Dialog
       open

@@ -115,10 +115,10 @@ export function changeFromDrag(
     if (delta !== null && (delta !== 0 || timedResize !== undefined)) {
       if (timedResize && span && segment && timeRange) {
         minutes = resizeTimedRange(span.first, timeRange, timedResize, segment, delta, days).minutes;
-      } else if (span && span.first !== span.last && span.startMinute !== null) {
-        minutes = snappedMinute(span.startMinute, delta) - span.startMinute;
       } else {
-        const shift = moveTime(face, delta, true, zone, zones);
+        // An overnight trip snaps across midnight, so its quarter bound is not tied to one day.
+        const overnight = !!span && span.first !== span.last && span.startMinute !== null;
+        const shift = moveTime(face, delta, true, zone, zones, !overnight);
         if (!shift) return undefined;
         minutes = shift.minutes;
       }

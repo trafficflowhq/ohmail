@@ -26,18 +26,17 @@ function startPdfFrame(host, workerCode, fonts) {
     let task;
     const fail = () => port.postMessage("failed");
 
-    host.addEventListener(
-      "pagehide",
-      () => {
-        render?.cancel();
-        void task?.destroy().catch(() => undefined);
-        worker?.destroy();
-        workerPort?.terminate();
-        if (workerUrl) URL.revokeObjectURL(workerUrl);
-        port.close();
-      },
-      { once: true },
-    );
+    function onPageHide(event) {
+      if (event.persisted) return;
+      host.removeEventListener("pagehide", onPageHide);
+      render?.cancel();
+      void task?.destroy().catch(() => undefined);
+      worker?.destroy();
+      workerPort?.terminate();
+      if (workerUrl) URL.revokeObjectURL(workerUrl);
+      port.close();
+    }
+    host.addEventListener("pagehide", onPageHide);
 
     async function paint(number) {
       if (!documentProxy || !Number.isInteger(number) || number < 1 || number > documentProxy.numPages)

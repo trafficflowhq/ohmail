@@ -47,7 +47,9 @@ export function EditQuestions({
   const t = useText("calendar");
   const whom = guestNames(question?.names ?? [], locale, t);
   const title = draft.title.trim();
-  const moved = original.repeat !== null && movedAcross(port.events(), original.uid, face.ref.occurrence);
+  const moved =
+    original.repeat !== null &&
+    movedAcross(port.events(), original.uid, face.ref.occurrence, original.calendarId);
   const scopes = changeScopes(original, connection, moves);
   const scope = (id: Parameters<typeof chooseScope>[0], label: string, keyHint: string) => ({
     id,

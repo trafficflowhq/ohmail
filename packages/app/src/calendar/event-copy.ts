@@ -1,4 +1,5 @@
 import {
+  boundariesOf,
   daySpanOf,
   reschedule,
   storedTimeOf,
@@ -45,7 +46,7 @@ export function slotShift(
       return { days: 0, minutes: 0, next: true };
     // Seconds matter here: the copy should start at the second the original ends.
     const wall = wallSpanOf(face, zone, zones, "second");
-    return wall && { days: 0, minutes: Math.round((wall.to - wall.from) * 60) / 60 };
+    return wall && { days: 0, minutes: Math.round((wall.to - wall.from) * 60) / 60, next: true };
   }
   const days = dayDelta(span.first, slot.day);
   if (span.allDay || slot.minute === undefined || span.startMinute === null) return { days, minutes: 0 };
@@ -56,6 +57,14 @@ export function slotShift(
   return { days, minutes: ((slot.minute - span.startMinute) * 60 - seconds) / 60 };
 }
 
+/** A copy that starts where the original ends: on the original end's clock, finished an exact length later. */
+function pairFrom(face: CalendarEventFace, first: number, last: number) {
+  return {
+    start: storedTimeOf(face.end),
+    end: storedTimeOf({ kind: "instant", epochMs: last + (last - first) }),
+  };
+}
+
 export function copyFields(
   record: CalendarEventRecord,
   face: CalendarEventFace,
@@ -64,24 +73,30 @@ export function copyFields(
   zone: string,
   zones: ZoneSource,
 ): CalendarEventFields | null {
-  const exact =
+  let times: Pick<CalendarEventFields, "start" | "end"> | null;
+  if (
     next &&
     face.start.kind === "instant" &&
     face.end.kind === "instant" &&
     face.end.epochMs > face.start.epochMs
-      ? {
-          start: storedTimeOf(face.end),
-          end: storedTimeOf({
-            kind: "instant",
-            epochMs: face.end.epochMs + (face.end.epochMs - face.start.epochMs),
-          }),
-        }
-      : null;
-  const times =
-    exact ??
-    (days || minutes
-      ? reschedule(face.start, face.end, days, minutes, zone, zones)
-      : { start: storedTimeOf(face.start), end: storedTimeOf(face.end) });
+  )
+    times = pairFrom(face, face.start.epochMs, face.end.epochMs);
+  else if (days || minutes) {
+    times = reschedule(face.start, face.end, days, minutes, zone, zones);
+    // A wall shift into the repeated hour has no instant of its own there; the bounds still do.
+    if (
+      !times &&
+      next &&
+      face.start.kind === "zoned" &&
+      face.end.kind === "zoned" &&
+      face.end.tzid === face.start.tzid
+    ) {
+      const bounds = boundariesOf(face, zone, zones);
+      if (bounds) times = pairFrom(face, bounds.first, bounds.last);
+    }
+  } else {
+    times = { start: storedTimeOf(face.start), end: storedTimeOf(face.end) };
+  }
   if (!times) return null;
   const { title, notes, place, busy, private: privacy } = record;
   return {

@@ -86,19 +86,24 @@ export function useAddressList(input: AddressInput): AddressModel {
     [all, letters, address],
   );
   const active = query.trim() !== "";
-  /* Each row's participant words are read once per set of letters, not once per keystroke of the query. */
-  const participants = useMemo(
+  /* Each row's header words are read once per set of letters, not once per keystroke of the query. */
+  const headers = useMemo(
     () =>
       active
-        ? letters.map((letter) =>
+        ? letters.map((letter) => {
             /* Each participant also answers under the domain the screen shows, so the shown spelling finds it. */
-            [letter.from, ...recipientsOf(letter)]
+            const participants = [letter.from, ...recipientsOf(letter)]
               .flatMap(({ name, address }) => {
                 const shown = displayAddress(address);
                 return shown === address ? [name, address] : [name, address, shown];
               })
-              .join(" "),
-          )
+              .join(" ");
+            const written = [letter.subject, letter.snippet, letter.attachment?.filename, participants]
+              .join(" ")
+              .toLowerCase();
+            /* A subject may spell an umlaut as a letter and a mark: both spellings answer, so "cafe" still finds Café. */
+            return { written, composed: displayNameKey(written) };
+          })
         : null,
     [letters, active],
   );
@@ -107,14 +112,10 @@ export function useAddressList(input: AddressInput): AddressModel {
     const plain = query.trim().toLowerCase();
     const keyed = displayNameKey(plain);
     const text = keyed === "" ? plain : keyed;
-    if (participants === null) return letters;
+    if (headers === null) return letters;
     const words = text.split(/\s+/);
     return letters.filter((letter, i) => {
-      const written = [letter.subject, letter.snippet, letter.attachment?.filename, participants[i]]
-        .join(" ")
-        .toLowerCase();
-      /* A subject may spell an umlaut as a letter and a mark: both spellings answer, so "cafe" still finds Café. */
-      const composed = displayNameKey(written);
+      const { written, composed } = headers[i]!;
       /* The body is read only for a word the header does not explain, and only once per row. */
       let body: string | undefined;
       let normalizedBody: string | undefined;
@@ -126,7 +127,7 @@ export function useAddressList(input: AddressInput): AddressModel {
           (normalizedBody ??= displayNameKey(body)).includes(word),
       );
     });
-  }, [letters, query, participants]);
+  }, [letters, query, headers]);
   const counts = archive
     ? { all: archive.counts.any, from: archive.counts.from, to: archive.counts.to }
     : { all: all.length, from: from.length, to: to.length };

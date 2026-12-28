@@ -272,6 +272,13 @@ function conditionTokens(s: string, meter?: Meter): Tok[] | null {
     if (meter) meter.visited++;
     const c = s[i]!;
     if (isSpace(c)) { i++; continue; }
+    if (c === "/" && s[i + 1] === "*") {
+      // A comment between tokens is not part of the condition; skip it, charged like any text.
+      const end = pastToken(s, i);
+      if (meter) meter.visited += end - i - 1;
+      i = end;
+      continue;
+    }
     if (c === "\\") return null;
     if (c === '"' || c === "'") {
       let j = i + 1;

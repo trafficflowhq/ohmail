@@ -51,8 +51,18 @@ export function choiceStep(e: KeyboardEvent<HTMLDivElement>): ChoiceStep | null 
   return 0;
 }
 
-/** The index a step lands on: the first or last place, or the arrow's wrap around the list. */
-export function choiceIndex(step: ChoiceStep, at: number, length: number): number {
+/**
+ * A key that claims a move: the key is swallowed here — no page scroll, no enclosing menu taking the focus — and
+ * the index it lands on returns: the first or last place, or the arrow's wrap around the list.
+ */
+export function takeChoiceIndex(
+  event: KeyboardEvent<HTMLDivElement>,
+  step: ChoiceStep,
+  at: number,
+  length: number,
+): number {
+  event.preventDefault();
+  event.stopPropagation();
   if (step === "first") return 0;
   if (step === "last") return length - 1;
   return (at + step + length) % length;
@@ -90,7 +100,6 @@ export function RadioLines<V extends string>({
     }
     if (!step) return;
     if (stop === undefined) return;
-    e.preventDefault();
     const radios = Array.from(group.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []);
     // Step from the radio taking the key, not the value: fast presses move on before a re-render arrives.
     const taking = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[role="radio"]') : null;
@@ -98,7 +107,7 @@ export function RadioLines<V extends string>({
       taking !== null && enabled.indexOf(radios.indexOf(taking)) >= 0
         ? enabled.indexOf(radios.indexOf(taking))
         : Math.max(0, enabled.indexOf(stop));
-    const to = enabled[choiceIndex(step, at, enabled.length)]!;
+    const to = enabled[takeChoiceIndex(e, step, at, enabled.length)]!;
     onChange?.(options[to]!.value);
     radios[to]?.focus();
   };

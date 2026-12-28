@@ -7,8 +7,7 @@ import { instantOfFloating, momentOrUtc, type EventTime, type ZoneSource } from 
 import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import { calendarOffers, connectionAllowsCalendarWrites, viewOnlyOf } from "../offers.js";
 import { dayOfIso } from "../grid/days.js";
-import { wallSpanOf } from "../grid/place.js";
-import { addDays, daySpanOf } from "../spans/days.js";
+import { addDays, boundariesOf, daySpanOf } from "../spans/days.js";
 import { occurrencesIn, type OccurrenceInput, type ShownOccurrence } from "../window.js";
 import { displayAddressee } from "../../text/idn.js";
 import type { InvitationRow } from "./contract.js";
@@ -94,16 +93,21 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): TimedRow {
   const span = daySpanOf(o.occurrence, input.zone, input.zones);
   const end = o.occurrence.end;
   const finish = span && !span.allDay ? daySpanOf({ start: end, end }, input.zone, input.zones) : null;
-  // On the night the clocks run back the end shows no later hour: its true length rides along, when the grid knows one.
-  const foldMinutes =
+  // Where the zone's offset differs at the two ends — clocks back or springing forward — the end no
+  // longer shows a true reading; the real length rides along, for the label to name.
+  const between =
     span &&
     finish &&
     finish.first === span.first &&
-    span.startMinute !== null &&
-    span.endMinute !== null &&
-    span.endMinute <= span.startMinute
-      ? wallSpanOf({ id: record.id, start: o.occurrence.start, end }, input.zone, input.zones, "second")?.fold
-          ?.minutes
+    (o.occurrence.start.kind === "instant" || o.occurrence.start.kind === "zoned") &&
+    (end.kind === "instant" || end.kind === "zoned")
+      ? boundariesOf({ start: o.occurrence.start, end }, input.zone, input.zones)
+      : null;
+  const firstOffset = between === null ? null : input.zones.offsetAt(input.zone, between.first);
+  const lastOffset = between === null ? null : input.zones.offsetAt(input.zone, between.last);
+  const foldMinutes =
+    between !== null && firstOffset !== null && lastOffset !== null && firstOffset !== lastOffset
+      ? (between.last - between.first) / 60_000
       : undefined;
   return {
     orderMs: invitationMoment(o.occurrence.start, input.zone, input.zones),

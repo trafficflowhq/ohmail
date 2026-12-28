@@ -21,6 +21,10 @@ import "./repeat.css";
 
 const frequencies = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 
+/* A saved rule can write a position out in parts; compare as positions too, so the preset still ticks. */
+const sameRule = (left: string | null, right: string | null) =>
+  normalizedRule(left, true) === normalizedRule(right, true);
+
 export function RepeatMenu({
   draft,
   today,
@@ -85,7 +89,7 @@ export function RepeatMenu({
           {presets.map((rule) => (
             <MenuItem
               key={rule ?? "none"}
-              checked={normalizedRule(rule) === normalizedRule(draft.repeat ?? null)}
+              checked={sameRule(rule, draft.repeat ?? null)}
               onPress={() => save(rule)}
             >
               {words(rule)}
@@ -299,7 +303,7 @@ function CustomRepeat(props: CustomProps) {
               size="s"
               wrap
               key={choice}
-              pressed={choice === pattern}
+              pressed={sameRule(choice, pattern)}
               onPress={() => setPattern(choice)}
             >
               {words(choice)}

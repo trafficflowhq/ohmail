@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "Search on the desktop answers sooner.\nShortcuts act on what you see, also while a page is still loading.\nLinks, reminders and forwarded letters are read as they were meant.\nMany small corrections for mail, search and calendar."
+    "text": "New mail is noticed in a second tab and after the computer's clock was corrected.\nMail in Cyrillic and with German dates is read as it was written.\nThe keyboard stays where you are in lists, menus and the calendar.\nMany small corrections for mail, search and calendar."
   },
   {
     "language": "de-DE",
-    "text": "Die Suche auf dem Computer antwortet schneller.\nTastenkürzel gelten für das, was du siehst, auch während eine Seite noch lädt.\nLinks, Erinnerungen und weitergeleitete Mails werden richtig gelesen.\nViele kleine Korrekturen für Mail, Suche und Kalender."
+    "text": "Neue Mails erscheinen auch in einem zweiten Tab und nach einer Korrektur der Uhrzeit.\nMails in kyrillischer Schrift und mit deutschen Datumsangaben werden richtig gelesen.\nDie Tastatur bleibt in Listen, Menüs und im Kalender dort, wo du bist.\nViele kleine Korrekturen für Mail, Suche und Kalender."
   }
 ]

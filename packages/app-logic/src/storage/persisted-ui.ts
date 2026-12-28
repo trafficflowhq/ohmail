@@ -4,9 +4,10 @@ import { durableSet, onLocalStorageChanged } from "./durable.js";
 import { scopeSuffix, type StorageScope } from "./scope.js";
 
 /** Another tab's change to a key, and a page restored from the browser's cache, both reread. */
-function watchStored(key: string, refresh: () => void): () => void {
+export function watchStored(key: string | ((name: string) => boolean), refresh: () => void): () => void {
+  const watches = typeof key === "function" ? key : (name: string) => name === key;
   const stopStorage = onLocalStorageChanged((changed) => {
-    if (changed !== null && changed !== key) return;
+    if (changed !== null && !watches(changed)) return;
     refresh();
   });
   // A restored page keeps its storage but hears no storage event, so a persisted pageshow too.
@@ -15,10 +16,10 @@ function watchStored(key: string, refresh: () => void): () => void {
     refresh();
   };
   // globalThis, not window: the shell-global name is restricted here, the event target is not.
-  globalThis.addEventListener("pageshow", onPageShow);
+  globalThis.addEventListener?.("pageshow", onPageShow);
   return () => {
     stopStorage();
-    globalThis.removeEventListener("pageshow", onPageShow);
+    globalThis.removeEventListener?.("pageshow", onPageShow);
   };
 }
 

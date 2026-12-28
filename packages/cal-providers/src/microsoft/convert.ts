@@ -195,7 +195,7 @@ const isUtc = (name: string): boolean => UTC_NAME.test(name);
 const zoneNameOf = (name: string): string =>
   Object.hasOwn(WINDOWS_ZONES, name) ? WINDOWS_ZONES[name]! : name;
 
-const GRAPH_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,7})?)?(Z|\+00:00)?$/;
+const GRAPH_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,7})?)?([Zz]|\+00:?00)?$/;
 /** A date, a clock time, seven digits of a second's fraction, and the six of a UTC suffix. */
 const GRAPH_TIME_MAX_CHARS = 27;
 
@@ -212,7 +212,7 @@ function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
   const zone = filled(v.timeZone) ?? "UTC";
   const m = GRAPH_TIME.exec(v.dateTime);
   if (m === null) return null;
-  // Graph closes a UTC time with Z or +00:00; on any other zone's clock that wall is refused.
+  // Graph closes a UTC time with Z or a zero offset, in either case's spellings; on any other zone's clock that wall is refused.
   if (m[7] !== undefined && !isUtc(zone)) return null;
   const wall = {
     year: Number(m[1]),

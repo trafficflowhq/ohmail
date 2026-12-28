@@ -938,7 +938,9 @@ export class HttpAdapter implements EngineAdapter {
   private async rejectionOf(res: Response, kind: RefusalKind = "write"): Promise<MutationRejectedError> {
     let wire: WireError = {};
     try {
-      wire = (await res.json()) as WireError;
+      const parsed = (await res.json()) as WireError;
+      // A read whose body names no error is still an answer from the server: read it by status.
+      wire = kind === "read" && parsed?.error == null ? {} : parsed;
     } catch {
       /* non-JSON body — classified by status, see classifyRefusal */
     }
