@@ -20,13 +20,7 @@ export function AddressList({ plan }: PaneProps) {
   const sides: readonly AddressSide[] = ["all", "from", "to"];
   /* A name that draws nothing or only repeats the address, raw or decoded, is no name: show the address decoded. */
   const shown = displayAddress(model.address);
-  const candidate = correspondentName(model);
-  const named =
-    candidate !== "" &&
-    candidate.toLowerCase() !== model.address.toLowerCase() &&
-    candidate.toLowerCase() !== shown.toLowerCase()
-      ? candidate
-      : "";
+  const named = nameOf(model, shown);
   const titled = named || shown;
   const head = (
     <ListHead
@@ -70,11 +64,12 @@ export function AddressList({ plan }: PaneProps) {
           cursor={model.list.cursor}
           press={model.list.press}
           stamp={model.stamp}
-          who={(m) =>
-            m.from.address.trim().toLowerCase() === model.address.trim().toLowerCase()
-              ? correspondentName(m.from) || displayAddress(m.from.address.trim())
-              : t("row.to", { name: titled })
-          }
+          who={(m) => {
+            if (m.from.address.trim().toLowerCase() !== model.address.trim().toLowerCase())
+              return t("row.to", { name: titled });
+            const decoded = displayAddress(m.from.address.trim());
+            return nameOf(m.from, decoded) || decoded;
+          }}
           where={model.placeOf}
           file={t("row.file")}
           spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
@@ -85,6 +80,14 @@ export function AddressList({ plan }: PaneProps) {
       <ArchiveScope model={model} t={t} />
     </ListColumn>
   );
+}
+
+/* The name once the heading and the rows read it: "" when it only repeats the address, raw or decoded. */
+function nameOf(person: { name?: string | null; address: string }, decoded: string): string {
+  const candidate = correspondentName(person);
+  if (candidate === "") return "";
+  const low = candidate.toLowerCase();
+  return low === person.address.trim().toLowerCase() || low === decoded.toLowerCase() ? "" : candidate;
 }
 
 function ArchiveScope({ model, t }: { model: AddressModel; t: Text }) {

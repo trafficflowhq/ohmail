@@ -87,7 +87,8 @@ export function MonthView({
         month: visibleMonth,
         weekStart: input.weekStart,
         today: input.today,
-        picked,
+        // The pick is not laid out here: GridMonth marks it on this grid, so picking another day does not re-lay.
+        picked: null,
         zone: input.zone,
         zones: input.zones,
         weekNumbers: input.weekNumbers,
@@ -102,7 +103,6 @@ export function MonthView({
       visibleMonth,
       input.weekStart,
       input.today,
-      picked,
       input.zone,
       input.zones,
       input.weekNumbers,
@@ -156,6 +156,7 @@ export function MonthView({
       <div className="cal-mo-grid" {...(phone ? swipe : undefined)}>
         <GridMonth
           {...{ input, acts, grid, run, onDrag, onSlot, selection }}
+          selectedId={picked === input.today ? null : picked}
           onCellPress={phone ? acts.pick : (createDay ?? pick)}
         />
       </div>
@@ -243,6 +244,8 @@ type GridMonthProps = {
   onSlot: CalendarViewProps["onSlot"];
   selection: CalendarViewProps["monthSelection"];
   onCellPress: (day: string) => void;
+  /** The picked day, shown as picked on the fixed grid; today never wears the mark. */
+  selectedId: string | null;
 };
 function GridMonth(props: GridMonthProps) {
   const { input, acts, grid, run, onDrag, onSlot, selection, onCellPress } = props;
@@ -302,9 +305,9 @@ function GridMonth(props: GridMonthProps) {
     days: w.days.map((d, i) => ({
       id: d.id,
       number: !phone && d.day === 1 ? dayAndMonth(d.id, locale) : String(d.day),
-      label: dateLabel(d.id, d.day === 1, d.picked),
+      label: dateLabel(d.id, d.day === 1, d.id === props.selectedId),
       today: d.today,
-      picked: d.picked,
+      picked: d.id === props.selectedId,
       outside: d.outside,
       weekend: (input.weekStart + i) % 7 >= 5,
       lines: w.pieces

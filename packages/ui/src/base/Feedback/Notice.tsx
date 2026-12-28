@@ -27,12 +27,12 @@ export interface NoticeAct {
   busy?: boolean;
   /** A quiet act stays a word even when it is the only answer. */
   kind?: "quiet" | "two";
+  /** Keeps the slot's key when only the label's count changes; never reaches the DOM. */
+  actionId?: string;
 }
 
 type NoticeButton = Omit<NoticeAct, "onPress"> & {
   onPress: MouseEventHandler<HTMLButtonElement>;
-  /** Keeps the slot's key when only the label's count changes; never reaches the DOM. */
-  actionId?: string;
 };
 
 function actKey(act: NoticeButton): string {

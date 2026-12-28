@@ -859,14 +859,16 @@ export class AttachmentsService {
 
   /** The message's locator once it differs from the one just refused, or `null` within the allowance. */
   private async movedLocator(ctx: ServiceContext, part: ResolvedPart, relocation: Relocation): Promise<NativeLocator | null> {
-    relocation.until ??= Date.now() + MOVED_LOCATOR_SETTLE_MS;
+    // A monotonic clock: the allowance must survive a wall-clock jump (an NTP step or a
+    // daylight-saving correction), which would cut this wait short or stretch it past budget.
+    relocation.until ??= performance.now() + MOVED_LOCATOR_SETTLE_MS;
     for (;;) {
       const [row] = await ctx.db.select({ locator: messages.nativeLocator }).from(messages)
         .where(and(eq(messages.id, part.messageId), eq(messages.accountId, ctx.accountId))).limit(1);
       const now = row?.locator as NativeLocator | null | undefined;
       if (!now) return null;
       if (now.folder !== part.locator.folder || now.ref !== part.locator.ref) return now;
-      if (Date.now() + MOVED_LOCATOR_POLL_MS > relocation.until) return null;
+      if (performance.now() + MOVED_LOCATOR_POLL_MS > relocation.until) return null;
       await new Promise((r) => setTimeout(r, MOVED_LOCATOR_POLL_MS));
     }
   }

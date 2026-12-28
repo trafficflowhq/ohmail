@@ -19,7 +19,7 @@ import {
 } from "@ohmail/app-logic/search";
 import { useActionIds } from "@ohmail/app-logic/action";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
-import { labelKey } from "@ohmail/app-logic/text";
+import { displayNameKey } from "@ohmail/app-logic/text";
 import { displayTime, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useFrame, useSearchPosition, useSearchQuery } from "../frame/commands.js";
@@ -141,13 +141,13 @@ function folderWords(facets: readonly SearchFacetGroup[] | undefined, t: Text): 
       : raw !== null
         ? placeLabel(raw)
         : (PLACE_LABEL[key] ?? key);
-    counts.set(labelKey(word), (counts.get(labelKey(word)) ?? 0) + 1);
+    counts.set(displayNameKey(word), (counts.get(displayNameKey(word)) ?? 0) + 1);
     if (raw !== null) paths.set(key, raw);
     words.set(key, word);
   }
   for (const [key, word] of words) {
     const own = paths.get(key);
-    if (own !== undefined && (counts.get(labelKey(word)) ?? 0) > 1) words.set(key, own);
+    if (own !== undefined && (counts.get(displayNameKey(word)) ?? 0) > 1) words.set(key, own);
   }
   return (key: string) =>
     words.get(key) ?? (Object.hasOwn(PLACE_LABEL, key) ? (PLACE_LABEL[key] ?? key) : key);

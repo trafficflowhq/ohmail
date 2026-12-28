@@ -9,9 +9,12 @@
  * longer has), and the claim is the column's to drop. Where no store lookup stands (`unavailable`: a host with no
  * such door) the reader can fall back to the pressed Search result, or drop an unanswered link. An
  * unavailable answer keeps the row it found as a fallback and re-projects it every render, so the list's newest
- * row (read state, tags) still shows. A failed ask or a reply for another id leaves the column as it stands.
+ * row (read state, tags) still shows. An ask the wire failed (no answer reached us) is asked again on
+ * each completed drain, at most the shared re-ask rule's cap. A failed ask or a reply for another id
+ * leaves the column as it stands.
  */
 import type { EngineMessage } from "@ohmail/wire";
+import { createSessionReask, wireFailed } from "@ohmail/client-engine";
 import { useContext, useEffect, useRef, useState } from "react";
 import { EngineContext } from "../engine/context.js";
 
@@ -63,28 +66,69 @@ export function useStoreLetter(
     }
     let here = true;
     const request = { engine, id: openId, reference };
+    let failure: string | null = null;
+    let settled = false;
+    let heard: (() => void) | null = null;
+    let attached = false;
+    let stop: (() => void) | null = null;
+    const notify = (): void => heard?.();
     setAnswer({ ...request, letter: ASKING });
     /* The list may supply the row while the ask is pending: keep one initial capture, look up again on the answer. */
     const lookUp = () => (known.current?.id === openId ? known.current : engine.storePageRowById(openId));
-    const initial = lookUp();
-    void engine.fetchMessage(openId).then((out) => {
-      if (!here || (reference !== "trash" && engine.messageIsGone(openId))) return;
-      const row = out.state === "unavailable" ? (lookUp() ?? initial) : null;
-      setAnswer({
-        ...request,
-        ...(row ? { fallback: row } : {}),
-        letter:
-          out.state === "ready" && out.message.id === openId
-            ? { state: "found", message: out.message }
-            : out.state === "missing"
-              ? MISSING
-              : out.state === "unavailable"
-                ? { state: "unavailable" }
-                : NONE,
+    const fetchLetter = () => {
+      failure = null;
+      settled = false;
+      notify();
+      const initial = lookUp();
+      void engine.fetchMessage(openId).then((out) => {
+        if (!here || (reference !== "trash" && engine.messageIsGone(openId))) return;
+        const row = out.state === "unavailable" ? (lookUp() ?? initial) : null;
+        const down = out.state === "failed" && wireFailed(out.errorClass);
+        if (down) {
+          failure = out.errorClass;
+        } else {
+          settled = true;
+          stop?.();
+          stop = null;
+        }
+        notify();
+        setAnswer({
+          ...request,
+          ...(row ? { fallback: row } : {}),
+          letter:
+            out.state === "ready" && out.message.id === openId
+              ? { state: "found", message: out.message }
+              : out.state === "missing"
+                ? MISSING
+                : out.state === "unavailable"
+                  ? { state: "unavailable" }
+                  : NONE,
+        });
+        /* The re-ask rule is made once per effect, so its cap spans consecutive failures. */
+        if (down && !attached) {
+          attached = true;
+          stop = createSessionReask(null, {
+            subscribe: (cb) => {
+              heard = cb;
+              return () => {
+                heard = null;
+              };
+            },
+            cause: () => failure,
+            answered: () => settled,
+            reask: () => {
+              if (here) fetchLetter();
+            },
+            drains: { completed: () => engine.drainsCompleted(), subscribe: (cb) => engine.subscribe(cb) },
+          }).attach();
+        }
       });
-    });
+    };
+    fetchLetter();
     return () => {
       here = false;
+      stop?.();
+      stop = null;
     };
   }, [ask, engine, openId, reference]);
   if (

@@ -375,7 +375,7 @@ export function FocusFollows(): null {
         if (modal !== null) enterInto(modal);
       }, 0);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["disabled"] });
     watching += 1;
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onPress, true);

@@ -13,7 +13,7 @@ import {
   folderTree,
   type FolderTreeRow,
 } from "../lists/folders.js";
-import { displayNameKey } from "../text/label-key.js";
+import { nameSearchKey as compareKey } from "../text/name-search-key.js";
 
 /** The folders the shelf shows at most. */
 export const SHELF_SIZE = 7;
@@ -146,11 +146,6 @@ export function hasManyFolderRoots(folders: readonly FolderEntity[]): boolean {
     roots.set(mailboxId, count);
   }
   return false;
-}
-
-/** One spelling for both sides to compare: ß and a final sigma fold into the plain letters too. */
-function compareKey(value: string): string {
-  return displayNameKey(value.toLowerCase()).replaceAll("ς", "σ").replaceAll("ß", "ss");
 }
 
 /** The rows whose whole path matches, whole-path gate as {@link folderMatches}. */

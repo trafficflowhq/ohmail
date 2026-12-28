@@ -1805,7 +1805,7 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { bounded: "the events the same page's select found, never more than the ids it was asked for" },
     count: 1,
   },
-  "calendar/feed.ts :: dav.map(({ id }) => id)": {
+  "calendar/feed.ts :: missing": {
     origin: { bounded: "CalDAV rows drawn from the same bounded event selection as candidates" },
     count: 1,
   },

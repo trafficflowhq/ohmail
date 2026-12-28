@@ -69,8 +69,10 @@ function play(el: Element, keyframes: Keyframe[], duration: number, easing: stri
   const animation = el.animate(keyframes, { duration, easing, fill });
   current.set(el, animation);
   animation.addEventListener("finish", () => {
+    /* Ownership decides everything: a move that was replaced stays silent, even when its finish lands late. */
+    if (current.get(el) !== animation) return;
     /* One that holds its end is still on the element: forgotten here, nothing could take it off again. */
-    if (fill === "none" && current.get(el) === animation) current.delete(el);
+    if (fill === "none") current.delete(el);
     onDone?.();
   });
   return animation;

@@ -10,6 +10,7 @@ import {
   type CalendarEventRecord,
   type CalendarPort,
   type GridItem,
+  type ZoneSource,
 } from "@ohmail/app-logic/calendar";
 import { sameOccurrence } from "@ohmail/app-logic/calendar/invitations";
 import { newEventsCalendarOf } from "@ohmail/app-logic/calendar/setup";
@@ -31,9 +32,12 @@ import { calendarInterval, eventWhen } from "../calendar/event-words.js";
 import type { CalendarEventFace } from "../calendar/faces.js";
 import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 
-const zones = readerZones();
+type InvitationFields = InvitationLetterProps["invitation"];
+type LetterProps = InvitationLetterProps;
+type Sources = ReturnType<typeof useSources>;
+
 const folded = (address: string | undefined | null) => address?.trim().toLowerCase() ?? "";
-function attendeeInvitation(record: CalendarEventRecord, invitation: InvitationLetterProps["invitation"]) {
+function attendeeInvitation(record: CalendarEventRecord, invitation: InvitationFields, zones: ZoneSource) {
   return (
     !!invitation.organizer &&
     record.uid === invitation.uid &&
@@ -47,23 +51,19 @@ function wasInvited(record: CalendarEventRecord, address: string | null) {
   return !!address && record.invitees.some((invitee) => folded(invitee.address) === folded(address));
 }
 
-function hasStoredAttendeeCopy(
-  props: InvitationLetterProps,
-  sources: ReturnType<typeof useSources>,
-  store: EntityReader,
-) {
+function hasStoredAttendeeCopy(props: LetterProps, sources: Sources, store: EntityReader, zones: ZoneSource) {
   const { invitedAddress } = props.invitation;
   if (!invitedAddress) return false;
   // The server's duplicate guard sees stored copies even when the calendar hides them.
   return store.entries<CalendarEventRecord | null>("calendar_event").some(({ entity: record }) => {
-    if (!record || !attendeeInvitation(record, props.invitation)) return false;
+    if (!record || !attendeeInvitation(record, props.invitation, zones)) return false;
     const calendar = sources.calendars.find(({ id }) => id === record.calendarId);
     const mailbox = calendar && sources.connections.get(calendar.connectionId)?.grantMailboxId;
     return mailbox === props.message.mailboxId || (mailbox === null && wasInvited(record, invitedAddress));
   });
 }
 
-function mirrorInvitation(props: InvitationLetterProps, sources: ReturnType<typeof useSources>) {
+function mirrorInvitation(props: LetterProps, sources: Sources, zones: ZoneSource) {
   const i = props.invitation;
   return sources.events
     .flatMap(({ record }) => (record.id === i.calendarEventId || record.uid === i.uid ? [record] : []))
@@ -82,7 +82,7 @@ function mirrorInvitation(props: InvitationLetterProps, sources: ReturnType<type
       const mailbox = sources.connections.get(calendar.connectionId)?.grantMailboxId;
       return (
         (!mailbox || mailbox === props.message.mailboxId) &&
-        attendeeInvitation(record, i) &&
+        attendeeInvitation(record, i, zones) &&
         wasInvited(record, i.invitedAddress)
       );
     })
@@ -139,16 +139,14 @@ function changedWhen(
   start: CalendarTime | undefined,
   zone: string,
   locale: string,
+  zones: ZoneSource,
 ) {
   const prior = earlierStart(props, record);
   const priorText = prior && eventWhen({ start: prior }, zone, zones, locale);
   return priorText && priorText !== eventWhen({ start }, zone, zones, locale) ? priorText : null;
 }
 
-function earlierStart(
-  props: InvitationLetterProps,
-  record: CalendarEventRecord | undefined,
-): CalendarTime | undefined {
+function earlierStart(props: LetterProps, record: CalendarEventRecord | undefined): CalendarTime | undefined {
   const current = props.invitation;
   if (record && record.sequence < current.sequence && (!props.start || !sameTime(record.start, props.start)))
     return record.start;
@@ -202,12 +200,13 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const calendarText = useText("calendar");
   const locale = useLocale();
   const zone = useTimeZone();
+  const zones = readerZones();
   const today = useToday(zone);
   const sources = useSources(port);
   const settings = useSettings(port);
   const calendars = draftCalendars(sources.calendars, sources.connections);
   const [choice, choose] = useLetterDestination(props.message.id, props.chosenCalendarId);
-  const record = props.linkedRecord ?? mirrorInvitation(props, sources);
+  const record = props.linkedRecord ?? mirrorInvitation(props, sources, zones);
   const personal = !!record && record.id === invitation.calendarEventId;
   const copy = invitation.calendarEventId
     ? host.engine.store.get<CalendarEventRecord>("calendar_event", invitation.calendarEventId)
@@ -223,7 +222,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
       ? saved || (sameTime(record.start, start) && sameTime(record.end, end))
       : record.sequence === invitation.sequence);
   const calendar = sources.calendars.find(({ id }) => id === record?.calendarId);
-  const alreadyOnCalendar = !copy && hasStoredAttendeeCopy(props, sources, host.engine.store);
+  const alreadyOnCalendar = !copy && hasStoredAttendeeCopy(props, sources, host.engine.store, zones);
   const target = copy
     ? calendars.find(({ id }) => id === copy.calendarId)
     : alreadyOnCalendar
@@ -236,11 +235,10 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const day = span?.first ?? null;
   const range = day ? { first: day, last: span?.last ?? day } : null;
   const availability = useFaces(port, sources, range, day, zone, zones);
-  const faces = availability?.events ?? [];
   const placed =
     (saved || current) &&
     !copy?.uid.startsWith("pending:") &&
-    faces.find(
+    (availability?.events ?? []).find(
       (face) =>
         face.recordId === record.id &&
         (record.recurrenceId === "" || face.ref.occurrence === record.recurrenceId),
@@ -262,7 +260,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
     face && !later.cancelled
       ? overlapping(
           face,
-          faces,
+          availability?.events ?? [],
           availability?.hiddenBusy ?? [],
           record?.id,
           zone,
@@ -270,9 +268,10 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
           text("overlaps"),
           text("busyOverlap"),
           span?.first !== span?.last,
+          zones,
         )
       : [];
-  const previous = changedWhen(props, record, start, zone, locale);
+  const previous = changedWhen(props, record, start, zone, locale, zones);
   const providerAnswer = !personal && current ? received?.myAnswer : null;
   const letterAnswer = invitation.answer ?? (openChange ? null : (copy?.mailAnswer ?? null));
   const answer = providerAnswer && isAnswer(providerAnswer) ? providerAnswer : letterAnswer;
@@ -367,6 +366,7 @@ function overlapping(
   tag: string,
   busy: string,
   severalDays: boolean,
+  zones: ZoneSource,
 ) {
   const at = boundariesOf(face, zone, zones);
   if (!at) return [];

@@ -62,9 +62,10 @@ describe("ColumnHandle", () => {
     );
     fireEvent.keyDown(handle(), { key: "ArrowRight" });
     fireEvent.keyDown(handle(), { key: "ArrowLeft" });
+    fireEvent.keyDown(handle(), { key: "ArrowLeft" });
     fireEvent.keyDown(handle(), { key: "Home" });
     fireEvent.keyDown(handle(), { key: "End" });
-    expect(onChange.mock.calls.map((c) => c[0])).toEqual([224, 200, 200, 360]);
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual([224, 208, 200, 200, 360]);
   });
 
   it("follows the pointer while it is dragged, and stops when it is let go", () => {

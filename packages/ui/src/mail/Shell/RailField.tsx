@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { tagDot } from "../../base/Primitives/hue.js";
-import { isComposingKey, consumeFirstPress } from "../../base/Overlays/composing-key.js";
+import { consumeFirstPress, isComposingKey } from "../../base/Overlays/composing-key.js";
+import { folderFindEnter } from "../../base/row-open-key.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./rail-entry.css";
 
@@ -50,14 +51,15 @@ export function RailField({
     field.current?.select();
   }, []);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    /* A press the page has already refused belongs elsewhere; so does Enter that ends a word being composed (keyCode 229). */
-    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     if (event.key === "Enter") {
-      if (!consumeFirstPress(event)) return;
+      /* Enter with a modifier held belongs to the browser: only an unheld first press names. */
+      if (!folderFindEnter(event)) return;
       const name = event.currentTarget.value.trim();
       if (!name) onCancel();
       else if (!problem?.(name)) onCommit(name);
     } else if (event.key === "Escape") {
+      /* A press the page has already refused belongs elsewhere; so does one that ends a word being composed (keyCode 229). */
+      if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
       /* It ends the naming and nothing else: what stands around the rail does not hear it. */
       event.stopPropagation();
       if (consumeFirstPress(event)) onCancel();

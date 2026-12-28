@@ -114,8 +114,15 @@ const formOf = (p: Property): TimeForm => ({
   tzid: paramOf(p, "TZID"),
 });
 
+/** An exported calendar may write the date or clock with its separators; fold them away first so the compact readers see one form. */
+export function compactCalendarTime(value: string): string {
+  return value
+    .replace(/^(\d{4})-(\d{2})-(\d{2})(?=T|$)/i, "$1$2$3")
+    .replace(/^(\d{8}T\d{2}):(\d{2})(?::(\d{2}))?/i, "$1$2$3");
+}
+
 function timeIn(text: string, form: TimeForm): EventTime | null {
-  const value = text.trim();
+  const value = compactCalendarTime(text.trim());
   if (form.date || /^\d{8}$/.test(value)) return parseDate(value.slice(0, 8));
   const parsed = parseDateTime(value);
   if (parsed === null) return null;

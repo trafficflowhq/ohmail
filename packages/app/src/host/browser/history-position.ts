@@ -1,4 +1,4 @@
-import { markEntry } from "./page-marks.js";
+import { markEntry, tryHistoryMark } from "./page-marks.js";
 
 /** The runtime's index, or a relative index shared only by entries this app can identify. */
 export interface EntryPosition {
@@ -35,11 +35,7 @@ export function historyPosition(window: Window) {
 
   /** A browser may refuse a write on the entry it stands; the entry then keeps its bare state and the position is kept in memory alone. */
   function stamp(position: EntryPosition) {
-    try {
-      markEntry(window, { ohmailPosition: position });
-    } catch {
-      // The mark is refused; nothing here needs the entry to carry it.
-    }
+    tryHistoryMark(() => markEntry(window, { ohmailPosition: position }));
   }
 
   function remember(position: EntryPosition, guessed = false): EntryPosition {
