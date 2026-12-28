@@ -150,14 +150,7 @@ export function Letter(props: LetterViewProps) {
           />
         }
         unread={content.tinted}
-        lead={
-          views.length ? (
-            <LetterViews
-              label={t("views")}
-              views={views.map((c) => ({ id: c.id, label: c.label, onPress: c.onPress }))}
-            />
-          ) : undefined
-        }
+        lead={views.length ? <LetterViews label={t("views")} views={views} /> : undefined}
         after={letterAfter(invitation, history, pendingSend)}
         files={files}
       >

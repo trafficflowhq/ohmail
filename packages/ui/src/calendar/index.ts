@@ -7,6 +7,7 @@ import "./Grids/today-pulse.css";
 
 export { toneOf, toneStyle, type CalendarTone } from "./tone.js";
 export { CalendarSquare, type CalendarSquareProps } from "./Grids/CalendarSquare.js";
+export { DescriptionWords } from "../base/DescriptionWords.js";
 export {
   DraftChipArrival,
   EventChip,

@@ -24,7 +24,7 @@ const words = (text: string) =>
     .split(/[\s,;\.\p{Pd}/()|@·]+/u)
     .filter(Boolean);
 const link = /(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|\bwww\.|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]|$))/i;
-const noPlace = /^(call|phone|video call|online)$/i;
+const noPlace = /^(call|phone|video\s+call|online)$/i;
 const physicalPlace = (place: string) => !!place && !link.test(place) && !noPlace.test(place);
 
 function ownPlaces(

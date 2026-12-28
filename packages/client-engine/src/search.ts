@@ -505,7 +505,9 @@ export class SearchIndex {
   private compoundHits(prefix: NonNullable<ReturnType<typeof compoundPrefixOf>>): Map<string, { score: number; match: SearchMatch }> {
     const hits = new Map<string, { score: number; match: SearchMatch }>();
     const literal = prefix.text.replace(/[.+]/g, "\\$&");
-    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])(${literal})`, "iu");
+    // A typed leading slash is its own boundary: `/docs/set` starts mid-word in `team/docs/Setup`.
+    const edge = prefix.text.startsWith("/") ? "" : "(^|[^\\p{L}\\p{N}])";
+    const pattern = new RegExp(`${edge}(${literal})`, "iu");
     for (const id of this.literalHits(prefix.anchor).keys()) {
       const m = this.messages.get(id)!;
       // Subject first: when it carries the compound, the recipient strings are never built.

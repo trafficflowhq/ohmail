@@ -4,6 +4,7 @@ import { useGroundPiles, usePileCount } from "@ohmail/app-logic/piles";
 import { usePresented, usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { displayTime } from "@ohmail/app-logic/text/format";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFrame } from "../frame/commands.js";
 
@@ -26,7 +27,7 @@ function AnswerLaterRows({ zone }: { zone: string }) {
       <GroupHeading count={count ? t("count", { count }) : undefined}>{t("answerLater")}</GroupHeading>
       <div className="cal-ag-rows" role="list">
         {letters.map((message) => {
-          const name = message.from.name?.trim() || message.from.address;
+          const name = displayAddressee(message.from.name?.trim(), message.from.address);
           return (
             <div key={message.id} role="listitem">
               <MailRow

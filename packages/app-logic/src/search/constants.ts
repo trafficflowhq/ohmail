@@ -28,11 +28,16 @@ export const ARCHIVE_TIMEOUT_MS = STORE_ANSWER_TIMEOUT_MS;
 /** How near the end of the list (px) the next store page is asked for. */
 export const PAGE_AHEAD_PX = 480;
 
+const HOST_LABEL = String.raw`(?:[a-z0-9_-]|[^\x00-\x7f\s“”„«»])+`;
+
 /**
  * One mailbox and nothing else: no scheme (`http:`, `ftp:` …), no angle brackets, no parentheses around it, no
- * trailing comma. The local part is one quoted string (a space or an @ inside is fine) or one unquoted name; the
- * whole address still may not wear quotes. The host is at least two labels joined by dots, in any script and with
- * its own marks (the middle dot of `col·legi`). The query shape whose empty state may offer the address door.
+ * trailing comma, no markup (`**`, backticks) and no notes after a backslash. The local part is one quoted string
+ * (a space or an @ inside is fine) or one unquoted name; the whole address still may not wear quotes. The host is
+ * at least two labels joined by dots: letters, digits, underscore and hyphen, or any non-ASCII mark of its own
+ * (the middle dot of `col·legi`). The query shape whose empty state may offer the address door.
  */
-export const ADDRESS_QUERY =
-  /^(?![a-z][a-z0-9+.-]*:)(?:"(?:[^"\\\r\n]|\\[^\r\n])+"|[^\s@<>(),;:"\[\]\\]+)@[^\s@<>/?#.,;:!"'()[\]“”„«»]+(?:\.[^\s@<>/?#.,;:!"'()[\]“”„«»]+)+$/iu;
+export const ADDRESS_QUERY = new RegExp(
+  String.raw`^(?![a-z][a-z0-9+.-]*:)(?:"(?:[^"\\\r\n]|\\[^\r\n])+"|[^\s@<>(),;:"\[\]\\]+)@${HOST_LABEL}(?:\.${HOST_LABEL})+$`,
+  "iu",
+);

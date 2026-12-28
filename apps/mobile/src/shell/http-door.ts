@@ -129,11 +129,16 @@ function bodyOf(b: Body | null): string | Uint8Array | undefined {
 const TEXTUAL = /^(text\/|application\/(json|problem\+json|x-www-form-urlencoded|javascript)|message\/)/i;
 const JSON_TYPE = /^application\/(?:json|[^;\s]+\+json)(?:\s*;|$)/i;
 
-async function answerBody(res: Response): Promise<Body | null> {
+async function answerBody(res: Response, opaque?: (bytes: Uint8Array) => void): Promise<Body | null> {
   const type = res.headers.get("content-type") ?? "";
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.length === 0) return null;
   if (bytes.length > BODY_MAX) throw new RangeError("answer too large");
+  if (opaque !== undefined) {
+    // A file's own bytes, never read as text: hand the buffer over as the server sent it.
+    opaque(bytes);
+    return null;
+  }
+  if (bytes.length === 0) return null;
   if (TEXTUAL.test(type) || JSON_TYPE.test(type)) return { as: "text", text: new TextDecoder().decode(bytes) };
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -211,15 +216,6 @@ function nameIn(disposition: string | undefined): string | null {
     }
   }
   return extended ?? quoted;
-}
-
-/** A file's own bytes, never read as text: the part a sender attached, exactly as the server sent it. */
-async function opaqueBody(res: Response): Promise<Body> {
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.length > BODY_MAX) throw new RangeError("answer too large");
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return { as: "b64", b64: btoa(bin) };
 }
 
 function namesAnotherAccount(text: string, account: string): boolean {
@@ -322,15 +318,15 @@ export class HttpDoor {
       readonly retryAfter?: string | undefined;
     }
   > {
+    let bytes: Uint8Array = new Uint8Array(0);
     const got = await this.relay({
       scope, method: "GET", path: `/attachments/${encodeURIComponent(attachmentId)}`, headers: [], body: null,
-    }, signal, undefined, true);
+    }, signal, undefined, (value) => { bytes = value; });
     if ("refused" in got) return { refused: got.refused };
     const header = (wanted: string): string | undefined => got.headers.find(([name]) => name === wanted)?.[1];
-    const b64 = got.body?.as === "b64" ? got.body.b64 : "";
     return {
       status: got.status, type: header("content-type") ?? null, name: nameIn(header("content-disposition")),
-      retryAfter: header("retry-after"), bytes: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
+      retryAfter: header("retry-after"), bytes,
     };
   }
 
@@ -357,7 +353,7 @@ export class HttpDoor {
   }
 
   private async relay(
-    ask: HttpAsk, signal: AbortSignal, accountSession?: ShellSession, opaque = false,
+    ask: HttpAsk, signal: AbortSignal, accountSession?: ShellSession, opaque?: (bytes: Uint8Array) => void,
   ): ReturnType<HttpDoor["request"]> {
     const count = this.deps.count ?? (() => {});
     const live = this.deps.live();
@@ -411,7 +407,7 @@ export class HttpDoor {
         live.session.leave();
         return answerOf(403, "account_mismatch");
       }
-      const body = opaque ? await opaqueBody(res) : await answerBody(res);
+      const body = await answerBody(res, opaque);
       if (!stillHere()) return { refused: "foreignScope" };
       if (!opaque && body?.as === "text" && JSON_TYPE.test(res.headers.get("content-type") ?? "") &&
           namesAnotherAccount(body.text, account)) {

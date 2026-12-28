@@ -51,7 +51,8 @@ it("the first open uses the Waiting queue already prepared over the Ohbox", asyn
   const view = within(el);
   await waitFor(() => view.queryByRole("button", { name: /^Screener.*1/ }) !== null, "the Waiting count before opening");
   expect(view.queryByRole("list", { name: "Screener" })).toBeNull();
-  expect(prepare).toHaveBeenCalledTimes(1);
+  // Two quiet moments before the visit: one prepares the queue, one downloads the Screener's drawn parts.
+  expect(prepare).toHaveBeenCalledTimes(2);
 
   const firstRows: string[] = [];
   const commits = new MutationObserver(() => {
@@ -66,7 +67,7 @@ it("the first open uses the Waiting queue already prepared over the Ohbox", asyn
     expect(firstRows).toEqual([expect.stringContaining("Ben Kiln")]);
     const queue = view.getByRole("list", { name: "Screener" });
     expect(within(queue).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
-    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare, "the visit prepared something again").toHaveBeenCalledTimes(2);
   } finally {
     commits.disconnect();
   }

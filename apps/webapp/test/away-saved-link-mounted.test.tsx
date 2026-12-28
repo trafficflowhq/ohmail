@@ -262,7 +262,8 @@ it("opens the desktop Devices link in place while preserving the query and histo
   await mount({}, "/mailbox?settings=devices&source=desktop#/settings", state);
   expect(window.location.hash).toBe("#/settings/devices");
   expect(window.location.search).toBe("?source=desktop");
-  expect(window.history.state).toEqual(state);
+  // The frame writes the entry's own place beside what was there.
+  expect(window.history.state).toMatchObject(state);
   expect(window.history.length).toBe(depth);
   expect(menu().getByRole("button", { name: messages.settings.devices }).getAttribute("aria-current")).toBe("page");
 });

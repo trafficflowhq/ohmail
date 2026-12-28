@@ -1,6 +1,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { correspondentName } from "@ohmail/app-logic/text/format";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
+import { contactAddressKey } from "@ohmail/app-logic/calendar/beside";
 
 /** A voice's shown name: its name when it has one, else the address with the domain read for humans. */
 export function readerName(person: { name?: string | null; address: string }): string {
@@ -14,7 +15,7 @@ export function conversationPeople(
   messages: readonly EngineMessage[],
   ownAddresses: readonly string[],
 ): { name: string; address: string }[] {
-  const key = (address: string): string => address.trim().toLowerCase();
+  const key = (address: string): string => contactAddressKey(address) ?? address;
   const own = new Set(ownAddresses.map(key));
   const heard = new Map<string, { address: string; name?: string }>();
   for (const m of messages) {

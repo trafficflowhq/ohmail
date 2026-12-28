@@ -131,6 +131,8 @@ export const EXEMPT: Record<string, Exemption[]> = {
   "packages/ui/src/calendar/Grids/EventChip.tsx": [
     { text: "Alt+Shift+ArrowUp Alt+Shift+ArrowDown", why: "keycap chords in aria-keyshortcuts syntax" },
     { text: "Alt+ArrowUp Alt+ArrowDown", why: "keycap chords in aria-keyshortcuts syntax" },
+  ],
+  "packages/ui/src/calendar/Grids/ResizeEdge.tsx": [
     { text: "ArrowUp ArrowDown", why: "keycap chords in aria-keyshortcuts syntax" },
   ],
   "packages/ui/src/mail/Settings/FigureTable.tsx": [

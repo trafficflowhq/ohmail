@@ -33,7 +33,7 @@ export function HeldNotice({
           preview && earlier.busy
             ? t(later ? "busyLater" : "busyEarlier")
             : earlier.failed
-              ? t("held.failed")
+              ? t(later ? "held.failedLater" : "held.failed")
               : t(later ? "untilHeld" : "held.from", { day: dayShort(earlier.from, locale, yearOf(today)) })
         }
         acts={

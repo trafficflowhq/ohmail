@@ -1,5 +1,6 @@
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { recipientIndex, whoOf } from "@ohmail/app-logic/ohbox/people";
+import { correspondentName } from "@ohmail/app-logic/text/format";
 import type { OhboxRow } from "@ohmail/client-engine";
 import type { OhboxBeside } from "./beside.js";
 /**
@@ -65,13 +66,21 @@ export function rowPeople(
   const face = row.face;
   const who = whoOf(voices, w.name, w.address, sent);
   const to = sent !== null ? face.to[0] : undefined;
+  /* A mailer that writes the address into the name field leaves no name behind, so the address is what the row says. */
+  const name = to ? correspondentName(to) : "";
   const lead = to === undefined ? -1 : recipientIndex(all, to.address);
   const ordered = lead > 0 ? [all[lead]!, ...all.slice(0, lead), ...all.slice(lead + 1)] : all;
   const everybody = peopleOf(ordered, w.name, you, locale);
   const alone = to !== undefined && everybody.count === 1 ? to : undefined;
+  /* The one readable address, formed once: a lone circle has no name of its own, and a named recipient's row shows
+     the address only when the name did not already say it. */
+  const readable =
+    to && (alone !== undefined || (name && face.to.length === 1)) ? w.mailbox(to.address) : undefined;
   const people =
-    alone === undefined ? everybody.people : [{ name: alone.name ?? alone.address, address: alone.address }];
+    alone === undefined
+      ? everybody.people
+      : [{ name: name || readable || alone.address, address: alone.address }];
   /* "Me → name" says the one it went to by address too, as a sender's row does; not for several. */
-  const sentAddress = to?.name && face.to.length === 1 ? w.mailbox(to.address) : undefined;
+  const sentAddress = to && name && face.to.length === 1 && name !== readable ? readable : undefined;
   return { who, people, everybody, sentAddress };
 }

@@ -80,6 +80,9 @@ const wholeIn = (v: unknown, min: number, max: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
 const wordOf = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null =>
   typeof v === "string" && Object.hasOwn(table, v) ? table[v]! : null;
+/** Graph may hand a weekday word with an initial capital; the table holds it lower case. */
+const weekdayOf = (v: unknown): string | null =>
+  typeof v === "string" && v.length <= 9 ? wordOf(WEEKDAYS, v.toLowerCase()) : null;
 
 function dateOf(v: unknown): PlainDate | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof v === "string" && v.length === 10 ? v : "");
@@ -93,7 +96,7 @@ function weekdaysOf(v: unknown): string | null {
   if (!Array.isArray(v) || v.length === 0 || v.length > 7) return null;
   const days = new Set<string>();
   for (const one of v) {
-    const day = wordOf(WEEKDAYS, one);
+    const day = weekdayOf(one);
     if (day === null) return null;
     days.add(day);
   }
@@ -134,7 +137,7 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
     case "weekly": {
       const on = days();
       // "firstDayOfWeek ... Default is sunday."
-      const begins = pattern.firstDayOfWeek === undefined ? "SU" : wordOf(WEEKDAYS, pattern.firstDayOfWeek);
+      const begins = pattern.firstDayOfWeek === undefined ? "SU" : weekdayOf(pattern.firstDayOfWeek);
       if (on === null || begins === null) return null;
       parts.push("FREQ=WEEKLY", `BYDAY=${on}`, `WKST=${begins}`);
       break;
@@ -192,7 +195,7 @@ const isUtc = (name: string): boolean => UTC_NAME.test(name);
 const zoneNameOf = (name: string): string =>
   Object.hasOwn(WINDOWS_ZONES, name) ? WINDOWS_ZONES[name]! : name;
 
-const GRAPH_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?(Z|\+00:00)?$/;
+const GRAPH_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,7})?)?(Z|\+00:00)?$/;
 /** A date, a clock time, seven digits of a second's fraction, and the six of a UTC suffix. */
 const GRAPH_TIME_MAX_CHARS = 27;
 
@@ -217,7 +220,7 @@ function writtenOf(v: unknown): Written | null | "zone_name_too_long" {
     day: Number(m[3]),
     hour: Number(m[4]),
     minute: Number(m[5]),
-    second: Number(m[6]),
+    second: Number(m[6] ?? "0"),
   };
   if (!isValidWall(wall)) return null;
   return zone.length > MAX_ZONE_NAME_CHARS ? "zone_name_too_long" : { wall, zone };

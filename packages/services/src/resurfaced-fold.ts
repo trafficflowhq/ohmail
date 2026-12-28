@@ -1,5 +1,5 @@
 import type { MessageDTO } from "@ohmail/wire";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { mailboxes, messages } from "@trafficflow/db";
 import { heldOutByFolds, type FoldMember } from "@trafficflow/core/conversation-fold";
 import { isSentFolderOf } from "@trafficflow/core/mail";
@@ -50,7 +50,8 @@ export async function heldOutByResurfacedFolds(
   // scoped-by: eq(messages.accountId, accountId)
   const rows = await db.select({ id: messages.id }).from(messages)
     .where(and(eq(messages.accountId, accountId), inArray(messages.threadId, threads), isNull(messages.deletedAt)))
-    .orderBy(desc(messages.date), desc(messages.id))
+    // Undated members order last, so a stray null cannot push a pinned member past the bound.
+    .orderBy(sql`${messages.date} desc nulls last`, desc(messages.id))
     .limit(FOLD_MEMBERS_MAX);
   const members = await materializeMessagesInOrder(db, accountId, rows.map((r) => r.id));
   // No pin among the members: the fold can hold nothing out, so the folder read is not owed.

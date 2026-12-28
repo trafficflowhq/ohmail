@@ -1490,7 +1490,8 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   /**
-   * WHEN the armed timer is due to fire. Meaningless while `timer === null`.
+   * WHEN the armed timer is due to fire, on the monotonic performance.now clock a device
+   * correction cannot move. Meaningless while `timer === null`.
    *
    * It exists so {@link armFloor} can tell "nothing is coming" from "something sooner is already
    * coming", which `timer !== null` cannot. See the floor's own block for what that cost.
@@ -1915,11 +1916,16 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
   const arm = (ms: number, fromStream = false): void => {
     disarm();
     if (stopped || terminal || standingDown || !canReachNetwork()) return;
-    timerDueAt = Date.now() + ms;
+    timerDueAt = performance.now() + ms;
     timer = setTimeout(() => {
       timer = null;
       void tick(fromStream);
     }, ms);
+  };
+
+  /** Re-arm only when nothing sooner is already armed, never restarting a running countdown. */
+  const armBy = (ms: number): void => {
+    if (timer === null || timerDueAt > performance.now() + ms) arm(ms);
   };
 
   /** The cadence a SETTLED, healthy drain arms: the three-state model in one expression. */
@@ -1960,9 +1966,7 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
    */
   const armFloor = (): void => {
     if (stopped || terminal || running || refusedAt !== null || failures > 0) return;
-    const ms = steadyDelay();
-    if (timer !== null && timerDueAt <= Date.now() + ms) return;
-    arm(ms);
+    armBy(steadyDelay());
   };
 
   /** A hidden tab never retries FASTER than its own cadence, whatever the backoff drew. */
@@ -2373,7 +2377,7 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
     }
     const now = Date.now();
     if (now - engine.lastDriveAt() < PUSH_ECHO_MS || now - lastPushDrainAt < pollMs) {
-      if (!running && (timer === null || timerDueAt > now + pollMs)) arm(pollMs);
+      if (!running) armBy(pollMs);
       return;
     }
     lastPushDrainAt = now;

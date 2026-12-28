@@ -64,6 +64,10 @@ export function InvitationItem(p: InvitationItemProps) {
         : row.cancelled
           ? t("cancelled")
           : row.organizer;
+  const second = `${when} · ${after}`;
+  const tagText = given && (!p.open || row.viewOnly) ? t(`answer.${given}`) : null;
+  const label =
+    !p.open && calendarName ? [row.title, tagText, second, calendarName].filter(Boolean).join(" · ") : null;
   return (
     <>
       <HeldRow
@@ -71,8 +75,9 @@ export function InvitationItem(p: InvitationItemProps) {
         mark={{ kind: "calendar", tone: p.calendar.tone }}
         title={row.title}
         time=""
-        second={`${when} · ${after}`}
-        {...(given && (!p.open || row.viewOnly) ? { tag: <Tag>{t(`answer.${given}`)}</Tag> } : {})}
+        second={second}
+        {...(tagText !== null ? { tag: <Tag>{tagText}</Tag> } : {})}
+        {...(label === null ? {} : { label })}
         waits={waits}
         off={row.cancelled}
         quiet={given === "declined"}

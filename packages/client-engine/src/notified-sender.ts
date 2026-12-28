@@ -1,4 +1,5 @@
 import type { EmailAddress } from "@ohmail/wire";
+import { drawsNoWords } from "./mail-render-rules.js";
 
 /**
  * THE NAME A CARD OR A NOTIFICATION SHOWS FOR A SENDER, in one place: the display name, else the
@@ -15,7 +16,7 @@ export function notifiedSenderName(
   },
   not: (brand: string) => string,
 ): string {
-  const name = m.from.name || m.from.address;
+  const name = m.from.name != null && !drawsNoWords(m.from.name) ? m.from.name : m.from.address;
   const claim = (c: { reason?: string; brand: string } | null | undefined): string | undefined =>
     c != null && c.reason !== "unverified" ? c.brand : undefined;
   const brand = claim(m.senderCheck) ?? claim(m.checked);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type DOMAttributes, type KeyboardEvent, type RefObject } from "react";
 import { chordMatches } from "@ohmail/app-logic/keys";
 import { isComposingKey } from "@ohmail/ui/base";
+import { freshPress } from "../../frame/chords.js";
 import type { OpenPanel } from "./panel-verbs.js";
 
 /* The keys the bar's menu buttons claim; every other gesture is left to whoever else wants it. */
@@ -182,6 +183,7 @@ export function usePillGroups(
       if (!trigger) return;
       event.preventDefault();
       event.stopPropagation();
+      if (!freshPress(event.nativeEvent)) return;
       clearTimeout(leave.current);
       hovering.current = false;
       anchor.current = trigger;

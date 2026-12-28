@@ -55,7 +55,8 @@ function cardInView(
   let showing: HTMLElement | null = null;
   for (const c of core.all(el)) {
     const r = cssRect(c);
-    if (r.top >= root.top - 0.5) return c;
+    // A card below the scrollport is no successor: the visible tail is what the person sees.
+    if (r.top >= root.top - 0.5) return showing && r.top >= root.bottom ? showing : c;
     if (core.idOf(c) === exclude) continue;
     if (r.bottom > root.bottom) return c;
     if (r.bottom > root.top) showing = c;

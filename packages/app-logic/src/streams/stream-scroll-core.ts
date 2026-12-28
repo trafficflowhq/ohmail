@@ -6,12 +6,14 @@
  */
 import { cssRect } from "../geometry/index.js";
 import { escapeId } from "./escape-id.js";
+import { overlapsViewport } from "./overlaps-viewport.js";
 import type { StreamAnchor } from "./stream-scroll-hold.js";
 
 /** The reading line: the scroll-spy's current card is the last one whose top is at or above it. */
 export const READING_LINE_PX = 90;
 /** Near enough to be the same pixel to a reader; below this the loop stops correcting. */
 export const ANCHOR_TOLERANCE_PX = 2;
+
 /** A held cursor's first lines: on screen, it stays the cursor (the web shell's `FIRST_LINES_PX`). */
 const HELD_FIRST_LINES_PX = 140;
 
@@ -149,9 +151,7 @@ export class StreamScrollCore {
     const el = this.el;
     const c = el ? this.one(el, id) : null;
     if (!el || !c) return false;
-    const root = viewOf(el);
-    const r = cssRect(c);
-    return root.bottom > root.top && r.height > 0 && r.bottom > root.top && r.top < root.bottom;
+    return overlapsViewport(viewOf(el), cssRect(c));
   }
 
   /** Whether the stream has settled with part of this card in its readable viewport. */
@@ -250,7 +250,7 @@ export class StreamScrollCore {
     let bottom: string | null = null;
     for (const c of cards) {
       const r = cssRect(c);
-      if (r.bottom <= rootRect.top || r.top >= rootRect.bottom) continue;
+      if (!overlapsViewport(rootRect, r)) continue;
       if (top === null) top = this.idOf(c);
       bottom = this.idOf(c);
     }
@@ -299,6 +299,8 @@ export class StreamScrollCore {
     if (!el) return;
     // A jump to an end or a judged scroll in flight: the cursor waits for the screen it rests on.
     if (this.seamLanding() || this.judging()) return;
+    const port = cssRect(el);
+    if (port.height <= 0) return; // the window has no layout yet: the cursor waits for the first measurement
     const cards = this.all(el);
     if (!cards.length) return;
     if (this.jumpInFlight(el)) return; // a jump in flight emits nothing
@@ -309,7 +311,7 @@ export class StreamScrollCore {
     if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
       current = cards[cards.length - 1]!; // scrolled and pinned to the end: the last card is current
     } else {
-      const top = cssRect(el).top;
+      const top = port.top;
       for (const c of cards) {
         if (cssRect(c).top - top <= READING_LINE_PX) current = c;
         else break;
@@ -317,9 +319,8 @@ export class StreamScrollCore {
     }
     if (!current) current = cards[0]!;
     // A window held while the scroll flew has not mounted this screen: the cursor waits for the commit that does.
-    const port = cssRect(el);
     const box = cssRect(current);
-    this.owed = port.height > 0 && (box.bottom <= port.top || box.top >= port.bottom);
+    this.owed = !overlapsViewport(port, box);
     if (this.owed) return;
     const id = this.idOf(current);
     if (this.quiet) {

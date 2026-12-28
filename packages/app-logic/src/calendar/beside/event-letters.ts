@@ -11,8 +11,9 @@ export function eventLetters<T extends InvitationLetter>(
   also?: (message: T) => boolean,
 ): T[] {
   if (!uid) return [];
-  const stamp = (message: InvitationLetter) => arrivalMs(message) ?? Number.NEGATIVE_INFINITY;
   return messages
     .filter((message) => message.invitation?.uid === uid || also?.(message))
-    .sort((a, b) => stamp(b) - stamp(a) || a.id.localeCompare(b.id));
+    .map((message) => ({ message, stamp: arrivalMs(message) ?? Number.NEGATIVE_INFINITY }))
+    .sort((a, b) => b.stamp - a.stamp || a.message.id.localeCompare(b.message.id))
+    .map((entry) => entry.message);
 }

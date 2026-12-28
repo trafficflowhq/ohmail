@@ -147,6 +147,12 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
     for (const value of scan(...names)) return value;
     return null;
   };
+  // A translation of only invisible marks looks blank but is a value: a caption is the first value
+  // that holds one character one can see, taken whole, marks inside the word kept.
+  const caption = (...names: string[]): string | null => {
+    for (const value of scan(...names)) if (/[^\s\p{Default_Ignorable_Code_Point}]/u.test(value)) return value;
+    return null;
+  };
   // The publisher's ask: REFRESH-INTERVAL first, then the older line, each value parsed once. The
   // first positive length wins; when none is positive the first stated value stands in, as before.
   let firstStated: Duration | null = null;
@@ -170,8 +176,8 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
   if (refresh === null) refresh = firstStated;
   const zone = text("X-WR-TIMEZONE");
   return {
-    name: text("NAME", "X-WR-CALNAME"),
-    description: text("DESCRIPTION", "X-WR-CALDESC"),
+    name: caption("NAME", "X-WR-CALNAME"),
+    description: caption("DESCRIPTION", "X-WR-CALDESC"),
     color: text("COLOR"),
     refreshInterval: refresh !== null && !refresh.negative ? refresh : null,
     source: text("SOURCE"),

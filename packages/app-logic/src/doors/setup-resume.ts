@@ -70,7 +70,11 @@ function takeSetupLater(): boolean {
   const url = new URL(window.location.href);
   if (url.searchParams.get("setup") !== "later") return false;
   url.searchParams.delete("setup");
-  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  try {
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // A browser may refuse to tidy the URL; it keeps the flag, and this load still counts.
+  }
   try {
     tabStorage()?.setItem(SETUP_OFFERED_KEY, "1");
   } catch {

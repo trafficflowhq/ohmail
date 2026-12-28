@@ -2915,7 +2915,7 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
  */
 function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nest: number): void {
   const rows: TableRowNode[] = [];
-  const addRow = (tr: Element): void => {
+  const addRow = (tr: Element, grouped: boolean): void => {
     const cells: TableCellNode[] = [];
     for (const c of tr.children) {
       if (b.left < 0) break;
@@ -2924,10 +2924,14 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
       if (!spend(b)) break;
       const prevTone = b.tone;
       b.tone = nextTone(c, b.tone);
+      // rowspan="0" in a grouped row means "to the end of this group" — held as 0 here,
+      // resolved once the group's rows are all in (see the walk below).
+      const rowspan = c.getAttribute("rowspan") ?? "";
+      const zeroSpan = grouped && /^0+$/.test(rowspan.trim());
       cells.push({
         header: tag === "th",
         colSpan: boundedSpan(c.getAttribute("colspan")),
-        rowSpan: boundedSpan(c.getAttribute("rowspan")),
+        rowSpan: zeroSpan ? 0 : boundedSpan(rowspan),
         children: blocksOf(c, depth, b, nest + 1),
       });
       b.tone = prevTone;
@@ -2938,10 +2942,17 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
     if (b.left < 0) break;
     if (unseen(child)) continue;
     const tag = child.tagName.toLowerCase();
-    if (tag === "tr") addRow(child);
+    if (tag === "tr") addRow(child, false);
     else if (tag === "thead" || tag === "tbody" || tag === "tfoot") {
+      const from = rows.length;
       for (const tr of child.children) {
-        if (tr.tagName.toLowerCase() === "tr" && !unseen(tr)) addRow(tr);
+        if (tr.tagName.toLowerCase() === "tr" && !unseen(tr)) addRow(tr, true);
+      }
+      for (let i = from; i < rows.length; i++) {
+        const left = rows.length - i;
+        for (const cell of rows[i]!.cells) {
+          if (cell.rowSpan === 0) cell.rowSpan = Math.min(MAX_TABLE_SPAN, left);
+        }
       }
     } else if (tag === "caption") {
       out.push(...blocksOf(child, depth, b, nest + 1));

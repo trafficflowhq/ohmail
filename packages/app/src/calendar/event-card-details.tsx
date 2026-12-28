@@ -46,18 +46,19 @@ export function eventDetails(
   const rows = peopleRows(record, confirmed, own, t);
   const { repeat, start, alarms } = record;
   if (movePending(record)) rows.push({ label: t("actions.moveTo"), text: t("actions.moving") });
-  const listedDates = !!repeat && repeat.rules.length === 0 && repeat.added.length > 0;
-  if ((repeat?.rules.length === 1 && !repeat.added.length) || listedDates) {
+  const captions: string[] = [];
+  if (repeat && !repeat.added.length && repeat.rules.length) {
+    // Distinct rules keep their first-seen order; a repeated stored rule is said once.
+    const said = new Set(repeat.rules.map((rule) => repeatLine(rule, start.value, t, locale, start.zone)));
+    captions.push(...said);
+  } else if (repeat && repeat.rules.length === 0 && repeat.added.length) {
+    // With no rule the dates sentence alone tells the reader the series is listed date by date.
+    captions.push(repeatLine(undefined, start.value, t, locale, start.zone));
+  }
+  if (captions.length) {
     rows.push({
       label: t("edit.repeatLabel"),
-      // With no rule the dates sentence alone tells the reader the series is listed date by date.
-      children: repeatLine(
-        repeat?.rules.length === 1 ? repeat.rules[0] : undefined,
-        start.value,
-        t,
-        locale,
-        start.zone,
-      ),
+      children: new Intl.ListFormat(locale).format(captions),
     });
   }
   if (alarms.length) {

@@ -74,7 +74,7 @@ describe("one organizer across the two domain spellings", () => {
     expect(screen.queryByText("From"), "the organizer is one of the account's own seats").toBeNull();
     const toggle = document.querySelector("button.cal-guest-toggle")!;
     const summary = document.getElementById(toggle.getAttribute("aria-describedby")!);
-    expect(summary?.textContent).toBe("1 no");
+    expect(summary?.textContent, "the look-alike seat has not answered").toBe("1 no · 1 Pending");
     fireEvent.click(toggle);
     const region = screen.getByRole("region", { name: "Invitees" });
     expect(region.textContent).toContain("Host");

@@ -61,6 +61,14 @@ function targetOf(el: Element): RailDropTarget | null {
   return action ? { kind: "pile", action: action as PileDropAction } : null;
 }
 
+/** The legal target under a viewport point: no source, no element or an illegal target reads null. */
+function overAt(g: Gesture, x: number, y: number): RailDropTarget | null {
+  if (g.source === null) return null;
+  const under = elementAt(g.doc, x, y);
+  const hit = under ? targetOf(under) : null;
+  return hit && dropLegal(hit, g.source.messages) ? hit : null;
+}
+
 /** The minimal shape of a pointer event the gesture reads. */
 interface PointerLike {
   pointerId?: number;
@@ -279,17 +287,16 @@ export function useRailDrag(opts: {
         /* The ghost is placed in CSS px; the hit test takes the viewport's (`ui-zoom.ts`). */
         const at = cssPoint(p);
         placeGhost(g.ghost!, at.x, at.y);
-        const under = elementAt(g.doc, p.clientX, p.clientY);
-        const hit = under ? targetOf(under) : null;
         /* A target lights only where the drop is legal: an illegal one stays quiet, the gesture is an offer. */
-        const over = hit && dropLegal(hit, g.source!.messages) ? hit : null;
+        const over = overAt(g, p.clientX, p.clientY);
         if ((over === null) !== (g.over === null) || (over && g.over && keyOf(over) !== keyOf(g.over)))
           light(g, feed, over);
       };
       const onUp = (ev: PointerEvent): void => {
         if (!owned(ev, g)) return;
-        const { dragging, over, source } = g;
+        const { dragging, source } = g;
         const cancelled = g.cancelled || g.engine !== latest.current.engine;
+        const over = dragging && !cancelled ? overAt(g, ev.clientX, ev.clientY) : null;
         teardown();
         if (!dragging && !cancelled) return; // a plain click; the row's own handler answers it
         suppressNextClick(win);

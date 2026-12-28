@@ -1,3 +1,5 @@
+import { displayNameKey } from "./label-key.js";
+
 /** The first word of a name. A name with no space, one written "Last, First", or a quoted mailbox stays whole. */
 export function firstNameOf(name: string): string {
   const n = name.trim();
@@ -12,8 +14,9 @@ export function firstNameOf(name: string): string {
  * name written "Last, First" stays whole rather than cutting at the comma, as firstNameOf does for grouped rows.
  */
 export function firstNames(names: readonly (string | null)[]): (name: string | null) => string | null {
-  // Case and accent encodings are one spelling, so counting and lookup fold them; replies keep the input.
-  const keyOf = (name: string) => name.toLowerCase().normalize("NFC").trim().replace(/\s+/g, " ");
+  // Case, accent encodings and invisible breaks (a zero-width space, a soft hyphen) are one spelling, so counting
+  // and lookup fold them; replies keep the input.
+  const keyOf = (name: string) => displayNameKey(name.toLowerCase());
   // One person in To and in Cc is one person, so a whole name counts once, however its spelling was encoded.
   const countOf = new Map<string, number>();
   for (const name of new Set(names.map((n) => (n === null ? n : keyOf(n))))) {

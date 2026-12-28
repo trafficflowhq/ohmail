@@ -2,6 +2,15 @@ import { firstNames } from "../text/first-name.js";
 import { arrivalMs, isOwnOutbound, senderKey, type OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 
+/** Newest first; a tie on a finite instant falls back to the larger id, matching the engine's list order. */
+const newestFirst = (a: EngineMessage, b: EngineMessage): number => {
+  const ta = arrivalMs(a) ?? Number.NEGATIVE_INFINITY;
+  const tb = arrivalMs(b) ?? Number.NEGATIVE_INFINITY;
+  if (ta !== tb) return tb - ta;
+  if (Number.isFinite(ta)) return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+  return 0;
+};
+
 /** The mailboxes of the received copies covered by an Ohbox row. */
 export function receivedMailboxIds(members: readonly EngineMessage[]): ReadonlySet<string> {
   return new Set(members.filter((member) => !isOwnOutbound(member)).map((member) => member.mailboxId));
@@ -23,10 +32,9 @@ export interface OhboxPerson {
  * else's would be two answers to one question.
  */
 export const groupVoices = (g: OhboxRowGroup): EngineMessage[] => {
-  const ms = (m: EngineMessage): number => arrivalMs(m) ?? Number.NEGATIVE_INFINITY;
   const pool = g.unreadCount > 0 ? g.members.filter((m) => m.unread && !isOwnOutbound(m)) : [g.face];
   if (pool.length === 0) return [g.face];
-  pool.sort((a, b) => (ms(a) === ms(b) ? 0 : ms(b) - ms(a)));
+  pool.sort(newestFirst);
   const seen = new Set<string>();
   const out: EngineMessage[] = [];
   for (const m of pool) {
@@ -51,17 +59,9 @@ export const groupPeople = (
   g: OhboxRowGroup,
   conversationOf: ((messageId: string) => readonly EngineMessage[]) | undefined,
 ): OhboxPerson[] => {
-  const ms = (m: EngineMessage): number => arrivalMs(m) ?? Number.NEGATIVE_INFINITY;
   const threaded = g.members.length > 1 || g.face.threadId != null;
   const convo = threaded ? (conversationOf?.(g.openTarget.id) ?? []) : [];
-  const pool = (convo.length > 0 ? convo : g.members).slice().sort((a, b) => {
-    const ta = ms(a);
-    const tb = ms(b);
-    if (ta !== tb) return tb - ta;
-    // Arrived together: the engine's list order picks by id, so the newest name wins here too.
-    if (convo.length > 0 && Number.isFinite(ta)) return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
-    return 0;
-  });
+  const pool = (convo.length > 0 ? convo : g.members).slice().sort(newestFirst);
   const out: OhboxPerson[] = [];
   const seen = new Set<string>();
   const add = (m: EngineMessage): void => {

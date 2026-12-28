@@ -311,7 +311,19 @@ function monthFirstAt(c: FormContext, i: number): Written | null {
   const month = monthAt(c, i);
   if (month === null) return null;
   const day = dayNumberAt(c, month.next);
-  if (day === null || isMark(look(c.r, day.next), ":")) return null;
+  if (day === null) return null;
+  // A colon rules out the day only when it joins the number to its minutes: "21:30" is a clock,
+  // "21: 10:00 am" is a date and a time; the sentence reader takes what a bare colon leaves.
+  const colon = look(c.r, day.next);
+  const minute = look(c.r, day.next + 1);
+  if (
+    !day.ordinal &&
+    isMark(colon, ":") &&
+    joined(look(c.r, month.next), colon) &&
+    joined(colon, minute) &&
+    digits(minute, 2, 2)
+  )
+    return null;
   const year = yearAt(c, day.next);
   return {
     readings: [{ year: year.year, month: month.month, day: day.day }],

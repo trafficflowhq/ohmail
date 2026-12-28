@@ -7,8 +7,9 @@
  * has filled the mirror (before that, the drain may still bring it). Its answer: the letter, opened off the mirror
  * and never written into it; `missing`: no store holds it (a link from another account's mirror, mail the server no
  * longer has), and the claim is the column's to drop. Where no store lookup stands (`unavailable`: a host with no
- * such door) the reader can fall back to the pressed Search result, or drop an unanswered link. A failed ask or
- * a reply for another id leaves the column as it stands.
+ * such door) the reader can fall back to the pressed Search result, or drop an unanswered link. An
+ * unavailable answer keeps the row it found as a fallback and re-projects it every render, so the list's newest
+ * row (read state, tags) still shows. A failed ask or a reply for another id leaves the column as it stands.
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -53,6 +54,7 @@ export function useStoreLetter(
     readonly id: string;
     readonly reference: typeof reference;
     readonly letter: StoreLetter;
+    readonly fallback?: EngineMessage;
   } | null>(null);
   useEffect(() => {
     if (!ask || engine === null) {
@@ -68,19 +70,17 @@ export function useStoreLetter(
     void engine.fetchMessage(openId).then((out) => {
       if (!here || (reference !== "trash" && engine.messageIsGone(openId))) return;
       const row = out.state === "unavailable" ? (lookUp() ?? initial) : null;
-      const fallback = row ? engine.storePageRow(row) : null;
       setAnswer({
         ...request,
+        ...(row ? { fallback: row } : {}),
         letter:
           out.state === "ready" && out.message.id === openId
             ? { state: "found", message: out.message }
-            : fallback !== null
-              ? { state: "found", message: fallback }
-              : out.state === "missing"
-                ? MISSING
-                : out.state === "unavailable"
-                  ? { state: "unavailable" }
-                  : NONE,
+            : out.state === "missing"
+              ? MISSING
+              : out.state === "unavailable"
+                ? { state: "unavailable" }
+                : NONE,
       });
     });
     return () => {
@@ -95,5 +95,12 @@ export function useStoreLetter(
     answer.reference !== reference
   )
     return NONE;
+  /* An unavailable answer's fallback re-projects every render: the list's newest row wins over the one
+     captured when the ask landed. A null projection keeps the unavailable answer. */
+  if (answer.letter.state === "unavailable" && engine !== null) {
+    const row = verified?.id === openId ? verified : (engine.storePageRowById(openId) ?? answer.fallback);
+    const live = row !== undefined ? engine.storePageRow(row) : null;
+    return live !== null ? { state: "found", message: live } : answer.letter;
+  }
   return answer.letter;
 }

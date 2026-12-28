@@ -1,7 +1,26 @@
 import { CALENDAR_EVENT_DRAFT_PREFIX } from "./calendar-draft-keys.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { durableSet } from "./durable.js";
+import { durableSet, onLocalStorageChanged } from "./durable.js";
 import { scopeSuffix, type StorageScope } from "./scope.js";
+
+/** Another tab's change to a key, and a page restored from the browser's cache, both reread. */
+function watchStored(key: string, refresh: () => void): () => void {
+  const stopStorage = onLocalStorageChanged((changed) => {
+    if (changed !== null && changed !== key) return;
+    refresh();
+  });
+  // A restored page keeps its storage but hears no storage event, so a persisted pageshow too.
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (!event.persisted) return;
+    refresh();
+  };
+  // globalThis, not window: the shell-global name is restricted here, the event target is not.
+  globalThis.addEventListener("pageshow", onPageShow);
+  return () => {
+    stopStorage();
+    globalThis.removeEventListener("pageshow", onPageShow);
+  };
+}
 
 /**
  * UI state that must survive a reload — "saved if it's collapsed or not so ui stays as one left
@@ -15,22 +34,29 @@ import { scopeSuffix, type StorageScope } from "./scope.js";
  */
 export function usePersistedFlag(key: string, fallback: boolean): [boolean, (next: boolean) => void] {
   const [value, setValue] = useState(fallback);
+  const writeLost = useRef(false);
 
-  // Read AFTER mount — see the hydration note above. Runs once per key.
+  // Read AFTER mount — see the hydration note above. Runs once per key, then watches the jar.
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(key);
-      if (raw === "0" || raw === "1") setValue(raw === "1");
-    } catch {
-      /* storage blocked or unavailable — the fallback stands */
-    }
-  }, [key]);
+    writeLost.current = false;
+    const refresh = () => {
+      if (writeLost.current) return;
+      try {
+        const raw = window.localStorage.getItem(key);
+        setValue(raw === "1" || raw === "0" ? raw === "1" : fallback);
+      } catch {
+        /* storage blocked or unavailable — the value stands */
+      }
+    };
+    refresh();
+    return watchStored(key, refresh);
+  }, [key, fallback]);
 
   const set = useCallback(
     (next: boolean) => {
       setValue(next);
       // The toggle still works for this session; a jar that refused it says so once.
-      durableSet(key, next ? "1" : "0", "ui.flag");
+      writeLost.current = durableSet(key, next ? "1" : "0", "ui.flag") === "lost";
     },
     [key],
   );
@@ -96,23 +122,7 @@ export function usePersistedIdSet(
       if (latest === null) return;
       setIds(latest);
     };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== key) return;
-      refresh();
-    };
-    // A page restored from the browser's cache after suspension keeps its storage but hears no
-    // storage event, so a persisted pageshow rereads too.
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      refresh();
-    };
-    // globalThis, not window: the shell-global name is restricted here, the event target is not.
-    globalThis.addEventListener("storage", onStorage);
-    globalThis.addEventListener("pageshow", onPageShow);
-    return () => {
-      globalThis.removeEventListener("storage", onStorage);
-      globalThis.removeEventListener("pageshow", onPageShow);
-    };
+    return watchStored(key, refresh);
   }, [key, cap]);
 
   const set = useCallback(
@@ -153,26 +163,35 @@ export function usePersistedChoice<T extends string>(
 ): [T, (next: T) => void] {
   // Key and value stay together: a value read under one key must never answer for another.
   const [held, setHeld] = useState<{ key: string | null; value: T }>({ key, value: fallback });
+  const writeLost = useRef(false);
 
   // Before the first paint: a saved choice never shows its default first.
   useLayoutEffect(() => {
+    writeLost.current = false;
     // A new key starts at the fallback even when storage is null, invalid or blocked — the pair is
     // committed anyway, so the previous key's value cannot reappear.
     setHeld({ key, value: fallback });
     if (key === null) return;
-    try {
-      const raw = window.localStorage.getItem(key);
-      // The membership test IS the validator — see the note above on why a stale value is
-      // dropped rather than repaired.
-      if (
-        raw !== null &&
-        (typeof allowed === "function" ? allowed(raw) : (allowed as readonly string[]).includes(raw))
-      ) {
-        setHeld({ key, value: raw as T });
+    const refresh = () => {
+      if (writeLost.current) return;
+      try {
+        const raw = window.localStorage.getItem(key);
+        // The membership test IS the validator — see the note above on why a stale value is
+        // dropped rather than repaired.
+        if (
+          raw !== null &&
+          (typeof allowed === "function" ? allowed(raw) : (allowed as readonly string[]).includes(raw))
+        ) {
+          setHeld({ key, value: raw as T });
+        } else {
+          setHeld({ key, value: fallback });
+        }
+      } catch {
+        /* storage blocked or unavailable — the value stands */
       }
-    } catch {
-      /* storage blocked or unavailable — the fallback stands */
-    }
+    };
+    refresh();
+    return watchStored(key, refresh);
     // `allowed` is a module-level constant at every call site; listing it would re-run this
     // effect on every render for a caller that built the array inline, and re-reading storage
     // would stamp over a choice the user has since made in this session.
@@ -183,7 +202,7 @@ export function usePersistedChoice<T extends string>(
     (next: T) => {
       setHeld({ key, value: next });
       // The choice still holds for this session; a jar that refused it says so once.
-      if (key !== null) durableSet(key, next, "ui.choice");
+      if (key !== null) writeLost.current = durableSet(key, next, "ui.choice") === "lost";
     },
     [key],
   );

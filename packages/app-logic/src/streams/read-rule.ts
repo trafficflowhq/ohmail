@@ -166,6 +166,7 @@ export function createStreamReadRule(receipts = false): StreamReadRule {
         visit.enteredLetter = null;
         visit.driven = false;
         visit.textDriven = false;
+        visit.bandDriven = false;
       }
     },
     preview() {

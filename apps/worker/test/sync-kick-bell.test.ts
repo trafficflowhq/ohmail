@@ -45,7 +45,13 @@ function scans(takesMs = 0) {
 
 describe("the kick scan's doorbell", () => {
   let bell: SyncKickBell | null = null;
-  beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }); });
+  // The bell counts its gaps by performance.now, which the default leaves running.
+  beforeEach(() => {
+    vi.useFakeTimers({
+      now: 1_000_000,
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "performance"],
+    });
+  });
   afterEach(() => { bell?.stop(); bell = null; vi.useRealTimers(); });
 
   const start = (s: ReturnType<typeof scans>, source: ReturnType<typeof signals> | undefined, stopped = () => false): SyncKickBell => {

@@ -429,17 +429,27 @@ export function startCalendarRunner(deps: CalendarRunnerDeps): CalendarRunner {
     if (turning.length === 0) return;
     const parked = deps.parked === undefined ? new Set<string>()
       : await deps.parked([...new Set(turning.map((c) => c.accountId))], new Date(at));
-    for (const c of turning) {
-      if (off()) return;
-      if (held.has(c.id)) continue;
-      if (c.status !== "removing" && parked.has(c.accountId)) {
-        await deps.park?.(c, new Date(at + OFF_RECHECK_MS));
-        continue;
+    // One account that cannot be put off keeps no other from its turn; the scan still says that it failed.
+    const failed: unknown[] = [];
+    try {
+      for (const c of turning) {
+        if (off()) return;
+        if (held.has(c.id)) continue;
+        if (c.status !== "removing" && parked.has(c.accountId)) {
+          try {
+            await deps.park?.(c, new Date(at + OFF_RECHECK_MS));
+          } catch (error) {
+            failed.push(error);
+          }
+          continue;
+        }
+        held.add(c.id);
+        enqueue(c, enabled && (resting.includes(c) || wantsSave(c)) ? "save" : "read");
       }
-      held.add(c.id);
-      enqueue(c, enabled && (resting.includes(c) || wantsSave(c)) ? "save" : "read");
+    } finally {
+      pump();
     }
-    pump();
+    if (failed.length > 0) throw failed[0];
   };
 
   // The bell coalesces scans. Keep the account separately so even a connection

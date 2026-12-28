@@ -3,7 +3,7 @@
  * more apart the free stretch printed. It has no day head: the calendar's head says the day. What lies out of sight
  * above or below says its time and its title. Where each event stands is the grid's rule, read on the reader's clock.
  */
-import { allDayLabel, segmentClock, timedLabel } from "../calendar/chip-label.js";
+import { allDayLabel, segmentClock, timedLabel, withState } from "../calendar/chip-label.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import {
   AllDayRow,
@@ -98,8 +98,8 @@ export function DayView(props: CalendarViewProps) {
         : props.cursor != null
           ? { minutes: props.cursor, length: 60 }
           : undefined,
-    above: outOfSight(d, "above", t, said, hours.show),
-    below: outOfSight(d, "below", t, said, hours.show),
+    above: outOfSight(d, "above", t, calendar, said, hours.show),
+    below: outOfSight(d, "below", t, calendar, said, hours.show),
     free: d.free.map((f) => ({ minutes: f.at, text: freeText(f.minutes) })),
     children: d.blocks.map((b) => (
       <EventChip
@@ -220,6 +220,7 @@ function outOfSight(
   day: TimeGridDay<CalendarEventView>,
   side: "above" | "below",
   t: ReturnType<typeof useText>,
+  calendar: ReturnType<typeof useText>,
   say: (segment: Segment<CalendarEventView>) => string,
   show: ReturnType<typeof useHoursScroller>["show"],
 ) {
@@ -228,11 +229,13 @@ function outOfSight(
   return nearest === undefined ? null : (
     <OutOfSightCapsule
       side={side}
-      items={list.map((s) =>
-        s.item.tone === null
-          ? { kind: "outlined" as const, text: say(s) }
-          : { kind: "calendar" as const, tone: s.item.tone, text: say(s) },
-      )}
+      items={list.map((s) => {
+        const text = say(s);
+        const spoken = withState(text, s.item, calendar);
+        return s.item.tone === null
+          ? { kind: "outlined" as const, text, spoken }
+          : { kind: "calendar" as const, tone: s.item.tone, text, spoken };
+      })}
       label={t(side, { count: list.length })}
       onPress={() => show(nearest.top, side)}
     />

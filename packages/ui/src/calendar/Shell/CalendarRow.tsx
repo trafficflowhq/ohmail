@@ -15,6 +15,8 @@ export interface CalendarRowProps {
   shown: boolean;
   /** The switch's name: "Show Mila". */
   switchLabel: string;
+  /** The menu button's name when the calendar's own does not tell it apart: the account beside it. */
+  menuLabel?: string;
   onToggle?: (shown: boolean) => void;
   /** New events go here: the ink dot after the name, and what it says. */
   defaultLabel?: string;
@@ -109,6 +111,7 @@ export function CalendarRow(p: CalendarRowProps) {
           ref={menuButton}
           className="oh-control oh-calrow-name"
           data-tip={p.name}
+          aria-label={p.menuLabel ? [p.menuLabel, p.viewOnlyLabel].filter(Boolean).join(", ") : undefined}
           aria-haspopup="menu"
           aria-expanded={p.menuOpen ?? false}
           aria-describedby={p.defaultLabel ? defaultWordsId : undefined}

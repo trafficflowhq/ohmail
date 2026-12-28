@@ -29,6 +29,8 @@ export function ProviderChoice({
   const matching = address
     ? form.preset
     : form.presets.find((preset) => matchesProvider(preset, query, picker));
+  // The bridge tile's own comparison: the name it prints answers to the typed words.
+  const bridgeHit = !address && !matching && form.bridgeLabel.toLowerCase().includes(query);
   const tiles = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!returning.current) return;
@@ -93,7 +95,7 @@ export function ProviderChoice({
         onEnter={() => {
           // An empty query matches every label, so it would pick the first provider by accident.
           if (!query) return;
-          if (standalone && isProtonAddress(query)) return setBridge(true);
+          if (standalone && (isProtonAddress(query) || bridgeHit)) return setBridge(true);
           if (!matching) return form.lookUp();
           form.choose(matching.id);
           onPick(matching.manual === true);

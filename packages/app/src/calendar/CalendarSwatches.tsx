@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Menu, MenuGroup, MenuItem } from "@ohmail/ui/base";
-import { CalendarSquare, type CalendarRailProps } from "@ohmail/ui/calendar";
+import { CalendarSquare, DescriptionWords, type CalendarRailProps } from "@ohmail/ui/calendar";
 import { useText } from "../text/index.js";
 import "./calendar-swatches.css";
 
@@ -45,14 +45,7 @@ export function CalendarSwatches({
           )),
         )}
       </button>
-      {outage ? (
-        <span
-          id={warningId}
-          style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}
-        >
-          {outage}
-        </span>
-      ) : null}
+      {outage ? <DescriptionWords id={warningId} text={outage} /> : null}
       <Menu anchor={anchor} label={label} open={open} onClose={() => setOpen(false)} anchored fit="beside">
         {rows.map(({ id, name, calendars }) => (
           <MenuGroup key={id ?? name} title={name}>

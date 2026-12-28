@@ -15,11 +15,16 @@ export function useKeyboardHelpAvailable(phone: boolean): boolean {
   useEffect(() => {
     const view = frame?.current?.ownerDocument.defaultView;
     const query = view?.matchMedia?.(TOUCH_ONLY);
-    if (!query) return;
+    if (!query || !view) return;
     const update = () => setTouchOnly(query.matches);
+    /* A saved page can return with a different pointer and no media change delivered while it slept. */
     update();
     query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
+    view.addEventListener("pageshow", update);
+    return () => {
+      query.removeEventListener?.("change", update);
+      view.removeEventListener("pageshow", update);
+    };
   }, [frame]);
   return !phone && !touchOnly;
 }

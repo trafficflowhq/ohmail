@@ -56,8 +56,14 @@ export function panelVerbs(
     /** Where the sender's mail goes: the place's own control in the pill, its popover holding the four places. */
     place?: PlaceTrigger;
   },
+  /* The picker that stands open now: its button says so, without a caret of its own. */
+  menu?: OpenPanel,
 ): Placed[] {
-  const placed = basePanelVerbs(t, words, ohbox, verbs, canTag, toggle, room, hints, conversation, screening);
+  const picker = (which: "resurface" | "tag" | "move"): Pick<Placed, "menuOpen" | "onPress"> => ({
+    menuOpen: menu === which,
+    onPress: toggle(which),
+  });
+  const placed = basePanelVerbs(t, words, ohbox, verbs, canTag, picker, room, hints, conversation, screening);
   const pill = screening?.place
     ? placePill(placed, screening.place, t("verb.laterGroup"), verbs, toggle, hints, room)
     : placed;
@@ -143,7 +149,7 @@ function basePanelVerbs(
   ohbox: ReturnType<typeof useText>,
   verbs: Verbs,
   canTag: boolean,
-  toggle: (which: Exclude<OpenPanel, null>) => (at: HTMLElement) => void,
+  picker: (which: "resurface" | "tag" | "move") => Pick<Placed, "menuOpen" | "onPress">,
   room: PanelRoom,
   hints: ReturnType<typeof usePanelHints>,
   conversation: boolean,
@@ -222,7 +228,7 @@ function basePanelVerbs(
       behind: done && room === "phone",
       pressed: filed === "bubbled_up",
       ...hints.resurface,
-      onPress: toggle("resurface"),
+      ...picker("resurface"),
     },
     ...(canTag
       ? [
@@ -234,7 +240,7 @@ function basePanelVerbs(
             rank: 5,
             behind: compact,
             ...hints.tag,
-            onPress: toggle("tag"),
+            ...picker("tag"),
           },
         ]
       : []),
@@ -253,7 +259,7 @@ function basePanelVerbs(
           },
         ]
       : []),
-    ...(verbs.moves.length === 0 ? [] : [moveVerb(words.move, compact, hints.move, toggle("move"))]),
+    ...(verbs.moves.length === 0 ? [] : [moveVerb(words.move, compact, hints.move, picker("move"))]),
     ...readVerb(t, verbs, room, hints.read, conversation),
   ];
 }
@@ -334,7 +340,7 @@ function moveVerb(
   label: string,
   compact: boolean,
   hint: ReturnType<typeof usePanelHints>["move"],
-  onPress: Placed["onPress"],
+  picker: Pick<Placed, "menuOpen" | "onPress">,
 ): Placed {
   return {
     id: "move",
@@ -344,7 +350,7 @@ function moveVerb(
     rank: 7,
     behind: compact,
     ...hint,
-    onPress,
+    ...picker,
   };
 }
 

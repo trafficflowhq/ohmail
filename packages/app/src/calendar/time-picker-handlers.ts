@@ -28,6 +28,8 @@ export function timeKeys(
   if (calendarComposing(event.nativeEvent) || event.ctrlKey || event.metaKey || event.altKey) return;
   if (active && event.key === "Tab") close();
   const step = event.key === "ArrowDown" ? TIME_PICKER_STEP : event.key === "ArrowUp" ? -TIME_PICKER_STEP : 0;
+  // Shift plus an arrow selects text; the clock keeps its hands off it.
+  if (step && event.shiftKey) return;
   const typed = parseTimeInput(value);
   if (!step && !(active && (event.key === "Escape" || (event.key === "Enter" && typed !== null)))) return;
   event.preventDefault();

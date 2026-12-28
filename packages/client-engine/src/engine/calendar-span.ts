@@ -107,6 +107,8 @@ export function calendarSpanVictims(
       graced: graceAbove !== undefined && row.seq > graceAbove, distance: distanceFrom(nowMs, facts),
     }];
   });
+  // Every row held (or graced) and all fit under the ceiling: nothing to rank and nothing to evict.
+  if (rows.length <= window.maxRows && rows.every((row) => row.held || row.graced)) return [];
   const masters = new Map<string, string | null>();
   for (const row of rows) {
     if (row.series?.master) masters.set(row.series.family, masters.has(row.series.family) ? null : row.id);

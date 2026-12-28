@@ -45,8 +45,13 @@ export function allDayLane<T extends GridItem>(
       (r): r is { item: T; span: { from: number; to: number } } =>
         r.span !== null && r.span.to >= shownFrom && r.span.from <= shownTo,
     )
-    .map((r) => ({ ...r, a: Math.max(r.span.from, shownFrom), z: Math.min(r.span.to, shownTo) }))
-    .sort((p, q) => p.a - q.a || q.z - p.z || (p.item.id < q.item.id ? -1 : p.item.id > q.item.id ? 1 : 0));
+    .sort(
+      (p, q) =>
+        p.span.from - q.span.from ||
+        q.span.to - p.span.to ||
+        (p.item.id < q.item.id ? -1 : p.item.id > q.item.id ? 1 : 0),
+    )
+    .map((r) => ({ ...r, a: Math.max(r.span.from, shownFrom), z: Math.min(r.span.to, shownTo) }));
   const rowEnds: number[] = [];
   const pills = runs.map((r) => {
     let row = 0;

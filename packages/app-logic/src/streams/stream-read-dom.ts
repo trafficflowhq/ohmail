@@ -223,12 +223,20 @@ function watchReadTimers(
   };
   const unstable = () => opts.current.readingBlocked?.() === true;
   const blocked = () => flyingRef.current || unstable();
+  const rest = watchStreamRest((landed) => {
+    if (documentHidden() || blocked() || judgement.phase() !== null) return;
+    const l = measure();
+    bottomRef.current = bottomOf(l);
+    if (landed) write(rule.band(l));
+    write(rule.rest(l, null, opts.current.openId));
+  });
   const pending = watchPreviewDwell(el.ownerDocument, measure, now, rule, {
     blocked,
     judgement,
     correction: () => opts.current.pendingShift?.() ?? 0,
     flying: () => flyingRef.current,
     write,
+    clearRest: rest.clear,
   });
   const receiptAttended = () => opts.current.receipts && pending.attended();
   const band = watchStreamBand(
@@ -237,13 +245,6 @@ function watchReadTimers(
     () => documentHidden() || judgement.phase() !== null || flyingRef.current,
     () => write(rule.band(measure())),
   );
-  const rest = watchStreamRest((landed) => {
-    if (documentHidden() || blocked() || judgement.phase() !== null) return;
-    const l = measure();
-    bottomRef.current = bottomOf(l);
-    if (landed) write(rule.band(l));
-    write(rule.rest(l, null, opts.current.openId));
-  });
   return { measure, write, blocked, pending, band, rest, receiptAttended };
 }
 

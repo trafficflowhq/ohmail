@@ -34,6 +34,8 @@ function primaryId(entries: readonly Json[]): string | null {
 type Asked = { readonly ok: true; readonly json: Json } | (Refused & { readonly status: number | null });
 
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v !== "" && v.length <= max ? v : null);
+/** A zone name, measured before its blanks go: a page that pads it names the same zone. Blanks alone name none. */
+const zoneOf = (v: unknown): string | null => text(v, MAX_ZONE_NAME_CHARS)?.trim() || null;
 const usableToken = (v: unknown, max: number): v is string =>
   typeof v === "string" && v.length <= max && v.trim() !== "" && !v.includes("\0") && pathSegment(v) !== null;
 
@@ -124,9 +126,9 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
         const id = text(e.id, MAX_PROVIDER_ID_CHARS);
         // A calendar that shows only when its owner is busy holds no event that could be read.
         if (id === null || e.deleted === true || e.accessRole === "freeBusyReader") continue;
-        // A custom label that holds only blank space is no label: the calendar keeps Google's own name.
+        // A custom label with no character outside whitespace, controls and default ignorables is no label: the calendar keeps Google's own name.
         const override = text(e.summaryOverride, MAX_CALENDAR_NAME_CHARS);
-        const name = override !== null && override.trim() !== "" ? override : text(e.summary, MAX_CALENDAR_NAME_CHARS);
+        const name = override !== null && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(override) ? override : text(e.summary, MAX_CALENDAR_NAME_CHARS);
         calendars.push({
           id,
           name,
@@ -134,7 +136,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
           writable: e.accessRole === "owner" || e.accessRole === "writer",
           ...(e.accessRole === "owner" && { owned: true as const }),
           byToken: true,
-          zone: text(e.timeZone, MAX_ZONE_NAME_CHARS),
+          zone: zoneOf(e.timeZone),
         });
       }
       return { ok: true, value: calendars, principal: addressOf(primaryId(list.entries))?.toLowerCase() ?? null };
@@ -177,7 +179,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       // The reminders of an event that keeps the calendar's own are the defaults the list names beside it.
       const defaults = googleDefaultReminders(defaultReminders);
       // An event that names no zone of its own is in the calendar's, as the list names it.
-      const calendarZone = text(timeZone, MAX_ZONE_NAME_CHARS) ?? undefined;
+      const calendarZone = zoneOf(timeZone) ?? undefined;
       const converted = records.map((record) => convertEvent(record, deps.zones, now, defaults, calendarZone));
       for (const one of converted) {
         if (one.kind === "item" && one.item.kind === "upsert" && one.item.event.recurrenceId === null && one.item.event.uid !== null) uidOf.set(one.item.id, one.item.event.uid);

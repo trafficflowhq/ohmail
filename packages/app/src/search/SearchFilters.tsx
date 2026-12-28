@@ -38,6 +38,7 @@ export function SearchFilters({
       items={from?.items ?? []}
       nameOf={nameOf}
       pick={model.pick}
+      fallback={model.boxRef}
       {...(more !== null ? { clearFocus: model.boxRef } : {})}
     />
   );
@@ -61,6 +62,7 @@ export function SearchFilters({
           items={folder?.items ?? []}
           nameOf={nameOf}
           pick={model.pick}
+          fallback={model.boxRef}
         />
         <Button
           kind="two"
@@ -72,7 +74,14 @@ export function SearchFilters({
           {t("facetAttachment")}
         </Button>
         {tags ? (
-          <FacetMenu word={tagTitle} title={tagTitle} items={tags.items} nameOf={nameOf} pick={model.pick} />
+          <FacetMenu
+            word={tagTitle}
+            title={tagTitle}
+            items={tags.items}
+            nameOf={nameOf}
+            pick={model.pick}
+            fallback={model.boxRef}
+          />
         ) : null}
         {more ?? (
           <>
@@ -104,6 +113,7 @@ function FacetMenu({
   nameOf,
   selected,
   pick,
+  fallback,
   clearFocus,
 }: {
   word: string;
@@ -112,6 +122,8 @@ function FacetMenu({
   nameOf: (it: SearchFacetItem) => string;
   selected?: (name: string) => string;
   pick: SearchListModel["pick"];
+  /** The search field: a refresh that emptied the list leaves a disabled opener, which cannot take the keys back. */
+  fallback: SearchListModel["boxRef"];
   /** Where focus goes when the set chip is cleared by keyboard and the people row then removes it. */
   clearFocus?: SearchListModel["boxRef"];
 }) {
@@ -124,6 +136,18 @@ function FacetMenu({
   const open = available && openedWith !== null;
   // A refresh that emptied the list must not leave an open menu over nothing; the guard ends the reset next render.
   if (!available && openedWith !== null) setOpenedWith(null);
+  // At the menu's cleanup: only an emptied list leaves the opener too disabled to take the keys back.
+  const resolveReturn = () => {
+    const at = opener.current;
+    if (
+      at &&
+      at.disabled &&
+      at.ownerDocument.activeElement === at.ownerDocument.body &&
+      getComputedStyle(at).getPropertyValue("--oh-touch").trim() !== "1"
+    )
+      return fallback.current;
+    return null;
+  };
   if (set) {
     return (
       <Button
@@ -174,6 +198,7 @@ function FacetMenu({
         open={open}
         onClose={() => setOpenedWith(null)}
         anchor={opener}
+        resolveReturnFocus={resolveReturn}
         label={word}
         title={title}
         portal

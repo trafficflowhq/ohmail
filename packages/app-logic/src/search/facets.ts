@@ -102,9 +102,10 @@ function pressedBy(pressed: Pressed, pick: SearchFacetPick): boolean {
     // A restored filter can spell the label differently from the menu; the raw address decides, as matchesFacet does.
     if (pick.group === "from" && f.raw !== undefined && pick.raw !== null)
       return f.raw.toLowerCase() === pick.raw.toLowerCase();
-    if ((pick.group === "folder" || pick.group === "tag") && f.raw !== undefined && pick.raw !== null) {
+    if (pick.group === "folder" && (f.raw === undefined || pick.raw === null))
+      return f.raw === undefined && pick.raw === null && f.label === pick.key;
+    if ((pick.group === "folder" || pick.group === "tag") && f.raw !== undefined && pick.raw !== null)
       return f.raw === pick.raw;
-    }
     return f.label === pick.key;
   });
 }
@@ -252,23 +253,40 @@ export function facetGroupsOf(
 export function withPressed(groups: SearchFacetGroup[], pressed: Pressed): SearchFacetGroup[] {
   let out = groups;
   for (const f of pressed) {
-    const pick = filterPick(f);
     const group = out.find((g) => g.group === f.group);
     if (group?.items.some((it) => it.pressed)) continue;
-    const it: SearchFacetItem = { pick, label: f.label, count: null, pressed: true };
+    let items = group?.items ?? [];
+    // One name can name a leaf chip or a path chip; the path side of the pair wears the whole path.
+    const twin = items.find(
+      (other) =>
+        f.group === "folder" &&
+        other.pick.group === "folder" &&
+        other.pick.key === f.label &&
+        (other.pick.raw === null) !== (f.raw === undefined),
+    );
+    const whole = twin && f.raw !== undefined ? f.raw : f.label;
+    const it: SearchFacetItem = { pick: filterPick(f, whole), label: whole, count: null, pressed: true };
+    if (twin && f.raw === undefined && twin.pick.group === "folder") {
+      const { raw, ...rest } = twin.pick;
+      if (raw !== null) {
+        items = items.map((other) =>
+          other === twin ? { ...other, pick: { ...rest, raw, key: raw }, label: raw } : other,
+        );
+      }
+    }
     out = group
-      ? out.map((g) => (g === group ? { ...g, items: [it, ...g.items] } : g))
+      ? out.map((g) => (g === group ? { ...g, items: [it, ...items] } : g))
       : [...out, { group: f.group, items: [it] }];
   }
   return out;
 }
 
-/** The pick a pressed facet came from. */
-function filterPick(f: Filter): SearchFacetPick {
+/** The pick a pressed facet came from, renamed by `key` where the chip wears the whole path. */
+function filterPick(f: Filter, key = f.label): SearchFacetPick {
   if (f.group === "refine") return { group: "refine" };
   if (f.group === "folder" && f.exactPath)
-    return { group: "folder", key: f.label, raw: f.raw ?? null, exactPath: true };
-  return { group: f.group, key: f.label, raw: f.raw ?? null };
+    return { group: "folder", key, raw: f.raw ?? null, exactPath: true };
+  return { group: f.group, key, raw: f.raw ?? null };
 }
 
 export interface FacetsInput {

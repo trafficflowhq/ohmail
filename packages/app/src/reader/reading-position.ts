@@ -3,7 +3,7 @@ import {
   releasesReaderPosition,
   scrollProgrammatically,
 } from "@ohmail/app-logic/session/programmatic-scroll";
-import { MODIFIER_KEYS } from "../keys/modifier-keys.js";
+import { keepsPositionKey } from "../keys/modifier-keys.js";
 /** A cleared filter returns to the original scroll position, even while the body loads. */
 export function useFilterPosition(scroller: HTMLElement | null, top: number | undefined) {
   const applied = useRef(false);
@@ -30,9 +30,9 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
       if (Math.abs(scroller.scrollTop - top) < 1) stop();
     };
     const gestures = ["wheel", "touchstart", "pointerdown"];
-    // A lone modifier or lock key is not a move away from the letter.
+    // A lone modifier or lock key, and a zoom chord, are not a move away from the letter.
     const onKey = (event: KeyboardEvent) => {
-      if (MODIFIER_KEYS.has(event.key)) return;
+      if (keepsPositionKey(event)) return;
       stop();
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);

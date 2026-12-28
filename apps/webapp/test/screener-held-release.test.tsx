@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation, Folder, RuleEntity } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { fireEvent, within } from "@testing-library/dom";
@@ -149,6 +149,8 @@ async function mount(door: Door | null, engineOverride?: OhmailEngine): Promise<
       }),
     );
   });
+  // The Screener's list is a download of its own.
+  await act(async () => { await vi.dynamicImportSettled(); });
   await flush();
 }
 

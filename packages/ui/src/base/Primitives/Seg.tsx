@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Count } from "./Count.js";
+import { useReplacementFocus } from "../use-replacement-focus.js";
 import "./seg.css";
 
 export interface SegOption<V extends string> {
@@ -75,12 +76,19 @@ export function Seg<V extends string>({
   quiet = false,
 }: SegProps<V>) {
   const [track, fits] = useSegFit(fit, options);
+  const relay = useReplacementFocus(
+    track,
+    'button[aria-pressed="true"]:not(:disabled)',
+    "button:not(:disabled)",
+  );
   return (
     <span
       ref={track}
       className="oh-seg"
       role="group"
       aria-label={label}
+      onFocus={relay.onFocus}
+      onBlur={relay.onBlur}
       aria-busy={busy || undefined}
       aria-disabled={busy || undefined}
       data-fit={fits}

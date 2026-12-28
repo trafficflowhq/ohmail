@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from "react";
+import { useRef, useId, type ReactNode } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { Button } from "../Primitives/Button.js";
+import { useReplacementFocus } from "../use-replacement-focus.js";
 import "./wait-row.css";
 
 export interface WaitRowProps {
@@ -24,8 +25,19 @@ export function WaitRow({ what, about, why, refused, acts }: WaitRowProps) {
   const aboutId = `${own}-about`;
   const whyId = `${own}-why`;
   const said = [whatId, about ? aboutId : undefined, whyId].filter(Boolean).join(" ");
+  // When an action goes away the row itself is a safe resting point for the place.
+  const seat = useRef<HTMLDivElement>(null);
+  const stay = useReplacementFocus(seat, (host) => host);
   return (
-    <div className="oh-waitrow" role="listitem" data-refused={refused ? "" : undefined}>
+    <div
+      ref={seat}
+      className="oh-waitrow"
+      role="listitem"
+      tabIndex={-1}
+      data-refused={refused ? "" : undefined}
+      onFocus={stay.onFocus}
+      onBlur={stay.onBlur}
+    >
       <p className="oh-text oh-waitrow-say">
         <b className="oh-waitrow-what" id={whatId}>
           {what}

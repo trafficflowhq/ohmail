@@ -14,6 +14,7 @@ import {
   awaitsAnyReplyCopy,
   awaitsReplyCopy,
   isOwnVerb,
+  mayMarkUnread,
   markSeenOver,
   moveTargetsOf,
   pileSubjectIds,
@@ -290,6 +291,8 @@ function readSlotOf(
   releases: boolean,
 ): Verbs["readSlot"] {
   if (message === null) return null;
+  /* No list visit and a read letter of the account's own (a Sent copy): marking it unread is no offer. */
+  if (visit === null && !message.unread && !mayMarkUnread(message)) return null;
   const hasUnread = visit !== null && !releases ? visit.readSet.length > 0 : message.unread;
   return hasUnread ? "markRead" : "markUnread";
 }

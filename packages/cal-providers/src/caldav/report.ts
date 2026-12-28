@@ -188,8 +188,19 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     const subscribed = childOf(type, CALENDARSERVER, "subscribed") !== null;
     if (!subscribed && childOf(type, CALDAV, "calendar") === null) continue;
     // A calendar that says what it takes and does not take events is a list of tasks. One that does not say takes everything.
-    const takes = propOf(response, CALDAV, "supported-calendar-component-set");
-    if (takes !== null && !childrenOf(takes, CALDAV, "comp").some((c) => c.attributes.get("name")?.trim().toUpperCase() === "VEVENT")) continue;
+    // A server may split the sets over propstat siblings: read every successful one, and skip only when none lists events.
+    const sets = response.propstats
+      .flatMap((block) => (block.status === 200 ? block.props : []))
+      .filter((p) => p.ns === CALDAV && p.local === "supported-calendar-component-set");
+    if (
+      sets.length > 0 &&
+      !sets.some((set) =>
+        childrenOf(set, CALDAV, "comp").some(
+          (c) => c.attributes.get("name")?.trim().toUpperCase() === "VEVENT",
+        ),
+      )
+    )
+      continue;
     const name = textOf(response, DAV, "displayname");
     const colour = textOf(response, APPLE_ICAL, "calendar-color");
     const ownerUrl = ownerOf(response, asked.url);

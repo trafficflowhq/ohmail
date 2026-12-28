@@ -148,7 +148,7 @@ export function useWhere(
   zones: ZoneSource,
   panelOn = false,
 ): Where | null {
-  const { host, plan } = useFrame();
+  const { plan } = useFrame();
   const nowMs = useNow();
   const [reach, setReach] = useState<{ first: string | null; days: number }>({
     first: null,
@@ -181,7 +181,7 @@ export function useWhere(
     more: () => setReach({ first, days: days + AGENDA_MORE }),
     keepAt: (destination: CalendarPlaceId, day: string) => setHeldAgenda({ first, place: destination, day }),
   };
-  const phoneAgenda = host.device.build.surface === "phone" && plan.device === "phone";
+  const phoneAgenda = plan.device === "phone";
   const span =
     place === "agenda"
       ? phoneAgenda

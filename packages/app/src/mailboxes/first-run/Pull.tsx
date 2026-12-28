@@ -5,7 +5,7 @@ import { useLocale } from "../../text/index.js";
 import { StepForm, stepTop, type StepProps } from "./parts.js";
 
 function durationWords(ms: number, locale: string): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
+  const seconds = ms > 0 ? Math.max(1, Math.round(ms / 1000)) : 0;
   const minutes = new Intl.NumberFormat(locale, { useGrouping: false }).format(Math.floor(seconds / 60));
   const tail = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2 }).format(seconds % 60);
   return `${minutes}:${tail}`;

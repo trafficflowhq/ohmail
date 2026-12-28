@@ -25,6 +25,7 @@ import { isTypingTarget, useOptionalKeyBindings, type KeyBinding } from "./keyma
 import { railLayout } from "../layout/narrow.js";
 import { scrollIntoViewProgrammatically, scrollProgrammatically } from "../session/programmatic-scroll.js";
 import { queryVisible } from "../lists/visible-dom.js";
+import { pageModal } from "../session/modal-gate.js";
 import type { Translator } from "../text/translator.js";
 
 /**
@@ -276,6 +277,15 @@ export function ZoneCursor(): null {
 
 /** Focusable rail rows, in visual order. Collapsed groups are skipped by focus refusal. */
 function railItems(): HTMLElement[] {
+  // An open drawer holds the keys: the walk covers its own layer's buttons only, so a nested
+  // menu's items stay the menu's to walk.
+  const drawer = queryVisible<HTMLElement>(RAIL_UP());
+  if (drawer) {
+    const layer = drawer.closest(LAYER);
+    return Array.from(drawer.querySelectorAll<HTMLElement>("button:not([disabled])")).filter(
+      (el) => el.closest(LAYER) === layer,
+    );
+  }
   return Array.from(document.querySelectorAll<HTMLElement>(`:is(${RAIL()}) button:not([disabled])`));
 }
 
@@ -555,6 +565,28 @@ export function useZoneNav(t: Translator, cfg: ZoneNavConfig = {}): void {
   const left = lateralTwins("h");
   const right = lateralTwins("l");
   const build = (z: Zone): KeyBinding[] => {
+    /* The open drawer's keys arrive through the modal boundary, which admits only `inModal`
+       bindings; the pair below claims them exactly while the drawer itself is the page modal
+       and the press landed on its own layer (a nested menu keeps its keys). */
+    const drawer = z === "rail" ? queryVisible<HTMLElement>(RAIL_UP()) : null;
+    const drawerKeys =
+      drawer === null
+        ? {}
+        : {
+            inModal: true,
+            when: (e: KeyboardEvent): boolean => {
+              // The drawer's own document: the pressed element lives inside it, so this is the
+              // page's `document` without a restricted-global reading here.
+              const doc = drawer.ownerDocument;
+              return (
+                e.target instanceof Element &&
+                doc !== null &&
+                drawer.contains(e.target) &&
+                e.target.closest(LAYER) === drawer &&
+                pageModal(doc) === drawer
+              );
+            },
+          };
     const bindings: KeyBinding[] = [
       ...left({
         chord: "ArrowLeft",
@@ -594,6 +626,7 @@ export function useZoneNav(t: Translator, cfg: ZoneNavConfig = {}): void {
         label: t("zoneMenuUp"),
         disabled: z !== "rail",
         run: () => railStep(-1),
+        ...drawerKeys,
       },
       {
         chord: "ArrowDown",
@@ -601,6 +634,7 @@ export function useZoneNav(t: Translator, cfg: ZoneNavConfig = {}): void {
         label: t("zoneMenuDown"),
         disabled: z !== "rail",
         run: () => railStep(1),
+        ...drawerKeys,
       },
       /* Escape walks back left, one zone per press. It is registered at `global` scope like
          everything here, so every existing Escape wins first: the shell's overlay ladder

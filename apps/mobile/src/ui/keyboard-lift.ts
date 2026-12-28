@@ -21,7 +21,9 @@ export function keyboardLift(platform: string, keyboardHeight: number, bottomIns
 export function watchKeyboardHeight(change: (height: number) => void, early = false): () => void {
   const ios = Platform.OS === "ios";
   const will = ios && early;
-  let visible = (Keyboard.metrics?.()?.height ?? 0) > 0;
+  const initial = Keyboard.metrics?.()?.height ?? 0;
+  let visible = initial > 0;
+  if (visible || early) change(initial);
   const shown = Keyboard.addListener(will ? "keyboardWillShow" : "keyboardDidShow", (e) => {
     visible = true;
     change(e.endCoordinates.height);
@@ -40,7 +42,6 @@ export function useKeyboardHeight(enabled = true): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     if (!enabled) return undefined;
-    setHeight(Keyboard.metrics?.()?.height ?? 0);
     return watchKeyboardHeight(setHeight, true);
   }, [enabled]);
   return enabled ? height : 0;

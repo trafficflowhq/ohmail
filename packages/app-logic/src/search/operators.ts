@@ -48,7 +48,7 @@ export function parseOperators(text: string): TypedText {
     if (i >= text.length) break;
     const at = i;
     const startsQuoted = quoted;
-    /* A quote opens a span at a token start, after a closing one or a join; marks keep it, letters end it. */
+    /* A quote opens a span at a token start, after a closing one or a store separator; only the dash carries it on. */
     let mayOpen = true;
     while (i < text.length && !isSpace(text[i]!)) {
       const c = text[i]!;
@@ -59,8 +59,9 @@ export function parseOperators(text: string): TypedText {
           mayOpen = true;
         } else if (mayOpen) quoted = true;
       } else {
-        /* A join starts a new operand after any word; marks and dashes keep it, letters end it. */
-        mayOpen = c === "|" || c === "&" || (mayOpen && "!()<:-".includes(c));
+        /* Every store separator starts a fresh operand, even after letters; only the dash carries mayOpen on. */
+        if ("!&|()<:".includes(c)) mayOpen = true;
+        else if (c !== "-") mayOpen = false;
       }
       i++;
     }

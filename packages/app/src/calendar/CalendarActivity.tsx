@@ -31,6 +31,13 @@ export function CalendarActivity({ header = false }: { header?: boolean }) {
 }
 
 type Refusal = NonNullable<EventWithWrites["refusals"]>[number];
+type CheckRow = {
+  readonly id: string;
+  readonly name: string;
+  readonly checkedAt: number | null;
+  readonly issue: string | undefined;
+  readonly live: boolean;
+};
 function ConnectedActivity({ header }: { header: boolean }) {
   const { host } = useFrame();
   const port = host.wires.calendar;
@@ -43,8 +50,8 @@ function ConnectedActivity({ header }: { header: boolean }) {
   const e = useText("event");
   const zone = useTimeZone();
   const now = Date.now();
-  let next = now + 60_000;
-  const rows = [...connections.values()].map((c) => {
+  let next = Infinity;
+  const rows: CheckRow[] = [...connections.values()].map((c) => {
     const deadline = calendarCheckDeadline(c);
     if (deadline > now && deadline < next) next = deadline;
     const issue =
@@ -53,11 +60,10 @@ function ConnectedActivity({ header }: { header: boolean }) {
         : c.status === "failing" || c.errorCode || deadline <= now
           ? t("serverUnavailable")
           : undefined;
-    const age = c.lastSyncedAt ? now - Date.parse(c.lastSyncedAt) : null;
     return {
       id: c.id,
       name: connectionName(c, accounts),
-      age,
+      checkedAt: c.lastSyncedAt ? Date.parse(c.lastSyncedAt) : null,
       issue,
       live: !issue && c.status === "active" && !!c.lastSyncedAt && !c.nextPollAt,
     };
@@ -109,14 +115,7 @@ function ConnectedActivity({ header }: { header: boolean }) {
         run: () => check?.run(),
         details: (close) => (
           <>
-            <div className="sync-details">
-              {rows.map((row) => (
-                <div className="sync-entry sync-line" key={row.id}>
-                  <b className="sync-name">{row.name}</b>
-                  <SyncStatus source={row.issue} row={row} waiting={busy} confirmed={false} />
-                </div>
-              ))}
-            </div>
+            <CalendarChecks rows={rows} busy={busy} />
             {changes.length > 0 && (
               <div role="list">
                 {changes.map((change) => (
@@ -129,6 +128,41 @@ function ConnectedActivity({ header }: { header: boolean }) {
         ),
       }}
     />
+  );
+}
+
+// The open card reads the clock itself: a closed card never wakes for a minute change.
+function CalendarChecks({ rows, busy }: { rows: readonly CheckRow[]; busy: boolean }) {
+  const now = Date.now();
+  const ages: (number | null)[] = [];
+  let wake = Infinity;
+  for (const row of rows) {
+    if (row.checkedAt === null) {
+      ages.push(null);
+      continue;
+    }
+    const age = now - row.checkedAt;
+    ages.push(age);
+    if (!Number.isFinite(age) || row.live || row.issue) continue;
+    const unit = age < 3_600_000 ? 60_000 : age < 86_400_000 ? 3_600_000 : 86_400_000;
+    const bound = age < 0 ? row.checkedAt : now + unit - (age % unit);
+    if (bound < wake) wake = bound;
+  }
+  useCalendarWake(wake);
+  return (
+    <div className="sync-details">
+      {rows.map((row, i) => (
+        <div className="sync-entry sync-line" key={row.id}>
+          <b className="sync-name">{row.name}</b>
+          <SyncStatus
+            source={row.issue}
+            row={{ age: ages[i], live: row.live }}
+            waiting={busy}
+            confirmed={false}
+          />
+        </div>
+      ))}
+    </div>
   );
 }
 

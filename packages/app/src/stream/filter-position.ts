@@ -59,7 +59,10 @@ export function useFilterPosition(
     if (filtering || !before || before.route !== route) return;
     // Reinstating the address is not a new request to land at the top of that card.
     landed.current = before.flight;
-    setLinked(before.linked);
+    // A fold since the mark stays folded: the live landing says the link is shut.
+    setLinked(
+      before.flight?.mayExpand === false && before.flight.id === before.linked ? null : before.linked,
+    );
     if (!scroller || !armed || !ids.length) return;
     before.hands ??= read.hands?.() ?? 0;
     // A hand scroll after the mark kept its first count: the reader's newer place is theirs.

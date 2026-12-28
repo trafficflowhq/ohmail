@@ -314,8 +314,10 @@ export class FolderWatch {
       own.on("close", () => {
         if (opened) this.event("closed");
         opened = false;
+        // A connection already replaced owns no timers, no retry and no shared memory.
+        if (!current()) return;
         clearInterval(this.keepalive);
-        if (this.client === own) this.client = undefined;
+        this.client = undefined;
         // A server that accepts NOTIFY and then drops the connection (a per-address limit, an idle
         // cut) keeps doubling the delay; only a connection that stayed up is a fresh start.
         const stableMs = this.o.stableMs ?? FOLDER_WATCH_DEFAULTS.stableMs;
@@ -324,6 +326,8 @@ export class FolderWatch {
         this.again();
       });
       await own.connect();
+      // The connect may have answered after a replacement took over; its own answer changes nothing.
+      if (!current()) return void own.close();
       opened = true;
       this.event("opened");
       if (this.closed) return void own.close();
@@ -358,6 +362,12 @@ export class FolderWatch {
       this.keepalive.unref?.();
     } catch {
       if (this.closed) return;
+      // A dial that failed after its close is already answered: the close set the retry. It still counts as failed
+      // while that retry waits; once a replacement is under way it says nothing.
+      if (client && this.client !== client) {
+        if (this.client === undefined && this.retry !== undefined) this.event("failed");
+        return;
+      }
       if (!opened) this.event("failed");
       try { client?.close(); } catch { /* already down */ }
       // Idempotent: a `close` event may already have scheduled the same retry.

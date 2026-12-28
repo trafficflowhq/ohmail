@@ -13,13 +13,12 @@ import {
   isProtectedMessage,
   JUNK_REFILL_BOUND_MS,
   threadOf,
-  threadSubject,
   type EntityReader,
   type OhmailEngine,
 } from "@ohmail/client-engine";
 import { useEngineOrNull } from "../engine/index.js";
 import { useBodyArrival } from "../reading/body-arrival.js";
-import { conversationOnScreen } from "../reading/conversation-on-screen.js";
+import { conversationOnScreen, conversationTitle } from "../reading/conversation-on-screen.js";
 import { usePresented } from "../reading/presented-mirror.js";
 import { subscribeSessionRevival } from "../session/session-truth.js";
 
@@ -90,7 +89,7 @@ export function conversationShown(
     };
   const named = (messages: readonly EngineMessage[]): string =>
     messages.length > 1 && opened.threadId !== null
-      ? (threadSubject(presented, opened.threadId) ?? opened.subject)
+      ? (conversationTitle(presented, opened.threadId) ?? opened.subject)
       : opened.subject;
   if (shown !== null) {
     const members = conversationOnScreen(presented, raw, openId);

@@ -316,8 +316,8 @@ function quotedPrintableDecode(input: Buffer): Buffer {
   let bufferPos = 0;
   for (let i = 0, len = str.length; i < len; i += 1) {
     const chr = str.charAt(i);
-    const hex = str.substr(i + 1, 2);
-    if (chr === "=" && hex && /[\da-fA-F]{2}/.test(hex)) {
+    const hex = chr === "=" ? str.slice(i + 1, i + 3) : "";
+    if (hex && /[\da-fA-F]{2}/.test(hex)) {
       buffer[bufferPos++] = parseInt(hex, 16);
       i += 2;
       continue;

@@ -53,6 +53,7 @@ function alreadyOnOf(
   sameTitle: readonly CalendarEventRecord[],
   zones: ZoneSource,
   seen: Map<CalendarEventRecord, EventTime | null>,
+  floatingMoments: Map<EventTime, number | null>,
 ): ListedRef | null {
   const at = momentOrUtc(start, zones);
   for (const record of sameTitle) {
@@ -70,8 +71,15 @@ function alreadyOnOf(
     if ((start.kind === "floating") !== (own.kind === "floating")) {
       const floating = start.kind === "floating" ? start : own.kind === "floating" ? own : null;
       const other = start.kind === "floating" ? own : start;
-      const onViewerClock = floating === null ? null : instantOfFloating(floating, zone, zones);
-      if (onViewerClock === null || onViewerClock.epochMs !== momentOrUtc(other, zones)) continue;
+      if (floating === null) continue;
+      // The moment one floating time stands for does not depend on the offer it is weighed against, so it is
+      // asked of the zone source once and held for the other offers of the same title.
+      let moment = floatingMoments.get(floating);
+      if (moment === undefined) {
+        moment = instantOfFloating(floating, zone, zones)?.epochMs ?? null;
+        floatingMoments.set(floating, moment);
+      }
+      if (moment === null || moment !== momentOrUtc(other, zones)) continue;
     } else if (momentOrUtc(own, zones) !== at) {
       continue;
     }
@@ -99,6 +107,7 @@ export function foundOf(input: FoundInput): FoundRow[] {
   // Grouped on the first offer, so a record of another title never has its start read.
   let byTitle: Map<string, CalendarEventRecord[]> | null = null;
   const seen = new Map<CalendarEventRecord, EventTime | null>();
+  const floatingMoments = new Map<EventTime, number | null>();
   const groupByTitle = (): Map<string, CalendarEventRecord[]> => {
     if (byTitle !== null) return byTitle;
     const built = new Map<string, CalendarEventRecord[]>();
@@ -150,6 +159,7 @@ export function foundOf(input: FoundInput): FoundRow[] {
           groupByTitle().get(titleKey(s.proposed.title)) ?? [],
           input.zones,
           seen,
+          floatingMoments,
         ),
       },
     });

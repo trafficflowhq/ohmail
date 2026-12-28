@@ -177,7 +177,7 @@ export async function ask(
   const read = readMultistatus(answer.body, undefined, complete);
   return read.ok
     ? { ok: true, answer: read.value, url: answer.url, retryAfterMs: wait }
-    : { ...refuse(read.reason, discovery ? wait : null), status: 207 };
+    : { ...refuse(read.reason, wait), status: 207 };
 }
 
 export function askDiscovery(s: Session, url: string, depth: "0" | "1", body: string): Promise<Asked> {

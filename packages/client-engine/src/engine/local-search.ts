@@ -12,10 +12,12 @@ export abstract class EngineLocalSearch extends EngineBodies {
   /**
    * THE FAST PATH, and it stays the fast path.
    *
-   * Synchronous, no round trip, answers from the mirror on every keystroke. It reads
-   * subject, sender, the ≤200-character snippet and whatever body text this device holds —
-   * `LocalSearchResult.coverage` says how much of the corpus that was, and the surface is
-   * required to say so rather than let the count of hits imply completeness.
+   * Synchronous, no round trip, answers from the mirror on every keystroke. It reads subject,
+   * sender, the ≤200-character snippet and whatever body text this device holds — message rows
+   * only; the cache follows {@link searchVersion}, which the stamp of `message` moves on message
+   * writes and wipes, so a body publish does not rebuild. `LocalSearchResult.coverage` says how
+   * much of the corpus that was, and the surface is required to say so rather than let the count
+   * of hits imply completeness.
    */
   search(query: string, opts: { limit?: number; accept?: (message: EngineMessage) => boolean; compare?: (a: EngineMessage, b: EngineMessage) => number } = {}): LocalSearchResult {
     const index = this.searchIndex();
@@ -25,10 +27,11 @@ export abstract class EngineLocalSearch extends EngineBodies {
 
   /**
    * EVERY MESSAGE ON THIS DEVICE INVOLVING ONE ADDRESS — the address view's device half. The same cached {@link
-   * SearchIndex} {@link OhmailEngine.search} uses, and sharing it is not merely thrift: the index is rebuilt when the
-   * mirror's version moves, so two caches would mean the address view and the search box could disagree about what
-   * the mirror holds — one of them showing a message the other says is gone. Synchronous and total, like `search`:
-   * the answer is a map lookup over the mirror already in memory. The ARCHIVE half is a separate, later pass — see
+   * SearchIndex} {@link OhmailEngine.search} uses, and sharing it is not merely thrift: the index
+   * follows {@link searchVersion} — the stamp of the message rows, which moves on message writes
+   * and wipes — so two caches would mean the address view and the search box could disagree about
+   * what the mirror holds — one of them showing a message the other says is gone. Synchronous and
+   * total, like `search`: the answer is a map lookup over the mirror already in memory. The ARCHIVE half is a separate, later pass — see
    * {@link OhmailEngine.searchServer} and, for the address query, `apps/webapp/app/shell/address-view.ts`, which is
    * where the two halves are composed and where the device's answer is labelled as the device's.
    */
@@ -49,6 +52,12 @@ export abstract class EngineLocalSearch extends EngineBodies {
    */
   private restoreWait: "idle" | "waiting" | "elapsed" = "idle";
 
+  /** The stamp the cache follows: message rows only, so a body publish rebuilds nothing.
+   * The reader folds optimistic revisions and wipes into it, like every other stamp. */
+  private searchVersion(): number {
+    return this.readerView.stampOf("message");
+  }
+
   protected searchIndex(): SearchIndex | null {
     if (this.restoringBodies) {
       if (this.restoreWait === "idle") {
@@ -64,7 +73,7 @@ export abstract class EngineLocalSearch extends EngineBodies {
       if (this.restoreWait === "waiting") return null;
     }
     const cache = this.searchCache;
-    const version = this.readerView.version();
+    const version = this.searchVersion();
     if (cache !== null && cache.version === version) return cache.index;
     if (cache !== null) {
       /*
@@ -107,7 +116,7 @@ export abstract class EngineLocalSearch extends EngineBodies {
     if (this.searchBuild !== null) return;
     // Read BEFORE the walk and with no await in between: `buildSliced`'s first act is the
     // reader pass, so this is the version the finished index is an index of.
-    const version = this.readerView.version();
+    const version = this.searchVersion();
     const token: { version: number; cancelled: boolean; done: Promise<void> } = {
       version,
       cancelled: false,
@@ -160,7 +169,7 @@ export abstract class EngineLocalSearch extends EngineBodies {
    */
   async warmSearchIndex(): Promise<void> {
     if (this.restoringBodies) await this.restoringBodies;
-    if (this.searchBuild === null && this.searchCache?.version === this.readerView.version()) return;
+    if (this.searchBuild === null && this.searchCache?.version === this.searchVersion()) return;
     this.startSearchBuild();
     await this.searchBuild?.done;
   }

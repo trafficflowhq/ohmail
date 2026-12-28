@@ -3,6 +3,7 @@ import type { IconName } from "../../icons/Icon.js";
 import { Empty } from "../Feedback/Empty.js";
 import { KeyHint } from "../Primitives/KeyHint.js";
 import { consumeFirstPress, isComposingKey } from "./composing-key.js";
+import { revealMarked } from "./palette-reveal.js";
 import "./menu.css";
 import { Overlay } from "./Overlay.js";
 import "./palette.css";
@@ -82,13 +83,14 @@ export function Palette(props: PaletteProps) {
   const at = found < 0 ? 0 : found;
   useLayoutEffect(() => {
     const box = list.current;
-    const row = box?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!box || !row) return;
     /* The marked row is kept in sight; the list moves by no more than it must. */
-    if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight)
-      box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
-  }, [at, commands]);
+    revealMarked(box);
+    /* The box can shrink around a still-open list: watch it so the mark stays in sight. */
+    const watcher =
+      box && typeof ResizeObserver === "function" ? new ResizeObserver(() => revealMarked(box)) : null;
+    if (box && watcher) watcher.observe(box);
+    return () => watcher?.disconnect();
+  }, [at, commands, open]);
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     /* Mid-composition the browser owns the key: leave it alone, no preventDefault. */

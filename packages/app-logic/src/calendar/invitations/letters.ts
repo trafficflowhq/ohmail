@@ -8,7 +8,7 @@ import type { CalendarEventRecord, CalendarTime, EngineMessage, MessageInvitatio
 import { placeOfFolder } from "../../reader/head-model.js";
 import { displayAddressee } from "../../text/idn.js";
 import { daySpanOf } from "../spans/days.js";
-import type { InvitationRow } from "./contract.js";
+import { compareInvitations, invitationMoment, type TimedRow } from "./model.js";
 
 type Letter = Pick<EngineMessage, "id" | "mailboxId" | "subject" | "from" | "folder" | "invitation">;
 
@@ -85,7 +85,7 @@ export interface LetterInvitationsInput {
 }
 
 /** The mailed invitations from today on that no calendar holds as an invitation, the earliest day first. */
-export function letterInvitations(input: LetterInvitationsInput): InvitationRow[] {
+export function letterInvitations(input: LetterInvitationsInput): TimedRow[] {
   const own = new Set(input.ownAddresses.map(folded));
   // The key index lets an exact hit skip the scan; records stay for the custom-zone fallback. The organizer
   // belongs in the key: a held copy says nothing of another organizer's request under the same meeting id.
@@ -122,7 +122,7 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
     if (bucket) bucket.push(letter);
     else peers.set(uid, [letter]);
   }
-  const rows = new Map<string, InvitationRow>();
+  const rows = new Map<string, TimedRow>();
   for (const letter of invited) {
     const { invitation, mailboxId } = letter;
     if (!invitation || invitation.method !== "REQUEST" || !invitation.invitedAddress || !invitation.organizer)
@@ -139,10 +139,11 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
     const start = invitationStart(invitation);
     const at = start && eventTimeOf(start);
     const when = at && daySpanOf({ start: at, end: at }, input.zone, input.zones);
-    if (rows.has(key) || !when || when.first < input.todayKey) continue;
+    if (rows.has(key) || !at || !when || when.first < input.todayKey) continue;
     const { cancelled, replacedBy } = invitationStandingOf(letter, peers);
     if (cancelled || replacedBy) continue;
     rows.set(key, {
+      orderMs: invitationMoment(at, input.zone, input.zones),
       ref: { event: `letter-${letter.id}`, occurrence: null, day: when.first },
       letter: letter.id,
       recordId: `letter-${letter.id}`,
@@ -165,7 +166,5 @@ export function letterInvitations(input: LetterInvitationsInput): InvitationRow[
       place: null,
     });
   }
-  return [...rows.values()].sort((a, b) =>
-    a.day < b.day ? -1 : a.day > b.day ? 1 : (a.when?.startMinute ?? -1) - (b.when?.startMinute ?? -1),
-  );
+  return [...rows.values()].sort(compareInvitations);
 }

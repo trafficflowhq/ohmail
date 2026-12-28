@@ -236,13 +236,21 @@ function readerEntryPosition(
   window: Window,
   read: () => string,
 ): Pick<HostAddress, "readReaderPosition" | "keepReaderPosition" | "forgetReaderPosition"> {
+  // A bookmark the browser refuses (writes come too fast) must leave the reader usable.
+  const quietly = (write: () => void) => {
+    try {
+      write();
+    } catch {
+      // Refused: the entry keeps its earlier state.
+    }
+  };
   return {
     forgetReaderPosition(fragment) {
       const previous = window.history.state;
       if (read() !== fragment || previous?.ohmailReaderPosition?.fragment !== fragment) return;
       const next = { ...previous };
       delete next.ohmailReaderPosition;
-      window.history.replaceState(next, "");
+      quietly(() => window.history.replaceState(next, ""));
     },
     readReaderPosition(scope, fragment) {
       const held = window.history.state?.ohmailReaderPosition;
@@ -265,7 +273,7 @@ function readerEntryPosition(
         held.offset === position.offset
       )
         return;
-      markEntry(window, { ohmailReaderPosition: { scope, fragment, ...position } });
+      quietly(() => markEntry(window, { ohmailReaderPosition: { scope, fragment, ...position } }));
     },
   };
 }

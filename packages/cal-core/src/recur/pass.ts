@@ -8,7 +8,6 @@
 import type { AddedDate, CalEvent } from "../ical/event.js";
 import type { Limits } from "../limits.js";
 import { MS_PER_SECOND, resolveWall, wallFromSeconds, wallIn, wallSeconds } from "../time/arith.js";
-import { addDuration } from "../time/duration.js";
 import type { EventTime, StepsLeft, Wall, ZoneSource } from "../time/types.js";
 import { walkRule } from "./expand.js";
 import { recurrenceKeyOf, recurrenceKeyString } from "./key.js";
@@ -203,7 +202,7 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
       keep(pass, { uid: series.uid, key, start: at, end: endOf(at, range.length, range.event.end, zones), source: "override", event: range.event });
       return;
     }
-    const end = own === null ? ownEnd(start) : (own.end ?? (own.duration === null ? ownEnd(start) : (addDuration(start, own.duration, zones) ?? start)));
+    const end = own === null ? ownEnd(start) : (own.end ?? (own.duration === null ? ownEnd(start) : endOf(start, { kind: "nominal", duration: own.duration }, null, zones)));
     keep(pass, { uid: series.uid, key, start, end, source: repeats ? "rule" : "single", event: master });
   };
 
@@ -258,9 +257,15 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
       const before = left.steps;
       const start = atClock(first, w);
       // The start is the first occurrence whatever the rule's end says.
-      if (seconds !== startSeconds && pastUntil(rule.until, start, w, zones)) break;
-      if (!resolveOne(pass)) break;
-      instance(start, null);
+      if (seconds !== startSeconds && pastUntil(rule.until, start, w, zones)) {
+        // The walk is ordered by wall time and a skipped reading resolves past a later valid one,
+        // so an instant cutoff may still cover this wall reading: fall through, unemitted.
+        const shown = start.kind === "zoned" && rule.until?.kind === "instant" ? wallIn(rule.until.epochMs, start.tzid, zones) : null;
+        if (shown === null || seconds > wallSeconds(shown)) break;
+      } else {
+        if (!resolveOne(pass)) break;
+        instance(start, null);
+      }
       if (left.unpaid) break;
       // The zone took the steps the walk still counted on.
       if (left.steps < before && left.steps <= 0) {

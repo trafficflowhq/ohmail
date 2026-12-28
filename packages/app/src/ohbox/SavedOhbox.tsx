@@ -80,7 +80,8 @@ export function SavedOhboxList({
                     messageId={row.id}
                     who={row.who}
                     subject={row.subject}
-                    preview={row.preview}
+                    // The snapshot holds painted text and a message Row decodes its preview once.
+                    preview={row.preview.replaceAll("&", "&amp;")}
                     when={row.when}
                     unread={row.unread}
                     people={[{ name: row.who, address: "" }]}

@@ -812,12 +812,22 @@ export interface StoreSearchMeta {
  */
 export function facetsInPlace(prev: ServerSearchFacets | null, next: ServerSearchFacets): ServerSearchFacets {
   if (prev === null) return next;
-  const drawn = new Set(prev.sender.map((x) => x.address));
-  const exact = new Map(next.sender.map((x) => [x.address, x]));
-  const sender = [
-    ...prev.sender.flatMap((x) => exact.get(x.address) ?? []),
-    ...next.sender.filter((x) => !drawn.has(x.address)),
-  ];
+  // One sender is one lowercase address, as the picker keys it: the exact answer may spell it
+  // differently than the estimate drew. Rows sharing a key are kept together, in input order.
+  const buckets = new Map<string, ServerSearchFacets["sender"]>();
+  for (const x of next.sender) {
+    const key = x.address.toLowerCase();
+    const bucket = buckets.get(key);
+    if (bucket === undefined) buckets.set(key, [x]);
+    else bucket.push(x);
+  }
+  const sender: ServerSearchFacets["sender"] = [];
+  for (const x of prev.sender) {
+    const key = x.address.toLowerCase();
+    const bucket = buckets.get(key);
+    if (bucket !== undefined) sender.push(...bucket.splice(0, bucket.length));
+  }
+  for (const bucket of buckets.values()) sender.push(...bucket);
   const keys = [
     ...Object.keys(prev.folder).filter((k) => Object.hasOwn(next.folder, k)),
     ...Object.keys(next.folder).filter((k) => !Object.hasOwn(prev.folder, k)),

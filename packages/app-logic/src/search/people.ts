@@ -5,6 +5,7 @@
  * own addresses out.
  */
 import { rankOf as activity, type AddressBookEntry, type SearchHit } from "@ohmail/client-engine";
+import { displayAddress } from "../text/idn.js";
 
 /** A person on the resting screen, with counts from the messages this device holds. */
 export interface RestingSearchPerson {
@@ -32,6 +33,13 @@ function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string, q: str
   const domain = address.slice(address.lastIndexOf("@") + 1);
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
   if (q.length > 2 && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;
+  // The book stores the punycode form; the search shows the readable one, so match it as a second spelling.
+  if (!address.includes("xn--")) return null;
+  const shown = foldName(displayAddress(p.address));
+  if (shown === q) return EXACT_ADDRESS;
+  const shownDomain = shown.slice(shown.lastIndexOf("@") + 1);
+  if (shown.startsWith(q) || shownDomain.startsWith(q)) return 2;
+  if (q.length > 2 && (shown.includes(q) || shownDomain.includes(q))) return 3;
   return null;
 }
 

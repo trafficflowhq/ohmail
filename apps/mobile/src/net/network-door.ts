@@ -40,8 +40,10 @@ export function installNetworkReader(reader: NetworkReader | null): void {
   unhook?.();
   unhook = null;
   if (reader === null) { settle("unknown"); return; }
-  try { settle(asNetworkState(reader.read())); } catch { settle("unknown"); }
+  /* Listen first, then read — as in watchFolds: a path change landing between the two would
+     otherwise be lost, since the platform need not announce it again. */
   try { unhook = reader.subscribe((r) => settle(asNetworkState(r))); } catch { unhook = null; }
+  try { settle(asNetworkState(reader.read())); } catch { settle("unknown"); }
 }
 
 export function networkNow(): NetworkState {

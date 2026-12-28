@@ -1,4 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { uiZoom } from "@ohmail/app-logic/geometry";
 import { afterPaint } from "@ohmail/app-logic/lists/visit";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 import type { ListEntryPosition } from "../host/device.js";
@@ -72,12 +73,13 @@ export function useListPosition({
     const restore = (row: HTMLElement | undefined) => {
       const footer = saved.footerOffset === null ? null : list.querySelector(footerSelector);
       const port = list.getBoundingClientRect();
-      const target =
+      const shift =
         footer && saved.footerOffset !== null
-          ? list.scrollTop + footer.getBoundingClientRect().bottom - port.bottom - saved.footerOffset
+          ? footer.getBoundingClientRect().bottom - port.bottom - saved.footerOffset
           : row
-            ? list.scrollTop + row.getBoundingClientRect().top - port.top - saved.offset
-            : saved.top;
+            ? row.getBoundingClientRect().top - port.top - saved.offset
+            : null;
+      const target = shift === null ? saved.top : list.scrollTop + shift / uiZoom(list.ownerDocument);
       if (Math.abs(list.scrollTop - target) > 0.5) scrollProgrammatically(list, target);
     };
     restore(first);

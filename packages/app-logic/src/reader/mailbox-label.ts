@@ -9,6 +9,7 @@
  */
 
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
+import { hasVisibleName } from "../text/idn.js";
 import { displayNameKey } from "../text/label-key.js";
 
 /** What the resolver reads of a mailbox — `MailboxFacts`' three relevant fields, structurally. */
@@ -127,14 +128,14 @@ function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact)
   const holders = new Map<string, Set<string>>();
   for (const m of facts) {
     const name = m.displayName?.trim();
-    if (name) {
+    if (name && hasVisibleName(name)) {
       const key = displayNameKey(name);
       holders.set(key, (holders.get(key) ?? new Set()).add(m.address.trim().toLowerCase()));
     }
   }
   return (m) => {
     const name = m.displayName?.trim();
-    if (!name || holders.get(displayNameKey(name))!.size !== 1) return null;
+    if (!name || !hasVisibleName(name) || holders.get(displayNameKey(name))!.size !== 1) return null;
     // A name that reads as another address names the wrong mailbox; fall back to the address.
     const own = m.address.trim().toLowerCase();
     const folded = displayNameKey(name);
