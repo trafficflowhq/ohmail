@@ -1,6 +1,6 @@
 /**
  * Where the agenda list sits: an open row scrolls into view first; a list that begins on a new day, with
- * nothing open and no span asked for, starts at its top. A refresh at the same day keeps the reader's place.
+ * nothing open, starts at its top. A refresh at the same day keeps the reader's place.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
@@ -30,7 +30,6 @@ export function useAgendaScroll(
       if (fresh) node.scrollIntoView?.({ block: "nearest" });
       return;
     }
-    if (last && last.first !== first && open === null && from === undefined && scroller.current)
-      scroller.current.scrollTop = 0;
+    if (last && last.first !== first && open === null && scroller.current) scroller.current.scrollTop = 0;
   });
 }

@@ -8,7 +8,7 @@
  * It never throws.
  */
 import { calendarSnapshotOf, readerZones } from "@ohmail/app-logic/calendar/alerts";
-import type { CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
+import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import { nowIn, occurrencesIn, shownAnswerOf, verifiedCallLink } from "@ohmail/app-logic/calendar";
 import { startMsOf } from "@ohmail/app-logic/calendar/alerts";
 import { calendarWidgetSelection, readWidgetTarget } from "../../src/calendar/opened";
@@ -131,8 +131,12 @@ export function snapshotFromMirror(
     const ownAddresses = store?.entries<{ address?: string } | null>("mailbox").flatMap(({ entity }) =>
       typeof entity?.address === "string" ? [entity.address] : [],
     ) ?? [];
+    const connections = new Map<string, CalendarConnectionRecord>();
+    for (const { entity } of store?.entries<CalendarConnectionRecord | null>("calendar_connection") ?? []) {
+      if (entity !== null) connections.set(entity.id, entity);
+    }
     return calendarSnapshotOf({
-      scope, zone, nowMs, events, calendars, ownAddresses, zones: readerZones(),
+      scope, zone, nowMs, events, calendars, ownAddresses, connections, zones: readerZones(),
       acts: [], alertsOn: choices.cal_alert, showTitles: false,
       widgetTitles: false, widgetPresentation: { titles: choices.widgetTitles },
       summaryOn: false, summaryAt: choices.summaryAt,

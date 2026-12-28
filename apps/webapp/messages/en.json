@@ -7408,7 +7408,7 @@
   "calmail": {
     "inviteGuest": "Invite {name}",
     "comingHeading": "Coming up",
-    "allEvents": "All events",
+    "allEvents": "Search events",
     "newEvent": "New event",
     "fromMail": "From mail",
     "today": "Today",
@@ -7690,6 +7690,7 @@
     "atTime": "{day}, {time}",
     "interval": "{first} – {last}",
     "unreadable": "The calendar cannot be read on this device.",
+    "noticeEventUnavailable": "This event cannot be opened.",
     "file": {
       "tooLarge": "That calendar file is too large to open.",
       "invalid": "That calendar file could not be read.",

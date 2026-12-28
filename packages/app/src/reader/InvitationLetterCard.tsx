@@ -27,6 +27,7 @@ import type { CalendarEventFace } from "../calendar/faces.js";
 import { useInvitationFiling } from "./use-invitation-filing.js";
 import { refusedAnswer, useLetterRemoval } from "./invitation-letter-acts.js";
 import { useCalendarLetter } from "../calendar/use-event-letters.js";
+import { letterLabel } from "../calendar/letter-label.js";
 
 export interface InvitationLetterProps {
   message: EngineMessage;
@@ -353,7 +354,7 @@ export function PendingInvitationControls({
   rows.push({
     label: t("actions.openLetter"),
     link: {
-      label: invitation.message.subject,
+      label: letterLabel(invitation.message.subject, t),
       onPress: letter ? letter.open : () => commands.go({ place: "ohbox", open: invitation.message.id }),
     },
   });

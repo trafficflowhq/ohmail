@@ -191,7 +191,15 @@ function callLinkOfEvent(e: CalEvent): string | null {
 function inviteesOf(attendees: readonly Attendee[]): InviteeValues[] {
   const out = new Map<string, InviteeValues>();
   for (const a of attendees) {
-    if (a.email === null || out.has(a.email) || !fitsCalendarBytes(a.email, CALENDAR_ADDRESS_MAX_BYTES)) continue;
+    if (a.email === null || !fitsCalendarBytes(a.email, CALENDAR_ADDRESS_MAX_BYTES)) continue;
+    const existing = out.get(a.email);
+    if (existing !== undefined) {
+      // A second line of the same address may carry the name the first left blank; only the name is taken.
+      const taken = existing.name === null || existing.name.trim() === "";
+      const named = a.name !== null && a.name.trim() !== "" && storableKey(a.name);
+      if (taken && named) out.set(a.email, { ...existing, name: a.name });
+      continue;
+    }
     out.set(a.email, {
       address: a.email,
       name: a.name,

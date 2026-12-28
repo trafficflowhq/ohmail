@@ -1,3 +1,5 @@
+import { motionReduced } from "@ohmail/ui/base";
+
 function eventChip(card: HTMLElement, eventId: string) {
   return [...(card.closest(".cal-body-view")?.querySelectorAll<HTMLElement>("[data-record]") ?? [])].find(
     (chip) => chip.dataset.record === eventId,
@@ -27,7 +29,7 @@ function leaveCopy(element: HTMLElement, to?: HTMLElement) {
     pointerEvents: "none",
     transformOrigin: "top left",
   });
-  const reduced = document.documentElement.dataset.rm === "1";
+  const reduced = motionReduced(element);
   const dest = reduced ? undefined : to?.getBoundingClientRect();
   const transform =
     dest &&

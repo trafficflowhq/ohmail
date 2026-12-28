@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Button, Icon, Overlay, SuggestionCredit, SuggestionList } from "@ohmail/ui/base";
+import { Button, Icon, Overlay, SuggestionCredit, SuggestionList, useSaidOnArrival } from "@ohmail/ui/base";
 import type { EventFormItem, EventFormRow } from "@ohmail/ui/calendar";
 import { useFrame } from "../frame/commands.js";
 import { useText } from "../text/index.js";
@@ -38,6 +38,7 @@ export function useDraftPlace(
       close();
     },
   };
+  const held = useSaidOnArrival(Boolean(phone && sheet && value !== null && places.unavailable));
   if (value === null) return { rows: [], overlay: null, open: phone ? open : undefined };
 
   const input: EventFormItem = phone
@@ -103,7 +104,7 @@ export function useDraftPlace(
             </header>
             {places.unavailable && (
               <p className="cal-place-status" role="status">
-                {unavailable}
+                <span aria-hidden={held || undefined}>{unavailable}</span>
               </p>
             )}
             {list}

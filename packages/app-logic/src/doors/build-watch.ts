@@ -24,6 +24,7 @@ import {
   writeAskMemory,
   type UpdateOffer,
 } from "./app-update.js";
+import { watchClockRestore } from "../session/day-clock.js";
 import { documentHidden } from "../session/document-hidden.js";
 
 /** Where the origin answers which build it is serving. */
@@ -148,6 +149,9 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
     if (document.visibilityState === "visible") void ask();
   };
   document.addEventListener("visibilitychange", onVisible);
+  // A window can stay visible while another has focus; the persisted pageshow and the visible
+  // focus wake the same ask. The document listener above stays: its event does not bubble.
+  const stopRestore = watchClockRestore(onVisible);
   const timer = setInterval(() => {
     // The one guard, the third caller. A hidden tab is not being served a page, so a newer build
     // is nothing it can act on; the `visibilitychange` listener above asks the moment it is.
@@ -163,5 +167,6 @@ export function startBuildWatch(options: BuildWatchOptions): () => void {
     active = null;
     clearInterval(timer);
     document.removeEventListener("visibilitychange", onVisible);
+    stopRestore();
   };
 }

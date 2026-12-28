@@ -15,9 +15,8 @@ const rowId = (row: HTMLElement) => row.dataset.id ?? row.dataset.streamItem ?? 
 const gestures = ["pointerdown", "wheel", "touchstart", "keydown"];
 function holdGestures(target: EventTarget, hold: () => void): () => void {
   const one = (event: Event) => {
-    if (event.type === "keydown") {
-      if (keepsPositionKey(event as KeyboardEvent)) return;
-    } else if (!releasesReaderPosition(event)) return;
+    if (!releasesReaderPosition(event)) return;
+    if (event.type === "keydown" && keepsPositionKey(event as KeyboardEvent)) return;
     hold();
   };
   for (const event of gestures) target.addEventListener(event, one, true);

@@ -32,7 +32,7 @@ import { useCalendarDevice } from "../calsettings/device.js";
 /** A week in a phone's room is its picked day: it is no choice of its own there. */
 const showsOneDay = (plan: CalendarRailProps["plan"]) => plan.device === "phone" && plan.size === "compact";
 const PHONE_VIEWS = ["agenda", "day", "week", "month"] as const;
-/** The day a dock press from the grid carries: the route's own when its month is shown, else a day of it. */
+/** The day a press from the grid carries: the route's own when its month is shown, else a day of it. */
 function carriedFromGrid(month: string, sub: string | null, today: string): string | null {
   if (sub !== null && dayOfIso(sub) !== null && monthOfDay(sub) === month) return sub;
   return month === monthOfDay(today) ? null : firstOfMonth(month);
@@ -103,12 +103,16 @@ function Navigation(props: CalendarRailProps & { readonly waiting?: string; read
   const monthRun = useMonthViewport();
   const zone = useTimeZone();
   const pick = (place: CalendarPlaceId) => {
-    const grid = form === "dock" && route.place === "month" ? monthRun : null;
+    const grid = route.place === "month" ? monthRun : null;
     const now = grid === null ? null : nowIn(Date.now(), zone, readerZones());
     const today = now === null ? null : isoOfDay(now.day);
     if (grid !== null && today !== null) {
       if (place === "month") grid.jump(today);
       commands.go({ place, sub: place === "month" ? null : carriedFromGrid(grid.month, route.sub, today) });
+      return;
+    }
+    if (place === "calsearch") {
+      commands.go(calendarSearchRoute(route));
       return;
     }
     commands.go({
@@ -235,7 +239,7 @@ function CalendarRailContents({
                     id: "search",
                     label: t("search"),
                     icon: "search",
-                    onPress: () => commands.go(calendarSearchRoute(route)),
+                    onPress: () => pick("calsearch"),
                   }),
                 ]}
             {entry(places[0]!)}

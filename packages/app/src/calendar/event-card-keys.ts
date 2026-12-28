@@ -6,12 +6,12 @@ export function calendarComposing(native: KeyboardEvent<HTMLElement>["nativeEven
   return native?.isComposing === true || native?.keyCode === 229;
 }
 
-/** A repeated key is one held press: it acts once, on its first keydown, not on every auto-repeat. */
+/** A repeated key acts once; a key whose default an earlier handler canceled stays untouched. */
 export function calendarCommandBlocked(
   repeat: boolean,
   native: Parameters<typeof calendarComposing>[0],
 ): boolean {
-  return repeat || calendarComposing(native);
+  return repeat || calendarComposing(native) || native?.defaultPrevented === true;
 }
 
 export function cardKeys({
