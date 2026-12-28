@@ -1,6 +1,8 @@
 import { SaveMark, type SaveMarkKind } from "../Grids/SaveMark.js";
 import {
   Fragment,
+  useCallback,
+  useLayoutEffect,
   useRef,
   type CSSProperties,
   type KeyboardEvent,
@@ -278,25 +280,28 @@ function CardRows({ status, rows }: Pick<EventCardProps, "status" | "rows">) {
  * the pan, and waits for the calendar's views, which bring the sheet's content and its scroll.
  */
 function useSheetPull(on: boolean, close: Way) {
-  const pull = useRef<{ id: number; from: number } | null>(null);
+  const pull = useRef<{ id: number; from: number; div: HTMLDivElement } | null>(null);
+  /* Leaving the pull clears the translation on the div it started on, so a layout change mid-pull neither keeps the sheet down nor bars the next pull. */
+  const reset = useCallback(() => {
+    if (!pull.current) return;
+    pull.current.div.style.translate = "";
+    pull.current = null;
+  }, []);
+  useLayoutEffect(() => reset, [on, reset]);
   if (!on) return {};
   /* Only the finger that started the pull may move it, close it or cancel it; no truthiness: older events can carry no id on both ends. */
   const mine = (event: PointerEvent<HTMLDivElement>) => !!pull.current && pull.current.id === event.pointerId;
   /* How far the pull has come since it began; read only after mine() said the finger owns it. */
   const pulled = (event: PointerEvent<HTMLDivElement>) => Math.max(0, cssPoint(event).y - pull.current!.from);
   /* Losing the pointer ends the pull too: a browser that takes the capture back would leave the sheet stuck translated. */
-  const end = (event: PointerEvent<HTMLDivElement>) => {
-    if (!mine(event)) return;
-    pull.current = null;
-    event.currentTarget.style.translate = "";
-  };
+  const end = (event: PointerEvent<HTMLDivElement>) => mine(event) && reset();
   return {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
       if (pull.current) return;
       if (!(event.target as Element).closest?.(".oh-ecard-grab")) return;
       /* The pull is heard to its end wherever the pointer goes: a mouse that leaves the sheet and lets go there has let go. */
       event.currentTarget.setPointerCapture?.(event.pointerId);
-      pull.current = { id: event.pointerId, from: cssPoint(event).y };
+      pull.current = { id: event.pointerId, from: cssPoint(event).y, div: event.currentTarget };
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
       if (!mine(event)) return;

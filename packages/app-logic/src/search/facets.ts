@@ -256,17 +256,15 @@ export function withPressed(groups: SearchFacetGroup[], pressed: Pressed): Searc
     const group = out.find((g) => g.group === f.group);
     if (group?.items.some((it) => it.pressed)) continue;
     let items = group?.items ?? [];
-    // One name can name a leaf chip or a path chip; the path side of the pair wears the whole path.
-    const twin = items.find(
-      (other) =>
-        f.group === "folder" &&
-        other.pick.group === "folder" &&
-        other.pick.key === f.label &&
-        (other.pick.raw === null) !== (f.raw === undefined),
-    );
+    // One name can name a leaf chip or a path chip; on a collision each side with a path wears its whole path.
+    const name = f.group === "folder" ? displayNameKey(f.label) : null;
+    const twin =
+      name === null
+        ? undefined
+        : items.find((other) => other.pick.group === "folder" && displayNameKey(other.pick.key) === name);
     const whole = twin && f.raw !== undefined ? f.raw : f.label;
     const it: SearchFacetItem = { pick: filterPick(f, whole), label: whole, count: null, pressed: true };
-    if (twin && f.raw === undefined && twin.pick.group === "folder") {
+    if (twin && twin.pick.group === "folder") {
       const { raw, ...rest } = twin.pick;
       if (raw !== null) {
         items = items.map((other) =>

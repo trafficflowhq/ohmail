@@ -21,6 +21,44 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.41] — 2026-12-28
+
+### Conversations name everyone who wrote, and the keyboard and Back return to the right place
+
+A letter written by two people shows both in the row of its conversation. A pull for new mail no longer
+waits for a mailbox that was disconnected meanwhile.
+
+A booking keeps its last day in the calendar, Back on the phone brings the navigation back, and the keyboard
+stays with the sender or the view you had chosen.
+
+### Dialogs, recipients and the calendar react to what is really there
+
+A dialog stays open when a field in it has already used Escape, the keyboard stays in the line of recipients,
+and the edge of the list says the width the arrow keys start from.
+
+Week counts unknown time zones only for the meetings it draws, a meeting answer with fractions of a second is
+read, and a search for a whole address opens without ranking the address book.
+
+### Files are found by their full name, meetings say how long they last, and the keyboard keeps its place
+
+An archive or a print model is found by its full file name, and a saved sender is kept when you type the
+readable form of the address.
+
+An overnight meeting says how long it lasts when the clocks change, the Android week widget shows the next
+start, and a pinch no longer turns the calendar's page. News keeps to a card that can be seen.
+
+### Links, forwarded letters and reminders are read as they were meant, and keys act on what you see
+
+Shortcuts act on the letter still on screen while a slow switch is under way, a held Enter no longer
+presses the first entry of a menu it has just opened, and a long contact card scrolls by keyboard.
+
+A meeting link inside bold or quotes opens the right room, a forwarded letter with a list tag stays open,
+and a reminder after an empty line in a calendar file is kept.
+
+### Search starts sooner on this computer
+
+When the desktop app stores your mail on this computer, it starts searching as soon as you type enough to search. If you keep typing while a search runs, it asks only for your latest words next.
+
 ## [2.2.40] — 2026-12-28
 
 ### Calendars from files keep their hours, and a waiting change on the phone goes out when it is connected
@@ -26472,7 +26510,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.40...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.41...HEAD
+[2.2.41]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.41
 [2.2.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.40
 [2.2.39]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.39
 [2.2.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.38

@@ -27,7 +27,7 @@ function ReceiptEventsOn({ port, children }: { port: CalendarPort; children: Rea
   const dismiss = useDismissFound(port);
   const locale = useLocale();
   const found = useFound(port);
-  const { add } = useAdd(port, found);
+  const { add, busy } = useAdd(port, found);
   const source = useMemo(
     () =>
       new Map(
@@ -59,7 +59,7 @@ function ReceiptEventsOn({ port, children }: { port: CalendarPort; children: Rea
           second={on === null ? (row.place ?? undefined) : t("onCalendar")}
           add={
             on === null && target !== null
-              ? { label: t("add"), onPress: () => void add([row], target.id) }
+              ? { label: t("add"), onPress: () => void add([row], target.id), disabled: busy }
               : undefined
           }
           dismiss={

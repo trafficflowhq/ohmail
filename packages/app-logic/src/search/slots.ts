@@ -161,9 +161,11 @@ function correctedMeta(
   return { ...ready, total: floor, totalExact: exact, ...(stale ? { about: null } : {}) };
 }
 
+type SlotInput = Pick<SearchListInput, "engine" | "holds" | "openId" | "openResult" | "localStore">;
+
 /** Keep the store's slot positions and apply the latest scope to rows the reader may have changed. */
 export function useResultSlots(
-  { engine, holds, openId, openResult }: Pick<SearchListInput, "engine" | "holds" | "openId" | "openResult">,
+  { engine, holds, openId, openResult, localStore }: SlotInput,
   text: string,
   sort: ServerSearchSort,
   pressed: Pressed,
@@ -178,7 +180,7 @@ export function useResultSlots(
     isNarrowed && !engine.serverSearchAvailable(),
     tag && (single || !engine.serverSearchAvailable()) ? tag.raw : undefined,
   );
-  const store = useStorePass(engine, text, sort, storeFilters, result, isNarrowed);
+  const store = useStorePass(engine, text, sort, storeFilters, result, isNarrowed, localStore);
   const { walker, ready } = store;
   const storeLength = ready === null ? 0 : walker.length();
   const paint = useDevicePaint(result, sort, pressed, ready !== null, narrowing, openId);

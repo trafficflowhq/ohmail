@@ -37,7 +37,7 @@ async function buildReplaced(cause: unknown, paired = false): Promise<boolean> {
 function chunkUrl(cause: unknown, paired: boolean, depth = 0): string | null {
   const c = cause as { request?: unknown; message?: unknown; cause?: unknown } | null | undefined;
   const raw = typeof c?.request === "string" ? c.request
-    : typeof c?.message === "string" ? /(?:https?:\/\/|\/_next\/|\/assets\/)[^\s)]+/.exec(c.message)?.[0] : undefined;
+    : typeof c?.message === "string" ? /(?:https?:\/\/|\/_next\/|\/assets\/)\S+/.exec(c.message)?.[0].replace(/\)$/, "") : undefined;
   // Some browsers omit the failed URL. A missing hashed entry also proves replacement.
   if (paired && c?.message === "Importing a module script failed.") {
     const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]');

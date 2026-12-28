@@ -19,8 +19,8 @@ export interface FoundEventRowProps {
   second?: string;
   /** A guess says so. */
   tag?: string;
-  /** Found: the press that adds it, and the one that sends it away. */
-  add?: Way;
+  /** Found: the press that adds it, and the one that sends it away; disabled while the calendar takes another. */
+  add?: Way & { disabled?: boolean };
   dismiss?: Way;
   /** Added, or on a calendar already: that calendar's colour, and the way to it. */
   on?: { tone: CalendarTone; show?: Way };
@@ -69,7 +69,8 @@ export function FoundEventRow({ when, title, second, tag, add, dismiss, on }: Fo
               className="oh-control oh-slot"
               data-kind="fill"
               aria-describedby={wordsId}
-              onClick={add.onPress}
+              aria-disabled={add.disabled || undefined}
+              onClick={add.disabled ? undefined : add.onPress}
             >
               {add.label}
             </button>

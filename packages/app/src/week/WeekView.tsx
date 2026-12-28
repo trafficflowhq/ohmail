@@ -34,6 +34,7 @@ import {
   weekdayOfDay,
   type PlainDate,
   type TimeGridDay,
+  type TimeGridModel,
 } from "@ohmail/app-logic/calendar";
 import { freeHours, pillDescription } from "../day/DayView.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
@@ -69,6 +70,24 @@ export function weekLayout(
         : 0,
     dense: !one && (plan.device !== "desktop" || panel),
   };
+}
+
+/** The unknown-zone line of the week: it counts the events the days place, not everything handed in. */
+function WeekZoneNotice({
+  model,
+  events,
+}: {
+  model: TimeGridModel<CalendarEventView>;
+  events: readonly CalendarEventView[];
+}) {
+  const drawn = useMemo(
+    () =>
+      events.some((e) => e.zoneUnknown)
+        ? [...model.days.flatMap((d) => d.blocks.map((b) => b.item)), ...model.lane.pills.map((p) => p.item)]
+        : [],
+    [model, events],
+  );
+  return <ZoneNotice events={drawn} pending={events.filter((e) => e.zonePending).length} />;
 }
 
 export function WeekView(props: CalendarViewProps) {
@@ -149,7 +168,7 @@ export function WeekView(props: CalendarViewProps) {
 
   return (
     <section className="cw-week" aria-label={t("hours")}>
-      <ZoneNotice events={props.events} />
+      <WeekZoneNotice model={model} events={props.events} />
       {props.capped ? <RefusalLine>{t("capped")}</RefusalLine> : null}
       <TimeGrid
         days={kitDays}

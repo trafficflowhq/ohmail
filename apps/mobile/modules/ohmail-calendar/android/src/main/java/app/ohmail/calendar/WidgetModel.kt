@@ -124,7 +124,7 @@ internal object WidgetModel {
   private fun nextAfterToday(record: Snapshot, today: Day, zone: TimeZone): Row? =
     (1..2).asSequence().mapNotNull { offset ->
       val day = plus(today, offset, zone)
-      timed(recordDay(record, day)).firstOrNull()?.let { row(it, false, day.dow) }
+      timed(recordDay(record, day)).firstOrNull { dayOf(it.startMs, zone) == day }?.let { row(it, false, day.dow) }
     }.firstOrNull()
 
   /** The next moment what a widget shows changes: an event's start or end ahead, else the next midnight. */

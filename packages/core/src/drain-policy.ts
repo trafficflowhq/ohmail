@@ -212,6 +212,53 @@ export function isChangeWaitJson(headers: Headers): boolean {
   return headers.get("content-type")?.toLowerCase().startsWith("application/json") === true;
 }
 
+const WEEKDAY = /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)$/i;
+/** GMT is the standard zone; odd servers write UTC or a numeric offset for the same instants. */
+const HTTP_DATE =
+  /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+(?:GMT|UTC|[+-](?:[01]\d|2[0-3])[0-5]\d)$/i;
+/** A bare asctime carries no zone but means UTC; the day is space-padded when under ten. */
+const ASCETIME =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
+
+/**
+ * Several delays asked for at once in one header line: comma-separated values, each seconds or a
+ * whole date, a bare weekday field belonging to the date that follows it. Empty fields are set
+ * aside before pairing. The longest wait is returned when every value reads, one complete delay
+ * included; `null` leaves the whole line to the reading the caller had. Seconds are the caller's
+ * own policy (`secondsMs`), the dates are read here.
+ */
+export function listedRetryMs(text: string, now: number, secondsMs: (field: string) => number | null): number | null {
+  const fields = text
+    .split(",")
+    .map((field) => field.trim())
+    .filter((field) => field !== "");
+  let longest: number | null = null;
+  for (let at = 0; at < fields.length; at++) {
+    let field = fields[at]!;
+    if (WEEKDAY.test(field) && at + 1 < fields.length) {
+      field = `${field}, ${fields[at + 1]!}`;
+      at++;
+    }
+    const ms = secondsMs(field) ?? httpDateMs(field, now);
+    if (ms === null) return null;
+    if (longest === null || ms > longest) longest = ms;
+  }
+  return longest;
+}
+
+/** One field as a whole HTTP date, in milliseconds from `now`, or null when the field is no date. */
+function httpDateMs(field: string, now: number): number | null {
+  if (HTTP_DATE.test(field)) {
+    const parsed = Date.parse(field);
+    return Number.isFinite(parsed) ? parsed - now : null;
+  }
+  if (ASCETIME.test(field)) {
+    const parsed = Date.parse(`${field} GMT`);
+    return Number.isFinite(parsed) ? parsed - now : null;
+  }
+  return null;
+}
+
 /** Keep the first few replies prompt. During a continuous import each
  * renewal can trigger a drain, so group further changes for four seconds.
  * Once a request actually waited, return to normal on that very reply. */

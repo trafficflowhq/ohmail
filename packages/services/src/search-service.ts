@@ -1155,12 +1155,12 @@ export class SearchService {
   }
 
   /**
-   * DOES `q` LOOK LIKE A FILE NAME? One token, no space, quote, colon or `@`, ending in a dot and an extension that
-   * starts with a letter (`inv-209900123.pdf`, `Invoice_2025-02-14.PDF`; not `v1.2`, not an address). Such a query is
+   * DOES `q` LOOK LIKE A FILE NAME? One token, no space, quote, colon or `@`, ending in a dot and an extension of one
+   * to eight letters or numbers, at least one of them a letter (`inv-209900123.pdf`, `Invoice_2025-02-14.PDF`; not `v1.2`, not an address). Such a query is
    * read from the attachments' names first ({@link filesBranch}) and its page one the split way ({@link page}).
    */
   static fileNameShaped(q: string): boolean {
-    return /^[^\s"'@:()\-][^\s"'@:()]*\.\p{L}[\p{L}\p{N}]{0,7}$/u.test(q.trim());
+    return /^[^\s"'@:()\-][^\s"'@:()]*\.(?=\p{N}*\p{L})[\p{L}\p{N}]{1,8}$/u.test(q.trim());
   }
 
   /**

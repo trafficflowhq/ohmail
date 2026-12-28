@@ -117,7 +117,7 @@ const NO_PULL: PullBinding = { available: false, pulling: false, pull: () => und
 
 /** The foot as the ground feeds it. */
 export function useMailRailFoot(): RailFootModel {
-  const { host, commands } = useFrame();
+  const { host, commands, over } = useFrame();
   const ts = useText("sync");
   const tp = useText("palette");
   const mod = useModGlyph();
@@ -158,6 +158,7 @@ export function useMailRailFoot(): RailFootModel {
         label: `${tp("ariaLabel")} · ${keyHint}`,
         keyHint,
         onPress: () => commands.over("palette"),
+        dialogOpen: over === "palette",
       });
     }
     if (scheme) tools.push(scheme);
@@ -188,6 +189,7 @@ export function useMailRailFoot(): RailFootModel {
     tp,
     mod,
     hasPalette,
+    over,
     commands,
   ]);
 }

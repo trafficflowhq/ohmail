@@ -94,7 +94,7 @@ export const UPDATER_HTML = `<!doctype html>
   <body>
     <main class="up">
       <h1 class="up-title">Updating ohmail</h1>
-      <p class="up-status" id="status">Preparing the download…</p>
+      <p class="up-status" id="status" role="status">Preparing the download…</p>
       <div class="up-track is-indeterminate" id="track" role="progressbar" aria-label="Update download progress" aria-valuemin="0" aria-valuemax="100">
         <div class="up-fill" id="fill"></div>
       </div>
@@ -149,6 +149,7 @@ export const UPDATER_JS = `(function () {
       return;
     }
     if (!fill || !pct || !status || !track) return;
+    var phase = "Downloading the update…";
     if (total !== null) {
       // The same share the main window's Settings pane computes (floor, not round): a download at
       // 99.6% of the total must still say "downloading", never claim verification early.
@@ -157,13 +158,13 @@ export const UPDATER_JS = `(function () {
       fill.style.width = percent + "%";
       track.setAttribute("aria-valuenow", String(percent));
       pct.textContent = percent + "%";
-      status.textContent = percent >= 100 ? "Verifying the update…" : "Downloading the update…";
+      if (percent >= 100) phase = "Verifying the update…";
     } else {
       track.classList.add("is-indeterminate");
       track.removeAttribute("aria-valuenow");
       pct.textContent = humanBytes(downloaded);
-      status.textContent = "Downloading the update…";
     }
+    if (status.textContent !== phase) status.textContent = phase;
   }
 
   if (!internals || typeof internals.invoke !== "function" || typeof internals.transformCallback !== "function") {

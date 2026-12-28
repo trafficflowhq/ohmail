@@ -43,7 +43,7 @@ function observanceOf(c: Component, room: number, alone: boolean): Observance | 
   const lists = propertiesOf(c, "RDATE");
   // A lone fixed block whose date alone gives no reading takes midnight of that day as its onset,
   // and only with equal valid offsets and no rules: a clock transition is never invented.
-  const lone = alone && rule === null && lists.length === 0 && from !== null && from === to;
+  const lone = alone && rule === null && lists.every((p) => p.value.trim() === "") && from !== null && from === to;
   const start = parseDateTime(lone && /^\d{8}$/.test(raw) ? `${raw}T000000` : raw);
   if (start === null || from === null || to === null) return null;
   // A reading in UTC is a wall clock in the UTC zone: shift it by this block's own offset, so the

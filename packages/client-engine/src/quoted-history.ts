@@ -823,6 +823,29 @@ function leadOf(L: Line[], s: number): string {
   return lead.normalize("NFD").replace(/\p{M}/gu, "");
 }
 
+/**
+ * The subject below its leading tags, a tag inside another counted as one; of a subject that is one bracket as a
+ * whole, its inside. Null where a bracket is never closed.
+ */
+function belowNestedTags(plain: string): string | null {
+  let at = 0;
+  while (plain[at] === "[") {
+    let depth = 0;
+    let end = at;
+    do {
+      if (plain[end] === "[") depth++;
+      else if (plain[end] === "]") depth--;
+      end++;
+    } while (depth > 0 && end < plain.length);
+    if (depth > 0) return null;
+    if (end === plain.length) return plain.slice(at + 1, end - 1);
+    if (end - at > 42) return null; // wider than a tag: words of the subject itself
+    while (/\s/.test(plain[end]!)) end++;
+    at = end;
+  }
+  return plain.slice(at);
+}
+
 /** The message is a forward by its subject: what its history opens with is the content it delivers. */
 export function isForwardSubject(subject: string | null | undefined): boolean {
   if (typeof subject !== "string") return false;
@@ -831,7 +854,9 @@ export function isForwardSubject(subject: string | null | undefined): boolean {
   // A leading tag peels only when real text follows; a lone bracketed subject survives whole.
   const rest = plain.replace(/^(?:\[[^\]]{0,40}\]\s*(?=\S))+/, "");
   const whole = /^\[([^\[\]]+)\]$/.exec(rest);
-  return opensWithForwardPrefix(whole ? whole[1]! : rest);
+  if (opensWithForwardPrefix(whole ? whole[1]! : rest)) return true;
+  const nested = belowNestedTags(plain);
+  return nested !== null && opensWithForwardPrefix(nested);
 }
 
 /** The Subject value of the header block starting at line `h`, or null. */

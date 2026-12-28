@@ -9,8 +9,8 @@ const LEADING_TAG_NAME = /^\s*<([a-z][a-z0-9]*)(?=[\s/>])/i;
 const PAIRED_FRAGMENT_ROLES = {
   lists: ["li", "dl", "dt", "dd"],
   tables: ["caption", "th", "tbody", "thead", "tfoot"],
-  inline: ["em", "i", "u", "s", "small", "sub", "sup", "mark"],
-  blocks: ["pre", "header", "main", "footer"],
+  inline: ["em", "i", "u", "s", "small", "sub", "sup", "mark", "time", "code"],
+  blocks: ["pre", "header", "main", "footer", "figure", "figcaption", "address"],
 };
 const PAIRED_FRAGMENT_CLOSES = new Map<string, RegExp>(
   Object.values(PAIRED_FRAGMENT_ROLES)

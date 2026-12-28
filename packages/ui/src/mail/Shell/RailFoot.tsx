@@ -15,6 +15,8 @@ export interface RailFootTool {
   label: string;
   keyHint?: string;
   onPress?: () => void;
+  /** The dialog it opens stands open: the button then says dialog and its open state. Left out: no popup is said. */
+  dialogOpen?: boolean;
 }
 
 export interface RailFootProps {
@@ -101,6 +103,8 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
                 label={tool.label}
                 shortcutHint={tool.keyHint}
                 onPress={tool.onPress}
+                opens={tool.dialogOpen === undefined ? undefined : "dialog"}
+                expanded={tool.dialogOpen}
               />
             ))}
           </span>

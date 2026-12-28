@@ -125,6 +125,7 @@ export interface LocalSearchResult {
  */
 const FIELD_WEIGHT = { subject: 3, from: 2, text: 1 } as const;
 const FUZZY_THRESHOLD = 0.4;
+const DEFAULT_SEARCH_LIMIT = 50;
 
 /**
  * How long one stretch of an index build may run ({@link SearchIndex.buildSliced}): a frame at 60 Hz is 16.7 ms.
@@ -600,6 +601,7 @@ export class SearchIndex {
     limit: number,
   ): SearchHit[] {
     const rows: Array<{ hit: SearchHit; row: RankedRow }> = [];
+    const bounded = limit === DEFAULT_SEARCH_LIMIT && candidates.size > limit;
     for (const [id, acc] of candidates) {
       const message = this.messages.get(id)!;
       let score = acc.score;
@@ -609,12 +611,26 @@ export class SearchIndex {
           score += PHRASE_BONUS.from;
         }
       }
-      rows.push({
-        hit: { message, score, matches: acc.matches },
-        row: { score, dateMs: stampOf(message), id },
-      });
+      const row = { score, dateMs: stampOf(message), id };
+      // Keep a sorted first page. A custom order needs every candidate and passes the whole index size.
+      if (bounded) {
+        if (rows.length === limit) {
+          if (compareRanked(row, rows[limit - 1]!.row) >= 0) continue;
+          rows.pop();
+        }
+        let lo = 0;
+        let hi = rows.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (compareRanked(row, rows[mid]!.row) < 0) hi = mid;
+          else lo = mid + 1;
+        }
+        rows.splice(lo, 0, { row, hit: { message, score, matches: acc.matches } });
+      } else {
+        rows.push({ row, hit: { message, score, matches: acc.matches } });
+      }
     }
-    rows.sort((a, b) => compareRanked(a.row, b.row));
+    if (!bounded) rows.sort((a, b) => compareRanked(a.row, b.row));
     return rows.slice(0, limit).map((r) => r.hit);
   }
 
@@ -691,7 +707,7 @@ export class SearchIndex {
       if (fuzzy) return this.fuzzyHits(q, stopword, compound);
       return compound === undefined ? this.literalHits(q, stopword) : this.compoundHits(compound);
     };
-    const limit = opts.limit ?? 50;
+    const limit = opts.limit ?? DEFAULT_SEARCH_LIMIT;
     const ordered = (items: LocalSearchResult["items"]) => compare
       ? items.sort((a, b) => compare(a.message, b.message)).slice(0, limit)
       : items;

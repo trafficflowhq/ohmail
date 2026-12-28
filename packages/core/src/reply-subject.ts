@@ -110,12 +110,12 @@ export function baseSubject(subject: string): string {
 }
 
 /**
- * Display-only forward spellings the stored table does not cover: zh-Hant/Hant-j kanji forms,
- * the dotted Turkish initial, and fullwidth Latin letters ("FW" as ｆ/ｗ), none of which match
- * the stored tokens. Used by the reader's forward face only; the stored table, the SQL pattern
- * and the thread naming stay untouched.
+ * Display-only forward spellings the stored table does not cover: zh-Hant/Hant-j kanji forms
+ * and the dotted Turkish initial, none of which match the stored tokens. Fullwidth Latin
+ * letters fold through NFKC in `opensWithForwardPrefix` instead. Used by the reader's forward
+ * face only; the stored table, the SQL pattern and the thread naming stay untouched.
  */
-const FORWARD_DISPLAY_ALIASES = ["轉發", "転送", "İlt", "i\u0307lt", "ｆｗ", "ｆｗｄ"] as const;
+const FORWARD_DISPLAY_ALIASES = ["轉發", "転送", "İlt", "i\u0307lt"] as const;
 
 const LEADING_PREFIX_RE = new RegExp(
   `^(${[...SUBJECT_PREFIX_TOKENS, ...FORWARD_DISPLAY_ALIASES].join("|")})${PREFIX_TAIL}`,
@@ -135,6 +135,9 @@ const FORWARD_TOKENS = new Set([
  * threading, naming or a merge.
  */
 export function opensWithForwardPrefix(subject: string): boolean {
-  const m = subject.trim().match(LEADING_PREFIX_RE);
+  // Fullwidth runs fold to their halfwidth forms so mixed letters, dots, brackets and digits
+  // use the same prefix grammar ("ＦＷ［２］：" matches like "FW[2]:").
+  const folded = subject.trim().replace(/[\uFF01-\uFF5E]+/gu, (run) => run.normalize("NFKC"));
+  const m = folded.match(LEADING_PREFIX_RE);
   return m !== null && FORWARD_TOKENS.has(m[1]!.toLowerCase());
 }

@@ -23,7 +23,7 @@ export interface ViewSwitchProps<V extends string> {
   /** Whether the capsule's menu stands open. */
   menuOpen?: boolean;
   onOpen?: MouseEventHandler<HTMLButtonElement>;
-  /** The capsule: its menu is placed by it. */
+  /** The capsule: its menu is placed by it, and it marks the return control when the switch widens. */
   capsuleRef?: Ref<HTMLButtonElement>;
 }
 
@@ -42,16 +42,12 @@ export function ViewSwitch<V extends string>({
   capsuleRef,
 }: ViewSwitchProps<V>) {
   const root = useRef<HTMLSpanElement | null>(null);
+  const current = views.find((v) => v.value === value);
   const take = useReplacementFocus(
     root,
-    compact
-      ? "button.oh-vs-cap"
-      : value !== null && views.some((v) => v.value === value)
-        ? '.oh-seg-item[aria-pressed="true"]'
-        : ".oh-seg-item",
+    compact ? "button.oh-vs-cap" : current ? '.oh-seg-item[aria-pressed="true"]' : ".oh-seg-item",
   );
   if (compact) {
-    const current = views.find((v) => v.value === value);
     /* The second button of the kit, with a chevron after its word. */
     return (
       <span ref={root} className="oh-vs" onFocus={take.onFocus} onBlur={take.onBlur}>
@@ -80,6 +76,7 @@ export function ViewSwitch<V extends string>({
             key={view.value}
             type="button"
             className="oh-control oh-seg-item"
+            ref={view === (current ?? views[0]) ? capsuleRef : undefined}
             aria-pressed={view.value === value}
             aria-keyshortcuts={view.shortcut}
             onClick={() => onChange?.(view.value)}

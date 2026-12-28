@@ -258,6 +258,7 @@ apps/mobile/test/narrow-cover-attach-hint-and-more.test.ts	source-text	reads sou
 apps/mobile/test/narrow-reader-and-sheets.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/network-readers-shape.test.ts	source-text	reads source as text (kt, swift, ts)	layer 2	phone-screens	
 apps/mobile/test/news-rule-either-spelling.test.ts	behaviour	releasing a sender reads the rule	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/nightshiftdocket.test.ts	source-text	reads source as text (kt): the widget's next start, which runs only on a phone	layer 2	unassigned	
 apps/mobile/test/no-collapse.test.ts	behaviour	every seeded identity is reachable on some screen	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/no-global-crypto.test.ts	source-text	reads source as text (mjs, ts)	layer 2	phone-screens	
 apps/mobile/test/no-host-census.test.ts	source-text	the phone app's imports reach no host module	ohmail/package-borders	tools	

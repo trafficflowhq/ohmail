@@ -15,8 +15,13 @@ export function calendarNative(): CalendarNative | null {
 
 /** A restored Android task's current intent can be newer than Expo's saved launch URL. */
 export function recoverWidgetLaunch(): void {
-  const linking = requireOptionalNativeModule<{ getLinkingURL(): string | null }>("ExpoLinking");
-  const path = calendarNative()?.widgetLaunchUrl?.() ?? linking?.getLinkingURL();
+  let path: string | null | undefined;
+  try {
+    const linking = requireOptionalNativeModule<{ getLinkingURL(): string | null }>("ExpoLinking");
+    path = calendarNative()?.widgetLaunchUrl?.() ?? linking?.getLinkingURL();
+  } catch {
+    return;
+  }
   if (path) captureInitialWidgetLink(path);
 }
 

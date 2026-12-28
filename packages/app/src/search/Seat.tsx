@@ -10,7 +10,7 @@
 import { useQuickSearchFrom } from "../place-list/QuickFind.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   useSearchLive,
   type SearchBy,
@@ -23,6 +23,7 @@ import { labelKey } from "@ohmail/app-logic/text";
 import { displayTime, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useFrame, useSearchPosition, useSearchQuery } from "../frame/commands.js";
+import { SearchIndexProgress } from "../frame/sync-activity.js";
 import { fragmentOf } from "../frame/route.js";
 import { ListMoveContext, type ListMove } from "@ohmail/app-logic/reading";
 import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
@@ -78,6 +79,7 @@ function useOwn(): SearchLiveOwn {
   const shortcuts = useText("shortcuts");
   const boxRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLElement>(null);
+  const localStore = useContext(SearchIndexProgress) !== null;
   const supply = host.capabilities.searchBy;
   const searchBy = useSearchBy(typeof supply === "object" ? supply.by : supply);
   const junkWire = host.wires.junk !== NONE;
@@ -95,6 +97,7 @@ function useOwn(): SearchLiveOwn {
       scrollerRef,
       zone,
       searchBy,
+      localStore,
       junkWire,
       tagsEnabled,
       readMailboxTotal,
@@ -112,6 +115,7 @@ function useOwn(): SearchLiveOwn {
       tagsEnabled,
       readMailboxTotal,
       resumeId,
+      localStore,
       straightBack,
     ],
   );

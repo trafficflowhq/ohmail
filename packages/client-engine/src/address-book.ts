@@ -27,6 +27,7 @@
 import { cleanDisplayName } from "@trafficflow/core/mailbox-address";
 import type { EmailAddress, EngineDraft, EngineMessage, SearchSender } from "@ohmail/wire";
 import { counterpartyEvidence, type CounterpartyEvidence } from "@trafficflow/core/sender-headers";
+import { withoutNameBreaks } from "@trafficflow/core/sender-name";
 import { isOwnSent } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 
@@ -382,15 +383,19 @@ export function matchAddresses(
 ): AddressBookEntry[] {
   const q = query.trim().toLowerCase();
   if (q === "") return [];
+  // A name may hide a break control (discretionary hyphen, zero width space) on either
+  // side, so names compare on the query and the name without them; addresses keep the raw query.
+  const nameQuery = withoutNameBreaks(q).trim();
+  if (nameQuery === "") return [];
   // Phrase mode folds both operands the same way: lowercase, final sigma as
   // plain sigma (the last capital Σ becomes ς), one space per whitespace run,
   // and a leading space so the prefix may start at any word.
   const fold = (value: string) => ` ${value.toLowerCase().replace(/ς/g, "σ").replace(/\s+/g, " ")}`;
-  const prefix = fold(q);
+  const prefix = fold(nameQuery);
   const prefixNfc = prefix.normalize("NFC");
   // A query with a space reads as a phrase only: no single name word can
   // start with all of it.
-  const words = !phrase && /\s/.test(q);
+  const words = !phrase && /\s/.test(nameQuery);
 
   const hit = (e: AddressBookEntry): boolean => {
     if (e.address.startsWith(q)) return true;
@@ -399,7 +404,7 @@ export function matchAddresses(
     if (words) return false;
     // Both modes compare names through the fold: a keyboard can spell the
     // same letter as a plain one or as a capital with a tonos, NFC included.
-    const name = fold(e.name);
+    const name = fold(withoutNameBreaks(e.name));
     return name.includes(prefix) || name.normalize("NFC").includes(prefixNfc);
   };
 

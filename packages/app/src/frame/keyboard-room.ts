@@ -45,8 +45,12 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
   const schedule = () => {
     if (!frame) frame = win.requestAnimationFrame(measure);
   };
+  const restored = (event: Event) => {
+    if ((event as PageTransitionEvent).persisted) schedule();
+  };
   const stop = keyboard.subscribe(schedule);
   win.addEventListener("resize", schedule);
+  win.addEventListener("pageshow", restored);
   viewport?.addEventListener("resize", schedule);
   viewport?.addEventListener("scroll", schedule);
   doc.addEventListener("focusin", schedule);
@@ -56,6 +60,7 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
     if (frame) win.cancelAnimationFrame(frame);
     stop();
     win.removeEventListener("resize", schedule);
+    win.removeEventListener("pageshow", restored);
     viewport?.removeEventListener("resize", schedule);
     viewport?.removeEventListener("scroll", schedule);
     doc.removeEventListener("focusin", schedule);

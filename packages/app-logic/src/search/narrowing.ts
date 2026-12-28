@@ -49,9 +49,9 @@ export function narrowingMatch(
     if (n.person !== null && !onSide(m, n.person.address, n.person.dir)) return false;
     if (m.id !== openId && n.unread && !m.unread) return false;
     if (from !== null || to !== null) {
-      const date = searchDateOf(m);
-      if (date === null) return false;
-      const at = Date.parse(date);
+      // A header equal to its sort instant parses once: the fallback would read the same string again.
+      const sameTime = m.date != null && m.date === m.sortAt ? Date.parse(m.date) : Number.NaN;
+      const at = Number.isFinite(sameTime) ? sameTime : Date.parse(searchDateOf(m) ?? "");
       if (!Number.isFinite(at)) return false;
       if (from !== null && at < from) return false;
       if (to !== null && at > to) return false;

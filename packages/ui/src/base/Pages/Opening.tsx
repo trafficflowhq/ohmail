@@ -36,7 +36,7 @@ export function Opening(props: OpeningProps) {
           data-immediate={props.immediate ? "" : undefined}
         >
           <p className="oh-display oh-opening-title" role="status">
-            {props.label ? <EndDot kind="hot">{props.label}</EndDot> : null}
+            <WebOpeningWords label={props.label} />
           </p>
           {props.action}
         </div>
@@ -44,6 +44,17 @@ export function Opening(props: OpeningProps) {
     );
   }
   return <OpeningShape {...props} />;
+}
+
+/* The web status stands from the first paint, so its words are said by a change: held for two frames. */
+function WebOpeningWords({ label }: { label?: string }) {
+  const held = useSaidOnArrival(true);
+  if (!label) return null;
+  return (
+    <span aria-hidden={held || undefined}>
+      <EndDot kind="hot">{label}</EndDot>
+    </span>
+  );
 }
 
 function OpeningShape({ kind, status }: Exclude<OpeningProps, { kind: "web" }>) {
