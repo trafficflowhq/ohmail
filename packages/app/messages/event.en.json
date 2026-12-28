@@ -22,6 +22,7 @@
       "notAllowed": "The calendar does not let this change be written.",
       "gone": "The event is no longer in that calendar.",
       "unreachable": "The calendar could not be reached.",
+      "throttled": "The calendar asked us to wait before trying again.",
       "notKept": "The calendar did not keep this change as written.",
       "repliesUnsupported": "This calendar cannot send replies to invitations.",
       "inviteesUnsupported": "This calendar cannot send invitations.",

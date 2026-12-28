@@ -173,6 +173,9 @@ export const MAX_PARAM_VALUE_CHARS = 4_096;
  */
 export const MAX_ZONE_NAME_CHARS = 255;
 
+/** A calendar's name as it is shown. A longer one is nobody's name for a calendar and is not kept. */
+export const MAX_CALENDAR_NAME_CHARS = 1024;
+
 /**
  * A UID. RFC 5545 section 3.8.4.7 asks a reader to take at least 255 octets. Exchange writes 112
  * characters (the longest in the test corpus), a UUID is 36.

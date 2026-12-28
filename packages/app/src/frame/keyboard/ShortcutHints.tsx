@@ -4,6 +4,7 @@ import { isComposingKey, tipKeys } from "@ohmail/ui/base";
 import { chordKeys, useModGlyph } from "@ohmail/app-logic/keys";
 import { HeldChips } from "./HeldChips.js";
 import { TOUCH_ONLY } from "./availability.js";
+import { watchPointer } from "./pointer-watch.js";
 import "./keyboard-cues.css";
 
 const HOLD_MS = 450;
@@ -168,14 +169,14 @@ function watchHints(host: HTMLDivElement, view: Window, mod: string, setChips: (
   const listeners = new AbortController();
   const capture = { capture: true, signal: listeners.signal };
   const cancelHold = watchHold(view, mod, media, setHeld, capture);
+  const unwatch = watchPointer(media, cancelHold);
   view.addEventListener("scroll", schedule, capture);
   view.addEventListener("focusin", schedule, capture);
   view.addEventListener("focusout", schedule, capture);
   view.addEventListener("resize", schedule, { signal: listeners.signal });
-  media.addEventListener?.("change", cancelHold);
   return () => {
     listeners.abort();
-    media.removeEventListener?.("change", cancelHold);
+    unwatch();
     observer.disconnect();
     cancelHold();
     view.cancelAnimationFrame(frame);

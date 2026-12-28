@@ -107,11 +107,8 @@ export async function collectionWriteAccess(s: Session, id: string, principal: s
   return owner !== null && who !== null && isSelf(scopeOf(who), owner) ? "owner" : "writer";
 }
 
-/** The zone a calendar is meant to be read in: by its name where the server gives one (RFC 7809), else the name of the definition it keeps. */
+/** The zone a calendar is meant to be read in: the name of the definition it keeps, when no name came from a block that succeeded. */
 function zoneOf(response: DavResponse): string | null {
-  const named = textOf(response, CALDAV, "calendar-timezone-id");
-  // A name too long to keep falls through to the definition, which still names a usable zone.
-  if (named !== "" && named.length <= MAX_ZONE_NAME_CHARS) return named;
   const definition = propOf(response, CALDAV, "calendar-timezone")?.text ?? "";
   if (definition.trim() === "") return null;
   // A server may give the definition bare, without a calendar around it; then the lone zone component itself is the source.
@@ -189,9 +186,17 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     if (!subscribed && childOf(type, CALDAV, "calendar") === null) continue;
     // A calendar that says what it takes and does not take events is a list of tasks. One that does not say takes everything.
     // A server may split the sets over propstat siblings: read every successful one, and skip only when none lists events.
-    const sets = response.propstats
-      .flatMap((block) => (block.status === 200 ? block.props : []))
-      .filter((p) => p.ns === CALDAV && p.local === "supported-calendar-component-set");
+    const held = response.propstats.flatMap((block) => (block.status === 200 ? block.props : []));
+    const sets = held.filter((p) => p.ns === CALDAV && p.local === "supported-calendar-component-set");
+    // A blank first block must not hide a later one: the first trimmed text within the limit wins.
+    const firstText = (ns: string, local: string, limit: number): string | null => {
+      for (const p of held) {
+        if (p.ns !== ns || p.local !== local) continue;
+        const text = p.text.trim();
+        if (text !== "" && text.length <= limit) return text;
+      }
+      return null;
+    };
     if (
       sets.length > 0 &&
       !sets.some((set) =>
@@ -205,7 +210,7 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
       )
     )
       continue;
-    const name = textOf(response, DAV, "displayname");
+    const name = firstText(DAV, "displayname", MAX_CALENDAR_NAME_CHARS);
     const colour = textOf(response, APPLE_ICAL, "calendar-color");
     const ownerUrl = ownerOf(response, asked.url);
     const owned = !subscribed && (ownerUrl !== null
@@ -219,13 +224,13 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     const canWrite = !subscribed && share !== false && (privilege ?? share ?? true);
     calendars.push({
       id,
-      name: name !== "" && name.length <= MAX_CALENDAR_NAME_CHARS ? name : null,
+      name,
       color: COLOUR.test(colour) ? colour.slice(0, 7).toLowerCase() : null,
       writable: canWrite,
       ...(owned && { owned: true as const }),
       ...(subscribed && { subscribed: true as const }),
       byToken: textOf(response, DAV, "sync-token") !== "",
-      zone: zoneOf(response),
+      zone: firstText(CALDAV, "calendar-timezone-id", MAX_ZONE_NAME_CHARS) ?? zoneOf(response),
       ...(s.deps.fixes && {
         defaultReminders: defaultsOf(response, DEFAULT_ALARMS[0]),
         defaultDayReminders: defaultsOf(response, DEFAULT_ALARMS[1]),

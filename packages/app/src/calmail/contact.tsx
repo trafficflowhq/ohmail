@@ -59,6 +59,7 @@ function ContactEventsOn({ person, onClose }: Props) {
     },
   }));
   if (seed && seed.accountId === host.session.mirrorAccount) {
+    const contactKey = keyOf(person.address);
     for (const row of found?.rows ?? []) {
       if (row.alreadyOn !== null || row.day > last) continue;
       const source = read.get<EngineMessage>("message", row.messageId);
@@ -67,7 +68,9 @@ function ContactEventsOn({ person, onClose }: Props) {
         source.accountId !== seed.accountId ||
         source.mailboxId !== seed.mailboxId ||
         row.mailboxId !== seed.mailboxId ||
-        keyOf(source.from.address) !== keyOf(person.address)
+        !(source.authors?.length ? source.authors : [source.from]).some(
+          (author) => keyOf(author.address) === contactKey,
+        )
       )
         continue;
       const span = row.when;

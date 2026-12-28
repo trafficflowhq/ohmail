@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { fold } from "@ohmail/app-logic/calendar";
+import { fold, platformZoneName } from "@ohmail/app-logic/calendar";
 import { labelKey } from "@ohmail/app-logic/text";
 import { Field, Menu, MenuItem } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
@@ -23,7 +23,8 @@ export function ZoneMenu({
   // Spacing like the names, so a pasted id matches too.
   const spaced = labelKey(zoneName(query)).toLowerCase();
   const term = fold(spaced);
-  const city = term && zoneForCity(spaced);
+  // A pasted Windows name ("Pacific Standard Time") becomes its IANA name first; the shared table owns the aliases.
+  const city = term && zoneForCity(platformZoneName(spaced) ?? spaced);
   const matches = zones
     .filter((name) => {
       if (name === city) return true;

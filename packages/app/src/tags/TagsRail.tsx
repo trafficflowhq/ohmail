@@ -183,7 +183,7 @@ function TagEntry({
         hue={tagHue(tag.hue)}
         count={showCount ? String(count) : undefined}
         current={current}
-        title={showCount ? rail("tagTitle", { name: tag.name, count }) : tag.name}
+        tip={showCount ? rail("tagTitle", { name: tag.name, count }) : tag.name}
         onPress={go}
         onMenu={(at, anchor) => setMenu({ at, anchor })}
       >

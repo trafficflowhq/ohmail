@@ -108,7 +108,9 @@ const CONNECTION_REFUSAL = new RegExp(
 function quotaAlert(message: string): boolean {
   const text = message.toLowerCase().replace(/[ \t]+/g, " ");
   return (
-    /(?:exceeded command|exceeded bandwidth|bandwidth limits|bandwidth limit exceeded)/.test(text) ||
+    /(?:exceeded (?:command|bandwidth)|bandwidth limits|bandwidth limit exceeded)/.test(text) ||
+    // The server's own limit: not another protocol's, and not one it says was kept.
+    /(?<!\b(?:no|not|smtp|pop3?|submission) )\bconnection limit exceeded\b/.test(text) ||
     CONNECTION_REFUSAL.test(text)
   );
 }

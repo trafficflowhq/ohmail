@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { IconName } from "../../icons/Icon.js";
 import { Empty } from "../Feedback/Empty.js";
 import { KeyHint } from "../Primitives/KeyHint.js";
@@ -8,6 +8,9 @@ import "./menu.css";
 import { Overlay } from "./Overlay.js";
 import "./palette.css";
 import { PaletteRow } from "./PaletteRow.js";
+
+/* In a long list an arrow moves only two rows; the rest keep what they already drew. */
+const CommandRow = memo(PaletteRow);
 
 export interface PaletteCommand {
   id: string;
@@ -152,7 +155,7 @@ export function Palette(props: PaletteProps) {
       <div ref={list} id={id} className="oh-palette-list" role="listbox" aria-label={label}>
         {commands.length ? (
           commands.map((c, i) => (
-            <PaletteRow key={c.id} id={optionId(id, c.id)} command={c} marked={i === at} onRun={onRun} />
+            <CommandRow key={c.id} id={optionId(id, c.id)} command={c} marked={i === at} onRun={onRun} />
           ))
         ) : (
           <div aria-hidden>

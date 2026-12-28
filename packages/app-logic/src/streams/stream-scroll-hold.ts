@@ -57,6 +57,8 @@ function cardInView(
     /* A close must not anchor the closing card, before either anchor choice. */
     if (exclude !== undefined && core.idOf(c) === exclude) continue;
     const r = cssRect(c);
+    /* A mounted card without height is collapsing, not in view: it cannot anchor. */
+    if (r.height <= 0) continue;
     // A card below the scrollport is no successor: the visible tail is what the person sees.
     if (r.top >= root.top - 0.5) {
       if (exclude !== undefined && r.top >= root.bottom) return showing;
@@ -107,13 +109,14 @@ export function attachHold(core: StreamScrollCore, el: HTMLElement): () => void 
     if (rootRect.height <= 0) return; // detached, or a hidden tab: nothing to hold
     const held = core.holdAt;
     const card = held ? core.one(el, held.sid) : null;
-    /* No anchor yet, or it left the pile or unmounted under the sliding window: take a new one. */
-    if (core.inputs.seam?.edgeLanding?.() || !held || !card) {
+    const box = card ? cssRect(card) : null;
+    /* No anchor yet, or it left the pile, unmounted or collapsed under the sliding window: take a new one. */
+    if (core.inputs.seam?.edgeLanding?.() || !held || !card || !box || box.height <= 0) {
       core.holdAcc = 0;
       remember(rootRect);
       return;
     }
-    const offset = cssRect(card).top - rootRect.top;
+    const offset = box.top - rootRect.top;
     if (holdSelection(core, held, el, card, offset)) return;
     const drift = offset - (held.offset - (el.scrollTop - held.scrollTop));
     // A landing in flight re-measures its own card: drift it saw is not spent after it.

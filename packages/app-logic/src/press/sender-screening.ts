@@ -301,9 +301,8 @@ export function senderScreening(
   const domain = relay ? "" : domainOf(subjectAddress);
 
   // One pass for both scopes. The sheet reads the mirror, and a letter Move supplies its selection.
-  const mine: EngineMessage[] = [];
-  const theirs: EngineMessage[] = [];
   const self = new Set((options?.ownAddresses ?? []).map(senderKey));
+  const entries: { m: EngineMessage; at: number; mine: boolean; domain: boolean }[] = [];
   for (const m of options?.messages ?? reader.list<EngineMessage>("message")) {
     if (
       m.accountId !== seed.accountId ||
@@ -319,24 +318,19 @@ export function senderScreening(
     const inDomain = domain !== "" && domainOf(m.from.address) === domain && !self.has(k);
     if (k !== key && !inDomain) continue;
     if (relay ? m.id !== seed.id : isRelayShare(m.from.address, m.from.name, m.subject, m.snippet)) continue;
-    if (k === key) mine.push(m);
-    if (inDomain) theirs.push(m);
+    entries.push({ m, at: heldSortMs(m) ?? -Infinity, mine: k === key, domain: inDomain });
   }
   // The queue's clock as a number; a date STRING cannot compare instants (a missing date, another
-  // offset). Both sorts order the SAME letters, so one cache per call: a letter is asked once.
-  // `undefined` is not an answer, so a stored zero or -Infinity is still a hit.
-  const instants = new Map<EngineMessage, number>();
-  const heldTimeOf = (m: EngineMessage): number => {
-    const seen = instants.get(m);
-    if (seen !== undefined) return seen;
-    const ms = heldSortMs(m) ?? -Infinity;
-    instants.set(m, ms);
-    return ms;
-  };
-  const byDateDesc = (a: EngineMessage, b: EngineMessage) =>
-    heldTimeOf(a) === heldTimeOf(b) ? 0 : heldTimeOf(a) > heldTimeOf(b) ? -1 : 1;
-  mine.sort(byDateDesc);
-  theirs.sort(byDateDesc);
+  // offset). One sort for BOTH scopes: the sender scope's mail is part of the domain scope's, so
+  // ordering the merged entries once does the work once. Equal instants (two missing dates included)
+  // stay in input order.
+  entries.sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1));
+  const mine: EngineMessage[] = [];
+  const theirs: EngineMessage[] = [];
+  for (const e of entries) {
+    if (e.mine) mine.push(e.m);
+    if (e.domain) theirs.push(e.m);
+  }
 
   const all = over ?? rulesList(reader);
   const rules = relay ? [] : all.filter((r) => r.enabled && ruleMatchesSender(r, subjectAddress));

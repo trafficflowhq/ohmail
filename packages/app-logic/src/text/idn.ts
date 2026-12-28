@@ -198,11 +198,29 @@ export function hasVisibleName(name: string): boolean {
  * readable form. The shape `senderName`/`foldRecipient` and half the Screener's rows repeat by
  * hand; centralised so the decode cannot be forgotten at the next one.
  */
+/** Two spellings of the same person: same local part, domains that read the same aloud. */
+function sameAddressee(name: string, address: string): boolean {
+  const a = name.trim();
+  const b = address.trim();
+  if (a === b) return true;
+  const atA = a.lastIndexOf("@");
+  const atB = b.lastIndexOf("@");
+  if (atA < 0 || atB < 0) return false;
+  const localA = a.slice(0, atA);
+  const localB = b.slice(0, atB);
+  if (localA === "" || localA !== localB) return false;
+  const domainA = a.slice(atA + 1);
+  const domainB = b.slice(atB + 1);
+  if (domainA === "" || domainB === "") return false;
+  const readable = (domain: string) => displayDomain(domain.toLowerCase()).normalize("NFC").toLowerCase();
+  return readable(domainA) === readable(domainB);
+}
+
 export function displayAddressee(name: string | null | undefined, address: string): string {
   // A name that only repeats the address gives way to the readable form, the same comparison
-  // correspondentName makes: a mailer that copies the address into the name field would otherwise
-  // print the encoded domain beside the decoded one.
-  return name && hasVisibleName(name) && name.trim() !== address.trim() ? name : displayAddress(address);
+  // correspondentName makes: a mailer that copies the address into the name field — in either
+  // spelling of the domain — would otherwise print the encoded domain beside the decoded one.
+  return name && hasVisibleName(name) && !sameAddressee(name, address) ? name : displayAddress(address);
 }
 
 /**
