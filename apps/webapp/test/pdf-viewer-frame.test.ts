@@ -81,7 +81,7 @@ function frame(over: { refuseWorker?: boolean; holdDocument?: boolean; failOnDes
 
   return {
     load: () => port.onmessage!({ data: new ArrayBuffer(1) }),
-    close: () => listeners.get("pagehide")!(undefined),
+    close: () => listeners.get("pagehide")!({ persisted: false }),
     create, getDocument, destroyTask, getPage, cancel, render, events, replies, workers, urls, revoked,
     workerLease, workerSrc, sandbox, window,
   };
