@@ -9,6 +9,7 @@ import {
   type LocalSearchResult,
   type SearchHit,
   type ServerSearchSort,
+  type StoreSearchMeta,
   type StoreSearchWalker,
 } from "@ohmail/client-engine";
 import { matchesFacet, matchesFolder, type Pressed } from "./facets.js";
@@ -141,6 +142,25 @@ function countSlots(
   return { removed, confirmed, openShown, hasOwed, ranks };
 }
 
+/**
+ * The reading the verdict takes: the store's summary raised to the matches the walk still shows. A read letter
+ * already out of an exact summary must not undo the hits the walk shows, so the summary stays exact only when the
+ * raised floor adds nothing to it or the finished walk saw every row.
+ */
+function correctedMeta(
+  ready: StoreSearchMeta,
+  tagged: boolean,
+  found: number,
+  floor: number,
+  exact: boolean,
+  settled: boolean,
+): StoreSearchMeta {
+  if (tagged) return { ...ready, total: found, about: null, totalExact: ready.totalExact && settled };
+  const stale = ready.about !== null && ready.about < floor;
+  if (floor === ready.total && exact === ready.totalExact && !stale) return ready;
+  return { ...ready, total: floor, totalExact: exact, ...(stale ? { about: null } : {}) };
+}
+
 /** Keep the store's slot positions and apply the latest scope to rows the reader may have changed. */
 export function useResultSlots(
   { engine, holds, openId, openResult }: Pick<SearchListInput, "engine" | "holds" | "openId" | "openResult">,
@@ -212,14 +232,12 @@ export function useResultSlots(
   const visibleCount = (tag ? confirmed : walked - removed) + offset;
   const found = ready !== null && pressed.length === 0 ? Math.max(count, visibleCount) : visibleCount;
   const awaitingTagRows = tag !== undefined && hasOwed;
-  const floor = ready !== null && !tag && !ready.totalExact ? Math.max(count, confirmed + offset) : count;
-  const staleAbout = ready !== null && ready.about !== null && ready.about < floor;
+  const floor = ready !== null && !tag ? Math.max(count, confirmed + offset) : count;
+  const exact = ready?.totalExact === true && (floor === count || (finished && !hasOwed));
   const verdictReady =
-    ready && tag
-      ? { ...ready, total: found, about: null, totalExact: ready.totalExact && walker.atEnd() && !hasOwed }
-      : ready && (floor !== ready.total || staleAbout)
-        ? { ...ready, total: floor, ...(staleAbout ? { about: null } : {}) }
-        : ready;
+    ready === null
+      ? null
+      : correctedMeta(ready, tag !== undefined, found, floor, exact, finished && !hasOwed);
   const emptyTagPage = tag !== undefined && ready !== null && found === 0 && !walker.atEnd();
   const verdict = verdictModel(
     {

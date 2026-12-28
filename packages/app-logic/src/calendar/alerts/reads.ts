@@ -45,16 +45,19 @@ export function calendarReadsOf(source: CalendarReadsSource): CalendarReads {
       const calendars = source.calendars().filter((calendar) => calendar.shown && calendar.access !== "busy");
       const detailed = new Map(calendars.map((calendar) => [calendar.id, calendar] as const));
       const events = source.events();
-      const masters = new Map(
-        events
-          .filter(({ record }) => !record.recurrenceId)
-          .map(({ record }) => [seriesOf(record), record] as const),
-      );
+      // The master index is worth building only when a hide check can use it: a changed day carrying Hide.
+      const masters = events.some(({ record }) => record.recurrenceId && record.hideAttendee)
+        ? new Map(
+            events
+              .filter(({ record }) => !record.recurrenceId)
+              .map(({ record }) => [seriesOf(record), record] as const),
+          )
+        : null;
       const input = {
         events: events.filter(({ record }) => {
           const calendar = detailed.get(record.calendarId);
           // An invitation the calendar hides on purpose stays out of notices too, a changed day of a hidden series as well.
-          const series = record.recurrenceId ? masters.get(seriesOf(record)) : null;
+          const series = record.recurrenceId ? masters?.get(seriesOf(record)) : null;
           return (
             calendar !== undefined &&
             !explicitlyHidden(record, series, record.recurrenceId || null, calendar.access)

@@ -123,13 +123,13 @@ function toldOf(members: readonly Listed[], count: number): string | null {
 type Left = { readonly id: string; readonly reason: LeftReason };
 
 /** One listed member as what a page holds of it. */
-function take(member: Listed, found: FoundMembers, items: ChangeItem[], left: Left[], zones: ZoneSource): Refused | null {
+function take(member: Listed, found: FoundMembers, items: ChangeItem[], left: Left[], zones: ZoneSource): Refused | null | undefined {
   if (member.kind === "removed") items.push({ kind: "gone", id: member.id });
   else if (member.kind !== "changed") left.push({ id: member.id, reason: "unreadable" });
   else {
     const fetched = found(member);
-    // An incomplete response is replayed from the same cursor after backoff.
-    if (fetched === undefined) return refuse("unavailable");
+    // A member the answer does not hold is left for the whole batch to be replayed.
+    if (fetched === undefined) return undefined;
     if (fetched === "gone") items.push({ kind: "gone", id: member.id });
     else if ("ok" in fetched) {
       if (fetched.reason !== "unreadable") return fetched;
@@ -393,10 +393,14 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
             continue;
           }
         }
+        let absent = false;
         for (const member of batch) {
-          const refused = take(member, found, items, left, deps.zones);
-          if (refused !== null) return refused;
+          const taken = take(member, found, items, left, deps.zones);
+          if (taken === undefined) absent = true;
+          else if (taken !== null) return taken;
         }
+        // An incomplete response is replayed from the same cursor after backoff; a partial page never advances it.
+        if (absent) return refuse("unavailable");
         done += batch.length;
         // What fitted may fit twice over: the heavy object is behind.
         size *= 2;

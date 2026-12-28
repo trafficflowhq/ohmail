@@ -23,6 +23,20 @@ export const answersIdOf = (stored: unknown): string | null => normalizeMessageI
 export interface HeaderFacts { from: unknown; replyTo: unknown; answers: unknown }
 type PeopleFacts = Pick<MessageDTO, "replyTo" | "replyToUnclear" | "authors" | "answersId">;
 
+/** Parses one header's lines, sharing a per-page map: the whole unchanged single line is the key, every answer is a fresh clone. */
+function readOnce(lines: string[], cache?: Map<string, EmailAddress[]>): EmailAddress[] {
+  if (lines.length === 0) return [];
+  if (lines.length > 1 || cache === undefined) return peopleOfHeader(lines);
+  const line = lines[0]!;
+  const hit = cache.get(line);
+  if (hit === undefined) {
+    const parsed = peopleOfHeader(lines);
+    cache.set(line, parsed);
+    return parsed.map((p) => ({ ...p }));
+  }
+  return hit.map((p) => ({ ...p }));
+}
+
 /**
  * WHOM TO ANSWER AND WHO WROTE, off the stored headers, so letters stored long ago have it too. `replyTo` is empty where
  * the author named nobody else, and ABSENT where the block is not here to say (a letter gone from its server, a
@@ -33,24 +47,12 @@ type PeopleFacts = Pick<MessageDTO, "replyTo" | "replyToUnclear" | "authors" | "
  * the whole unchanged single line. Every answer is cloned, so every letter gets its own objects.
  */
 export function headerFacts(facts: HeaderFacts, cache?: Map<string, EmailAddress[]>): PeopleFacts {
-  const readOnce = (lines: string[]): EmailAddress[] => {
-    if (lines.length === 0) return [];
-    if (lines.length > 1 || cache === undefined) return peopleOfHeader(lines);
-    const line = lines[0]!;
-    const hit = cache.get(line);
-    if (hit === undefined) {
-      const parsed = peopleOfHeader(lines);
-      cache.set(line, parsed);
-      return parsed.map((p) => ({ ...p }));
-    }
-    return hit.map((p) => ({ ...p }));
-  };
   const lines = linesOf(facts.from);
   if (lines.length === 0) return {};
-  const from = readOnce(lines);
+  const from = readOnce(lines, cache);
   const answersId = answersIdOf(facts.answers);
   const replyLines = linesOf(facts.replyTo);
-  const replyTo = readOnce(replyLines);
+  const replyTo = readOnce(replyLines, cache);
   const unclear = replyTo.length === 0 && replyLines.some((line) => line.includes("@"));
   return {
     replyTo, ...(unclear ? { replyToUnclear: true as const } : {}), ...(from.length > 1 ? { authors: from } : {}), ...(answersId ? { answersId } : {}),
@@ -58,10 +60,10 @@ export function headerFacts(facts: HeaderFacts, cache?: Map<string, EmailAddress
 }
 
 /** A stored recipient list with its groups opened: ingest keeps a group as one entry without an address. */
-export function openGroups(people: EmailAddress[], stored: unknown): EmailAddress[] {
+export function openGroups(people: EmailAddress[], stored: unknown, cache?: Map<string, EmailAddress[]>): EmailAddress[] {
   if (people.every((p) => p.address !== "")) return people;
-  const members = headerPeople(stored);
-  return members === null || members.length === 0 ? people : members;
+  const members = readOnce(linesOf(stored), cache);
+  return members.length === 0 ? people : members;
 }
 
 /** The facts as a paired desktop keeps them, beside the folder its row stands in. */

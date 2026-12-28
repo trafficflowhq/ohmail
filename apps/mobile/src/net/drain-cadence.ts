@@ -134,6 +134,11 @@ export function keepDraining(opts: KeepDraining): () => void {
      retryAfter is the earliest the next early pull may run — a wobbling network gets no free rounds. */
   let returning = false;
   let retryAfter = 0;
+  function drainNow(): void {
+    if (running) { again = true; return; }
+    disarm();
+    tick();
+  }
   function listen(): void {
     if (!open || stopped || stream || clock() < retryAt || !foreground(opts.lifecycle.now())
       || opts.network?.now() === "offline") return;
@@ -142,9 +147,7 @@ export function keepDraining(opts: KeepDraining): () => void {
     stream = wait;
     const drain = () => {
       if (stream !== wait) return;
-      if (running) { again = true; return; }
-      disarm();
-      tick();
+      drainNow();
     };
     wait.addEventListener("open", drain);
     wait.addEventListener("sync", drain);
@@ -211,11 +214,10 @@ export function keepDraining(opts: KeepDraining): () => void {
 
   const unsubscribe = opts.lifecycle.subscribe((status) => {
     if (status !== "active") { disconnect(); disarm(); return; }
-    // Back in front: drain now. A round still in the air arms the next one when it settles.
+    // Back in front: drain now; a round in the air takes this wake as one queued follow-up.
     idle = 0;
     woke = true;
-    disarm();
-    tick();
+    drainNow();
   });
   /* THE RETURN OF THE NETWORK DRAINS AT ONCE: it used to wait out a failure
      backoff of up to a minute, so "As of …" stood for 30-50 s after the phone was back. */
