@@ -3173,7 +3173,7 @@ export class SearchService {
       if (last === null) return { items: page, next: null };
       const [w] = await d.exec(db, last);
       return { items: page, next: w === undefined ? null : { d: millisOf(w[1]), i: String(w[0]) } };
-    }, false, this.bounds(d) ? SEARCH_PAGE_TIMEOUT_MS : undefined);
+    }, false, this.bounds(d) ? SEARCH_PAGE_TIMEOUT_MS : undefined, "filters");
     const nextCursor = next === null ? null
       : encodeCursor({ k: "o", t: "exact", o: "date_desc", x: null, d: next.d, i: next.i, ...(grouped ? { g: 1 as const } : {}) });
     return {
@@ -3196,7 +3196,7 @@ export class SearchService {
     const { read, importing } = await this.session(ctx, d, async (db) => ({
       read: await this.facets(ctx, db, d, sql`select id from (${r.rows}) x`, { named, extras: [sql`${d.castInt(sql`(select v from fb)`)} as x0`] },
         opts.group === "conversation"),
-    }), true, this.bounds(d) ? SEARCH_PAGE_TIMEOUT_MS : undefined);
+    }), true, this.bounds(d) ? SEARCH_PAGE_TIMEOUT_MS : undefined, "filters");
     const exact = read.total <= SUMMARY_EXACT_CAP && read.extras[0] === 0;
     return {
       total: read.total, facets: read.facets, tier: "exact", exact,
@@ -3321,6 +3321,7 @@ export class SearchService {
    */
   private async session<T extends object>(
     ctx: ServiceContext, d: Dialect, fn: (db: unknown, store: StoreFacts) => Promise<T>, followUp = false, limitMs?: number,
+    kind: "words" | "filters" = "words",
   ): Promise<T & Coverage> {
     const covered = (out: T, open: boolean): T & Coverage => (open ? { ...out, importing: true as const } : out);
     /* A SUPERSEDED SEARCH STOPS BEFORE ITS FIRST STATEMENT. A queued transaction is reached by
@@ -3342,7 +3343,9 @@ export class SearchService {
     });
     if (setup === null) {
       if (gate) { const g = gate(); if (g !== undefined) await g; }
-      const [built, open] = await Promise.all([searchIndexBuilt(ctx.db as never, ctx.accountId), storeStillImporting(ctx)]);
+      // Only words are found by the backfill: a read of filters alone never asks whether the mark stands.
+      const [built, open] = await Promise.all(
+        [kind === "filters" ? false : searchIndexBuilt(ctx.db as never, ctx.accountId), storeStillImporting(ctx)]);
       return covered(await fn(ctx.db, { built, trigram, words, oldColumns, docs: true, ...letters }), open);
     }
     const handle = poolKeyOf(ctx.db);

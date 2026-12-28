@@ -68,8 +68,8 @@ export const filled = (v: unknown): string | undefined => (typeof v === "string"
 
 // Compatibility extension: Graph writes some numeric offsets without the final colon (+0545); only that colon is optional here.
 // One literal ASCII space is also taken between date and clock time, where odd servers write one instead of T.
-// Another: Google writes some times to the minute only; seconds and fraction go optional together, the offset stays required.
-const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,12})?)?([Zz]|[+-]\d{2}:?\d{2})$/;
+// Another: Google writes some times to the minute only; seconds and fraction go optional together, the offset stays required, and the fraction reads a dot or a comma alike.
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:[.,]\d{1,12})?)?([Zz]|[+-]\d{2}:?\d{2})$/;
 /** No RFC 3339 time this parser takes is longer: a date, a clock time, twelve fraction digits, a numeric offset. */
 const RFC3339_MAX_CHARS = 38;
 

@@ -44,6 +44,8 @@ import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect, pgOnly } from "./dialect/index.js";
 
 const INLINE_ROWS = 500;
+// Letters whose headers one statement reads, so that a cold read stays far below the statement limit.
+const SAMPLE_ROWS = 500;
 // Backfill can call the resolver once per message inside one transaction.
 const inlineRemaining = new WeakMap<Tx, number>();
 
@@ -247,7 +249,9 @@ export function threadAnchorResolver({
 }) {
   /** Compatibility for an old anchor with no indexed proof during upgrade.
    * Limit the account in message order before touching bodies. Look up each body
-   * by message id so the planner cannot scan a tenant's headers for a rare hit. */
+   * by message id so the planner cannot scan a tenant's headers for a rare hit.
+   * Read the headers in parts: they mostly come from disk, and one read of
+   * the whole window can outlast the statement limit on a large mailbox. */
   async function readSample(tx: Tx, accountId: string, only: string | null, marks: PassMarks) {
     const d = dialect(tx);
     const reply = d.jsonGet(sql`b.headers`, "in-reply-to");
@@ -255,33 +259,43 @@ export function threadAnchorResolver({
     const needle = JSON.stringify(only).slice(1, -1);
     const contains = (field: typeof reply) =>
       d.name === "pg" ? pgOnly(sql`strpos(${field}::text, ${needle}) > 0`) : sql`instr(${field}, ${needle}) > 0`;
-    const lookup =
-      d.name === "pg"
-        ? pgOnly(sql`cross join lateral (select headers from message_bodies
-          where message_id = recent.id and account_id = ${threadAccount(tx, accountId)} limit 1) b`)
-        : sql`cross join message_bodies b on b.message_id = recent.id and b.account_id = ${accountId}`;
-    const rows = await d.exec(
+    const recent = await d.exec(
       tx,
       sql`
-      select recent.thread_id, recent.from_address, recent.message_id_header, ${reply} as reply, ${refs} as refs
+      select recent.id, recent.thread_id, recent.from_address, recent.message_id_header
       from (
         select id, mailbox_id, thread_id, from_address, message_id_header, date, created_at, updated_at
         from messages where account_id = ${threadAccount(tx, accountId)} and deleted_at is null
         order by date desc nulls last, id desc limit 2000
       ) recent
       join mailboxes mb on mb.id = recent.mailbox_id and mb.account_id = ${accountId} and mb.erased_at is null
-      ${lookup}
       where recent.thread_id is not null
-        ${citationSampleFilter(tx, marks)}
-        ${only ? sql`and (${contains(reply)} or ${contains(refs)})` : sql``}`,
+        ${citationSampleFilter(tx, marks)}`,
     );
+    const letters = new Map(recent.map(([id, ...letter]) => [String(id), letter]));
     const citations = new Map<string, { thread: string; from: string }[]>();
-    for (const [thread, from, own, replyIds, references] of rows) {
-      const citation = { thread: String(thread), from: String(from) };
-      for (const id of candidatesOf(own as string | null, replyIds, references)) {
-        const list = citations.get(id) ?? [];
-        list.push(citation);
-        citations.set(id, list);
+    for (let i = 0; i < recent.length; i += SAMPLE_ROWS) {
+      const ids = JSON.stringify(recent.slice(i, i + SAMPLE_ROWS).map(([id]) => id));
+      const page =
+        d.name === "pg"
+          ? pgOnly(sql`(select value::uuid as value from jsonb_array_elements_text(${ids}::jsonb) offset 0) page
+            cross join lateral (select headers from message_bodies
+              where message_id = page.value and account_id = ${threadAccount(tx, accountId)} limit 1) b`)
+          : sql`json_each(${ids}) page
+            cross join message_bodies b on b.message_id = page.value and b.account_id = ${accountId}`;
+      const rows = await d.exec(
+        tx,
+        sql`select page.value, ${reply} as reply, ${refs} as refs from ${page}
+          ${only ? sql`where ${contains(reply)} or ${contains(refs)}` : sql``}`,
+      );
+      for (const [letter, replyIds, references] of rows) {
+        const [thread, from, own] = letters.get(String(letter))!;
+        const citation = { thread: String(thread), from: String(from) };
+        for (const id of candidatesOf(own as string | null, replyIds, references)) {
+          const list = citations.get(id) ?? [];
+          list.push(citation);
+          citations.set(id, list);
+        }
       }
     }
     return citations;

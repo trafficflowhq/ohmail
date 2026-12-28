@@ -172,7 +172,7 @@ export function SeedReview({
       }
       acts={
         <div className="mbx-run-acts">
-          <Button kind="ink" size="l" disabled={busy || ticked === 0} onPress={review.confirm}>
+          <Button kind="ink" size="l" disabled={ticked === 0} busy={busy} onPress={review.confirm}>
             {busy ? say("seed.confirming") : say("seed.confirm", { count: ticked })}
           </Button>
           <Button kind="quiet" disabled={busy} onPress={offer.later}>

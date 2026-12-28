@@ -11,7 +11,7 @@
  */
 import type { HostAddress, LayerStack } from "../device.js";
 import type { EntryPosition, historyPosition } from "./history-position.js";
-import { markEntry, pageMarks } from "./page-marks.js";
+import { markEntry, pageMarks, tryHistoryMark } from "./page-marks.js";
 
 /** Whose turn the window's popstate is: the last list kept there answers it. An earlier list keeps its
  * listener but hears nothing; the entries it left behind are passed over by whoever answers now. */
@@ -148,11 +148,14 @@ export function layerHistory(
   function under(from: typeof last, at: EntryPosition | null) {
     const { depth, address, state } = entryOf(window);
     if (address !== from.address) {
-      // The page was given another address while it stood on a layer's entry.
+      // The page was given another address while it stood on a layer's entry. A browser may refuse the write;
+      // the entry keeps its address and the menu still closes.
       const { pathname, search } = window.location;
       const words = { ...from.state, ohmailPosition: state?.ohmailPosition, ohmailLayer: depth };
-      history.replaceState(words, "", from.address || pathname + search);
-      if (at) position.returned(at);
+      tryHistoryMark(() => {
+        history.replaceState(words, "", from.address || pathname + search);
+        if (at) position.returned(at);
+      });
     }
     const open = stack === null ? 0 : stack.open();
     if (stack !== null && open > 0) stack.close(Math.min(depth, open - 1));

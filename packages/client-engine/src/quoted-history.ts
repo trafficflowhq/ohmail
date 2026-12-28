@@ -820,7 +820,7 @@ function firstHopEnd(L: Line[], f: Facts, from: number, to: number): number {
 function leadOf(L: Line[], s: number): string {
   let lead = "";
   for (let i = 0; i < s; i++) if (!L[i]!.blank) lead += `${L[i]!.text} `;
-  return lead.normalize("NFD").replace(/\p{M}/gu, "");
+  return lead.normalize("NFD").replace(/\p{M}/gu, "").replace(/[\u2010\u2011]/g, "-");
 }
 
 /**

@@ -58,8 +58,6 @@ export function useMarks(
    */
   const markConversationRead = useCallback(
     (m: EngineMessage) => {
-      const floor = new Set(readSetForRef.current(m.id));
-      const set = readSetRef.current.filter((id) => floor.has(id));
       // A resurfaced open message keeps its own key: ⇧I is its deliberate read, the pin's way out,
       // over every pin of its row as the row's Done.
       const pins = isResurfaced(m)
@@ -69,7 +67,17 @@ export function useMarks(
         bulk.run("done", pins);
         return;
       }
-      if (isResurfaced(m) || set.length === 0 || (set.length === 1 && set[0] === m.id)) {
+      const drawn = readSetRef.current;
+      if (isResurfaced(m) || drawn.length === 0) {
+        markRead(m);
+        return;
+      }
+      // Members the mirror no longer offers as unread drop out; if none survive, the press writes
+      // nothing at all — never the drawn set's leftovers.
+      const floor = new Set(readSetForRef.current(m.id));
+      const set = drawn.filter((id) => floor.has(id));
+      if (set.length === 0) return;
+      if (set.length === 1 && set[0] === m.id) {
         markRead(m);
         return;
       }

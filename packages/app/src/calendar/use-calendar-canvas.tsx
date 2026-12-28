@@ -10,18 +10,19 @@ import {
   type PlainDate,
   type RangeActs,
   type RangeInput,
+  type ViewEvent,
 } from "@ohmail/app-logic/calendar";
 import { newEventsCalendarOf } from "@ohmail/app-logic/calendar/setup";
 import { EventChip } from "@ohmail/ui/calendar";
 import { useFrame } from "../frame/commands.js";
-import type { CalendarPlaceId, FrameCommands, Route } from "../frame/contract.js";
+import type { CalendarPlaceId, FrameCommands, LayoutPlan, Route } from "../frame/contract.js";
 import type { CalendarSurfaceProps } from "./CalendarBody.js";
 import { slotOnDay, useSlotDraft } from "./use-slot-draft.js";
 import { shifted } from "./where.js";
-import { weekLayout } from "../week/index.js";
+import { weekLayout, weekSpan } from "../week/index.js";
 import { calendarSearchWords, invitationWords } from "./use-agenda-panel.js";
 import { DRAFT_EVENT, draftCalendars } from "./event-draft.js";
-import type { CalendarViewProps } from "./view.js";
+import type { CalendarViewProps, CalendarViewSettings } from "./view.js";
 import type { DraftPreview } from "./NewEvent.js";
 import { useLocale } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -91,7 +92,7 @@ export function useCalendarCanvas(
     event: (e) => open(e === null ? null : e.ref),
     pick: (day) => go({ place, sub: day }),
     view: (view, day) => go({ place: view, sub: day }),
-    reveal: (e) => go({ place: "week", sub: e.ref.day, open: e.id }),
+    reveal: (e) => go(revealMove(e, plan, agendaPanel.visible, settings)),
   };
   const onDrag = calendarDragHandler(
     actions,
@@ -156,6 +157,21 @@ export function useCalendarCanvas(
 /** On a dated search, closing must keep the query; elsewhere the invitation word rides along as before. */
 function closedWords(route: Route, place: CalendarPlaceId): Route["words"] {
   return place === "calsearch" ? calendarSearchWords(route.words.q ?? "", false) : invitationWords(route);
+}
+
+/** A hit the shown week would not draw — a hidden weekend on a wide week — reveals its own day instead. */
+function revealMove(
+  e: ViewEvent,
+  plan: LayoutPlan,
+  panel: boolean,
+  settings: CalendarViewSettings,
+): Partial<Route> & { place: CalendarPlaceId } {
+  const day = dayOfIso(e.ref.day);
+  const hidden =
+    day !== null &&
+    !weekLayout(plan, panel).one &&
+    !weekSpan(day, settings).some((d) => isoOfDay(d) === e.ref.day);
+  return { place: hidden ? "day" : "week", sub: e.ref.day, open: e.id };
 }
 
 function heldEdge({ port, found, sources }: CalendarSurfaceProps): HeldEdge {

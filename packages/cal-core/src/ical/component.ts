@@ -121,8 +121,10 @@ export function parseComponents(text: string, limits: Limits): ParsedComponents 
   if (typeof text !== "string" || text.length === 0) return { ok: false, reason: "not_a_calendar" };
   if (text.length > limits.maxTextChars) return { ok: false, reason: "too_large" };
   // Counted on the text itself: what is refused here is never held as lines or as objects.
-  if (countLines(text, limits.maxLines) > limits.maxLines) return { ok: false, reason: "too_many_lines" };
-  if (countParts(text, limits.maxParams, limits.maxParts) > limits.maxParts) return { ok: false, reason: "too_many_parts" };
+  // A complete parts count includes every logical line, so a count within the parts ceiling that stayed under the line ceiling proves both. An over-budget count can stop early, so the line count runs whenever either ceiling looks broken.
+  const parts = countParts(text, limits.maxParams, limits.maxParts);
+  if ((parts > limits.maxLines || parts > limits.maxParts) && countLines(text, limits.maxLines) > limits.maxLines) return { ok: false, reason: "too_many_lines" };
+  if (parts > limits.maxParts) return { ok: false, reason: "too_many_parts" };
   const done: Component[] = [];
   const dropped: DroppedComponent[] = [];
   const stack: Open[] = [];

@@ -1,12 +1,12 @@
 /**
- * THE LENGTH A MEETING LASTS WHEN THE CLOCKS GO BACK INSIDE IT: on that night the wall clock shows the end
- * at or before the start, so subtracting the readings would lie. The grid's wallSpanOf knows the true
- * length (its fold); this hands it back as words for the row's label, in parentheses after the drawn time.
+ * THE TRUE LENGTH OF A MEETING THAT A CLOCK CHANGE MAKES AMBIGUOUS: the wall readings alone can show the
+ * end at or before the start, or shift across the change; the length says which. It goes in parentheses
+ * after the drawn time.
  */
-import { wallSpanOf, type AgendaRowData, type RangeInput, type ViewEvent } from "@ohmail/app-logic/calendar";
-import { elapsedWords } from "../calendar/event-words.js";
+import type { AgendaRowData, RangeInput, ViewEvent } from "@ohmail/app-logic/calendar";
+import { offsetDuration } from "../calendar/event-words.js";
 
-/** The row's time words with the meeting's length in parentheses, and whether the clock folded inside it. */
+/** The row's time words with the meeting's length in parentheses, and whether a length was added. */
 export function foldedWords(
   words: string,
   row: AgendaRowData<ViewEvent>,
@@ -15,12 +15,9 @@ export function foldedWords(
   locale: string,
 ): readonly [string, boolean] {
   const { startMinute, endMinute } = row;
-  const crossed =
-    row.first &&
-    day === row.lastDay &&
-    startMinute !== null &&
-    endMinute !== null &&
-    endMinute <= startMinute;
-  const fold = crossed ? wallSpanOf(row.item, input.zone, input.zones, "second")?.fold : undefined;
-  return fold ? [`${words} (${elapsedWords(fold.minutes, locale)})`, true] : [words, false];
+  const suffix =
+    row.first && day === row.lastDay && startMinute !== null && endMinute !== null
+      ? offsetDuration(row.item, input.zone, input.zones, locale)
+      : "";
+  return [`${words}${suffix}`, suffix !== ""];
 }

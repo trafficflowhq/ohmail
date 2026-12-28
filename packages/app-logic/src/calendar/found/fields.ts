@@ -45,7 +45,14 @@ export function fieldsOf(
   s: Pick<CalendarSuggestionRecord, "proposed">,
   zones: ZoneSource,
 ): CalendarEventFields | null {
-  const times = timesOf(s, zones);
+  return fieldsFromTimes(s, timesOf(s, zones));
+}
+
+/** The same fields from times already read: no second reading of the proposal. */
+export function fieldsFromTimes(
+  s: Pick<CalendarSuggestionRecord, "proposed">,
+  times: ReturnType<typeof timesOf>,
+): CalendarEventFields | null {
   if (times === null) return null;
   return {
     title: s.proposed.title,

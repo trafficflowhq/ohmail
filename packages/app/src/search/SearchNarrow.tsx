@@ -40,6 +40,13 @@ const DATE_WORDS: Readonly<Record<DateWindow, string>> = {
 /** At most this many people stand in a From or To menu. */
 const MENU_PEOPLE = 40;
 
+/** Lowercased address for comparing: the domain half in NFC, the prefix before the last @ left alone. */
+function addressKey(spelling: string): string {
+  const at = spelling.lastIndexOf("@");
+  if (at < 0) return spelling.normalize("NFC");
+  return spelling.slice(0, at + 1) + spelling.slice(at + 1).normalize("NFC");
+}
+
 /** Who: From and To, each opening the people to pick from; once a person is set, their side as a switch. */
 export function SearchPersonRow({ model, beside }: { model: SearchListModel; beside: SearchBeside }) {
   const t = useText("search");
@@ -193,9 +200,11 @@ function PeopleMenu({
   const address = query.trim().toLowerCase();
   const full = ADDRESS_QUERY.test(address);
   // One listed match for a full address: the stored one, by raw address or by its readable spelling.
+  // The readable spelling is compared with its domain in NFC, so a paste typed with combining
+  // marks (u + U+0308) still meets the precomposed letter the decoded domain carries.
   const match = full
     ? (listed.find((p) => p.address === address) ??
-      listed.find((p) => displayAddress(p.address).toLowerCase() === address))
+      listed.find((p) => addressKey(displayAddress(p.address).toLowerCase()) === addressKey(address)))
     : undefined;
   const exact = full ? (match ?? { name: "", address }) : null;
   const empty = !listed.length && !exact;

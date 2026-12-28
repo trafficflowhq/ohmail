@@ -19,8 +19,12 @@ const PAIRED_FRAGMENT_CLOSES = new Map<string, RegExp>(
 );
 
 // Padding a bulletin hides its words behind: whitespace plus invisible filler tokens at the start only.
+// Direction marks (LRM, RLM, ALM) may sit before markup too; before ordinary words they stay as written.
 function previewStart(raw: string): string {
-  return raw.replace(/^[\s\u034f\u200b\u200c\u00ad\u2060]+/u, "");
+  const plain = raw.replace(/^[\s\u034f\u200b\u200c\u00ad\u2060]+/u, "");
+  const candidate = plain.replace(/^[\s\u034f\u200b\u200c\u00ad\u2060\u200e\u200f\u061c]+/u, "");
+  if (candidate === plain) return plain;
+  return candidate && !htmlPreviewFrom(candidate) ? plain : candidate;
 }
 
 function htmlPreviewFrom(text: string): boolean {

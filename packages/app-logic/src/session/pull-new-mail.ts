@@ -35,6 +35,19 @@ export interface PullBinding {
   arrived?: number;
 }
 
+/** A fresh local scan answers a check begun after the outage: the old stamp is stale, the answer silent about it. */
+function answersRecovery<Row extends MailboxFacts>(row: Row, answer: MailboxFacts, since: number): boolean {
+  return (
+    typeof row.unreachableSince === "string" &&
+    Date.parse(row.unreachableSince) < since &&
+    answer.status === "connected" &&
+    pullChecked(answer, since) &&
+    !("hostedLastSyncAt" in row) &&
+    !("hostedLastSyncAt" in answer) &&
+    !("unreachableSince" in answer)
+  );
+}
+
 /** The mailboxes as the last pull found them, each until its own row has read that check. */
 export function withPullAnswers<Row extends MailboxFacts>(
   rows: readonly Row[],
@@ -43,7 +56,9 @@ export function withPullAnswers<Row extends MailboxFacts>(
   return rows.map((row) => {
     const check = checks?.get(row.id);
     if (!check?.answer || row.status === "disabled" || pullChecked(row, check.since)) return row;
-    return { ...row, ...check.answer };
+    const merged: Row = { ...row, ...check.answer };
+    if (answersRecovery(row, check.answer, check.since)) delete merged.unreachableSince;
+    return merged;
   });
 }
 

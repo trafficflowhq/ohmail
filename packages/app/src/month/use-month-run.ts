@@ -128,7 +128,7 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
   return {
     first: weekAt(start),
     last: addDays(weekAt(stop - 1), DAYS - 1),
-    month: room.height === 0 ? monthOfDay(anchor) : monthInView(first, top, end),
+    month: room.height === 0 || top === initial ? monthOfDay(anchor) : monthInView(first, top, end),
     visibleFirst: weekAt(Math.floor(top)),
     visibleLast: addDays(weekAt(Math.ceil(end) - 1), DAYS - 1),
     start,

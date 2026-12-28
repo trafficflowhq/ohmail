@@ -387,10 +387,12 @@ export function matchAddresses(
   // side, so names compare on the query and the name without them; addresses keep the raw query.
   const nameQuery = withoutNameBreaks(q).trim();
   if (nameQuery === "") return [];
-  // Phrase mode folds both operands the same way: lowercase, final sigma as
-  // plain sigma (the last capital Σ becomes ς), one space per whitespace run,
-  // and a leading space so the prefix may start at any word.
-  const fold = (value: string) => ` ${value.toLowerCase().replace(/ς/g, "σ").replace(/\s+/g, " ")}`;
+  // One fold for both operands, shared by every word-prefix match in both
+  // modes: lowercase, final sigma as plain sigma (the last capital Σ becomes ς),
+  // ß as the ss a keyboard may spell it, one space per whitespace run, and a
+  // leading space so the prefix may start at any word.
+  const fold = (value: string) =>
+    ` ${value.toLowerCase().replace(/ς/g, "σ").replace(/ß/g, "ss").replace(/\s+/g, " ")}`;
   const prefix = fold(nameQuery);
   const prefixNfc = prefix.normalize("NFC");
   // A query with a space reads as a phrase only: no single name word can

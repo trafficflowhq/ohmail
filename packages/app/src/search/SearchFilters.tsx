@@ -31,13 +31,15 @@ export function SearchFilters({
   const from = group("from");
   const folder = group("folder");
   const files = group("refine")?.items[0];
-  // The whole row keeps its place: a refresh that takes the tags away leaves the keys on the body, and the field takes them back.
-  const refine = useRef<HTMLDivElement>(null);
-  const refineFocus = useReplacementFocus(refine, (host) =>
-    tags || getComputedStyle(host).getPropertyValue("--oh-touch").trim() === "1"
+  // Both rows keep their place: a refresh that empties a list or turns a button off leaves the keys on the body, and the field takes them back.
+  const boxReturn = (host: HTMLElement) =>
+    getComputedStyle(host).getPropertyValue("--oh-touch").trim() === "1"
       ? undefined
-      : (model.boxRef.current ?? undefined),
-  );
+      : (model.boxRef.current ?? undefined);
+  const refine = useRef<HTMLDivElement>(null);
+  const refineFocus = useReplacementFocus(refine, boxReturn, undefined, true);
+  const person = useRef<HTMLDivElement>(null);
+  const personFocus = useReplacementFocus(person, boxReturn, undefined, true);
   const fromPicker = (
     <FacetMenu
       word={t("facetFrom")}
@@ -52,7 +54,14 @@ export function SearchFilters({
   return (
     <>
       {more === null ? (
-        <div className="sr-filters" data-filter-row="" role="group" aria-label={t("person")}>
+        <div
+          ref={person}
+          {...personFocus}
+          className="sr-filters"
+          data-filter-row=""
+          role="group"
+          aria-label={t("person")}
+        >
           {fromPicker}
           <Button kind="two" size="s" mark="down" disabled>
             {t("to")}

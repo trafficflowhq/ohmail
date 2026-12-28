@@ -17,6 +17,7 @@ import {
 } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { prepareSearchWindow, SearchSeat } from "./_search-mount";
+import { drawnText } from "./_drawn-text.js";
 import { KeymapProvider } from "../../../test/support/keymap-provider";
 import { searchSortKey } from "@ohmail/app-logic/storage/persisted-ui";
 import type { SearchHit } from "@ohmail/client-engine";
@@ -140,7 +141,7 @@ const control = () => within(host).queryByRole("button", { name: /^Sorted by / }
 const sortMenu = () => within(host).getByRole("menu", { name: messages.search.sortLabel });
 const resultRows = () => within(host).queryAllByRole("listitem");
 const hits = () => resultRows().map((row) => {
-  const subject = row.querySelector(".oh-row-subject")!.textContent!;
+  const subject = drawnText(row.querySelector(".oh-row-subject")!);
   expect(subject).toMatch(/^Heron (one|two|three)$/);
   expect(within(row).getByRole("button", { name: new RegExp(subject) })).toBeTruthy();
   return subject;

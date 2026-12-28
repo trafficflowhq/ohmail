@@ -17,13 +17,13 @@ export function useCalendarSwipe(step?: (direction: -1 | 1) => void, fold?: (fol
     start.current = null;
     return true;
   }, []);
-  const guard = useRef<{ doc: Document; listener: (event: Event) => void } | null>(null);
+  const guard = useRef<(() => void) | null>(null);
   const enabled = Boolean(step);
   useEffect(() => {
     if (!enabled) return;
     // A pinch may straddle the grid and a sibling button, so the whole document watches for it.
     return () => {
-      if (guard.current) guard.current.doc.removeEventListener("pointerdown", guard.current.listener, true);
+      if (guard.current) guard.current();
       guard.current = null;
       start.current = null;
     };
@@ -34,12 +34,22 @@ export function useCalendarSwipe(step?: (direction: -1 | 1) => void, fold?: (fol
     onPointerDown(event: PointerEvent<HTMLElement>) {
       consumed.current = false;
       if (!guard.current && event.target instanceof Element) {
+        const doc = event.target.ownerDocument;
+        const win = doc.defaultView;
         const listener = (native: Event) => {
           // The document hands a plain Event; a real pointerdown always carries the two fields we read.
           cancelSecondTouch(native as Event & { pointerType: string; isPrimary: boolean });
         };
-        guard.current = { doc: event.target.ownerDocument, listener };
-        guard.current.doc.addEventListener("pointerdown", listener, true);
+        // Losing focus mid-gesture means the touch no longer belongs to us: drop the tracked start.
+        const loseFocus = () => {
+          start.current = null;
+        };
+        doc.addEventListener("pointerdown", listener, true);
+        win?.addEventListener("blur", loseFocus);
+        guard.current = () => {
+          doc.removeEventListener("pointerdown", listener, true);
+          win?.removeEventListener("blur", loseFocus);
+        };
       }
       if (cancelSecondTouch(event)) return;
       if (event.pointerType !== "touch" || !event.isPrimary) return;

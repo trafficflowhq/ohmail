@@ -116,10 +116,11 @@ export function menuKeys(
       return;
     }
   }
+  const hostJump = e.ctrlKey || e.metaKey || e.altKey;
   if (e.key === "Escape") {
     claimKey(e);
     closeTopmost();
-  } else if (e.key === "Tab") {
+  } else if (e.key === "Tab" && !hostJump && !e.defaultPrevented) {
     if (dialog) cycleTab(e, el);
     else onClose();
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
@@ -136,7 +137,7 @@ export function menuKeys(
       (e.key === "Home" || e.key === "End" || e.shiftKey);
     // Any Ctrl, Meta or Alt holds the key back as a browser jump: block app
     // shortcuts but move no focus, and claim nothing twice if dialog or onKey did.
-    if (ownsAll || ownsCaret || e.ctrlKey || e.metaKey || e.altKey) {
+    if (ownsAll || ownsCaret || hostJump) {
       if (!dialog && !onKey) e.stopPropagation();
       return;
     }

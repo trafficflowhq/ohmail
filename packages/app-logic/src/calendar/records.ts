@@ -114,7 +114,9 @@ export function seriesOfRecords(
     const overrides = new Map<string, CalEvent>();
     for (const r of list) {
       if (r.recurrenceId === "") continue;
-      const event = calEventOf(r, keyTimeOf(r.recurrenceId, start ?? timeOf(r.start)));
+      const was = keyTimeOf(r.recurrenceId, start ?? timeOf(r.start));
+      // With no master to infer from, read the key without a kind: a morning moment still names its day.
+      const event = calEventOf(r, was ?? (own === null ? keyTimeOf(r.recurrenceId, null) : null));
       // Expand this cancelled day so its card can explain the result of the reply.
       const changed =
         r.status === "cancelled" && visible?.has(r.recurrenceId)

@@ -333,8 +333,12 @@ export async function storageStatsPass(
     const last = triedAt.get(accountId);
     const waiting = last !== undefined && now.getTime() - last.at < STORAGE_STATS_RETRY_MS;
     if (waiting && last.reason === "imported") return { taken: null, mailboxes: 0, more: false };
+    // While waiting only an import transition can run, and it needs a stored false, so a complete or
+    // empty read of the stats leaves the live mailboxes unread.
+    const prior = waiting ? await statsRowsOf(db, accountId) : undefined;
+    if (prior?.every((r) => r.imported)) return { taken: null, mailboxes: 0, more: false };
     const live = await liveMailboxesOf(db, accountId);
-    const rows = await statsRowsOf(db, accountId);
+    const rows = prior ?? await statsRowsOf(db, accountId);
     const due = dueReason(live, rows, now);
     // Until a snapshot after the import, the estimate leans on the server's count: take it now, once.
     if (due === null || (waiting && due !== "imported")) return { taken: null, mailboxes: 0, more: false };

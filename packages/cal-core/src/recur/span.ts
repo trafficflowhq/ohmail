@@ -64,10 +64,10 @@ export function lengthOf(e: CalEvent, zones: ZoneSource): Length {
   const end = e.end;
   if (end !== null) {
     if (start.kind === "date" && (end.kind === "date" || end.kind === "floating")) return { kind: "days", days: Math.max(0, Math.ceil((clockSeconds(end) - clockSeconds(start)) / SECONDS_PER_DAY)) };
-    if (start.kind === "date" || end.kind === "date") return { kind: "none" };
+    if (start.kind === "date" || (end.kind === "date" && start.kind !== "floating")) return { kind: "none" };
     const [a, b] = [momentOf(start, zones), momentOf(end, zones)];
     if (a !== null && b !== null) return { kind: "exact", ms: Math.max(0, b - a) };
-    if (start.kind !== "instant" && end.kind !== "instant") return { kind: "wall", seconds: Math.max(0, wallSeconds(end.wall) - wallSeconds(start.wall)) };
+    if (start.kind !== "instant" && end.kind !== "instant") return { kind: "wall", seconds: Math.max(0, clockSeconds(end) - clockSeconds(start)) };
     return { kind: "none" };
   }
   if (e.duration !== null && !e.duration.negative) return { kind: "nominal", duration: e.duration };

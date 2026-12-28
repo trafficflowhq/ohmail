@@ -1,5 +1,5 @@
 /** The door of `keys`: which keys mean what, the registry that dispatches them, the zones and focus, with no markup. */
-export { SCROLL_KEYS, verticalReadingWheel } from "./scroll-keys.js";
+export { SCROLL_KEYS, plainWheel, verticalReadingWheel } from "./scroll-keys.js";
 export type { BindingGroup, DisabledReason, KeyBinding, ShortcutPlace } from "./binding.js";
 export {
   ariaShortcut,

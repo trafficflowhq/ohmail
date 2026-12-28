@@ -17,7 +17,7 @@ export function cleanTimeQuery(value: string): string {
       (_: string, digit: string, suffix: string) =>
         digit + (suffix === "uhr" ? "" : suffix.replace(/\./g, "")),
     )
-    .replace(/^([0-9]{1,2})\.([0-9]{0,2})([ap]m?)?$/, "$1:$2$3");
+    .replace(/^(\d{1,2})(?:\.(\d{0,2})|:(\d{2}):00)([ap]m?)?$/, "$1:$2$3$4");
 }
 
 export function parseTimeInput(value: string): number | null {

@@ -141,6 +141,7 @@ export function Dialog(props: DialogProps) {
           className="oh-dialog-body"
           role={list ? "list" : undefined}
           tabIndex={list === "read" ? 0 : undefined}
+          aria-labelledby={list === "read" ? name : undefined}
         >
           {children}
         </div>

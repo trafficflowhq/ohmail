@@ -49,12 +49,12 @@ export interface AnswerSwitchProps {
  */
 export function AnswerSwitch({ label, answers, acts, propose, on = "soft", fit, fill }: AnswerSwitchProps) {
   const [track, fits] = useSegFit(fit, answers?.options);
-  /* When Propose a time or an act leaves, the keyboard lands on the pressed answer, else the first one. */
+  /* When Propose a time or an act leaves, the keyboard lands on the pressed answer, else the first enabled button. */
   const root = useRef<HTMLDivElement | null>(null);
   const keep = useReplacementFocus(
     root,
     'button.oh-seg-item[aria-pressed="true"]:not(:disabled)',
-    "button.oh-seg-item:not(:disabled)",
+    "button:not(:disabled)",
   );
   /* The three answers alone are the group themselves; with more beside them the whole row is. */
   const alone = !!answers && !acts?.length && !propose;

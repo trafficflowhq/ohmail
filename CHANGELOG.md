@@ -21,6 +21,60 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.46] — 2026-12-29
+
+### Calendar search opens the day you picked, held keys open once, and problems are said once
+
+A meeting on a hidden weekend opens on its own day, a pasted time with seconds is read, and a held Enter opens the
+date or the view once.
+
+Text files with a Euro sign are readable, the window shortcut works in the letter's own menu, and a folder being
+renamed is called by the name on screen.
+
+### Replies find their conversation in very large mailboxes
+
+In a very large mailbox, ohmail could stop while putting older replies back into their conversation, and start again at the same place. It now reads the letters in smaller parts and finishes.
+
+### Meetings in letters are found and timed right, and a conversation counts the same people everywhere
+
+A meeting below a line you wrote yourself is found, a room link opens when Arabic punctuation or underscores stand
+beside it, and calendar files with unusual offsets or a blank reminder line are read as meant.
+
+On the night the clocks change a meeting says its true length, a contact with a sharp S is found when typed as SS, and
+the people named on a conversation are those of the letters it shows.
+
+### News stays unread until you read it, and menus, drawer and drag end when your hand has moved on
+
+A news card is not marked read when the reader folds away before the wheel stops, Mark read leaves a letter alone that
+turned unread meanwhile, and a letter is no longer dragged when the mouse comes back with its button up.
+
+A search for a chosen day follows you into another time zone, the next swipe in a short month view goes on past the
+first days of a month, and folded receipts show the same words as the open letter.
+
+### Newsletters from the old alphabets are readable, and News stays where you put it
+
+A letter with social preview tags before its alphabet is read right, a German date with dots gives its time, and a
+body whose type the server wrapped over two lines is fetched.
+
+News keeps a place chosen with the scrollbar, and the notice that the server cannot be reached goes once Check mail
+has worked.
+
+### Search picks the address you typed, a stay fills every night, and News keeps your place
+
+A full address typed after from: wins over another contact who only carries it as a name, a letter with a doubled tag
+counts once, and a card in News no longer opens again when you have scrolled on.
+
+A stay with an hour on its first day only stands on all days between, Swiss addresses with CH- before the postcode
+open the map, and suggested places are asked for anew after the phone slept.
+
+### The keyboard stays where you left it, and menus, gestures and shortcuts end when you leave them
+
+Choices, filters, the calendar's tabs and the first mailbox review keep the keyboard while something is saved or
+refreshed, and a menu opened by keyboard on a tablet can be used by keyboard.
+
+A swipe or a two-key shortcut ends when the window is left. A repeating invitation says when dates are added or left
+out, and two proposed times with the same start show what differs.
+
 ## [2.2.45] — 2026-12-28
 
 ### Mail from senders you let in leaves the spam folder
@@ -26701,7 +26755,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.45...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.46...HEAD
+[2.2.46]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.46
 [2.2.45]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.45
 [2.2.44]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.44
 [2.2.43]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.43

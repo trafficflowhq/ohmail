@@ -112,19 +112,22 @@ export function useInvitations(port: CalendarPort | typeof NONE): Invitations | 
   const zones = readerZones();
   const now = nowIn(Date.now(), zone, zones);
   const today = now === null ? null : isoOfDay(now.day);
-  return useMemo(() => {
-    if (port === NONE || today === null) return null;
-    const groups = invitationsInWindow({
+  const daysAhead = port === NONE || today === null ? null : port.held().window.daysAhead;
+  const groups = useMemo(() => {
+    if (port === NONE || today === null || daysAhead === null) return null;
+    return invitationsInWindow({
       events: sources.events,
       calendars: sources.calendars,
-      daysAhead: port.held().window.daysAhead,
+      daysAhead,
       connections: sources.connections,
       ownAddresses: own,
       todayKey: today,
       zone,
       zones,
     });
-    if (groups === null) return null;
+  }, [port, daysAhead, sources.events, sources.calendars, sources.connections, own, today, zone, zones]);
+  return useMemo(() => {
+    if (groups === null || today === null) return null;
     const mailed = letterInvitations({
       letters,
       events: sources.events,
@@ -134,5 +137,5 @@ export function useInvitations(port: CalendarPort | typeof NONE): Invitations | 
       zones,
     });
     return { groups: withLetters(groups, mailed), today, sources };
-  }, [sources, own, letters, today, zone, zones, port]);
+  }, [groups, sources, own, letters, today, zone, zones]);
 }

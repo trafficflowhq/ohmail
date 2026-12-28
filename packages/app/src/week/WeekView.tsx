@@ -36,7 +36,7 @@ import {
   type TimeGridDay,
   type TimeGridModel,
 } from "@ohmail/app-logic/calendar";
-import { freeHours, pillDescription } from "../day/DayView.js";
+import { freeHours, pillDescription, withRoom } from "../day/DayView.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { timedResizeProps } from "../calendar/view.js";
 import type {
@@ -244,7 +244,7 @@ function capsule(
           : { kind: "calendar" as const, tone: s.item.tone },
       )}
       label={`${dayLabel} · ${t(side, { count: list.length })}`}
-      description={timedLabel(nearest, t, calendar, locale)}
+      description={withRoom(timedLabel(nearest, t, calendar, locale), nearest.item)}
       onPress={() => show(nearest.top, side)}
     />
   );

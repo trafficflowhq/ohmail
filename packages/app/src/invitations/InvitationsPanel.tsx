@@ -171,7 +171,7 @@ function keysOf(step: (by: number) => void, close: () => void) {
   };
 }
 
-/** Where a step lands. On the phone the sheet's own buttons step one row, or nowhere past the end; the list clamps. */
+/** Where a step lands. A focused row has actual neighbours only: past the end is nowhere. Without one, or on the phone, the list clamps to the ends. */
 function stepIn(all: readonly InvitationRow[], at: number, clamped: boolean): InvitationRow | undefined {
   return all[clamped ? Math.max(0, Math.min(all.length - 1, at)) : at];
 }
@@ -194,7 +194,7 @@ function walkSteps(
           ) ?? [],
         );
     const from = buttons.findIndex((button) => button === button.ownerDocument.activeElement);
-    const to = stepIn(all, (from < 0 ? openIndex : from) + by, !phone);
+    const to = stepIn(all, (from < 0 ? openIndex : from) + by, !phone && from < 0);
     if (!to) return;
     if (!phone && !to.letter) {
       buttons[all.indexOf(to)]?.focus();
