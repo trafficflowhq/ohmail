@@ -174,10 +174,13 @@ function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS) {
   win.addEventListener("blur", onBlur);
   win.addEventListener("keydown", onKey, true);
   doc.addEventListener("mousedown", onPress, true);
+  // A pen or touch press may arrive without a following mousedown; it must end the letter too.
+  doc.addEventListener("pointerdown", onPress, true);
   const stop = () => {
     win.removeEventListener("blur", onBlur);
     win.removeEventListener("keydown", onKey, true);
     doc.removeEventListener("mousedown", onPress, true);
+    doc.removeEventListener("pointerdown", onPress, true);
     if (timer !== null) win.clearTimeout(timer);
     timer = null;
   };

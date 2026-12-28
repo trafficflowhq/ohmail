@@ -160,19 +160,25 @@ function Filings(props: RowProps): ReactNode {
                 ? t(g.deletes >= g.count ? "deletesAll" : "deletesSome", { count: g.deletes })
                 : null,
             ].filter((x): x is string => x !== null);
+            const folder = folderName(g.folder);
             return (
-              <div key={g.folder} className="mbx-filing-group" role="group" aria-label={t("waiting")}>
+              <div
+                key={g.folder}
+                className="mbx-filing-group"
+                role="group"
+                aria-label={`${t("waiting")} · ${folder}`}
+              >
                 <SettingLine
                   label={t("group", {
                     count: g.count,
-                    folder: folderName(g.folder),
+                    folder,
                     since: g.since ? stamps.when(g.since, model.list.now) : "—",
                   })}
                 >
                   <Button
                     kind="quiet"
                     size="s"
-                    label={`${t("retry")} · ${folderName(g.folder)}`}
+                    label={`${t("retry")} · ${folder}`}
                     disabled={filings.busy}
                     onPress={() => filings.retry(g.folder)}
                   >
@@ -182,7 +188,7 @@ function Filings(props: RowProps): ReactNode {
                     <Button
                       kind="quiet"
                       size="s"
-                      label={`${t("leave")} · ${folderName(g.folder)}`}
+                      label={`${t("leave")} · ${folder}`}
                       disabled={filings.busy || g.through === null}
                       onPress={() => g.through !== null && filings.leave(g.folder, g.through)}
                     >

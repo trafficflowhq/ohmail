@@ -36,8 +36,10 @@ export function useOpenCard(): readonly [ContactOf | null, (next: ContactOf) => 
   const [open, setOpen] = useState<ContactOf | null>(null);
   const press = useCallback(
     (next: ContactOf) =>
-      // Only a toggle when the old anchor still lives in the document; a remounted row brings a replacement button.
-      setOpen((now) => (now?.slot === next.slot && now.anchor.isConnected ? null : next)),
+      // A repeat only when the same address still lives at the old anchor; mailbox data can reorder a slot's names.
+      setOpen((now) =>
+        now?.slot === next.slot && now.address === next.address && now.anchor.isConnected ? null : next,
+      ),
     [],
   );
   const close = useCallback(() => setOpen(null), []);

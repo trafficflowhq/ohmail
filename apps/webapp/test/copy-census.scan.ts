@@ -649,9 +649,10 @@ function mountedNamespaces(repo: string, mounted: MountedReader): Set<string | n
     return new Set([""]);
   }
   if (mounted === "contact") {
-    source(`${app}/reader/contact/Screening.tsx`, "const lookup = useTextLookup();",
-      "screenContact({ ...input, dest,", "toast: report, t: (key, values) =>",
-      "return lookup(key.slice(0, dot))(key.slice(dot + 1), values);");
+    source(`${app}/reader/contact/Screening.tsx`, "const words = useContactWords();",
+      "screenContact({ ...input, dest,", "toast: report, t: words(dest),");
+    source(`${app}/reader/contact/use-contact-words.ts`, "const lookup = result?.current ?? fallback;",
+      "return lookup(key.slice(0, dot))(name, values);");
     return new Set([""]);
   }
   if (mounted === "verdict") {

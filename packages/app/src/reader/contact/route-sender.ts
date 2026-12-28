@@ -17,9 +17,10 @@ import { PILE_KEY, PILE_VERB_KEY } from "@ohmail/app-logic/screener";
 import { useFrame, useReport } from "../../frame/index.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { NONE } from "../../host/index.js";
-import { useText, useTextLookup } from "../../text/index.js";
+import { useText } from "../../text/index.js";
 import { useLiveRecord, useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { senderSign } from "./sender-sign.js";
+import { useContactWords } from "./use-contact-words.js";
 
 /** The four places one press offers, in the Screener's order, with the Screener's own keys. */
 export const ROUTE_PLACES = [
@@ -56,7 +57,7 @@ export function useSenderRoute(): SenderRoute | null {
   const ownAddresses = useOwnAddresses();
   const demo = useDemoMode();
   const report = useReport();
-  const lookup = useTextLookup();
+  const words = useContactWords();
   const s = useText("screener");
   if (!engine || !press || host.features.places.screener === NONE) return null;
   const inputOf = (letter: EngineMessage) => ({
@@ -101,7 +102,9 @@ export function useSenderRoute(): SenderRoute | null {
       return senderSign(engine, `${letter.id}\n${letter.from.address}`, from, read);
     },
     route(letter, dest, navigation) {
-      const sentence = lookup("screening")("routeReport", { sender: nameOf(letter), place: word(dest) });
+      const translate = words(dest);
+      const sentence = () =>
+        translate("screening.routeReport", { sender: nameOf(letter), place: word(dest) });
       screenContact({
         ...inputOf(letter),
         dest,
@@ -112,7 +115,10 @@ export function useSenderRoute(): SenderRoute | null {
         place: word(dest),
         toast: report,
         quick: {
-          sentence,
+          /* The card can read the sentence when it draws, after any language switch: fresh words each read. */
+          get sentence() {
+            return sentence();
+          },
           decide(id, seedMove, verified) {
             const row = screener?.waiting.find((waiting) => waiting.id === id);
             if (!row || !screener) return false;
@@ -127,8 +133,8 @@ export function useSenderRoute(): SenderRoute | null {
               ...(seedMove ? { seedMove } : {}),
               ...(offered.length ? { unsubscribeIds: offered } : {}),
               quick: {
-                sentence,
-                withUnsubscribe: lookup("screening")("routeUnsubscribe", { sender: nameOf(letter) }),
+                sentence: sentence(),
+                withUnsubscribe: translate("screening.routeUnsubscribe", { sender: nameOf(letter) }),
                 ...navigation,
               },
             });
@@ -136,10 +142,7 @@ export function useSenderRoute(): SenderRoute | null {
           },
           ...navigation,
         },
-        t: (key, values) => {
-          const dot = key.indexOf(".");
-          return lookup(key.slice(0, dot))(key.slice(dot + 1), values);
-        },
+        t: translate,
       });
     },
   };

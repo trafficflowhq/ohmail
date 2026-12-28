@@ -202,6 +202,8 @@ function usePreviewEdit(
   return (typed: string) => {
     const next = wordsAsked(typed, searchBy);
     if (openId && next !== text) pending.current = { id: openId, text: next };
+    /* A key that rewrites nothing else ends the wait; a real edit keeps waiting for its own answer. */
+    else if (pending.current?.id !== openId || pending.current?.text !== next) pending.current = null;
   };
 }
 

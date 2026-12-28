@@ -31,9 +31,10 @@ import { displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import { useFrame, useReport } from "../../frame/index.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { NONE } from "../../host/index.js";
-import { useText, useTextLookup, type Text } from "../../text/index.js";
+import { useText, type Text } from "../../text/index.js";
 import { PartsContext } from "../parts.js";
 import { ScreenerAboveContext } from "../../screener/contract.js";
+import { useContactWords } from "./use-contact-words.js";
 import { ContactDetails, type ContactOf } from "./Contact.js";
 import { OthersQuestion } from "./OthersQuestion.js";
 import { SubjectContact } from "./SubjectContact.js";
@@ -51,7 +52,7 @@ export function Contact({ person, onClose }: { person: ContactOf | null; onClose
   const clipboard = inReader?.copy ?? (reader === NONE ? NONE : (reader.copy ?? NONE));
   if (person && Screening) {
     return (
-      <Screening key={person.slot} person={person} direct={person.direct} onClose={onClose}>
+      <Screening key={cardKey(person)} person={person} direct={person.direct} onClose={onClose}>
         {(subjectRule, card, showAddress) => (
           <ContactDetails
             person={person}
@@ -66,9 +67,12 @@ export function Contact({ person, onClose }: { person: ContactOf | null; onClose
     );
   }
   return person ? (
-    <ScreeningContact key={person.slot} person={person} onClose={onClose} clipboard={clipboard} />
+    <ScreeningContact key={cardKey(person)} person={person} onClose={onClose} clipboard={clipboard} />
   ) : null;
 }
+
+/** One card is one person: a slot whose name changed starts anew, so no answer is carried to another address. */
+const cardKey = (person: ContactOf) => `${person.slot} ${person.address}`;
 
 function ScreeningContact({
   person,
@@ -198,7 +202,7 @@ function useContactPress(person: ContactOf, onClose: () => void) {
   const [asked, setAsked] = useState<{ dest: ScreeningDest; question: ContactQuestion } | null>(null);
   const screener = useContext(ScreenerAboveContext)?.model;
   const report = useReport();
-  const lookup = useTextLookup();
+  const words = useContactWords();
   const send = (input: HowPressed, dest: ScreeningDest, place: string, answer?: "keep" | "remove") => {
     const { scope, applyRetro } = input;
     const question = contactQuestion({ ...input, dest });
@@ -222,10 +226,7 @@ function useContactPress(person: ContactOf, onClose: () => void) {
         return true;
       },
       toast: report,
-      t: (key, values) => {
-        const dot = key.indexOf(".");
-        return lookup(key.slice(0, dot))(key.slice(dot + 1), values);
-      },
+      t: words(dest),
     });
   };
   return { asked, setAsked, send };
