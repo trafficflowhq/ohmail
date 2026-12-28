@@ -23,6 +23,7 @@ export {
   awaitsAnyReplyCopy,
   awaitsReplyCopy,
   continuedReply,
+  decodeMailSnippet,
   drawsNoWords,
   isForwardedByUs,
   landsOnFiledIn,

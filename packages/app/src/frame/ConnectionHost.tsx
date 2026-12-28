@@ -62,10 +62,9 @@ export function ConnectionHost({
   useEffect(() => {
     setHidden((was) => {
       if (was?.scope !== scope) return undefined;
-      if (was.id === "noMailbox" && fed.hasMailbox === true) return undefined;
       return id === undefined || was.id === id ? was : undefined;
     });
-  }, [fed.hasMailbox, id, scope]);
+  }, [id, scope]);
   useEffect(() => {
     if (
       !notice ||
@@ -81,7 +80,7 @@ export function ConnectionHost({
       kind: "quiet",
       onPress: () => {
         if (noMailbox) dismiss(NO_MAILBOX_DISMISSAL, true);
-        setHidden({ id, scope });
+        else setHidden({ id, scope });
       },
     };
     const first = notice.acts?.[0];

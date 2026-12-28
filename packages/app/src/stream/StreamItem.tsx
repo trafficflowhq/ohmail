@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react";
 import type { EngineMessage } from "@ohmail/wire";
-import { drawsNoWords, type ConversationShown } from "@ohmail/app-logic/reader";
+import { decodeMailSnippet, drawsNoWords, type ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Button, mailContextTrigger, useReplacementFocus } from "@ohmail/ui/base";
@@ -227,6 +227,8 @@ function FoldedCard({
   receiptEvents: ReturnType<typeof useStreamItem>["receiptEvents"];
 }) {
   const pending = bodyState === "loading";
+  const showStatus = pending || bodyState === "failed";
+  const words = showStatus || text === null ? decodeMailSnippet(m.snippet ?? "") : text;
   const who = senderOf(m);
   const stamp = stampOf(m.date, t, locale, now);
   const amountInHead = place === "receipts" && !m.subject;
@@ -292,19 +294,19 @@ function FoldedCard({
             }
       }
     >
-      {bodyState === "loading" || bodyState === "failed" ? (
+      {showStatus ? (
         <>
           <BodyLoadStatus state={bodyState} messageId={m.id} preview />
-          <div className="oh-message-body">{m.snippet}</div>
+          <div className="oh-message-body">{words}</div>
         </>
       ) : (
         (inlineArtBody(text ?? "", m.art) ??
         (PreviewBody ? (
           <div className="oh-message-body">
-            <PreviewBody message={m}>{text ?? m.snippet ?? ""}</PreviewBody>
+            <PreviewBody message={m}>{words}</PreviewBody>
           </div>
         ) : (
-          (text ?? m.snippet ?? "")
+          words
         )))
       )}
     </StreamPaper>

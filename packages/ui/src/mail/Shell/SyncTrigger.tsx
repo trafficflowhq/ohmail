@@ -30,6 +30,10 @@ export function SyncMeter({
   );
 }
 
+function sayOnce(parts: (string | undefined)[]): string {
+  return [...new Set(parts.filter(Boolean))].join(" · ");
+}
+
 /** The rail pulls directly. The adjacent chevron and the phone header open activity. */
 export function SyncTrigger({
   trigger,
@@ -69,7 +73,7 @@ export function SyncTrigger({
   const badge = issue ? <span className="oh-sync-problem" aria-hidden="true" /> : null;
   const progress = !!checkingLabel || (!issue && (syncing || busy || loading));
   const hint = issue
-    ? `${label} · ${issue}`
+    ? sayOnce([label, issue])
     : counter && percent !== null
       ? `${label} · ${counter} · ${Math.floor(percent)}%`
       : label;
@@ -79,7 +83,7 @@ export function SyncTrigger({
     issue,
     percent === null ? counter : "",
   ];
-  const reachDetail = [...new Set(reachParts.filter(Boolean))].join(" · ") || undefined;
+  const reachDetail = sayOnce(reachParts) || undefined;
   // While loading, the count stays in the description even under an issue; the share only without one.
   const liveParts = [
     label,
@@ -87,7 +91,7 @@ export function SyncTrigger({
     counter ?? "",
     !issue && counter && percent !== null ? `${Math.floor(percent)}%` : "",
   ];
-  const liveDetail = [...new Set(liveParts.filter(Boolean))].join(" · ") || undefined;
+  const liveDetail = sayOnce(liveParts) || undefined;
   return (
     <div
       className={phone ? "oh-railfoot-tools oh-sync-phone" : "oh-railfoot-tools oh-sync-rail"}

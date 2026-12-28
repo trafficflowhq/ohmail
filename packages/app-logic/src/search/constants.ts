@@ -28,7 +28,7 @@ export const ARCHIVE_TIMEOUT_MS = STORE_ANSWER_TIMEOUT_MS;
 /** How near the end of the list (px) the next store page is asked for. */
 export const PAGE_AHEAD_PX = 480;
 
-const HOST_LABEL = String.raw`(?:[a-z0-9_-]|[^\x00-\x7f\s\p{Ps}\p{Pe}\p{Pi}\p{Pf}])+`;
+const HOST_LABEL = String.raw`(?:[a-z0-9_-]|[^\x00-\x7f\s\p{Ps}\p{Pe}\p{Pi}\p{Pf}])*(?:[a-z0-9_-]|(?![\x00-\x7f])[\p{L}\p{M}\p{N}\p{S}\u00b7\u0375\u05f3\u05f4\u30fb])`;
 
 /**
  * One mailbox and nothing else: no scheme (`http:`, `ftp:` …), no angle brackets, no parentheses around it, no
@@ -36,8 +36,11 @@ const HOST_LABEL = String.raw`(?:[a-z0-9_-]|[^\x00-\x7f\s\p{Ps}\p{Pe}\p{Pi}\p{Pf
  * (a space or an @ inside is fine) or one unquoted name; the whole address still may not wear quotes. The host is
  * at least two labels joined by dots: letters, digits, underscore and hyphen, or any non-ASCII mark of its own
  * (the middle dot of `col·legi`) — except punctuation classes (open, close, initial and final quotes), so a paste
- * wrapped in curly or corner quotes is not taken as an address. The query shape whose empty state may offer the
- * address door.
+ * wrapped in curly or corner quotes is not taken as an address. A label must end in a mark that can finish one:
+ * ASCII letters, digits, `_` or `-`, or a letter, combining mark, number or symbol of another script, or one of the
+ * five marks a domain may hold (middle dots, the Hebrew geresh and gershayim, the Greek numeral sign) — so a
+ * trailing fullwidth comma, ideographic full stop, Arabic comma or zero-width space is not part of the address.
+ * The query shape whose empty state may offer the address door.
  */
 export const ADDRESS_QUERY = new RegExp(
   String.raw`^(?![a-z][a-z0-9+.-]*:)(?:"(?:[^"\\\r\n]|\\[^\r\n])+"|[^\s@<>(),;:"\[\]\\]+)@${HOST_LABEL}(?:\.${HOST_LABEL})+$`,

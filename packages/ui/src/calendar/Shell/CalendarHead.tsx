@@ -3,6 +3,7 @@ import { Button } from "../../base/Primitives/Button.js";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { wordsBeforeDot } from "../../base/Primitives/EndDot.js";
 import type { IconName } from "../../icons/Icon.js";
+import { preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import "./calendar-head.css";
 
 interface Way {
@@ -206,6 +207,7 @@ export function CalendarHead(p: CalendarHeadProps) {
                 data-shortcut-hint={p.goTo.shortcutHint}
                 aria-current={p.todayNumber ? "date" : undefined}
                 onClick={p.goTo.onPress}
+                onKeyDown={preventRepeatedEnter}
               >
                 {words}
                 {dot}

@@ -26,8 +26,8 @@ export interface FileSaveDeps {
 /** The longest name offered to the picker, in characters; the extension is kept within it. */
 export const NAME_MAX = 120;
 const FALLBACK = "attachment";
-/** Control characters, and the marks that turn text around (a name like `invoice‮fdp.exe`). */
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g;
+/** Control characters, direction marks (`invoice‮fdp.exe`) and the sender name's four invisible breaks. */
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩\u200b\u00ad\u2060\ufeff]/g;
 
 /**
  * The sender's name for a file, made a plain name: the last segment only (no folder, either slash), no control or

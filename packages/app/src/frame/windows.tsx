@@ -240,8 +240,9 @@ export function WindowKeys() {
     const product = element?.closest<HTMLElement>("[data-window-product]")?.dataset.windowProduct;
     if (product === "mail" || product === "cal") return { kind: product };
     if (!frame || frame.route.stage !== null || frame.over !== null) return null;
-    // A context menu stands outside its opener, so the key loses the target; run the printed row instead.
-    const menu = element?.closest<HTMLElement>('[role="menu"][data-kind="context"]');
+    // A menu stands apart from its opener (context menus outside it, the letter's own menu inside another
+    // column), so the key loses the target; run the printed row instead.
+    const menu = element?.closest<HTMLElement>('[role="menu"]');
     if (menu && windows?.shortcut) {
       const row = Array.from(
         menu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"][aria-keyshortcuts]'),
