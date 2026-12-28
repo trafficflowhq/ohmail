@@ -4835,7 +4835,7 @@
     "subjectConfirmAlready": "You already have this rule. Nothing will be written.",
     "subjectConfirmGo": "Make rule",
     "subjectTermPlaceholder": "invoice",
-    "subjectMatchCount": "Goes to · {hit} of {total} match",
+    "subjectMatchCount": "Goes to · {hit} of {total} {hit, plural, one {matches} other {match}}",
     "closeGroup": "Close",
     "routeUnsubscribe": "{sender} · Screened out + unsubscribe.",
     "routeReport": "{sender} · {place}.",
@@ -6135,7 +6135,7 @@
     "subscriptionEmpty": "No plan yet",
     "companion": {
       "title": "Open {app}",
-      "line": "You can get {app} from this phone’s app store.",
+      "line": "You can get {app} on Google Play.",
       "failed": "This phone could not open the app.",
       "storeFailed": "{os, select, ios {The App Store could not be opened.} other {Google Play could not be opened.}}",
       "appStore": "Open the App Store",
@@ -7721,7 +7721,8 @@
     "held": {
       "from": "From {day}",
       "load": "Load earlier",
-      "failed": "Earlier days could not be read."
+      "failed": "Earlier days could not be read.",
+      "failedLater": "Later days could not be read."
     },
     "calendars": "Calendars",
     "settings": "Settings",

@@ -115,7 +115,7 @@ async function render(rows: EngineMessage[], o: {
   }));
   const scope = within(sheet).queryByRole("radiogroup", { name: messages.screening.scopeAria });
   const chips = [...(scope?.querySelectorAll("small") ?? [])].map((e) => e.textContent!);
-  return { sheet, moves, now: sheet.querySelector(".oh-contactcard-line")?.getAttribute("aria-description") ?? null, lines, v, toast, action: verdictAction(v, { scope: "sender", address: ADDR }), chips };
+  return { sheet, moves, now: sheet.querySelector(".oh-contactcard-now .oh-vh")?.textContent ?? null, lines, v, toast, action: verdictAction(v, { scope: "sender", address: ADDR }), chips };
 }
 
 describe("H1: one place named with its rows, several named as several", () => {

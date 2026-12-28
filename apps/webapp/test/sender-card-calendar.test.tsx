@@ -110,7 +110,7 @@ describe("the calendar on a contact card", () => {
       expect.soft(sheet.getByRole("radio", { name: /^Everyone at/ }).textContent).toContain("2 messages · 1 sender");
       const placement = sheet.getByText(/^Now in/);
       expect.soft(placement.textContent).toBe("Now in 2 places");
-      expect.soft(placement.getAttribute("aria-description")).toBe("2 messages — Ohbox 1 · News 1");
+      expect.soft(placement.closest(".oh-contactcard-now")!.querySelector(".oh-vh")!.textContent).toBe("2 messages — Ohbox 1 · News 1");
       expect.soft(sheet.getByText("From the letter")).toBeTruthy();
       expect.soft(sheet.queryByText("An event from the other mailbox")).toBeNull();
       await clickMounted(sheet.getByRole("button", { name: /^See all/ }));

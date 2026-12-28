@@ -101,8 +101,9 @@ const SENTENCES = {
   searching: "Searching your whole mailbox…",
   matched: /(At least|About) [\d,]+ matched in your whole mailbox\./,
   nothing: "Nothing matched",
-  unanswered: "Your server did not answer, so these are from the recent mail this device holds.",
-  failed: "Your server could not run this search, so these are from the recent mail this device holds.",
+  // No hit of this device stands in these cases, so neither sentence speaks of one.
+  unanswered: "Your server did not answer.",
+  failed: "Your server could not run this search.",
 } as const;
 /** Which of the four sentences are on screen — exactly one is the invariant. */
 function verdicts(): string[] {

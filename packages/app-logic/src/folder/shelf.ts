@@ -148,14 +148,19 @@ export function hasManyFolderRoots(folders: readonly FolderEntity[]): boolean {
   return false;
 }
 
+/** One spelling for both sides to compare: ß and a final sigma fold into the plain letters too. */
+function compareKey(value: string): string {
+  return displayNameKey(value.toLowerCase()).replaceAll("ς", "σ").replaceAll("ß", "ss");
+}
+
 /** The rows whose whole path matches, whole-path gate as {@link folderMatches}. */
 function matchingPaths<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
   /* A name may hide a lookalike character; the cleaned query still finds those letters on screen. */
-  const cleaned = displayNameKey(looked.toLowerCase());
+  const cleaned = compareKey(looked);
   return rows.filter(
     (row) =>
       folderMatches(row.folder.name, looked) ||
-      (cleaned !== "" && displayNameKey(row.folder.name.toLowerCase()).includes(cleaned)),
+      (cleaned !== "" && compareKey(row.folder.name).includes(cleaned)),
   );
 }
 
@@ -166,7 +171,7 @@ function matchingPaths<T extends { folder: FolderEntity }>(rows: readonly T[], l
  */
 function prefixFirst<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
   const typed = looked.normalize("NFC");
-  const cleaned = displayNameKey(looked.toLowerCase());
+  const cleaned = compareKey(looked);
   const prefix: T[] = [];
   const rest: T[] = [];
   for (const row of rows) {
@@ -174,7 +179,7 @@ function prefixFirst<T extends { folder: FolderEntity }>(rows: readonly T[], loo
     const starts =
       leaf.startsWith(looked) ||
       leaf.normalize("NFC").startsWith(typed) ||
-      (cleaned !== "" && displayNameKey(leaf).startsWith(cleaned));
+      (cleaned !== "" && compareKey(leaf).startsWith(cleaned));
     (starts ? prefix : rest).push(row);
   }
   return [...prefix, ...rest];

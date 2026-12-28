@@ -44,7 +44,7 @@ import {
   ruleMatchKey,
 } from "@ohmail/client-engine";
 import type { DecisionDestination } from "../screener/decision.js";
-import { labelKey } from "../text/label-key.js";
+import { displayNameKey } from "../text/label-key.js";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { heldSortMs } from "@trafficflow/core/consent-placement";
 import { ruleMatchesSender } from "./sender-audit.js";
@@ -203,11 +203,11 @@ export function ownFolderOf(p: ScreeningPlace): { mailboxId: string; path: strin
 
 /**
  * A folder place's name: its leaf, or its last two segments when another place shown beside it has
- * the same leaf under a different path ("Work/Fixture", "Home/Fixture"). Two DIFFERENT paths in ONE
- * mailbox that still read the same at two segments ("North/Work/Fixture", "South/Work/Fixture")
- * show their full path. When a place in ANOTHER mailbox still reads the same, `inMailbox` adds
- * this one's mailbox label ("Fixture (Work)"); it returns the name unchanged for a mailbox with no
- * label, and the address is never used.
+ * the same leaf under a different path ("Work/Fixture", "Home/Fixture") — in the same mailbox or
+ * another. Two paths that read the same at two segments ANYWHERE ("North/Work/Fixture",
+ * "South/Work/Fixture") show their full path. When a place in ANOTHER mailbox still reads the same,
+ * `inMailbox` adds this one's mailbox label ("Fixture (Work)"); it returns the name unchanged for a
+ * mailbox with no label, and the address is never used.
  */
 export function ownFolderName(
   place: { mailboxId: string; path: string },
@@ -218,25 +218,23 @@ export function ownFolderName(
   const twoOf = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/");
   // One branch across mailboxes when spellings read alike; within a mailbox only the exact path is the same branch.
   const sameBranch = (f: { mailboxId: string; path: string }, o: { mailboxId: string; path: string }) =>
-    f.mailboxId === o.mailboxId ? f.path === o.path : labelKey(f.path) === labelKey(o.path);
+    f.mailboxId === o.mailboxId ? f.path === o.path : displayNameKey(f.path) === displayNameKey(o.path);
   const nameOf = (o: { mailboxId: string; path: string }): string => {
     const leaf = folderLeaf(o.path);
     const others = folders.filter(
-      (f) => !sameBranch(f, o) && labelKey(folderLeaf(f.path)) === labelKey(leaf),
+      (f) => !sameBranch(f, o) && displayNameKey(folderLeaf(f.path)) === displayNameKey(leaf),
     );
     if (others.length === 0) return leaf;
     const two = twoOf(o.path);
-    return others.some((f) => f.mailboxId === o.mailboxId && labelKey(twoOf(f.path)) === labelKey(two))
-      ? o.path
-      : two;
+    return others.some((f) => displayNameKey(twoOf(f.path)) === displayNameKey(two)) ? o.path : two;
   };
   const name = nameOf(place);
-  const leaf = labelKey(folderLeaf(place.path));
+  const leaf = displayNameKey(folderLeaf(place.path));
   const twin = folders.some(
     (o) =>
       o.mailboxId !== place.mailboxId &&
-      labelKey(folderLeaf(o.path)) === leaf &&
-      labelKey(nameOf(o)) === labelKey(name),
+      displayNameKey(folderLeaf(o.path)) === leaf &&
+      displayNameKey(nameOf(o)) === displayNameKey(name),
   );
   return twin && inMailbox ? inMailbox(name, place.mailboxId) : name;
 }

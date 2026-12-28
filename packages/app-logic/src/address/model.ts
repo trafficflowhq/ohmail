@@ -6,6 +6,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { createContext, useContext, useMemo, useState } from "react";
 import type { AddressView } from "./archive.js";
 import { displayAddress } from "../text/idn.js";
+import { displayNameKey } from "../text/label-key.js";
 import { newestFirst, usePlaceList, type PlaceList, type PlaceListInput } from "../place-list/place-list.js";
 
 export type AddressSide = "all" | "from" | "to";
@@ -102,7 +103,10 @@ export function useAddressList(input: AddressInput): AddressModel {
     [letters, active],
   );
   const rows = useMemo(() => {
-    const text = query.trim().normalize("NFC").toLowerCase();
+    /* The key drops invisible word breaks; a query that is nothing but breaks keeps its own text. */
+    const plain = query.trim().toLowerCase();
+    const keyed = displayNameKey(plain);
+    const text = keyed === "" ? plain : keyed;
     if (participants === null) return letters;
     const words = text.split(/\s+/);
     return letters.filter((letter, i) => {
@@ -110,7 +114,7 @@ export function useAddressList(input: AddressInput): AddressModel {
         .join(" ")
         .toLowerCase();
       /* A subject may spell an umlaut as a letter and a mark: both spellings answer, so "cafe" still finds Café. */
-      const composed = written.normalize("NFC");
+      const composed = displayNameKey(written);
       /* The body is read only for a word the header does not explain, and only once per row. */
       let body: string | undefined;
       let normalizedBody: string | undefined;
@@ -119,7 +123,7 @@ export function useAddressList(input: AddressInput): AddressModel {
           composed.includes(word) ||
           written.includes(word) ||
           (body ??= (letter.body ?? "").toLowerCase()).includes(word) ||
-          (normalizedBody ??= body.normalize("NFC")).includes(word),
+          (normalizedBody ??= displayNameKey(body)).includes(word),
       );
     });
   }, [letters, query, participants]);

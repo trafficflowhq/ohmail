@@ -159,12 +159,16 @@ export function QuickLook(props: QuickLookProps) {
 }
 
 function quickLookHead(
-  { name, facts, pageCount, pages, all, download, close, onClose }: QuickLookProps,
+  { name, facts, pageCount, pages, all, download, close, onClose, prev, next }: QuickLookProps,
   watch: (event: FocusEvent<HTMLElement>) => void,
 ) {
   return (
     <header className="oh-quicklook-head" onFocusCapture={watch}>
-      <div className="oh-quicklook-id">
+      <div
+        className="oh-quicklook-id"
+        aria-live={prev || next ? "polite" : undefined}
+        aria-atomic={prev || next ? "true" : undefined}
+      >
         <b className="oh-quicklook-name">{name}</b>
         <span className="oh-quicklook-facts">{facts}</span>
       </div>

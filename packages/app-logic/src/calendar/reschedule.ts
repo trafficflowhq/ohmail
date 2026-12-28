@@ -96,20 +96,22 @@ export function snappedMinute(origin: number, delta: number): number {
 
 /** The vertical destination in its own day, shared by the visible drag and the write. */
 export function moveTime(item: GridItem, delta: number, snap: boolean, zone: string, zones: ZoneSource) {
-  const span = wallSpanOf(item, zone, zones);
+  const span = wallSpanOf(item, zone, zones, "second");
   if (!span) return null;
-  const dayMinutes = 24 * 60;
   const step = 15;
-  const start = ((span.from % dayMinutes) + dayMinutes) % dayMinutes;
-  const length = span.to - span.from;
-  const last = start + length > dayMinutes ? dayMinutes - step : dayMinutes - length;
+  // Whole seconds, not floored minutes: a drag of an odd half minute must move all of it.
+  const fromSeconds = Math.round(span.from * 60);
+  const startSeconds = ((fromSeconds % SECONDS_PER_DAY) + SECONDS_PER_DAY) % SECONDS_PER_DAY;
+  const start = startSeconds / 60;
+  const length = (Math.round(span.to * 60) - fromSeconds) / 60;
+  const last = start + length > MINUTES_PER_DAY ? MINUTES_PER_DAY - step : MINUTES_PER_DAY - length;
   const proposed = start + delta;
   // Target and ceiling stand apart: a drag never pulls the meeting across its own start.
   const target = snap ? snappedMinute(start, delta) : proposed;
   const ceiling = snap ? Math.floor(last / step) * step : Math.max(last, start);
   const bounded = Math.min(Math.max(target, 0), ceiling);
   const minute = delta > 0 ? Math.max(bounded, start) : delta < 0 ? Math.min(bounded, start) : start;
-  return { minute, minutes: minute - start, length };
+  return { minute, minutes: Math.round((minute - start) * 60) / 60, length };
 }
 
 type Endpoints = Pick<GridItem, "start" | "end">;

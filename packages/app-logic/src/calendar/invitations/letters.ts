@@ -86,14 +86,25 @@ export interface LetterInvitationsInput {
 
 /** The mailed invitations from today on that no calendar holds as an invitation, the earliest day first. */
 export function letterInvitations(input: LetterInvitationsInput): TimedRow[] {
+  const invited = input.letters.filter((letter) => letter.invitation);
+  const peers = new Map<string, Letter[]>();
+  for (const letter of invited) {
+    const uid = letter.invitation?.uid;
+    if (!uid) continue;
+    const bucket = peers.get(uid);
+    if (bucket) bucket.push(letter);
+    else peers.set(uid, [letter]);
+  }
   const own = new Set(input.ownAddresses.map(folded));
   // The key index lets an exact hit skip the scan; records stay for the custom-zone fallback. The organizer
   // belongs in the key: a held copy says nothing of another organizer's request under the same meeting id.
+  // Meetings no letter names are left out: their records are never read.
   const heldKey = (uid: string, organizer: string | null | undefined) =>
     JSON.stringify([uid, folded(organizer)]);
   const held = new Map<string, { keys: Set<string>; records: CalendarEventRecord[] }>();
   for (const { record } of input.events) {
     if (record.myAnswer === null) continue;
+    if (record.uid !== "" && !peers.has(record.uid)) continue;
     const key = heldKey(record.uid, record.organizer?.address);
     const group = held.get(key);
     if (group) {
@@ -113,15 +124,6 @@ export function letterInvitations(input: LetterInvitationsInput): TimedRow[] {
       recurrenceId.includes("|") && group.records.some((r) => sameOccurrence(r, recurrenceId, input.zones))
     );
   };
-  const invited = input.letters.filter((letter) => letter.invitation);
-  const peers = new Map<string, Letter[]>();
-  for (const letter of invited) {
-    const uid = letter.invitation?.uid;
-    if (!uid) continue;
-    const bucket = peers.get(uid);
-    if (bucket) bucket.push(letter);
-    else peers.set(uid, [letter]);
-  }
   const rows = new Map<string, TimedRow>();
   for (const letter of invited) {
     const { invitation, mailboxId } = letter;

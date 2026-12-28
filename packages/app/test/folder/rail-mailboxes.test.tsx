@@ -29,5 +29,7 @@ it("labels a single tree when there is a second mailbox without folders", async 
   });
   // Eight folders stand as their tree, with no line to show them.
   const tree = await screen.findByRole("tree", { name: "Folders" });
-  await waitFor(() => expect(within(tree).queryByText(primary)).not.toBeNull());
+  await waitFor(() =>
+    expect(within(tree).queryByText(primary, { selector: ".oh-folderfold-mailbox" })).not.toBeNull(),
+  );
 });

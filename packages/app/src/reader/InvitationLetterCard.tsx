@@ -177,7 +177,7 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
       {(!remove || !actions.mayAnswerThroughProvider) && (
         <LetterAnswers view={view} actions={actions} compact={compact} />
       )}
-      {compact && cancelled && !remove && text("cancelled")}
+      {compact && cancelled && !remove && <span aria-hidden="true">{text("cancelled")}</span>}
       {remove && (
         <Button kind="two" size="s" onPress={() => void remove()}>
           {calendarText(cancelled ? "actions.removeFromCalendar" : "actions.removeDeclined")}

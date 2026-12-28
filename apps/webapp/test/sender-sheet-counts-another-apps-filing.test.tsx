@@ -79,7 +79,7 @@ async function render(o: { fixture: boolean; placeOf?: Map<string, Folder | null
     consent: { known: true, standalone: false, dormancyDays: 60, screeningBaselineAt: null, screeningScope: "window", foldersEnabled: false },
     now: new Date(NOW), ownAddresses: ["me@home.example"], retro: true,
   });
-  return { now: document.querySelector(".oh-contactcard-line")!.getAttribute("aria-description")!, lines, stayedFor, back };
+  return { now: document.querySelector(".oh-contactcard-now .oh-vh")!.textContent!, lines, stayedFor, back };
 }
 
 describe("the sheet's split is the wire's when another mail app filed one", () => {

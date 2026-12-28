@@ -5,6 +5,7 @@
  */
 import type { OnboardingFacts, OnboardingStep } from "../../doors/onboarding.js";
 import type { FirstRunDecisionCount } from "../../doors/first-run-host.js";
+import { hasVisibleName } from "../../text/idn.js";
 
 /**
  * HOW LONG SETUP READS AGAIN WHILE IT WAITS FOR THE DOOR'S FIRST LOOK AT WHO HOLDS THE MAILBOX.
@@ -176,7 +177,7 @@ export function firstSentence(s: string): string {
 export function holderName(facts: OnboardingFacts): string | null {
   const by = facts.mailbox?.organizedBy;
   if (!by) return null;
-  return by.name && by.name.trim() ? by.name : null;
+  return by.name && hasVisibleName(by.name) ? by.name : null;
 }
 
 /** What a row says of the organize decision, as far as these rules read it. */

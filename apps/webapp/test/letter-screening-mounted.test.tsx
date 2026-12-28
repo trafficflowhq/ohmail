@@ -345,7 +345,7 @@ it("counts an account sender rule's mail in both organized mailboxes", async () 
     })),
   });
   expect(within(sheet).getByText(/^3 messages$/)).toBeTruthy();
-  expect(within(sheet).getByText("Now in 2 places").getAttribute("aria-description"))
+  expect(within(sheet).getByText("Now in 2 places").closest(".oh-contactcard-now")!.querySelector(".oh-vh")!.textContent)
     .toBe("3 messages — News 2 · Ohbox 1");
   const rules = within(sheet).getByRole("group", { name: messages.screening.rulesHead });
   expect(within(rules).getByText(messages.screening.ruleAll).parentElement?.textContent)

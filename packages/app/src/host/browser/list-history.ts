@@ -63,11 +63,17 @@ export function historyListPosition(
     return typeof id === "string" ? id : undefined;
   }
 
-  function write(state: object) {
-    const entry = position.current();
-    markEntry(window, state);
-    history.scrollRestoration = "manual";
-    position.returned(entry);
+  function write(state: object): boolean {
+    try {
+      const entry = position.current();
+      markEntry(window, state);
+      history.scrollRestoration = "manual";
+      position.returned(entry);
+      return true;
+    } catch {
+      // The entry refuses the mark (a rate limit can answer this); the caller decides what to keep.
+      return false;
+    }
   }
 
   function pending(id: string | undefined): ListEntryPosition | undefined {
@@ -111,7 +117,7 @@ export function historyListPosition(
   return {
     read: () => pending(visit()) ?? intact(history.state?.ohmailListPosition),
     save(view) {
-      write({ ohmailListPosition: view });
+      if (!write({ ohmailListPosition: view })) return;
       // A pending visit watch has not consumed yet would still beat the fresh save.
       const id = visit();
       if (id !== undefined && watched?.id !== id && pending(id)) drop(id);
@@ -129,7 +135,9 @@ export function historyListPosition(
       const id = existing ?? Math.random().toString(36).slice(2);
       const returned = pending(existing);
       if (returned || !existing) {
-        write({ ohmailListVisit: id, ...(returned && { ohmailListPosition: returned }) });
+        if (!write({ ohmailListVisit: id, ...(returned && { ohmailListPosition: returned }) })) {
+          return () => {};
+        }
       }
       if (returned) drop(id);
 

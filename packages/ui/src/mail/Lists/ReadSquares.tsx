@@ -75,7 +75,10 @@ function useSquareKeys(count: number, here: number | undefined, on: boolean, pro
     setStop(null);
   }
   const index = typeof stop === "string" ? props.ids?.indexOf(stop) : stop;
-  const at = Math.min(index != null && index >= 0 ? index : (here ?? 0), Math.max(count - 1, 0));
+  const at = Math.min(
+    index != null && index >= 0 ? index : (here ?? props.run?.from ?? 0),
+    Math.max(count - 1, 0),
+  );
   /* A remembered id that is gone for good must be retired, or it comes back as the stop when the letter returns. */
   const notify = props.onFocusSquare;
   useLayoutEffect(() => {

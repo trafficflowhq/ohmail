@@ -117,11 +117,15 @@ export function makeExchangeInvitations(deps: MicrosoftDeps): ExchangeInvitation
       return refuse(answer.reason, answer.retryAfterMs);
     }
     // Graph answers each id it could not translate with an error in its place; a row for another id may come first.
-    const rows = Array.isArray(answer.json.value) ? answer.json.value : [];
+    const rows = answer.json.value;
+    if (!Array.isArray(rows) || rows.length === 0) return refuse("unreadable");
     const mine = rows.find((row) => isRecord(row) && row.sourceId === ewsId);
-    const target = mine !== undefined && isRecord(mine) ? mine.targetId : undefined;
-    if (typeof target !== "string") return refuse("not_found");
-    return ITEM_ID.test(target) ? { ok: true, id: target } : refuse("unreadable");
+    if (mine === undefined) return refuse("not_found");
+    const target = isRecord(mine) ? mine.targetId : undefined;
+    if (typeof target === "string")
+      return ITEM_ID.test(target) ? { ok: true, id: target } : refuse("unreadable");
+    // A row with an explicit error says the id names nothing; a row without one is an incomplete answer.
+    return isRecord(mine) && isRecord(mine.errorDetails) ? refuse("not_found") : refuse("unreadable");
   }
 
   return {

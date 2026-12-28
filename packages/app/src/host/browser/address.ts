@@ -70,11 +70,17 @@ function subscribeToFragment(
     last = selected;
     changed();
   };
+  // A page returned from the browser's cache carries a changed address with no hashchange or popstate.
+  const restored = (event: PageTransitionEvent) => {
+    if (event.persisted) notify();
+  };
   window.addEventListener("hashchange", notify);
   window.addEventListener("popstate", notify);
+  window.addEventListener("pageshow", restored);
   return () => {
     window.removeEventListener("hashchange", notify);
     window.removeEventListener("popstate", notify);
+    window.removeEventListener("pageshow", restored);
   };
 }
 

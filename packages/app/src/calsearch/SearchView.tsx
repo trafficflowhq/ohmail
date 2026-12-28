@@ -60,65 +60,29 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
   const locale = useLocale();
   const found = useFound(query, input);
   const thisYear = yearOf(input.today);
-  const { at, listRef, setCursor, preview, listing, openDate, keys, firstHit } = useSearchCursor(found, acts);
-  const readAsId = useId();
-  const countId = useId();
+  const { at, listRef, preview, listing, openDate, firstHit, field, reset, say } = useSearchCursor(
+    found,
+    acts,
+    locale,
+    thisYear,
+  );
   const inputRef = useRef<HTMLInputElement>(null);
-  const describedBy = [found.readAs ? readAsId : null, found.any ? countId : null].filter(Boolean).join(" ");
   const days = groupHits(found.hits);
   let n = firstHit - 1;
   const date = found.date;
   return (
     <div className="oh-cal-sheet cal-sr" data-device={input.device} data-date-query={date ? "" : undefined}>
-      <div className="cal-sr-top">
-        <label className="cal-sr-field">
-          <Icon name="search" size={20} />
-          <input
-            ref={inputRef}
-            type="search"
-            className="oh-text cal-sr-input"
-            value={query}
-            placeholder={t("placeholder")}
-            aria-label={t("field")}
-            aria-describedby={describedBy || undefined}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            enterKeyHint="search"
-            onChange={(e) => {
-              setCursor(0);
-              onQuery(e.target.value);
-            }}
-            onKeyDown={keys}
-          />
-          {found.readAs ? (
-            <span className="cal-sr-read">
-              <Tag>{found.readAs}</Tag>
-              <span hidden id={readAsId}>
-                {t("readAs", { words: found.readAs })}
-              </span>
-            </span>
-          ) : null}
-          {found.any ? (
-            <span className="oh-text cal-sr-count" id={countId}>
-              {t("count", { count: found.hits.length })}
-            </span>
-          ) : null}
-          {query ? (
-            <Button
-              kind="quiet"
-              size="s"
-              icon="x"
-              label={t("clear")}
-              onPress={(event) => {
-                if (event.detail === 0) inputRef.current?.focus({ preventScroll: true });
-                setCursor(0);
-                onQuery("");
-              }}
-            />
-          ) : null}
-        </label>
-      </div>
+      <FieldRow
+        found={found}
+        query={query}
+        onQuery={onQuery}
+        reset={reset}
+        field={field}
+        inputRef={inputRef}
+      />
+      <span className="oh-vh" role="status" aria-atomic="true">
+        {say}
+      </span>
       <div className="cal-sr-list" data-scroll="calsearch" ref={listRef}>
         {date ? (
           <DateHit
@@ -176,6 +140,82 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
 }
 
 type Listing = import("react").ComponentProps<typeof AgendaRow>["listing"];
+
+/** The search field, its read-as note, the count and the way back to empty. */
+function FieldRow({
+  inputRef,
+  found,
+  query,
+  onQuery,
+  reset,
+  field,
+}: {
+  readonly inputRef: { current: HTMLInputElement | null };
+  readonly found: ReturnType<typeof useFound>;
+  readonly query: string;
+  readonly onQuery: (q: string) => void;
+  readonly reset: () => void;
+  readonly field: {
+    readonly onBlur: () => void;
+    readonly onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  };
+}) {
+  const t = useText("calsearch");
+  const readAsId = useId();
+  const countId = useId();
+  const describedBy = [found.readAs ? readAsId : null, found.any ? countId : null].filter(Boolean).join(" ");
+  return (
+    <div className="cal-sr-top">
+      <label className="cal-sr-field">
+        <Icon name="search" size={20} />
+        <input
+          ref={inputRef}
+          type="search"
+          className="oh-text cal-sr-input"
+          value={query}
+          placeholder={t("placeholder")}
+          aria-label={t("field")}
+          aria-describedby={describedBy || undefined}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="search"
+          onChange={(e) => {
+            reset();
+            onQuery(e.target.value);
+          }}
+          {...field}
+        />
+        {found.readAs ? (
+          <span className="cal-sr-read">
+            <Tag>{found.readAs}</Tag>
+            <span hidden id={readAsId}>
+              {t("readAs", { words: found.readAs })}
+            </span>
+          </span>
+        ) : null}
+        {found.any ? (
+          <span className="oh-text cal-sr-count" id={countId}>
+            {t("count", { count: found.hits.length })}
+          </span>
+        ) : null}
+        {query ? (
+          <Button
+            kind="quiet"
+            size="s"
+            icon="x"
+            label={t("clear")}
+            onPress={(event) => {
+              if (event.detail === 0) inputRef.current?.focus({ preventScroll: true });
+              reset();
+              onQuery("");
+            }}
+          />
+        ) : null}
+      </label>
+    </div>
+  );
+}
 function DateHit({
   title,
   cursor,
@@ -272,9 +312,16 @@ function groupHits(hits: readonly SearchHit<ViewEvent>[]) {
   return days;
 }
 
-function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
+function useSearchCursor(
+  found: ReturnType<typeof useFound>,
+  acts: RangeActs,
+  locale: string,
+  thisYear: string,
+) {
   /* The row the keys stand on: a place in the list, never the list. */
   const [cursor, setCursor] = useState(0);
+  /* Whether an arrow has walked the cursor off the field; the live words say a row only while set. */
+  const [navigated, setNavigated] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const firstHit = found.date ? 1 : 0;
   const lastRow = Math.max(0, found.hits.length + firstHit - 1);
@@ -285,6 +332,8 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
   const listing = (index: number, position: number, total: number) =>
     preview ? { position, total, stop: index === at, select: () => setCursor(index) } : undefined;
   const openDate = (day: DayId) => acts.view("day", day);
+  /* The event under the cursor: what Enter opens, and what the live words name. */
+  const active = found.hits[at - firstHit];
 
   /* Set only by the arrows that move the cursor, so nothing else scrolls the list. */
   const pendingReveal = useRef(false);
@@ -305,14 +354,42 @@ function useSearchCursor(found: ReturnType<typeof useFound>, acts: RangeActs) {
       const next = Math.max(0, Math.min(lastRow, at + (down ? 1 : -1)));
       if (next !== at) {
         setCursor(next);
+        setNavigated(true);
         pendingReveal.current = true;
       }
     } else if (chordMatches("Enter", e.nativeEvent)) {
       e.preventDefault();
       if (found.date && at === 0) return openDate(found.date);
-      const hit = found.hits[at - firstHit];
-      if (hit) (preview ? acts.event : acts.reveal)(hit.item);
+      if (active) (preview ? acts.event : acts.reveal)(active.item);
     }
   };
-  return { at, listRef, setCursor, preview, listing, openDate, keys, firstHit };
+  /* Typing or clearing sends the walk back to the top and hushes the words; blur only hushes. */
+  const reset = () => {
+    setNavigated(false);
+    setCursor(0);
+  };
+  const say = walkedWords(navigated, at, found.date, active, locale, thisYear);
+  const field = { onBlur: () => setNavigated(false), onKeyDown: keys };
+  return { at, listRef, preview, listing, openDate, firstHit, field, reset, say, active, navigated };
+}
+
+/** The live words for a walk: the day it stands on, its clock where there is one, and the title. */
+function walkedWords(
+  walking: boolean,
+  at: number,
+  date: DayId | null,
+  active: SearchHit<ViewEvent> | undefined,
+  locale: string,
+  thisYear: string,
+): string {
+  if (!walking) return "";
+  if (date && at === 0) return dayShort(date, locale, thisYear);
+  if (!active) return "";
+  return [
+    dayShort(active.day, locale, thisYear),
+    active.startMinute === null ? null : clockTime(active.startMinute, locale),
+    active.item.title,
+  ]
+    .filter((word): word is string => word !== null)
+    .join(" ");
 }

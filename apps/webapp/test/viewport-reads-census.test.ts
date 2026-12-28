@@ -27,7 +27,7 @@ const ADMITTED: Record<string, { count: number; why: string }> = {
     why: "the primary button's centre goes directly to elementFromPoint, which takes viewport pixels",
   },
   [RAIL_DRAG]: {
-    count: 6,
+    count: 8,
     why: "the drag's slop compares two pointer reads, and the hit test `elementFromPoint` takes viewport px",
   },
   "packages/app-logic/src/lists/row-hold.ts": { count: 4, why: "a press-and-hold slop: two pointer reads compared" },

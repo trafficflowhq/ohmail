@@ -47,7 +47,7 @@ export function SearchEmpty({
           </Rows>
         </>
       ) : null}
-      {title !== null ? <Empty label={title} /> : null}
+      {title !== null ? <Empty label={title} announceLabel /> : null}
       <SearchEvents beside={beside} text={model.text} />
       <SearchVerdictLine model={model} lines={lines} />
       {junkSaid !== null ? <ListLine fine>{junkSaid}</ListLine> : null}

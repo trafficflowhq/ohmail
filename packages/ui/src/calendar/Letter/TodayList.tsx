@@ -1,8 +1,9 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { design } from "../../base/tokens.js";
 import { Icon } from "../../icons/Icon.js";
 import { DescriptionWords } from "../../base/DescriptionWords.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
 import "./today-list.css";
@@ -65,6 +66,9 @@ function mark(m: TodayListRow["mark"]): ReactNode {
  */
 export function TodayList({ kind, label, heading, rows, more, actions }: TodayListProps) {
   const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  /* A row that goes away takes the place with it: the first appointment left in the list takes it. */
+  const place = useReplacementFocus(group, ":scope > button.oh-today-row");
   /* Coming with a heading: the heading omits the person, so the group takes the supplied label and the count. */
   const named =
     kind === "coming" && heading
@@ -73,7 +77,16 @@ export function TodayList({ kind, label, heading, rows, more, actions }: TodayLi
         ? { "aria-labelledby": id }
         : { "aria-label": label };
   return (
-    <div className="oh-today" data-kind={kind} role="group" style={COLOURS} {...named}>
+    <div
+      className="oh-today"
+      data-kind={kind}
+      role="group"
+      ref={group}
+      onFocus={place.onFocus}
+      onBlur={place.onBlur}
+      style={COLOURS}
+      {...named}
+    >
       {heading ? (
         <h4 id={id} className="oh-text oh-display oh-today-head">
           {heading.title}

@@ -43,7 +43,8 @@ function expectPile(store: MemoryMirrorStore, count: number) {
   /* The pile's number stands on its rail entry, the one marked as where the app stands. */
   expect(screen.getByRole("button", { name: (name) => name.replace(",", "") === `Later ${count}`, current: "page" }))
     .toBeTruthy();
-  expect(screen.queryByText(`${count} items`)).toBeNull();
+  // Drawn words only: the rail entry keeps the count in hidden words for a screen reader.
+  expect(screen.queryByText(`${count} items`, { ignore: "[hidden]" })).toBeNull();
 }
 
 async function sevenQueued(): Promise<MemoryMirrorStore> {

@@ -2,9 +2,9 @@
  * THE KEY SHEET, over every place: every key live where the person was when they asked, read once from the registry
  * as it opens and held until it closes (the kit's overlay then holds the keys, and a live read would list its own).
  * Any key closes it and is taken, but Tab, a bare modifier, the scroll keys, browser zoom (Ctrl or Meta
- * with plus, equals, minus or zero, Shift allowed), Enter or Space on its close control, and the first
- * auto-repeat of its own key (`?`, declared in the registry), so holding `?` keeps
- * help open until the person releases it.
+ * with plus, equals, minus or zero, Shift allowed), Enter or Space on its close control, and an auto-repeat
+ * of any key, so releasing Shift while holding `?` (the key now repeats `/` or `ß`) keeps help open until
+ * every key has a fresh press.
  */
 import { useContext, useLayoutEffect, useState, type KeyboardEvent } from "react";
 import { KeyHelp } from "@ohmail/ui/base";
@@ -74,8 +74,7 @@ export function KeySheet({ open, onClose }: OverProps) {
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (keepsTheSheet(e)) return false;
     e.preventDefault();
-    if (e.key === SHEET_CHORD) runSheetKey(e.nativeEvent, onClose);
-    else onClose();
+    runSheetKey(e.nativeEvent, onClose);
     return true;
   };
   const bindings = held.open === shown ? held.bindings : shown ? store.snapshot() : [];

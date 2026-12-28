@@ -137,7 +137,8 @@ export function AgendaRow(p: AgendaRowProps) {
         "aria-description": p.listing?.description,
         "aria-describedby": said,
         onFocus: p.listing?.select,
-        "aria-expanded": p.open ?? false,
+        /* The navigation row has nothing to expand; it keeps the open value it was given, if any. */
+        "aria-expanded": p.mark.kind === "mail" ? p.open : (p.open ?? false),
         "aria-label": p.label,
         "aria-labelledby": named?.join(" "),
         onClick: p.onOpen,

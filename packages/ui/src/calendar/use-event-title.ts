@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { graphemeSegments } from "../base/graphemes.js";
 
 let titleMeasure: CanvasRenderingContext2D | null = null;
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
 function withEllipsis(text: string, width: number, measure: (text: string) => number): string {
-  const letters = Array.from(graphemes.segment(text), ({ segment }) => segment);
+  const segments = graphemeSegments(text);
+  const letters = segments ? Array.from(segments, ({ segment }) => segment) : Array.from(text);
   let lo = 1;
   let hi = letters.length;
   let fitted = letters[0] ?? text;

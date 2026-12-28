@@ -33,7 +33,7 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
     // A lone modifier or lock key, and a zoom chord, are not a move away from the letter.
     const onKey = (event: KeyboardEvent) => {
       if (keepsPositionKey(event)) return;
-      stop();
+      stop(event);
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
     if (scroller.lastElementChild) observer?.observe(scroller.lastElementChild);

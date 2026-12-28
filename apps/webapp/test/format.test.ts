@@ -159,14 +159,16 @@ describe("waterlineStamp", () => {
   // A Friday: the fixed instants below are one to two days before it, inside the week.
   const NOW = new Date("2026-08-14T12:00:00.000Z");
 
-  it("renders the instant in the READER'S zone, not the host's", () => {
+  it("renders the instant in the READER'S zone, not the host's", async () => {
     const at = "2026-08-12T23:30:00.000Z";
     readerIn("UTC");
     expect(lineStampOf(at, NOW, "en")).toBe("Wed 23:30");
     /* The same instant is already the NEXT day in Zurich, so both halves move — the weekday and
        the clock. A fix that had moved only the hour would say "Wed 01:30". */
+    await Promise.resolve(); // the device's zone is read once a turn, and it changes between two of them
     readerIn("Europe/Zurich");
     expect(lineStampOf(at, NOW, "en")).toBe("Thu 01:30");
+    await Promise.resolve();
     readerIn("Pacific/Auckland");
     expect(lineStampOf(at, NOW, "en")).toBe("Thu 11:30");
   });

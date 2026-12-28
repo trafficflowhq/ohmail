@@ -88,9 +88,11 @@ export function namesOccurrence(
   zones: ZoneSource,
 ): boolean {
   if (named === kept) return true;
+  // Only a wall key can name a different stored moment: two digits, or two wall keys, never do.
+  if (!zone || !named.endsWith("|false")) return false;
   const day = keyTimeOf(named, null);
   const moment = keyTimeOf(kept, null);
-  if (day?.kind !== "zoned" || moment?.kind !== "instant" || !zone) return false;
+  if (day?.kind !== "zoned" || moment?.kind !== "instant") return false;
   if (zones.offsetAt(day.tzid, 0) !== null) return false;
   const wall = wallIn(moment.epochMs, zone, zones);
   return wall !== null && recurrenceKeyString({ kind: "wall", wall, tzid: day.tzid }) === named;
