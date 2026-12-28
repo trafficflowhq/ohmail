@@ -1519,13 +1519,13 @@ const REFUSED_CAUSE = "session-end-cause";
 /**
  * THE REFUSED CARD CLAIMS THE WINDOW while it is up: everything beside it, up to the body, is
  * inert (no Tab, press or reader reaches the mail behind the scrim), and focus goes back where it
- * stood when the card closes. The card itself takes focus on arrival. A layout effect, so it reads
- * the focus before the card's own effect moves it.
+ * stood when the card closes. The card itself takes focus on arrival, as early as its field is
+ * attached, so where the focus stood is read while the card is first drawn.
  */
 function RefusedLayer({ className, label, children }: { className: string; label: string; children: ReactNode }) {
   const layer = useRef<HTMLDivElement | null>(null);
+  const [stood] = useState(() => document.activeElement);
   useLayoutEffect(() => {
-    const stood = document.activeElement;
     const held: Array<[Element, boolean]> = [];
     for (let at: HTMLElement | null = layer.current; at && at !== document.body; at = at.parentElement) {
       for (const sib of Array.from(at.parentElement?.children ?? [])) {
@@ -1538,7 +1538,7 @@ function RefusedLayer({ className, label, children }: { className: string; label
       for (const [el, was] of held) if (!was) el.removeAttribute("inert");
       if (stood instanceof HTMLElement && stood !== document.body && stood.isConnected) stood.focus();
     };
-  }, []);
+  }, [stood]);
   return (
     <div ref={layer} className={className} role="dialog" aria-modal="true" aria-label={label} aria-describedby={REFUSED_CAUSE}>
       {children}

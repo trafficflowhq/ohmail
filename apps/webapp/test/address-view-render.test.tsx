@@ -349,9 +349,10 @@ describe("the archive's half — by sender under All, the named line under To th
     expect(within(host!).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(0);
     expect(text()).not.toContain("from the archive");
 
-    const empty = within(host!).getByText((_, el) =>
-      el?.tagName === "P" && el.textContent === `Nothing sent to ${JONAS}`);
-    expect(empty.textContent).toBe(`Nothing sent to ${JONAS}`);
+    // The list knows recent mail only, so it says that much and never that nothing was sent.
+    expect(text()).toContain("Nothing in recent mail matches");
+    expect(text()).toContain("Older mail sent to it cannot be listed yet.");
+    expect(text()).not.toContain("Nothing sent to");
     expect(text()).not.toContain("0 recent");
     expect(text()).not.toContain("your whole mailbox cannot be searched by recipient yet");
     expect(within(host!).getByText(messages.search.addressArchiveNoRecipientsWhy, { exact: true })).toBeTruthy();

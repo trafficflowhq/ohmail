@@ -1136,10 +1136,14 @@ export interface AuthorizeRequestDTO {
 }
 
 export interface DesktopApprovalDTO {
+    scope?: "calendar";
+    proofReturn?: string;
+    stepUpRequired?: boolean;
     totpProof?: string;
     legacyApproval?: boolean;
     browserCodeAvailable?: boolean;
     bindingRequired?: boolean;
+    confirmedElsewhere?: boolean;
     browserCodePending?: boolean;
     browserCode?: string;
     codeRequired?: boolean;

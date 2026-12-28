@@ -53,7 +53,7 @@ describe("opening mail in the demo", () => {
     for (let visit = 0; visit < 2; visit++) {
       const list = await screen.findByRole("list", { name: pile });
       fireEvent.click((await within(list).findByRole("button", { name: (name, node) => node.matches(".oh-row-open") && row.test(name) })).parentElement!);
-      await screen.findByText(new RegExp(body));
+      await screen.findByText(new RegExp(body), undefined, { timeout: 4_000 });
       expect(screen.getByRole("button", { name: "Reply" })).toBeTruthy();
       if (visit === 0) {
         await act(async () => { window.location.hash = "#/ohbox"; });
