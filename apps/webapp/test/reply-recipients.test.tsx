@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as React from "react";
@@ -317,6 +317,16 @@ async function leaveReply(): Promise<void> {
 async function settle(): Promise<void> {
   for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
 }
+
+// The first mount of a run also loads the whole shell and the rich editor: many seconds on a slow machine, and no part
+// of any case. Their own code is all that is loaded here; nothing is mounted.
+beforeAll(async () => {
+  await Promise.all([
+    import("./_mail-shell.js"),
+    import("@ohmail/testing/adapter"),
+    import("@ohmail/app/write/editor"),
+  ]);
+}, 60_000);
 
 beforeEach(() => {
   setViewport();

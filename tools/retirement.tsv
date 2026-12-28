@@ -109,6 +109,7 @@ apps/mobile/test/background-organizing.test.ts	source-text	reads source as text 
 apps/mobile/test/backup-exclusion.test.ts	source-text	reads source as text (js, kt, swift, ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/backup-exclusions.test.ts	source-text	reads source as text (js)	layer 2	phone-screens	
 apps/mobile/test/bearer-construction-census.test.ts	source-text	an import census: reads source as text (ts, tsx)	ohmail/package-borders	tools	
+apps/mobile/test/bellcapsule.test.ts	source-text	reads source as text (kt): the mail widget's spoken Screener count	layer 2	unassigned	
 apps/mobile/test/body-drawn-under-its-stamp.test.ts	source-text	reads source as text (ts): a body is drawn under its own stamp	none	phone-web-views	gone:apps/mobile/app/(tabs)/reads.tsx
 apps/mobile/test/body-hydration.test.ts	behaviour	an UNREAD message hydrates to 	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/body-note.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/ui/body-note.ts

@@ -213,7 +213,7 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
     const el = ref.current;
     if (el === null || input.focusMinute == null) return;
     keepFocusInRoom(el, input.focusMinute, hourPx, gridRoom(el).view);
-  }, [input.focusMinute, hourPx, hours.from]);
+  }, [input.focusMinute, hourPx, hours.from, input.spanKey]);
 
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
     const el = e.currentTarget;
