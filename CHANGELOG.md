@@ -21,6 +21,103 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.38] — 2026-12-28
+
+### A meeting alert says the time that is left, and arrow keys walk the open menu on a narrow window
+
+A reminder that appears late, after the computer slept, no longer promises the full ten minutes. The
+Up and Down keys move through the opened side menu.
+
+When a mail server says it has too many connections, ohmail pauses before it asks again.
+
+### A tag dropped on a letter is the one under the pointer, and the calendar is right after a pause
+
+A letter dragged quickly over the tags takes the one it is released on, and none in empty space. The
+calendar's clock and its checks are up to date as soon as you come back to the window.
+
+The first readable words of a newsletter stand in the preview, and a screen reader says how many
+events a day of the small month has.
+
+### Attachments open faster on the phone, and back closes the inner window first
+
+The phone no longer converts a whole attachment twice before it opens. When two windows stand over
+each other, Back and Escape close the inner one.
+
+A letter moved elsewhere leaves the folder search at once, and a day-long meeting that repeats keeps
+its last occurrence at local time when the clocks change.
+
+### Calendars of the same name are told apart, and a trip shows both time zones
+
+Two calendars with the same name are named with their account, and a travel invitation shows the
+zone of the arrival beside its time. A time copied from a sentence is understood.
+
+Typing News in search finds the News pile first, and a long invoice keeps its heading with the
+balance at Show more.
+
+### Cancelled meetings are no longer shown as running, and the time zone search takes your typing at once
+
+A cancelled meeting stays at its time in Agenda and Month without the mark for now. Opening the list
+of time zones puts the caret into its search.
+
+The calendar's activity card shows the right minutes since the last check, and phone numbers written
+with dashes around the zero can be pressed.
+
+### The choice in a calendar field is said once
+
+A screen reader hears the date, calendar or alert that stands in a field from the visible word itself.
+
+### The keyboard returns to its place after signing in again
+
+On the desktop, when a session has ended and you sign in again on the card over your mail, the keys stand where
+they stood before the card opened.
+
+### Newsletters keep their accents, and a meeting with two schedules shows both
+
+A newsletter that names its letters late is read with its accents, and a sent time survives a
+folded offset. A meeting with two schedules shows both.
+
+The clock choices close when the keyboard moves on, and Back brings a list to where it stood last.
+
+### Newsletters stay unread when you switch tabs, and a suggested meeting keeps its own end
+
+A newsletter is marked read only when it was on screen long enough without a break. A meeting
+suggested from a letter no longer takes its end from another time in the same letter.
+
+Calendar widgets on Android show the minutes in half-hour time zones, and a calendar file can be
+dropped onto the desktop window again.
+
+### People are found by the domain you see, and repeated meetings from Google keep their skipped days
+
+Search finds a person by a domain with an umlaut as it is shown, and the number of results rises as
+more arrive. Google calendars that indent their rules keep the repetition and its exceptions.
+
+Opening Search again after reading a letter no longer builds its list anew. Reopening a mailbox that
+lost its connection keeps the newest one.
+
+### Scans keep apart in Download all on Windows, and invitations name their calendar
+
+Files whose names differ only by a sign Windows refuses no longer replace each other when Download
+all is unpacked. Two invitations for the same hour on different calendars can be told apart.
+
+An answer already given in Outlook is shown, and an alert for new mail stays quiet once every
+letter was read on another device.
+
+### Search order and the calendar's side panel follow you between windows, and one-off meetings keep their time
+
+A choice made in one window, such as the order of search results, is taken over by the others when you
+come back to them. Results found on the device can be sorted by mailbox.
+
+A single meeting in a calendar file keeps its time beside a repeating one, and a screen reader says
+which mail Done covers.
+
+### The phone widget counts every unread letter, and a folder is found by the letters you see
+
+The mail widget on the phone counts letters, also when several belong to one conversation. A folder
+whose name hides an invisible sign is found again in All folders and Move.
+
+A warning about a full mailbox shows even when an earlier warning about the same mailbox was hidden.
+The agenda on a narrow window also shows the days before today.
+
 ## [2.2.37] — 2026-12-27
 
 ### Links inside a letter can be reached with the keyboard
@@ -26185,7 +26282,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.37...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.38...HEAD
+[2.2.38]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.38
 [2.2.37]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.37
 [2.2.36]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.36
 [2.2.35]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.35

@@ -16,6 +16,7 @@ import { NONE } from "../host/index.js";
 import { useFrame } from "../frame/commands.js";
 import { useCalendarDevice } from "../calsettings/device.js";
 import { miniDay, useBrowsedMonth, useMonthHead } from "./MonthPicker.js";
+import { miniDayActivity } from "../agenda/AgendaView.js";
 import { useFaces, useSources } from "./where.js";
 
 /** The calendar's month: the shared month with what the calendar holds on its days, its weeks and the ways to them. */
@@ -81,11 +82,10 @@ export function CalendarMiniMonth({
       days={weeks.flatMap((week) =>
         week.days.flatMap((d, index) => {
           if (!weekdayVisible(index)) return [];
-          const pieces = week.pieces.filter((piece) => piece.from <= index && index <= piece.to);
-          const count = pieces.length + d.more;
+          const activity = miniDayActivity(week, index, d.more, st);
           const run =
             mode === "rail"
-              ? pieces.find(
+              ? activity.pieces.find(
                   (piece) => piece.run && (piece.from < piece.to || piece.goesOnBefore || piece.goesOnAfter),
                 )
               : undefined;
@@ -93,8 +93,8 @@ export function CalendarMiniMonth({
             ...miniDay(d, anchor, locale, yearOf(today)),
             weekend: mode !== "picker" && (weekStart + index) % 7 >= 5,
             outside: !strip && d.outside,
-            busy: count > 0,
-            description: count > 0 && st.has("count") ? st("count", { count }) : undefined,
+            busy: activity.busy,
+            description: activity.description,
             run: run && { tone: run.item.tone, first: index === run.from, last: index === run.to },
             band:
               bands && week.id === start ? (index === 0 ? "start" : index === 6 ? "end" : "in") : undefined,

@@ -47,7 +47,6 @@ function newestFirstSorted(rows: Iterable<EngineMessage>): EngineMessage[] {
 function useFilteredTimeline(
   archive: ReturnType<typeof useStoreTimeline>,
   mirrorRows: readonly EngineMessage[],
-  zone: string,
 ) {
   // A local search walks the device's letters, independent of the current page of the archive.
   const filtering = useFiltering("history");
@@ -82,10 +81,9 @@ function useFilteredTimeline(
             rowAt: (i: number) => local[i] ?? null,
             want: () => {},
             jump: () => {},
-            segments: monthsOf(local, zone),
           }
         : archive,
-    [archive, filtering, local, zone],
+    [archive, filtering, local],
   );
   return { tl, page, local, filtering };
 }
@@ -104,7 +102,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     [reader, messageStamp],
   );
   const archive = useStoreTimeline(engine, derived, mirrorRows);
-  const { tl, page, local, filtering } = useFilteredTimeline(archive, mirrorRows, own.zone);
+  const { tl, page, local, filtering } = useFilteredTimeline(archive, mirrorRows);
   /* The history's own words: a changed search makes the list another list, and nothing of the last
      one is held into it. Archive arrivals (`inserted`) keep holding, as they always have. */
   const { words } = useQuickState("history");
@@ -179,10 +177,8 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
       ),
     [engine, derived],
   );
-  const months = useMemo(
-    () => (filtering || tl.state === "ready" ? tl.segments : monthsOf(local, own.zone)),
-    [tl.state, tl.segments, local, own.zone, filtering],
-  );
+  const archiveMonths = !filtering && tl.state === "ready" ? tl.segments : null;
+  const months = useMemo(() => archiveMonths ?? monthsOf(local, own.zone), [archiveMonths, local, own.zone]);
   const model = useHistoryList({
     ...feed.list,
     arrival: filtering ? "rest" : "first",

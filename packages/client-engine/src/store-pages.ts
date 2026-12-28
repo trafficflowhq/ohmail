@@ -230,6 +230,14 @@ export class StorePageCache {
     return best;
   }
 
+  /** The row to show for this id: the incoming row when it is strictly newer than the newest held copy. */
+  resolve(item: EngineMessage): EngineMessage {
+    const hit = this.find(item.id);
+    if (hit === undefined) return item;
+    if (hit !== item && updateInstant(item) > updateInstant(hit)) return item;
+    return hit;
+  }
+
   /**
    * THE STORE'S LATER WORD ON A HELD ROW — a `/sync` change for an id a page holds replaces that
    * row in place, so a page read before a move or a tag shows the mailbox's answer even after the

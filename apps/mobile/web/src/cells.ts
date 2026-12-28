@@ -6,6 +6,15 @@
  */
 import type { BackSignal, Signal } from "@ohmail/app/host";
 
+/** One dispatch: each callback still registered is told once, in insertion order, with the given argument tuple. */
+export function dispatchAll<A extends unknown[]>(listeners: ReadonlySet<(...args: A) => void>, ...args: A): void {
+  // A snapshot, so a callback that leaves and returns inside this very call is not told twice; a callback
+  // that has left is skipped.
+  for (const listener of [...listeners]) {
+    if (listeners.has(listener)) listener(...args);
+  }
+}
+
 export function cell<T>(initial: T): Signal<T> & { set(next: T): void } {
   let value = initial;
   const listeners = new Set<() => void>();
@@ -17,7 +26,7 @@ export function cell<T>(initial: T): Signal<T> & { set(next: T): void } {
     },
     set(next) {
       value = next;
-      for (const l of listeners) l();
+      dispatchAll(listeners);
     },
   };
 }

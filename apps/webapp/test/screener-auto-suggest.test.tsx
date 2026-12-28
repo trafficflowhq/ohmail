@@ -5,6 +5,7 @@ import { createElement, Fragment, useLayoutEffect } from "react";
 import { within } from "@testing-library/react";
 import { OhmailEngine } from "@ohmail/client-engine";
 import * as screener from "@ohmail/app/screener";
+import * as above from "../../../packages/app/src/screener/ScreenerAbove.js";
 import messages from "../messages/en.json";
 import {
   ACCOUNT, ISO, act, installConfirmEnv, mountCloudShell, refresh204, rememberOwner,
@@ -106,13 +107,13 @@ async function mountView(
   Element.prototype.animate ??= (() => ({ cancel() {}, finished: Promise.resolve() })) as unknown as Element["animate"];
 
   let unsuggested: string[] = [];
-  const Above = screener.ScreenerAbove;
+  const Above = above.ScreenerAbove;
   function Observe() {
     const model = screener.useScreener();
     useLayoutEffect(() => { unsuggested = model.unsuggestedSenders; }, [model]);
     return null;
   }
-  vi.spyOn(screener, "ScreenerAbove").mockImplementation(({ children, ...props }) =>
+  vi.spyOn(above, "ScreenerAbove").mockImplementation(({ children, ...props }) =>
     createElement(Above, { ...props, children: createElement(Fragment, null, createElement(Observe), children) }),
   );
   const mutate = OhmailEngine.prototype.mutate;

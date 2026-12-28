@@ -83,13 +83,26 @@ function realMinutes(day: PlainDate, stretch: FreeStretch, zone: string, zones: 
   return (rightTimes[0]! - leftTimes[0]!) / 60_000;
 }
 
-function gridFrom<T extends GridItem>(input: TimeGridInput<T>, placed: PlacedDays<T>): TimeGridModel<T> {
+/** The free stretches of every day, read from the events plus the hidden busy items placed to the second. */
+function freeByDay(
+  events: readonly GridItem[],
+  hiddenBusy: readonly GridItem[] | undefined,
+  days: readonly PlainDate[],
+  zone: string,
+  zones: ZoneSource,
+): FreeStretch[][] {
+  return placeDays([...events, ...(hiddenBusy ?? [])], days, zone, zones, "second").timed.map((segments, i) =>
+    freeStretches(segments, (s) => realMinutes(days[i]!, s, zone, zones)),
+  );
+}
+
+function gridFrom<T extends GridItem>(
+  input: TimeGridInput<T>,
+  placed: PlacedDays<T>,
+  free: readonly (readonly FreeStretch[])[],
+): TimeGridModel<T> {
   const { days, hourPx } = input;
   const limits = laneLimits(hourPx);
-  const hidden =
-    input.free && input.hiddenBusy?.length
-      ? placeDays(input.hiddenBusy, days, input.zone, input.zones).timed
-      : null;
   const now = nowIn(input.nowMs, input.zone, input.zones);
   const todayAt = now === null ? -1 : days.findIndex((d) => sameDay(d, now.day));
   const out = days.map((day, i): TimeGridDay<T> => {
@@ -112,11 +125,7 @@ function gridFrom<T extends GridItem>(input: TimeGridInput<T>, placed: PlacedDay
       today: i === todayAt,
       picked: input.picked !== null && sameDay(day, input.picked) && i !== todayAt,
       blocks,
-      free: input.free
-        ? freeStretches(hidden ? [...segments, ...hidden[i]!] : segments, (s) =>
-            realMinutes(day, s, input.zone, input.zones),
-          )
-        : [],
+      free: free[i] ?? [],
       above: sight.above,
       below: sight.below,
     };
@@ -132,7 +141,11 @@ function gridFrom<T extends GridItem>(input: TimeGridInput<T>, placed: PlacedDay
 
 /** The whole model: placement, then the view's shape on top of it. */
 export function timeGridModel<T extends GridItem>(input: TimeGridInput<T>): TimeGridModel<T> {
-  return gridFrom(input, placeDays(input.events, input.days, input.zone, input.zones));
+  const placed = placeDays(input.events, input.days, input.zone, input.zones);
+  const free = input.free
+    ? freeByDay(input.events, input.hiddenBusy, input.days, input.zone, input.zones)
+    : [];
+  return gridFrom(input, placed, free);
 }
 
 /** The model for a view. Scrolling changes only the shape: the placement waits for new events, days, zone or rules. */
@@ -141,6 +154,10 @@ export function useTimeGrid<T extends GridItem>(input: TimeGridInput<T>): TimeGr
   const from = inView?.from ?? null;
   const to = inView?.to ?? null;
   const placed = useMemo(() => placeDays(events, days, zone, zones), [events, days, zone, zones]);
+  const stretches = useMemo(
+    () => (free ? freeByDay(events, hiddenBusy, days, zone, zones) : []),
+    [free, events, hiddenBusy, days, zone, zones],
+  );
   return useMemo(
     () =>
       gridFrom(
@@ -158,7 +175,23 @@ export function useTimeGrid<T extends GridItem>(input: TimeGridInput<T>): TimeGr
           free,
         },
         placed,
+        stretches,
       ),
-    [events, hiddenBusy, days, zone, zones, nowMs, hourPx, from, to, edgeMinutes, picked, free, placed],
+    [
+      events,
+      hiddenBusy,
+      days,
+      zone,
+      zones,
+      nowMs,
+      hourPx,
+      from,
+      to,
+      edgeMinutes,
+      picked,
+      free,
+      placed,
+      stretches,
+    ],
   );
 }

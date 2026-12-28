@@ -107,6 +107,8 @@ export function WeekView(props: CalendarViewProps) {
 
   const calendar = useText("calendar");
   const dayWords = useText("day");
+  // The second clock reads a day the week shows: hidden weekends must not take the anchor's offset.
+  const secondDay = days.find((day) => sameDay(day, anchor)) ?? days[0]!;
   const context = useCalendarMenu();
   const slot = context.slot;
   const kitDays: KitDay[] = model.days.map((d) => {
@@ -164,7 +166,7 @@ export function WeekView(props: CalendarViewProps) {
           settings.secondZone
             ? {
                 label: settings.secondZone,
-                hours: otherHourLabels(anchor, clock.zone, settings.secondZone, clock.zones),
+                hours: otherHourLabels(secondDay, clock.zone, settings.secondZone, clock.zones),
               }
             : undefined
         }

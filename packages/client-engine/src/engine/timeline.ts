@@ -95,7 +95,7 @@ export abstract class EngineTimeline extends EngineArchive {
     if (pending !== undefined) return (pending.entity as EngineMessage | null) ?? null;
     const live = this.readerView.get<EngineMessage>("message", item.id);
     if (live !== undefined) return live;
-    return this.store.record("message", item.id) !== undefined ? null : this.storePages.find(item.id) ?? item;
+    return this.store.record("message", item.id) !== undefined ? null : this.storePages.resolve(item);
   }
 
   /** The cached page row with this id, if a page holding it is still cached. */

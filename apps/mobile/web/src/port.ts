@@ -4,7 +4,7 @@
  * delivers native's messages as an argument to `__ohmailShell`. Text in, text out; nothing else.
  */
 export interface PagePort {
-  post(text: string): void;
+  post(text: string): void | Promise<unknown>;
   listen(take: (text: string) => void): () => void;
 }
 
@@ -39,7 +39,7 @@ export function pagePort(): PagePort | null {
   const ios = g.webkit?.messageHandlers?.ohmailShell;
   if (ios) {
     return {
-      post: (text) => void ios.postMessage(text),
+      post: (text) => ios.postMessage(text),
       listen: (take) => {
         g.__ohmailShell = (m) => {
           if (typeof m === "string") take(m);

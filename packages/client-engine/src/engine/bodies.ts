@@ -651,12 +651,15 @@ export abstract class EngineBodies extends EngineWindowed {
    * including on rejection — a leaked slot starves every later hydration, silently.
    */
   protected bodySlot<T>(urgent: boolean, run: (urgent: boolean) => Promise<T>, ids: readonly string[] = []): Promise<T> {
+    // One finish releases exactly one slot: the queue head goes only when the cap is no longer
+    // reached, so an open's over-cap read does not pull a background one in beside it.
+    const release = (): void => {
+      this.bodyActive--;
+      if (this.bodyActive < MAX_CONCURRENT_BODIES) this.bodyQueue.shift()?.start();
+    };
     if (urgent || this.bodyActive < MAX_CONCURRENT_BODIES) {
       this.bodyActive++;
-      return run(urgent).finally(() => {
-        this.bodyActive--;
-        this.bodyQueue.shift()?.start();
-      });
+      return run(urgent).finally(release);
     }
     return new Promise<T>((resolve, reject) => {
       this.bodyQueue.push({
@@ -664,10 +667,7 @@ export abstract class EngineBodies extends EngineWindowed {
         // `promoted`: an open let it go now, so its read is the person's.
         start: (promoted = false) => {
           this.bodyActive++;
-          run(promoted).then(resolve, reject).finally(() => {
-            this.bodyActive--;
-            this.bodyQueue.shift()?.start();
-          });
+          run(promoted).then(resolve, reject).finally(release);
         },
       });
     });

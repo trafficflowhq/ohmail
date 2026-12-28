@@ -5,9 +5,13 @@ import { isComposingKey, consumeFirstPress } from "./composing-key.js";
 import { cycleTab } from "./overlay-focus.js";
 import type { MenuProps } from "./Menu.js";
 
-export const ITEM = '[role^="menuitem"]:not(:disabled)';
+const ROLE_ROW = '[role^="menuitem"]';
+export const ITEM = `${ROLE_ROW}:not(:disabled)`;
 const visible = (el: HTMLElement) => getComputedStyle(el).display !== "none";
 const menuItems = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(ITEM)];
+const roleRows = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(ROLE_ROW)];
+// The row a neighbour may take focus: still enabled and shown.
+const eligible = (el: HTMLElement) => el.matches(ITEM) && visible(el);
 export const checkedStop = (el: HTMLElement) =>
   menuItems(el).find((row) => row.getAttribute("aria-checked") === "true" && visible(row));
 export const firstStop = (el: HTMLElement) =>
@@ -37,10 +41,12 @@ export function repairMenuFocus(box: HTMLElement, held: HTMLElement, onClose: ()
   const { activeElement, body, documentElement } = box.ownerDocument;
   if (activeElement && activeElement !== held && activeElement !== body && activeElement !== documentElement)
     return;
-  const items = menuItems(box);
-  const at = items.indexOf(held);
-  if (at >= 0 && visible(held)) return;
-  const next = items.slice(at + 1).find(visible) ?? items.slice(0, Math.max(0, at)).reverse().find(visible);
+  // Index every role row, disabled ones too: the held row may be the one that just
+  // turned off, and its place decides which neighbour comes first.
+  const rows = roleRows(box);
+  const at = rows.indexOf(held);
+  if (at >= 0 && eligible(held)) return;
+  const next = rows.slice(at + 1).find(eligible) ?? rows.slice(0, Math.max(0, at)).reverse().find(eligible);
   if (next) focusMenuRow(box, next);
   else onClose();
 }

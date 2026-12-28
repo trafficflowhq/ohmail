@@ -116,6 +116,7 @@ export function OhboxHead({
         {menuSync && (
           <MenuItem
             icon="clock"
+            opens="dialog"
             onPress={() => {
               close();
               activity.toggle();

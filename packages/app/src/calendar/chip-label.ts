@@ -15,9 +15,10 @@ export const spokenState = (
 };
 
 /** A cancelled event is struck for the eye; its button's name says it for the ear. */
-const withState = (words: string, { state, letter }: CalendarEventView, calendar: Text): string => {
+export const withState = (words: string, item: CalendarEventView, calendar: Text): string => {
+  const { state, letter } = item;
   const tail = spokenState(state, Boolean(letter), calendar) ?? letter?.text;
-  return tail ? `${words}, ${tail}` : words;
+  return withSaveFailure(tail ? `${words}, ${tail}` : words, item);
 };
 
 /** A failed save shows only an icon, which says nothing; its words join the name so the ear hears it. */
@@ -32,7 +33,7 @@ export const withSaveFailure = <T extends string | undefined>(
 };
 
 export const allDayLabel = (item: CalendarEventView, view: Text, calendar: Text): string =>
-  withSaveFailure(withState(view("chipAllDay", { title: item.title }), item, calendar), item);
+  withState(view("chipAllDay", { title: item.title }), item, calendar);
 
 /** The spoken minute is the one on the clock: 11:59:45 is said 11:59, never rounded up to 12:00. */
 export const segmentClock = (minute: number): string => clockOf(Math.floor(minute));

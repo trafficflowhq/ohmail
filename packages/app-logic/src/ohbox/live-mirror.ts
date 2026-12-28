@@ -11,13 +11,12 @@ import {
   threadMarksIndex,
   threadParticipantsIndex,
   threadSizeIndex,
-  threadSubject,
   type OhboxView,
   type ResurfacedThreadRow,
 } from "@ohmail/client-engine";
 import { atStamp as at, useDerivedVersion, useEngine } from "../engine/context.js";
 import { useStableCallback } from "../press/stable-callback.js";
-import { conversationOnScreen } from "../reading/conversation-on-screen.js";
+import { conversationOnScreen, conversationTitle } from "../reading/conversation-on-screen.js";
 import { ohboxSurfaceMessages } from "../reading/ohbox-surface.js";
 import { usePresented } from "../reading/presented-mirror.js";
 import { avatarHue, initialsOf } from "../text/format.js";
@@ -80,7 +79,7 @@ export function useThreadFacts(): Pick<
     threadParticipants: useStableCallback((threadId: string) => people.get(threadId) ?? NO_PARTICIPANTS),
     threadCountOf: useStableCallback((threadId: string) => sizes.get(threadId)?.count ?? 0),
     threadMarksOf: useStableCallback((threadId: string) => marks.get(threadId)),
-    threadSubject: useStableCallback((threadId: string) => threadSubject(presented, threadId)),
+    threadSubject: useStableCallback((threadId: string) => conversationTitle(presented, threadId)),
     conversationOf,
     conversationReader: presented,
   };

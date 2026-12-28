@@ -44,6 +44,14 @@ function spokenNameOf(name: string, count: number, label: string): string {
   return count > 1 && owned !== "" && owned !== name ? `${name} · ${owned}` : name;
 }
 
+/** The account's calendar came from an ICS subscription rather than a signed-in service. */
+function subscriptionOf(
+  connections: readonly { id: string; provider: string }[] | undefined,
+  connectionId: string,
+): boolean {
+  return connections?.some((item) => item.id === connectionId && item.provider === "ics") ?? false;
+}
+
 export function useRailCalendars() {
   const ts = useText("calsettings");
   const words = useResultText(ts);
@@ -93,20 +101,22 @@ export function useRailCalendars() {
           }}
         />
       ) : undefined,
-    calendars: calendars.map((item): RailCalendar => ({
-      id: item.id,
-      name: item.name,
-      shown: item.shown,
-      tone: mirror?.tones.get(item.id) ?? "neutral",
-      switchLabel: ts("accounts.show", {
-        name: spokenNameOf(item.name, nameCount.get(item.name) ?? 0, connectionName(connection, ts)),
-      }),
-      onToggle: setCalendar && ((shown) => saveCalendar(item.id, { shown })),
-      viewOnlyLabel: viewOnlyOf(item, connection) ? ts("accounts.viewOnly") : undefined,
-      menuOpen: opened?.id === item.id,
-      onMenu: (e) => openMenu(item.id, e.currentTarget),
-      onContext: (position, opener) => openMenu(item.id, opener, position),
-    })),
+    calendars: calendars.map((item): RailCalendar => {
+      const spoken = spokenNameOf(item.name, nameCount.get(item.name) ?? 0, connectionName(connection, ts));
+      return {
+        id: item.id,
+        name: item.name,
+        shown: item.shown,
+        tone: mirror?.tones.get(item.id) ?? "neutral",
+        switchLabel: ts("accounts.show", { name: spoken }),
+        menuLabel: spoken === item.name ? undefined : spoken,
+        onToggle: setCalendar && ((shown) => saveCalendar(item.id, { shown })),
+        viewOnlyLabel: viewOnlyOf(item, connection) ? ts("accounts.viewOnly") : undefined,
+        menuOpen: opened?.id === item.id,
+        onMenu: (e) => openMenu(item.id, e.currentTarget),
+        onContext: (position, opener) => openMenu(item.id, opener, position),
+      };
+    }),
   }));
   const all = mirror?.calendars.length ?? 0;
   const shown = mirror?.calendars.filter((item) => item.shown).length ?? 0;
@@ -124,10 +134,7 @@ export function useRailCalendars() {
         notSaved={notSaved}
         check={setup === NONE ? NONE : setup.check}
         remove={remove}
-        subscription={
-          mirror?.connections.some((item) => item.id === calendar.connectionId && item.provider === "ics") ??
-          false
-        }
+        subscription={subscriptionOf(mirror?.connections, calendar.connectionId)}
         newEventsHere={
           save !== NONE && writable.includes(calendar)
             ? {

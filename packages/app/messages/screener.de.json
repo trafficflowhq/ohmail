@@ -737,7 +737,7 @@
     "subjectConfirmAlready": "Diese Regel hast du schon. Es wird nichts geschrieben.",
     "subjectConfirmGo": "Regel erstellen",
     "subjectTermPlaceholder": "Rechnung",
-    "subjectMatchCount": "Geht nach · {hit} von {total} passen",
+    "subjectMatchCount": "Geht nach · {hit} von {total} {hit, plural, one {passt} other {passen}}",
     "closeGroup": "Schließen",
     "routeUnsubscribe": "{sender} · Aussortiert + abmelden.",
     "routeReport": "{sender} · {place}.",

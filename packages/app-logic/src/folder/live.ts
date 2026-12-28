@@ -177,15 +177,15 @@ function useFolderFind(
     for (const r of whole.rows) {
       if (seen.has(r.id) || held.has(r.id)) continue;
       const own = atStamp(derived, presented.get<EngineMessage>("message", r.id));
-      const chosen = own ?? byId.get(r.id) ?? r;
-      /* The check stands on the chosen row, so a stale move keeps a letter out. */
-      if (chosen.mailboxId !== folder.mailboxId || chosen.folder !== folder.name) continue;
+      const chosen = own ?? byId.get(r.id) ?? engine.storePageRow(r);
+      /* The check stands on the chosen row, so a stale move keeps a letter out, and a null is no row at all. */
+      if (chosen === null || chosen.mailboxId !== folder.mailboxId || chosen.folder !== folder.name) continue;
       seen.add(r.id);
       hits.push(chosen);
       if (!byId.has(r.id)) added.push(chosen);
     }
     return { hits, added };
-  }, [filtering, folder, whole.rows, surface, local, held, presented, derived]);
+  }, [filtering, folder, whole.rows, surface, local, held, presented, derived, engine]);
   const rows = useMemo(() => (filtering ? [...local, ...extra.hits] : null), [filtering, local, extra]);
   const asking = filtering && !whole.local;
   return {

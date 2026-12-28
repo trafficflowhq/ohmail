@@ -14,7 +14,6 @@ import { useRailDisclosure } from "../mail-state/account-display.js";
 import { RailEntry, RailField } from "@ohmail/ui/mail";
 import type { TagDTO } from "@ohmail/wire";
 import { usePress } from "../frame/room.js";
-import { newTagName } from "../settings/tags/model.js";
 import { useFrame } from "../frame/commands.js";
 import { useRailDropState } from "../frame/rail-drag.js";
 import { useText } from "../text/index.js";
@@ -109,6 +108,8 @@ function NewTag({
   const t = useText("tag");
   const press = usePress();
   const [back, setBack] = useState(false);
+  // An empty id excludes no existing tag: real ids are nonempty.
+  const judge = (name: string) => judgeTagName(tags, "", name);
   const finish = (returnFocus: boolean) => {
     setBack(returnFocus);
     setEditing(false);
@@ -126,14 +127,14 @@ function NewTag({
       hue={tagHue("moss")}
       maxLength={40}
       problem={(name) => {
-        const candidate = newTagName(tags, name);
-        return candidate?.taken ? t("newTaken", { name: candidate.name }) : undefined;
+        const candidate = judge(name);
+        return candidate.kind === "taken" ? t("newTaken", { name: candidate.name }) : undefined;
       }}
       onCancel={() => finish(true)}
       onBlurCancel={() => finish(false)}
       onCommit={(name) => {
-        const candidate = newTagName(tags, name);
-        if (candidate === null || candidate.taken) return;
+        const candidate = judge(name);
+        if (candidate.kind !== "save") return;
         finish(true);
         void press.mutateAndReport(
           { kind: "tag_create", tagId: crypto.randomUUID(), name: candidate.name },

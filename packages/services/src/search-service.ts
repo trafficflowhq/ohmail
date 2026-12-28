@@ -887,7 +887,7 @@ export class SearchService {
     const d = dialect(ctx.db);
     // Apply the mirror's one-day clock allowance when choosing a sender's display name.
     const nameCutoff = d.ts(new Date(ctx.now().getTime() + 86_400_000));
-    const query = senderDirectory(this.letters, this.whereSql(d, ctx.accountId, {}), nameCutoff);
+    const query = senderDirectory(this.letters, this.whereSql(d, ctx.accountId, {}), nameCutoff, d);
     const rows = await this.inSession(ctx, d, { tier: "exact", preferIndexes: false, statementTimeoutMs: SUMMARY_EXACT_TIMEOUT_MS },
       (db) => d.exec(db, query));
     return rows.map(([address, name, count, last]) => ({

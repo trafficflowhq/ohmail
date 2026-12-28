@@ -108,7 +108,8 @@ internal object CalendarWidgets {
 
   private fun eventTime(at: Long, zone: java.util.TimeZone, locale: Locale, withDay: Boolean = false): String {
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "jm")
-    val hour = if (pattern.contains('a') && at % 3_600_000 == 0L)
+    // The zone's offset at this instant, so half-hour zones keep their minutes.
+    val hour = if (pattern.contains('a') && (at + zone.getOffset(at)) % 3_600_000 == 0L)
       android.text.format.DateFormat.getBestDateTimePattern(locale, "j") else pattern
     return stamp(at, if (withDay) "EEE " + hour else hour, zone, locale)
   }

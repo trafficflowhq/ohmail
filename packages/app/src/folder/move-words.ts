@@ -2,8 +2,9 @@
 import { useMemo } from "react";
 import type { FolderMoveWords } from "@ohmail/app-logic/folder";
 import { useText, type Text } from "../text/index.js";
+import { useResultLookup } from "../text/reader.js";
 
-export function folderMoveWordsOf(t: Text): FolderMoveWords {
+export function folderMoveWordsOf(t: (key: string, values?: Parameters<Text>[1]) => string): FolderMoveWords {
   return {
     moved: (name) => t("move.moved", { name }),
     outdated: (by) => t("move.outdated", { by }),
@@ -27,5 +28,10 @@ export function folderMoveWordsOf(t: Text): FolderMoveWords {
 /** {@link folderMoveWordsOf} for the folder's own namespace. */
 export function useFolderMoveWords(): FolderMoveWords {
   const t = useText("folder");
-  return useMemo(() => folderMoveWordsOf(t), [t]);
+  const lookup = useResultLookup();
+  // Resolved per call: a result that lands after a rerender follows the language on screen then.
+  return useMemo(
+    () => folderMoveWordsOf((key, values) => (lookup?.current("folder") ?? t)(key, values)),
+    [lookup, t],
+  );
 }

@@ -1,6 +1,6 @@
-import { Fragment, useState, useId } from "react";
+import { Fragment, useRef, useState, useId } from "react";
 import type { CalendarEventRecord, CalendarRecord } from "@ohmail/app-logic/calendar";
-import { Button, Icon } from "@ohmail/ui/base";
+import { Button, Icon, useReplacementFocus } from "@ohmail/ui/base";
 import type { EventCardRow } from "@ohmail/ui/calendar";
 import { NONE, type HostContract } from "../host/index.js";
 import { useLocale, useText, type Text } from "../text/index.js";
@@ -35,6 +35,8 @@ function EventLetterHistory({ links }: { links: Links }) {
   const [expanded, setExpanded] = useState(false);
   const idBase = useId();
   const remaining = links.length - 2;
+  const root = useRef<HTMLDivElement | null>(null);
+  const { onFocus, onBlur } = useReplacementFocus(root, "button:not(:disabled)");
   const renderLetter = (letter: Links[number], index: number) => {
     const descId = `${idBase}-${index}`;
     return (
@@ -56,7 +58,7 @@ function EventLetterHistory({ links }: { links: Links }) {
     );
   };
   return (
-    <div className="cal-event-letter-history">
+    <div ref={root} className="cal-event-letter-history" onFocus={onFocus} onBlur={onBlur}>
       {links.slice(0, 2).map((letter, index) => renderLetter(letter, index))}
       {remaining > 0 && (
         <Button kind="quiet" size="s" expanded={expanded} onPress={() => setExpanded(!expanded)}>

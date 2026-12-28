@@ -152,7 +152,8 @@ export async function calendarNoticesPass(
           if (opened.ended) requests -= 1;
           if (deps.refused.size >= REFUSED_MEMORY_MAX) deps.refused.clear();
           const wait = Math.min(Math.max(opened.retryAfterMs ?? 0, NOTICE_REFUSED_WAIT_MS), NOTICE_REFUSED_WAIT_CEILING_MS);
-          deps.refused.set(refusalKey, now + wait);
+          // The wait spans the whole provider interval, from the moment the answer arrived, not from the turn's start.
+          deps.refused.set(refusalKey, deps.clock.now() + wait);
           refused += 1;
           old = [];
         }

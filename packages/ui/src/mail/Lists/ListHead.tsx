@@ -130,9 +130,7 @@ export function ListHead({
           {way ? (
             /* The line takes a programmatic focus when every press on it gave way; -1 adds no tab stop. */
             <p ref={line} tabIndex={-1} className="oh-text oh-listhead-way" title={way.title}>
-              {way.parts.map((part, index) => (
-                <WayStep key={index} part={part} first={index === 0} />
-              ))}
+              {way.parts[0] ? <WayStep key={0} part={way.parts[0]} first /> : null}
               {/* Where nothing opens, the mark only stands for the parts given up: it says the whole way, and takes
                   no press, so it is a mark and not a button. */}
               {way.more.onPress ? (
@@ -157,6 +155,9 @@ export function ListHead({
                   …
                 </span>
               )}
+              {way.parts.slice(1).map((part, index) => (
+                <WayStep key={index + 1} part={part} first={false} />
+              ))}
             </p>
           ) : null}
           {below ? <Run>{below}</Run> : null}

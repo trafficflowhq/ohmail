@@ -1,6 +1,6 @@
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
 import { addDays, dayOfIso, weekdayOfDay } from "@ohmail/app-logic/calendar";
-import { isCalendarPlace } from "../frame/product.js";
+import { isCalendarPlace, takesEvent } from "../frame/product.js";
 import { useFrame } from "../frame/commands.js";
 import type { CalendarPlaceId, Route, RouteTarget } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
@@ -42,7 +42,7 @@ export function invitationsRoute(route: Route): RouteTarget {
   return {
     place: isView(route.place) || route.place === "agenda" ? route.place : "week",
     sub: dayOfIso(route.sub) === null ? null : route.sub,
-    open: route.open,
+    open: takesEvent(route.place) ? route.open : null,
     words: {
       ...(route.words.panel === "invitations" ? {} : { panel: "invitations" }),
       ...invitationWords(route),
@@ -67,7 +67,7 @@ export function CalendarKeys() {
     route.stage === null &&
     route.words.panel !== "new";
   const sub = dayOfIso(route.sub) === null ? null : route.sub;
-  const outsideView = route.place === "calsettings" || route.place === "frommail";
+  const outsideView = !takesEvent(route.place);
   const keys: KeyBinding[] = [
     ...copyKeys(t),
     calendarKey(CALENDAR_KEYS.settings, t("settings"), () => {

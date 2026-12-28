@@ -65,8 +65,11 @@ function useLetters(): readonly EngineMessage[] {
   );
 }
 
-const byDay = (a: InvitationRow, b: InvitationRow) =>
-  a.day === b.day ? (a.when?.startMinute ?? -1) - (b.when?.startMinute ?? -1) : a.day < b.day ? -1 : 1;
+const byDay = (a: InvitationGroups["toAnswer"][number], b: InvitationGroups["toAnswer"][number]) => {
+  if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+  if (a.orderMs !== undefined && b.orderMs !== undefined) return a.orderMs - b.orderMs;
+  return (a.when?.startMinute ?? -1) - (b.when?.startMinute ?? -1);
+};
 
 /** Merges the calendar's rows and the letter rows, each already ordered, keeping the calendar's own order on ties. */
 function mergeOrdered(cal: readonly InvitationRow[], letters: readonly InvitationRow[]): InvitationRow[] {

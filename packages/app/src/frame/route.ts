@@ -155,7 +155,10 @@ function cutTail(path: string): { path: string; open: string | null; wholeThread
       open: hasLetterId(id) ? id : null,
       ...(kind === "t" && hasLetterId(id) ? { wholeThread: true } : {}),
     };
-  return { path, open: null };
+  return {
+    path: parts.join("/"),
+    open: null,
+  }; /* the same one-final-slash normalization as the tail branch */
 }
 
 /** Whether the address differs from its canonical form only by a letter tail. */

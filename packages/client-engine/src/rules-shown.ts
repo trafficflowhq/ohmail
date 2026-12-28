@@ -187,6 +187,6 @@ export function ruleForReleasedSender(
     && destination !== "ohmail/Screened" && destination !== "ohmail/Quarantine") return null;
   const match = senderKey(address);
   if (rows.some(r => r.enabled && r.kind === "sender" && ruleMatchKey(r.match) === match
-    && !r.subjectContains?.trim() && !r.bodyContains?.trim() && r.destination === destination)) return null;
+    && !r.subjectContains?.trim() && !r.bodyContains?.trim() && canonicalDestination(r.destination) === destination)) return null;
   return { kind: "rule_create", ruleKind: "sender", match, destination, applyRetro: false, screenerMessageId: messageId } as const;
 }

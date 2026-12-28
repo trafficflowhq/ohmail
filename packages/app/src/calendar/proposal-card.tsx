@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ActionPanel } from "@ohmail/ui/mail";
 import { Button } from "@ohmail/ui/base";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
+import { firstNameOf } from "@ohmail/app-logic/text/first-name";
 
 import type { Text } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -23,6 +25,7 @@ export function proposalDetails(
   const propose = actions.proposal.baseOf(event)
     ? { label: t("proposal.action"), onPress: () => actions.proposal.open(event) }
     : undefined;
+  const name = incoming ? displayAddressee(incoming.from.name?.trim(), incoming.from.address) : "";
   const answers =
     canEdit && incoming && proposed && proposedWhen ? (
       <div className="cal-proposal-answers">
@@ -43,20 +46,19 @@ export function proposalDetails(
           <KeepTime
             key={incoming.id}
             t={t}
-            name={incoming.from.name?.trim() || incoming.from.address}
+            name={name}
             time={actions.proposal.currentTime(event)}
             send={() => actions.proposal.keep(event, incoming.id)}
           />
         )}
       </div>
     ) : null;
-  const name = incoming?.from.name?.trim();
   const tags =
     incoming && proposedWhen
       ? [
           {
             text: t("proposal.incoming", {
-              name: (name && (name.includes(",") ? name : name.split(/\s+/)[0])) || incoming.from.address,
+              name: firstNameOf(name),
               when: proposedWhen,
             }),
             hot: true,

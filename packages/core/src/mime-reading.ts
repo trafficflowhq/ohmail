@@ -108,27 +108,39 @@ function metaCharset(bytes: Buffer): string | undefined {
     if (end < 0) return undefined;
     at = end + 1;
   }
-  at = skip(head, at);
-  const meta = /^<meta\s/i.exec(head.slice(at));
-  if (meta === null) return undefined;
-  const from = at + meta[0].length;
-  const end = tagEnd(head, from);
-  if (end < 0) return undefined;
-  const said = new Map<string, string>();
-  for (const [, name, double, single, bare] of head.slice(from, end).matchAll(
-    /([^\s"'=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g,
-  )) {
-    const key = name!.toLowerCase();
-    if (said.has(key)) return undefined;
-    said.set(key, double ?? single ?? bare ?? "");
+  // Pages open with a viewport or a generator stamp before the declaration: step past those, no further.
+  for (;;) {
+    at = skip(head, at);
+    const meta = /^<meta\s/i.exec(head.slice(at));
+    if (meta === null) return undefined;
+    const from = at + meta[0].length;
+    const end = tagEnd(head, from);
+    if (end < 0) return undefined;
+    const said = new Map<string, string>();
+    for (const [, name, double, single, bare] of head.slice(from, end).matchAll(
+      /([^\s"'=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g,
+    )) {
+      const key = name!.toLowerCase();
+      if (said.has(key)) return undefined;
+      said.set(key, double ?? single ?? bare ?? "");
+    }
+    const own = said.get("charset")?.trim();
+    if (own !== undefined) return /^[\w.:-]+$/.test(own) ? own : undefined;
+    const equiv = said.get("http-equiv")?.trim().toLowerCase();
+    if (equiv !== undefined) {
+      if (equiv !== "content-type") return undefined;
+      const inContent = /;\s*charset\s*=\s*(?:"([\w.:-]+)"|'([\w.:-]+)'|([\w.:-]+))\s*(?:;|$)/i.exec(
+        said.get("content") ?? "",
+      );
+      return inContent === null ? undefined : (inContent[1] ?? inContent[2] ?? inContent[3]);
+    }
+    // Only nonempty named metadata that declares nothing steps past, and only when its tag closes cleanly.
+    const named = said.get("name")?.trim();
+    if (named === undefined || named === "") return undefined;
+    const next = tagEnd(head, from, true);
+    if (next < 0) return undefined;
+    at = next + 1;
   }
-  const own = said.get("charset")?.trim();
-  if (own !== undefined) return /^[\w.:-]+$/.test(own) ? own : undefined;
-  if (said.get("http-equiv")?.trim().toLowerCase() !== "content-type") return undefined;
-  const inContent = /;\s*charset\s*=\s*(?:"([\w.:-]+)"|'([\w.:-]+)'|([\w.:-]+))\s*(?:;|$)/i.exec(
-    said.get("content") ?? "",
-  );
-  return inContent === null ? undefined : (inContent[1] ?? inContent[2] ?? inContent[3]);
 }
 
 /** A line whose own bytes hold replacement signs is a sender's, not ours to decode. */

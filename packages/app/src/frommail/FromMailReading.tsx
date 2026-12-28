@@ -89,7 +89,7 @@ function ReadingOn({ port, route, plan }: PaneProps & { readonly port: CalendarP
       tags={[{ text: t(on === null ? "source" : "onCalendar") }]}
       close={{ label: t("close"), onPress: () => commands.go({ place: "frommail", open: null }) }}
       foot={phone ? ways : undefined}
-      answers={acts.length > 0 ? <AnswerSwitch label={t("add")} acts={acts} on="sheet" /> : undefined}
+      answers={acts.length > 0 ? <AnswerSwitch label={acts[0]!.label} acts={acts} on="sheet" /> : undefined}
       rows={[
         ...(on === null && target !== null
           ? [{ label: t("goesTo"), tone: toneOf(target.id), text: target.name }]

@@ -15,6 +15,7 @@ export function watchPreviewDwell(
     correction,
     flying,
     write,
+    clearRest,
   }: {
     blocked: () => boolean;
     judgement: {
@@ -25,6 +26,7 @@ export function watchPreviewDwell(
     correction: () => number;
     flying: () => boolean;
     write: (ids: readonly string[]) => void;
+    clearRest?: () => void;
   },
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +74,7 @@ export function watchPreviewDwell(
     clear();
   };
   const visibility = (): void => {
+    if (documentHidden()) clearRest?.();
     if (!attended()) lostAttention();
   };
   doc.addEventListener("visibilitychange", visibility);
@@ -101,6 +104,7 @@ export function watchStreamRest(rest: (landed: boolean) => void) {
   return {
     arm(landed = false): void {
       clear();
+      if (documentHidden()) return;
       timer = setTimeout(() => rest(landed), STREAM_REST_MS);
     },
     clear,

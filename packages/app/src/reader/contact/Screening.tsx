@@ -252,14 +252,13 @@ function fallbackRules(rules: readonly RuleEntity[], scope: ScreeningScope): rea
   return scope === "domain" ? rules.filter((rule) => rule.kind === "domain") : rules;
 }
 
-/** One note per rule line: both conditions when the rule has both terms, one condition otherwise. */
+/** One note per rule line: who the rule covers (the whole domain for a domain rule), then each term it has. */
 function ruleNote(t: Text, r: RuleEntity, address: string): string {
-  if (r.subjectContains && r.bodyContains) {
-    return `${t("ruleSubject", { term: r.subjectContains })} · ${t("ruleBody", { term: r.bodyContains })}`;
-  }
-  if (r.subjectContains) return t("ruleSubject", { term: r.subjectContains });
-  if (r.bodyContains) return t("ruleBody", { term: r.bodyContains });
-  return r.kind === "domain" ? t("scopeDomain", { domain: displayDomainLabel(address) }) : t("ruleAll");
+  const parts: string[] = [];
+  if (r.kind === "domain") parts.push(t("scopeDomain", { domain: displayDomainLabel(address) }));
+  if (r.subjectContains) parts.push(t("ruleSubject", { term: r.subjectContains }));
+  if (r.bodyContains) parts.push(t("ruleBody", { term: r.bodyContains }));
+  return parts.length > 0 ? parts.join(" · ") : t("ruleAll");
 }
 
 function screeningExtras({

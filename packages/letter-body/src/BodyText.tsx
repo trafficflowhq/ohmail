@@ -911,10 +911,12 @@ export function BodyText({ text, rich, richHistory, ownImages = NO_OWN_IMAGES, f
   const key = foldKey ?? body;
   const useRich = rich != null && rich.length > 0;
   // CRLF is what an IMAP body actually carries; the detector and the parts read the same lines.
-  const lines = useMemo(() => body.replace(/\r\n?/g, "\n").split("\n"), [body]);
+  // A body past the detector's budget is never read by it, so its lines are never prepared.
+  const detectQuotes = !useRich && body.length <= QUOTED_HISTORY_LIMITS.chars;
+  const lines = useMemo(() => (detectQuotes ? body.replace(/\r\n?/g, "\n").split("\n") : []), [detectQuotes, body]);
   const range = useMemo(
-    () => (useRich || body.length > QUOTED_HISTORY_LIMITS.chars ? null : quotedHistoryOfText(lines, { html: htmlFold, subject, envelope })),
-    [useRich, body, lines, htmlFold, subject, envelope],
+    () => (detectQuotes ? quotedHistoryOfText(lines, { html: htmlFold, subject, envelope }) : null),
+    [detectQuotes, lines, htmlFold, subject, envelope],
   );
   const open = openedFor === key;
   // Every href drawn below, reported as on screen (`rendered-links.ts`): a folded history draws

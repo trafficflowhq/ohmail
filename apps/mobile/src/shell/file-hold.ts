@@ -143,10 +143,14 @@ export function pictureSize(b: Uint8Array): { readonly width: number; readonly h
     return null;
   }
   if (be16(0) !== 0xffd8) return null;
-  for (let i = 2; i + 9 < b.length && u8(i) === 0xff; i += 2 + be16(i + 2)) {
+  for (let i = 2; i + 9 < b.length && u8(i) === 0xff; ) {
     const marker = u8(i + 1);
+    // Fill bytes may stand before any marker; a decoder skips them.
+    if (marker === 0xff) i += 1;
     // A frame header: every marker of that row of sixteen but the tables among them.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return sized(be16(i + 7), be16(i + 5));
+    else if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+      return sized(be16(i + 7), be16(i + 5));
+    else i += 2 + be16(i + 2);
   }
   return null;
 }

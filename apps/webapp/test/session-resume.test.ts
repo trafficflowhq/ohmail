@@ -775,7 +775,7 @@ describe("the resume route is internal, exactly like /mailbox", () => {
     // This browser was signed in a moment ago. Answering "let me back in" with the product
     // pitch is the same class of wrong as the original lockout.
     const src = read("../app/(product)/resume/use-resume-door.ts");
-    expect(src).toMatch(/window\.location\.replace\("\/login"\)/);
+    expect(src).toMatch(/window\.location\.replace\("\/login" \+ loginFragment\(\)\)/);
     // …and no redirect parameter: single origin + fragment routing means there is nothing to
     // pass, and a `next` parameter would be an open-redirect surface for no gain. Matched
     // against CODE, not the prose above it, which names the thing it refuses to build.

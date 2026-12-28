@@ -94,10 +94,27 @@ export function historyListPosition(
     }
   }
 
+  function drop(id: string) {
+    visited.delete(id);
+    try {
+      const storage = window.sessionStorage;
+      const pending = pendingIn(storage);
+      delete pending[id];
+      if (Object.keys(pending).length === 0) storage.removeItem(TRAVERSED_LISTS);
+      else storage.setItem(TRAVERSED_LISTS, JSON.stringify(pending));
+    } catch {
+      // The rewrite failed, so the old record on the store is stale; the visit entry holds the place.
+      visited.set(id, { generation, view: undefined });
+    }
+  }
+
   return {
     read: () => pending(visit()) ?? intact(history.state?.ohmailListPosition),
     save(view) {
       write({ ohmailListPosition: view });
+      // A pending visit watch has not consumed yet would still beat the fresh save.
+      const id = visit();
+      if (id !== undefined && watched?.id !== id && pending(id)) drop(id);
     },
     capture: () => (watched?.generation === generation ? watched.capture() : undefined),
     traversed() {
@@ -114,19 +131,7 @@ export function historyListPosition(
       if (returned || !existing) {
         write({ ohmailListVisit: id, ...(returned && { ohmailListPosition: returned }) });
       }
-      if (returned) {
-        visited.delete(id);
-        try {
-          const storage = window.sessionStorage;
-          const pending = pendingIn(storage);
-          delete pending[id];
-          if (Object.keys(pending).length === 0) storage.removeItem(TRAVERSED_LISTS);
-          else storage.setItem(TRAVERSED_LISTS, JSON.stringify(pending));
-        } catch {
-          // The rewrite failed, so the old record on the store is stale; the visit entry holds the place.
-          visited.set(id, { generation, view: undefined });
-        }
-      }
+      if (returned) drop(id);
 
       const current = { generation, id, capture };
       watched = current;

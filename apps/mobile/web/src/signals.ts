@@ -12,7 +12,7 @@ import { parseMailto, type MailNotice, type NOTICE_COUNT_MAX, type NoticePermiss
 import type * as Wire from "../../src/shell/bridge-kinds";
 import type { ShellConfig } from "../../src/shell/bridge-kinds";
 import type { Bridge } from "./bridge";
-import { backHandlers, cell } from "./cells";
+import { backHandlers, cell, dispatchAll } from "./cells";
 
 /*
  * The bridge carries each fact in its own shape (the app's program cannot type the contract's door); here, where the
@@ -70,7 +70,7 @@ export function phoneSignals(bridge: Bridge, facts: ShellConfig["facts"], unsent
   const arrivals = new Set<() => void>();
   const handIn = (draft: LinkedDraft) => {
     drafts.push(draft);
-    for (const a of arrivals) a();
+    dispatchAll(arrivals);
   };
   let held: { id: number; control: AbortController; keep: () => void } | null = null;
   // The active WebView can still receive input between posting its final exit and native receiving it.
@@ -86,7 +86,7 @@ export function phoneSignals(bridge: Bridge, facts: ShellConfig["facts"], unsent
       case "insets": return insets.set(e.insets);
       case "keyboard": return keyboard.set(e.reading);
       case "network": return online.set(e.online);
-      case "wake": for (const w of wakes) w(e.why); return;
+      case "wake": dispatchAll(wakes, e.why); return;
       case "linkIn": if (e.target.to === "compose") handIn(e.target.draft); return;
       case "linkAsk":
         // A number is called only where the page saw the press on that very number.

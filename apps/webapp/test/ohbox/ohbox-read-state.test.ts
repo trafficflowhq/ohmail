@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // First: the new shell's door pins the API base before anything reads it (`engine-config.ts` reads it once).
 import { ISO, answerSyncWith, installShellEnv, teardownShellEnv } from "../fixtures/live-walk-shell.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -350,6 +350,11 @@ const pagehide = async (): Promise<void> => {
 };
 
 let layout: ThreadLayout;
+// The first load of the shell is slow on a cold machine and is no case's own time.
+beforeAll(async () => {
+  await import("../_mail-shell.js");
+}, 60_000);
+
 beforeEach(async () => {
   installShellEnv();
   // Each case starts in a fresh tab. Selections persist across views within the same tab.

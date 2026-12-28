@@ -107,6 +107,9 @@ function setup(answerSnapshot: (scope: string | null) => Response | Promise<Resp
 async function pressSpam(container: HTMLElement, prefix: string) {
   const ui = within(container);
   await advance(300);
+  // The Screener's list is a download of its own.
+  await act(async () => { await vi.dynamicImportSettled(); });
+  await advance(50);
   const row = ui.getByRole("button", { name: new RegExp(`${prefix} held`) }).parentElement!;
   await act(async () => { row.click(); });
   await advance(50);

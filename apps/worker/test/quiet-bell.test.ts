@@ -1,6 +1,8 @@
 import {afterEach,expect,it,vi} from "vitest";
 import {startSyncKickBell} from "../src/sync-kick.js";
 import {quietConfigFrom} from "../src/config.js";
+/** The bell counts its gaps by performance.now, which the default leaves running. */
+const stopClocks=()=>vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","setImmediate","clearImmediate","Date","performance"]});
 afterEach(()=>{vi.useRealTimers()});
 function bell(mail:boolean){
  let generation=0;
@@ -15,7 +17,7 @@ function bell(mail:boolean){
  return {times,control,gap(){generation++},lose(){lost=true}};
 }
 it("extends only the mail floor and goes back immediately on a listener gap",async()=>{
- vi.useFakeTimers();
+ stopClocks();
  const mail=bell(true);
  await vi.advanceTimersByTimeAsync(13000);
  expect(mail.times).toEqual([3000,13000]);
@@ -28,7 +30,7 @@ it("extends only the mail floor and goes back immediately on a listener gap",asy
  mail.control.stop();
 });
 it("falls back for ten minutes on an unannounced stamp",async()=>{
- vi.useFakeTimers();
+ stopClocks();
  const mail=bell(true);
  await vi.advanceTimersByTimeAsync(3001);
  mail.lose();
@@ -37,7 +39,7 @@ it("falls back for ten minutes on an unannounced stamp",async()=>{
  mail.control.stop();
 });
 it("keeps calendar scan times identical with the mail floor set",async()=>{
- vi.useFakeTimers();
+ stopClocks();
  const script=async(value?:string)=>{
   const {quietFloorMs}=quietConfigFrom({TF_SYNC_KICK_QUIET_FLOOR_MS:value});
   const calendar=bell(false);

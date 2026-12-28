@@ -35,6 +35,7 @@ import type { LinkInTarget } from "../../src/shell/bridge-kinds";
 import { makeMailWidgetOpener } from "./mail-widget";
 import { otherAppDoor } from "./other-app";
 import { note, type Bridge } from "./bridge";
+import { dispatchAll } from "./cells";
 import { readCalendarDevice } from "./calendar-device";
 import { deviceZone } from "./device-zone";
 import { hasHostedAccount } from "./account-data-panes";
@@ -118,12 +119,12 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     if (e.type === "widgetRefresh") {
       widgetRevision = e.revision;
       calendarPreviewRevision = e.calendarPreviewRevision;
-      for (const changed of widgetRefreshListeners) changed();
+      dispatchAll(widgetRefreshListeners);
     }
     if (e.type === "linkIn" && e.target.to !== "compose") arrived = e.target;
     if (config.app === "ohcal" && e.type === "calendarWidget" && calendarWidgetSelection(e.generation)) {
       widget = e.generation;
-      for (const changed of widgetListeners) changed();
+      dispatchAll(widgetListeners);
     }
   });
   const wantsMailWidgetDetails = () =>

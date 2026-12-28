@@ -15,7 +15,8 @@ let frameId: number;
 beforeEach(() => {
   localStorage.clear();
   stubDom();
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  // The landing is held for a second of performance.now: on a busy machine the real one ran out within a case.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
   vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
   frames = new Map();
   frameId = 0;

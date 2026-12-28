@@ -6,7 +6,7 @@
 import { useListFind } from "../place-list/QuickFind.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useHistoryModel, type HistoryModel, type HistoryMonth } from "@ohmail/app-logic/history";
-import { Empty, RefusalLine, Seg } from "@ohmail/ui/base";
+import { cssRect, Empty, RefusalLine, Seg } from "@ohmail/ui/base";
 import { ListHead, MonthRail } from "@ohmail/ui/mail";
 import { SquaresRoomContext, useSquaresRoom } from "../ohbox/squares-run.js";
 import { ConversationSquares } from "../place-list/ConversationSquares.js";
@@ -194,7 +194,7 @@ function useMonthScroll(
       windowed.window.scrollTo(entry.start);
       return;
     }
-    const drift = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const drift = cssRect(row).top - cssRect(box).top;
     if (Math.abs(drift) >= 1) move(box, box.scrollTop + drift);
     if (target.keyboard && row.dataset.id) {
       target.keyboard = false;

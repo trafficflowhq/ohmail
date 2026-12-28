@@ -96,9 +96,12 @@ export abstract class EnginePastEnd extends EngineTimeline {
     if (this.listOlderFn === null || this.timelineFn === null) return { state: "unknown" };
     const out = await this.timeline();
     if (out.state === "ready") {
-      const whole = mirrorCoverage(out.timeline, this.store.list<EngineMessage>("message")).whole;
-      this.coverageRead = { timeline: out.timeline, wasWhole: whole };
+      // Counted once: `storeCoverage` below does the only `mirrorCoverage` for this answer.
+      this.coverageRead = { timeline: out.timeline, wasWhole: false };
       this.coverageUnknown = false;
+      const value = this.storeCoverage();
+      this.coverageRead.wasWhole = value.state === "whole";
+      return value;
     } else {
       this.coverageRead = null;
       this.coverageUnknown = true;

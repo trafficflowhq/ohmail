@@ -8,6 +8,21 @@ import { useLetterWay } from "../calendar/use-event-letters.js";
 import { useLocale, useText } from "../text/index.js";
 import type { InvitationLetterProps } from "./InvitationLetterCard.js";
 
+type PresentedMirror = NonNullable<ReturnType<typeof usePresentedMirror>>;
+/**
+ * One mailbox, read once per version of it: a conversation of six revisions would otherwise read the whole mailbox
+ * six times over. Only the invitation letters stay, in the mirror's own order; the mailbox itself is not kept.
+ */
+const bundles = new WeakMap<PresentedMirror, { stamp: number; letters: EngineMessage[] }>();
+
+function invitationLetters(mirror: PresentedMirror, stamp: number): EngineMessage[] {
+  const held = bundles.get(mirror);
+  if (held?.stamp === stamp) return held.letters;
+  const letters = mirror.list<EngineMessage>("message").filter((letter) => !!letter.invitation);
+  bundles.set(mirror, { stamp, letters });
+  return letters;
+}
+
 /** The repeat in words: a person who says Yes to a series knows it before the answer. */
 function repeatWords(
   { repeat, copyable, listed }: InvitationLetterProps,
@@ -33,7 +48,7 @@ export function useStanding(
   const openLetter = useLetterWay();
   const [told, learn] = useState<InvitationStanding | null>(null);
   const letters = useMemo(
-    () => (mirror && stamp !== undefined ? mirror.list<EngineMessage>("message") : []),
+    () => (mirror && stamp !== undefined ? invitationLetters(mirror, stamp) : []),
     [mirror, stamp],
   );
   const here = useMemo(() => invitationStandingOf(message, letters), [message, letters]);

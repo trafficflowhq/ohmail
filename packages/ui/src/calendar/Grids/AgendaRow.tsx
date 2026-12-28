@@ -1,6 +1,8 @@
 import { SaveMark, type SaveMarkKind } from "./SaveMark.js";
 import { useKeysFollowStop } from "../../mail/Lists/row-stop.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import {
+  useRef,
   useId,
   type KeyboardEvent,
   type MouseEvent,
@@ -84,6 +86,23 @@ function gutter(mark: AgendaMark): ReactNode {
   return <Icon name={mark.icon} size={18} className="oh-erow-ico" />;
 }
 
+/** The controls of the row's own. When one takes the place of another, the keyboard stays on the new one. */
+function RowTail({ children }: { children: ReactNode }) {
+  const own = useRef<HTMLSpanElement>(null);
+  const keep = useReplacementFocus(own, "button:not(:disabled):not([aria-disabled=true])");
+  return (
+    <span
+      className="oh-erow-tail"
+      ref={own}
+      {...keep}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </span>
+  );
+}
+
 /**
  * One event in a list: the Agenda, Invitations, From mail, Search. A press takes the calendar to
  * the event and opens it there; the open row is marked and nothing moves under the press.
@@ -165,15 +184,7 @@ export function AgendaRow(p: AgendaRowProps) {
         </span>
       ) : null}
       {p.dayEdges && <DayGrips {...p.dayEdges} />}
-      {p.tail ? (
-        <span
-          className="oh-erow-tail"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          {p.tail}
-        </span>
-      ) : null}
+      {p.tail ? <RowTail>{p.tail}</RowTail> : null}
     </div>
   );
   return p.listing ? (

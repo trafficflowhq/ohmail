@@ -139,6 +139,8 @@ const NAMED_LINES: Record<string, Exemption> = {
     { file: "src/state/wake.tsx", why: "the same shape: a code Copy.wakeOff maps to the sentence for a registration the person's own two switches took down" },
   "row_remains":
     { file: "src/state/wake.tsx", why: "the same shape: a code `wakeSentence` compares to choose Copy.wakeRowRemains" },
+  "ohcal ·":
+    { file: "src/net/approval.ts", why: "the app's own name before the device's label, sent to a server of one's own so the browser can name the app that asks; a name reads the same in German" },
   "device kind":
     { file: "src/net/pairing.ts", why: "compared against the SERVER's own validation message to decide whether to retry a redeem without the device-kind declaration; never assigned to anything a screen reads" },
   "no answer from within ms":

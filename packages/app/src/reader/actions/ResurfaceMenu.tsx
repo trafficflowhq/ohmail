@@ -6,7 +6,7 @@
  * not booked, and the lines are drawn again from the clock (the horizons of `@ohmail/app-logic/reader`, in the reader's
  * zone). The time starts at the account's stored hour where one is handed, else the product's.
  */
-import { useEffect, useId, useState, type ComponentProps } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { cycleTab, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import {
   dayAtIn,
@@ -85,7 +85,9 @@ export function ResurfaceMenu({
     setWasOpen(open);
     if (open) setNow(new Date());
   }
-  const [picking, setPicking] = useState(false);
+  const [stage, setStage] = useState<"choices" | "picker" | "back">("choices");
+  const pick = useRef<HTMLButtonElement | null>(null);
+  const landing = stage === "back" ? pick : undefined;
   /* Whether this opening picked an hour: an untouched menu never re-saves the hour it shows. */
   const [touched, setTouched] = useState(false);
   const hour: Hour = {
@@ -101,7 +103,7 @@ export function ResurfaceMenu({
   const zone = readerZone();
   useEffect(() => {
     if (open) return;
-    setPicking(false);
+    setStage("choices");
     setTouched(false);
     setHour(standing);
   }, [open, standing, setHour]);
@@ -129,7 +131,7 @@ export function ResurfaceMenu({
   };
   const { tomorrow, nextWeek } = resurfaceHorizonsIn(now, at, zone);
   const timed = hour.clock !== null;
-  if (picking)
+  if (stage === "picker")
     return (
       <PickDay
         menu={menu}
@@ -147,12 +149,11 @@ export function ResurfaceMenu({
           const next = `${pad((parseInt(clockTimeAt(Date.now(), zone), 10) + 1) % 24)}:00`;
           hour.set(next);
         }}
-        onBack={() => setPicking(false)}
+        onBack={() => setStage("back")}
       />
     );
-
   return (
-    <Menu {...menu} label={title}>
+    <Menu {...menu} label={title} initialFocus={landing} initialFocusOnTouch={false}>
       <ResurfaceTime hour={hour} />
       <MenuItem onPress={() => answer(null)}>{t("resurface.now")}</MenuItem>
       <ReturnLine
@@ -170,7 +171,9 @@ export function ResurfaceMenu({
           {t("resurface.nextWeek")}
         </MenuItem>
       ) : null}
-      <MenuItem onPress={() => setPicking(true)}>{t("resurface.pick")}</MenuItem>
+      <MenuItem ref={pick} onPress={() => setStage("picker")}>
+        {t("resurface.pick")}
+      </MenuItem>
       <MenuRule />
       <MenuItem onPress={onClose}>{t("resurface.cancel")}</MenuItem>
     </Menu>

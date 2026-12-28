@@ -190,8 +190,8 @@ export interface CalendarSyncMemory {
   readonly massDrop: Map<string, string>;
   /** Letters whose Outlook Web App link was looked up, by connection and message id: failed lookups so far, or the most for one settled. */
   readonly exchangeLookups: Map<string, number>;
-  /** When each connection last looked at its letters for such links, epoch ms. */
-  readonly exchangeScannedAt: Map<string, number>;
+  /** When each connection may next look at its letters for such links, epoch ms. */
+  readonly exchangeNextAt: Map<string, number>;
   /** Connections whose provider's notices still owe a channel's end: their next turn asks the notices again, whatever it reads. */
   readonly noticesOwed: Map<string, true>;
   /** The last file a calendar's step for its files' own zones read, by calendar row id, while that step has more to read. */

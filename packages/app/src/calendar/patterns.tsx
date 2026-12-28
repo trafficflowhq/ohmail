@@ -114,7 +114,13 @@ export function CalendarList({
   if (surface === "content") return children;
   if (surface === "empty") return label ? <Empty label={label} /> : children;
   if (!show) return null;
-  if (!read.failure) return <RowsShape within />;
+  if (!read.failure)
+    return (
+      <>
+        <RowsShape within />
+        <span className="oh-vh" role="progressbar" aria-label={t("loading")} />
+      </>
+    );
   const signIn = read.failure === "sign_in_refused";
   return (
     <RefusalLine way={{ label: t(signIn ? "signIn" : "tryRead"), onPress: read.retry }}>

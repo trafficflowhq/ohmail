@@ -188,13 +188,18 @@ export function displayAddress(address: string): string {
  */
 const DRAWS_NOTHING = /^[\s\u034f\p{Cf}]*$/u;
 
+/** Does a name carry at least one character a reader can see? A name of spaces and marks says nothing. */
+export function hasVisibleName(name: string): boolean {
+  return !DRAWS_NOTHING.test(name);
+}
+
 /**
  * A person, as a line names them: their display name when they have one, else their address in
  * readable form. The shape `senderName`/`foldRecipient` and half the Screener's rows repeat by
  * hand; centralised so the decode cannot be forgotten at the next one.
  */
 export function displayAddressee(name: string | null | undefined, address: string): string {
-  return name && !DRAWS_NOTHING.test(name) ? name : displayAddress(address);
+  return name && hasVisibleName(name) ? name : displayAddress(address);
 }
 
 /**

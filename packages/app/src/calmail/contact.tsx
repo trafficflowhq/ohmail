@@ -51,7 +51,7 @@ function ContactEventsOn({ person, onClose }: Props) {
     day: row.day,
     minute: row.startMinute ?? -1,
     face: {
-      ...rowOf(row, true),
+      ...rowOf(row, true, today),
       onPress: () => {
         onClose();
         commands.event(row.ref);

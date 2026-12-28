@@ -1,8 +1,14 @@
 import { sql, type SQL } from "drizzle-orm";
 import { authScreensSql } from "@trafficflow/db";
+import type { Dialect } from "@trafficflow/db/dialect";
 
 /** Collapse repeated From headers before normalising their text or choosing each address's display name. */
-export function senderDirectory(letters: SQL, accountMail: SQL, nameCutoff: SQL): SQL {
+export function senderDirectory(
+  letters: SQL,
+  accountMail: SQL,
+  nameCutoff: SQL,
+  d: Dialect,
+): SQL {
   return sql`
     with headers as (
       select from_address, from_name, auth_verdict, count(*) as n, max(date) as recent,
@@ -18,8 +24,8 @@ export function senderDirectory(letters: SQL, accountMail: SQL, nameCutoff: SQL)
       select address, name, sum(n) over (partition by address) as total,
         max(recent) over (partition by address) as latest,
         row_number() over (partition by address order by
-          case when name = '' then 0 else 1 end desc, verified desc, named_at desc nulls last,
-          length(name) desc, name desc) as pos
+          case when ${d.hasNonBlank(sql`name`)} then 1 else 0 end desc, verified desc,
+          named_at desc nulls last, length(name) desc, name desc) as pos
       from names
     )
     select address, name, total, latest from ranked where pos = 1 and address like '%@%'

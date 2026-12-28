@@ -3,6 +3,7 @@ import type { EngineMessage, SyncResponse } from "@ohmail/wire";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import * as screener from "@ohmail/app/screener";
+import * as above from "../../../packages/app/src/screener/ScreenerAbove.js";
 import { COMMIT_MS } from "@ohmail/app-logic/screener/screener-state";
 import {
   ACCOUNT, ISO, act, installConfirmEnv, mountCloudShell, refresh204, rememberOwner,
@@ -43,8 +44,8 @@ beforeEach(() => {
 afterEach(teardownConfirmEnv);
 
 async function open(refused: boolean) {
-  const Above = screener.ScreenerAbove;
-  vi.spyOn(screener, "ScreenerAbove").mockImplementation((props) => {
+  const Above = above.ScreenerAbove;
+  vi.spyOn(above, "ScreenerAbove").mockImplementation((props) => {
     recheck = props.model.rereadWaiting;
     return <Above {...props} />;
   });

@@ -287,7 +287,10 @@ export function makeIcsReader(deps: AdapterDeps, limits: IcsLimits): CalendarRea
       const read = calendarsOf(got.text);
       if (!read.ok) return read;
       const info = calendarInfo(read.calendars[0]!);
-      return { ok: true, value: [{ id: CALENDAR_ID, name: shown(info.name, MAX_CALENDAR_NAME_CHARS), color: shown(info.color, MAX_COLOR_CHARS), writable: false, byToken: false, zone: info.timezone }] };
+      // A combined feed may name its calendar on a later block: take the first usable name in file order.
+      let name = shown(info.name, MAX_CALENDAR_NAME_CHARS);
+      for (let i = 1; name === null && i < read.calendars.length; i++) name = shown(calendarInfo(read.calendars[i]!).name, MAX_CALENDAR_NAME_CHARS);
+      return { ok: true, value: [{ id: CALENDAR_ID, name, color: shown(info.color, MAX_COLOR_CHARS), writable: false, byToken: false, zone: info.timezone }] };
     },
 
     async readChanges(c, _calendar, since, _page, signal) {

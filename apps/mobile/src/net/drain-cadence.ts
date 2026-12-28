@@ -113,7 +113,9 @@ export function keepDraining(opts: KeepDraining): () => void {
   const every = opts.everyMs ?? FOREGROUND_DRAIN_MS;
   const cap = opts.capMs ?? DRAIN_BACKOFF_CAP_MS;
   const idleCap = opts.idleCapMs ?? IDLE_DRAIN_CAP_MS;
-  const clock = opts.clock ?? Date.now;
+  /* The deadlines here are intervals against one elapsed clock, and `timers` counts elapsed time:
+     the wall clock can jump (a system clock correction) without moving that. */
+  const clock = opts.clock ?? (() => performance.now());
   let stopped = false;
   let handle: unknown = null;
   let dueAt = 0;

@@ -77,10 +77,17 @@ function timeOf(m: EngineMessage): number {
   return arrivalMs(m) ?? Number.NEGATIVE_INFINITY;
 }
 
-/** The newest member by arrival; a tie keeps the earlier one in row order. */
+/** The newest member by arrival; a tie keeps the earlier one in row order. One date read per member. */
 function latestOf(members: readonly EngineMessage[]): EngineMessage {
   let best = members[0]!;
-  for (const m of members) if (timeOf(m) > timeOf(best)) best = m;
+  let bestAt = timeOf(members[0]!);
+  for (let i = 1; i < members.length; i += 1) {
+    const at = timeOf(members[i]!);
+    if (at > bestAt) {
+      best = members[i]!;
+      bestAt = at;
+    }
+  }
   return best;
 }
 

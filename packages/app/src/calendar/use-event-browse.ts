@@ -1,6 +1,13 @@
 import { useMailPatterns } from "./patterns.js";
 import { useMemo } from "react";
-import { agendaDays, dayNumberOf, dayOfIso, weekdayOfDay, type ZoneSource } from "@ohmail/app-logic/calendar";
+import {
+  agendaDays,
+  boundariesOf,
+  dayNumberOf,
+  dayOfIso,
+  weekdayOfDay,
+  type ZoneSource,
+} from "@ohmail/app-logic/calendar";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame } from "../frame/commands.js";
 import { findCalendarEvents } from "../calsearch/find.js";
@@ -168,13 +175,23 @@ function placedRows({
     if (day.day > span.last) break;
     if (weekdaysOnly && weekdayOfDay(dayOfIso(day.day)!) >= 5) continue;
     for (const row of day.rows) {
+      // Today's own last day: the real moment decides, not the minutes of the day a zone shift moves.
+      const here =
+        day.day === where.anchor &&
+        day.day === where.today &&
+        !row.allDay &&
+        row.lastDay === day.day &&
+        (row.item.start.kind === "instant" || row.item.start.kind === "zoned") &&
+        (row.item.end.kind === "instant" || row.item.end.kind === "zoned");
+      const bounds = here ? boundariesOf(row.item, zone, zones) : null;
+      const finished =
+        bounds === null
+          ? (row.endMinute ?? row.startMinute ?? 0) <= where.now.minutes
+          : bounds.last <= where.nowMs;
       const upcoming =
         day.day > where.anchor ||
         (day.day === where.anchor &&
-          (day.day !== where.today ||
-            row.allDay ||
-            row.lastDay > day.day ||
-            (row.endMinute ?? row.startMinute ?? 0) > where.now.minutes));
+          (day.day !== where.today || row.allDay || row.lastDay > day.day || !finished));
       const seen = placed.get(row.item.id);
       if (seen) {
         // A run started in the past is still running on a later day: that day stands, not the ended first one.

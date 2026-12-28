@@ -172,6 +172,6 @@ function useRowContact(model: OhboxListModel, beside: OhboxBeside, canScreen: bo
       openId,
     }),
   );
-  if (displayOnly && contact !== null) setContact(null);
+  if (contact !== null && visibleContact === null) setContact(null);
   return { visibleContact, showScreening, setContact };
 }

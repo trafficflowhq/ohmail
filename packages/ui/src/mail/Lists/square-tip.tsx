@@ -30,8 +30,9 @@ export function useSquareTip() {
     enter: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType === "mouse" && !held.current) setAnchor(event.currentTarget);
     },
-    leave: () => {
-      if (!held.current) setAnchor(null);
+    leave: ({ currentTarget }: { currentTarget: HTMLElement }) => {
+      // Clear only when the leaving square still holds the anchor; focus may have moved the preview on.
+      if (!held.current) setAnchor((now) => (now === currentTarget ? null : now));
     },
     showForFocus: (element: HTMLElement) => {
       if (!held.current && element.matches(":focus-visible")) setAnchor(element);

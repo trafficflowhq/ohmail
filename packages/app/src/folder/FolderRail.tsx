@@ -18,6 +18,7 @@ import {
 } from "@ohmail/app-logic/folder";
 import { useRailDisclosure } from "../mail-state/account-display.js";
 import { folderLeafOf, folderParentOf, folderUnreadCounts } from "@ohmail/app-logic/lists/folders";
+import { labelKey } from "@ohmail/app-logic/text";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 import { FolderFold, FolderShelf } from "@ohmail/ui/mail";
 import {
@@ -223,31 +224,31 @@ function shelfHintOf(folder: FolderEntity, shelf: readonly FolderEntity[]): stri
 }
 
 /**
- * What a shelf row is said by. With the same path pinned under a second mailbox ("Trips/Bills" on two boxes), the
- * mailbox follows the hint; otherwise the name with its hint, as before.
+ * What a shelf row is said by. Two spellings of one leaf ("Café" composed, "Café" separate) are twins, so the
+ * folders above them tell them apart; the mailbox follows only where a second mailbox holds the same path.
  */
 function shelfLabelOf(
   folder: FolderEntity,
   name: string | undefined,
-  hint: string | undefined,
   shelf: readonly FolderEntity[],
 ): string | undefined {
-  // Accents may be composed one way on one box, decomposed on the other; compare the paths in NFC.
+  const leaf = labelKey(folderLeafOf(folder.name));
+  const twins = shelf.filter((f) => f !== folder && labelKey(folderLeafOf(f.name)) === leaf);
+  if (twins.length === 0) return name;
   const parent = folderParentOf(folder.name);
-  const path = folder.name.normalize("NFC");
-  const twin =
+  const path = labelKey(folder.name);
+  const mailbox =
     folder.mailbox.trim() !== "" &&
-    shelf.some((g) => g !== folder && g.mailboxId !== folder.mailboxId && g.name.normalize("NFC") === path);
-  if (twin) {
-    return [
-      name || folderLeafOf(folder.name),
-      parent === null ? undefined : (hint ?? parent.split("/").join(" › ")),
-      folder.mailbox,
-    ]
-      .filter(Boolean)
-      .join(", ");
-  }
-  return hint && name ? `${name}, ${hint}` : name;
+    twins.some((g) => g.mailboxId !== folder.mailboxId && labelKey(g.name) === path)
+      ? folder.mailbox
+      : undefined;
+  return [
+    name || folderLeafOf(folder.name),
+    parent === null ? undefined : parent.split("/").join(" › "),
+    mailbox,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function FolderRail(props: FolderRailProps) {
@@ -298,7 +299,7 @@ export function FolderRail(props: FolderRailProps) {
             ...rowCommand(f, true),
             ...words,
             hint,
-            label: shelfLabelOf(f, words.label, hint, shelfed),
+            label: shelfLabelOf(f, words.label, shelfed),
             current: shelfKeyOf(f) === open,
             drop: dropOf(f),
             target: targetOf(f),

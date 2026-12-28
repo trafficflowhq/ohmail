@@ -1,6 +1,6 @@
 /**
  * The opening's release: the anchor that holds the open letter in place stands down at the person's own gesture —
- * a scroll key or Tab, a hand scroll or touch, a press or a wheel outside the column — or after the ceiling.
+ * Tab anywhere, a scroll key in the column, a hand scroll or touch, a press or a wheel outside it — or after the ceiling.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { isTypingTarget } from "../keys/keymap.js";
@@ -39,9 +39,13 @@ export function useAnchorRelease(
     const handover = (event: Event): void => {
       if (event.type === "keydown") {
         const key = (event as KeyboardEvent).key;
-        // A key typed into a field, the space and the arrows included, scrolls nothing: the open stays held.
-        if (key === "Tab" || (SCROLL_KEYS.has(key) && !isTypingTarget(event.target))) release();
-        return;
+        // Tab always lets the open go; other keys count only when they scroll the column itself — a typing
+        // target or a pane beside it leaves the open held.
+        if (key === "Tab") {
+          release();
+          return;
+        }
+        if (!SCROLL_KEYS.has(key) || isTypingTarget(event.target)) return;
       }
       if (!releasesReaderPosition(event)) return;
       const own = !scroller || event.composedPath().includes(scroller);
