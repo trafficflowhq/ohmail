@@ -189,7 +189,7 @@ export function useDayKeys(
     const at = days.findIndex((d) => d.id === stopId);
     const row = at - (at % 7);
     const press = e.key === "Enter" || e.key === " ";
-    const moves: Record<string, () => void> = {
+    const moves: Partial<Record<string, () => void>> = {
       ArrowLeft: () => walk(at - 1, -1, { to: "before", land: last, carry: { id: stopId!, stride: -1 } }),
       ArrowRight: () => walk(at + 1, 1, { to: "after", land: first, carry: { id: stopId!, stride: 1 } }),
       ArrowUp: () =>
@@ -198,8 +198,8 @@ export function useDayKeys(
         walk(at + 7, 7, { to: "after", land: column(at % 7, first), carry: { id: stopId!, stride: 7 } }),
       Home: () => walk(row, 1),
       End: () => walk(Math.min(row + 6, days.length - 1), -1),
-      PageUp: () => page("before"),
-      PageDown: () => page("after"),
+      PageUp: before.current ? () => page("before") : undefined,
+      PageDown: after.current ? () => page("after") : undefined,
     };
     const move = moves[e.key];
     if (at < 0 || ignoreKey(e) || (!move && !press)) return;
@@ -209,7 +209,7 @@ export function useDayKeys(
     beyond.current = null;
     if (press) {
       if (stopId) onDayPress?.(stopId);
-    } else move();
+    } else move?.();
   };
   return { grid, before, after, stopId, hold: setHeld, keys };
 }

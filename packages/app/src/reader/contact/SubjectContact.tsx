@@ -53,14 +53,34 @@ export function SubjectContact({
     const send = (mutation: (typeof plan.mutations)[number]) =>
       input.press.fileAndRefresh(input.engine.mutate(mutation));
     void Promise.all(plan.mutations.map(send)).then((results) => {
+      const words = lookup?.current;
+      const say = words?.("screening") ?? t;
+      const where = words ? words("screener")(PILE_KEY[dest]) : place;
+      // An existing rule pressed with mail still in the Ohbox sends moves alone: count them.
+      if (plan.already && results.length > 0) {
+        const moved = results.filter((result) => result.status === "confirmed").length;
+        const pending = results.filter(
+          (result) => result.status === "queued" || result.status === "awaiting_organizer",
+        ).length;
+        const failed = results.filter((result) => result.status === "rolled_back").length;
+        if (failed > 0) {
+          report(say("toastMovePartial", { count: moved, place: where, failed }));
+          return;
+        }
+        if (pending > 0) {
+          report(say("toastMovePending", { count: moved, pending, place: where }));
+          return;
+        }
+        if (moved > 0) report(say("subjectAlreadyFiled", { count: moved, place: where }));
+        return;
+      }
       const key = subjectRuleToast(plan, results[0]?.status ?? null, queuedWaitOf(results, browserOffline()));
       if (key) {
-        const words = lookup?.current;
         report(
-          (words?.("screening") ?? t)(key, {
+          say(key, {
             sender: displayAddress(live.address),
             term: plan.term,
-            place: words ? words("screener")(PILE_KEY[dest]) : place,
+            place: where,
             count: plan.matched,
           }),
         );

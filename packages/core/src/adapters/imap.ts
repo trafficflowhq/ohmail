@@ -5433,7 +5433,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         for (const section of sections) {
           const raw = m.bodyParts.get(section.toLowerCase());
           if (raw === undefined) continue;
-          map.set(section, raw);
+          if (raw.length > 0 || !map.has(section)) map.set(section, raw);
         }
         bodies.set(m.uid, map);
       }

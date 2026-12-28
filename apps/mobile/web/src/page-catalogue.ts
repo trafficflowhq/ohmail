@@ -24,20 +24,11 @@ export async function openCatalogue(read: LoadCatalogue, locale: Locale, pad = f
     const messages = await read(language);
     if (!pad) return messages;
     let result = messages;
-    for (const name of ["servers", "phoneDoor"] as const) {
+    for (const name of ["servers", "phoneDoor", "phoneSettings"] as const) {
       const part = result[name];
       if (typeof part === "object" && part !== null) {
         result = { ...result, [name]: deviceTree(part, language) };
       }
-    }
-    const settings = messages.phoneSettings;
-    if (typeof settings === "object" && settings !== null) {
-      const copy: Record<string, string | Messages> = { ...settings };
-      for (const name of ["thisPhone", "companion"]) {
-        const part = copy[name];
-        if (typeof part === "object" && part !== null) copy[name] = deviceTree(part, language);
-      }
-      result = { ...result, phoneSettings: copy };
     }
     const devices = messages.accountDevices;
     if (typeof devices === "object" && devices !== null && typeof devices.thisPhone === "string") {

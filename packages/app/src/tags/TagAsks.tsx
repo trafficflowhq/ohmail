@@ -9,6 +9,7 @@ import type { TagsModel } from "@ohmail/app-logic/tags";
 import { Button, Dialog, Field } from "@ohmail/ui/base";
 import "./tags.css";
 import { useText } from "../text/index.js";
+import { tagNameTooLong } from "./name-length.js";
 
 /**
  * Rename takes the second line of the list head. The field takes focus and Enter saves.
@@ -27,7 +28,7 @@ export function TagRename({
   const answer = model.judge(tag.id, draft);
   /* The service refuses a name over the ceiling after collapsing spaces; a name over it stays
      unsavable so the field stays open for correction, and the reason is said beside the field. */
-  const tooLong = answer.kind === "save" && answer.name.length > 40;
+  const tooLong = answer.kind === "save" && tagNameTooLong(answer.name);
   const hintId = useId();
   const savable = answer.kind === "save" && !tooLong ? answer.name : null;
   const save = () => {
