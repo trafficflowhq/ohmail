@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useRef, type MouseEventHandler, type ReactNode } from "react";
 import { animate } from "../../motion/motion.js";
+import { revealMenuRow } from "./menu-choices.js";
 import { Tag } from "../Primitives/Tag.js";
 import "./suggestion-list.css";
 import { markTyped } from "./suggestion-mark.js";
@@ -111,10 +112,7 @@ export function SuggestionList<R extends SuggestionRow = SuggestionRow>(props: S
     if (!box || active === null) return;
     const reveal = () => {
       const row = box.querySelector<HTMLElement>("[aria-selected='true']");
-      if (!row) return;
-      if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
-      else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight)
-        box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+      if (row) revealMenuRow(box, row);
     };
     reveal();
     if (typeof ResizeObserver !== "function") return;

@@ -1,15 +1,18 @@
 import { externalTargetOf, mailtoTargetOf, proseDestination } from "@ohmail/app-logic/session/open-external";
 
 /**
- * One or two closing marks at the end of the text before a prose URL, reversed back to the opener order.
+ * The closing marks at the end of the text before a prose URL, reversed back to the opener order.
  * The marks must follow whitespace, an opening bracket or brace, a quotation mark or an apostrophe
- * (a bracket or quote that may open the prose), so a URL after plain letters keeps its trailing marks.
+ * (a bracket or quote that may open the prose), so a URL after plain letters keeps its trailing
+ * marks. One to three stars or exactly two tildes, optionally with a single backtick on one side
+ * only, or a single backtick alone; four stars and double backticks are no paired opener.
  */
+const CLOSING_MARK =
+  /(?:(?:^|[\s\p{Ps}\p{Pi}\p{Pf}\p{Quotation_Mark}])((?:`(?:\*{1,3}|~~))|(?:\*{1,3}|~~)`?|`))$/u;
+
 function closingInlineMark(before: string): string | null {
-  const marks = /(?:^|[\s\p{Ps}\p{Pi}\p{Pf}\p{Quotation_Mark}])((?:\*\*|`){1,2})$/u.exec(before)?.[1];
-  // Repeated identical marks (four stars or two backticks) are no paired opener.
-  if (marks === undefined || marks === "****" || marks === "``") return null;
-  return marks.split("").reverse().join("");
+  const marks = CLOSING_MARK.exec(before)?.[1];
+  return marks === undefined ? null : marks.split("").reverse().join("");
 }
 
 /** Calendar text may end a sentence after a URL. A URI list carries one exact destination per line. */
@@ -24,8 +27,9 @@ export function linkedText(text: string, list = false) {
     const indent = list ? part.slice(0, part.length - part.trimStart().length) : "";
     const before = parts[index - 1] ?? "";
     let label = list ? part.slice(indent.length) : proseDestination(part, before.at(-1));
-    // Prose http(s) links may sit inside inline code or bold marks, itself inside quotation marks:
-    // peel the closing quote with proseDestination from the character before the marks, then the marks.
+    // Prose http(s) links may sit inside inline code, bold or strike marks, itself inside quotation
+    // marks: peel the closing quote with proseDestination from the character before the marks, then
+    // the marks. Only a complete matching closer is peeled; a stray mark stays part of the link.
     if (!list && /^https?:/i.test(part)) {
       const closer = closingInlineMark(before);
       if (closer !== null) {

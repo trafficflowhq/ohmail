@@ -110,11 +110,12 @@ export function baseSubject(subject: string): string {
 }
 
 /**
- * Display-only forward spellings the stored table does not cover: zh-Hant/Hant-j kanji forms and
- * the dotted Turkish initial, which does not case-fold to the ASCII token. Used by the reader's
- * forward face only; the stored table, the SQL pattern and the thread naming stay untouched.
+ * Display-only forward spellings the stored table does not cover: zh-Hant/Hant-j kanji forms,
+ * the dotted Turkish initial, and fullwidth Latin letters ("FW" as ｆ/ｗ), none of which match
+ * the stored tokens. Used by the reader's forward face only; the stored table, the SQL pattern
+ * and the thread naming stay untouched.
  */
-const FORWARD_DISPLAY_ALIASES = ["轉發", "転送", "İlt", "i\u0307lt"] as const;
+const FORWARD_DISPLAY_ALIASES = ["轉發", "転送", "İlt", "i\u0307lt", "ｆｗ", "ｆｗｄ"] as const;
 
 const LEADING_PREFIX_RE = new RegExp(
   `^(${[...SUBJECT_PREFIX_TOKENS, ...FORWARD_DISPLAY_ALIASES].join("|")})${PREFIX_TAIL}`,

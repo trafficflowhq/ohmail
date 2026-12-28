@@ -5,7 +5,7 @@
  * Clearing with the keyboard puts the caret back into the field; a pointer press does not.
  */
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
-import { useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
+import { eventRowLabel, useCalendarHold, useRowDescription } from "../calendar/row-stop.js";
 import { calendarComposing } from "../calendar/event-card-keys.js";
 import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
@@ -228,6 +228,7 @@ function EventHit({
   phone: boolean;
 }) {
   const t = useText("calsearch");
+  const calendar = useText("calendar");
   const locale = useLocale();
   const menu = useCalendarMenu();
   const { item, startMinute, endMinute } = hit;
@@ -249,6 +250,7 @@ function EventHit({
       cursor={cursor}
       mark={{ kind: "calendar", tone: item.tone }}
       title={item.title}
+      label={eventRowLabel(item, time, calendar, Boolean(listing))}
       time={phone ? "" : time}
       second={[phone ? time : "", item.second, ...item.people].filter(Boolean).join(" · ") || undefined}
       off={item.state === "off"}

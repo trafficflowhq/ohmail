@@ -118,7 +118,10 @@ function phoneRuns(text: string, lead: string, tail: string): ContactRun[] {
     if (SUM_CODE_BEFORE.test(before) || SUM_CODE_AFTER.test(after)) continue;
     const callable = number.startsWith("+")
       ? abroad(number, before, after)
-      : (NATIONAL.test(number) || AMERICAN.test(number)) && CALL.test(before);
+      : CALL.test(before) &&
+        (NATIONAL.test(number) ||
+          AMERICAN.test(number) ||
+          (number.startsWith("00") && abroad(number.replace(/^00 ?/, "+"), before, after)));
     const href = callable ? dialled(number) : null;
     if (href !== null) runs.push({ at: match.index, text: text.slice(match.index, match.index + end), kind: "phone", href });
   }
@@ -130,14 +133,14 @@ const NAME_CHARS = String.raw`\p{L}\p{M}’‐‑'-`;
 const NAME = String.raw`[${NAME_CHARS}]`;
 const NAME_DOT = String.raw`[.${NAME_CHARS}]`;
 const HOUSE = String.raw`\d{1,4}(?:[-–]\d{1,4})?`;
-/** The street's name with its number, by the words streets are called by. */
-const STREET = [
-  String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40} (?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))[ \u00A0\u202F]${HOUSE} ?[a-z]?`,
-  String.raw`${HOUSE}(?: ?bis)?,? (?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai) (?:${NAME_DOT}{1,20} ){0,4}${NAME}{1,30}`,
-  String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|[Vv]iale?|[Pp]iazza|[Cc]orso) (?:${NAME_DOT}{1,20} ){1,4}${HOUSE}`,
-].join("|");
 /** The one space a letter may carry in an address: plain, unbreakable or narrow unbreakable. */
 const ADDRESS_SPACE = String.raw`[  \u00A0\u202F]`;
+/** The street's name with its number, by the words streets are called by. */
+const STREET = [
+  String.raw`(?:\p{Lu}${NAME}{0,40}(?:strasse|straße|str\.|weg|gasse|platz|allee|ufer|damm|graben|steig|halde|rain)|\p{Lu}${NAME}{1,40}${ADDRESS_SPACE}(?:Strasse|Straße|Weg|Gasse|Platz|Allee|Ring|Ufer|Damm))${ADDRESS_SPACE}${HOUSE}${ADDRESS_SPACE}?[a-z]?`,
+  String.raw`${HOUSE}(?:${ADDRESS_SPACE}?bis)?,?${ADDRESS_SPACE}(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai)${ADDRESS_SPACE}(?:${NAME_DOT}{1,20}${ADDRESS_SPACE}){0,4}${NAME}{1,30}`,
+  String.raw`(?:[Rr]ue|[Aa]venue|[Cc]hemin|[Rr]oute|[Bb]oulevard|[Pp]lace|[Qq]uai|Via|[Vv]iale|[Pp]iazza|[Cc]orso)${ADDRESS_SPACE}(?:${NAME_DOT}{1,20}${ADDRESS_SPACE}){1,4}${HOUSE}`,
+].join("|");
 /** A street, after a comma or on the line before, right up to the postcode. */
 const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}])(?:${STREET})(?:,${ADDRESS_SPACE}?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
 /** The postcode with its town. What may be a year is no postcode here. */

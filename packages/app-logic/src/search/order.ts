@@ -70,10 +70,9 @@ export function orderHits(
     });
     return decorated.map((d) => d.hit);
   }
-  // One date resolution per message per ordering: the sort compares the same letters repeatedly.
-  const resolve = stampsResolver();
-  // Like the date sorts above: fold case once per hit, sort the decorated copies, map back.
   if (sort === "sender") {
+    // One date resolution per message per ordering: the sort compares the same letters repeatedly.
+    const resolve = stampsResolver();
     const decorated = items.map((hit) => ({ hit, key: hit.message.from.address.toLowerCase() }));
     decorated.sort((x, y) => {
       const a = x.hit.message;
@@ -84,19 +83,18 @@ export function orderHits(
     });
     return decorated.map((d) => d.hit);
   }
-  // `toSorted` is not available on every target this bundle supports; copy first so the memo
-  // input is never mutated in place (React would not see the change, and the next render would
-  // sort an already-sorted array — stable, but only by luck).
-  const out = [...items];
-  out.sort((x, y) => {
-    const a = x.message;
-    const b = y.message;
-    // mailbox — see the note above on why this is a rank and not a comparison of addresses.
-    const ra = mailboxRank.get(a.mailboxId) ?? Number.MAX_SAFE_INTEGER;
-    const rb = mailboxRank.get(b.mailboxId) ?? Number.MAX_SAFE_INTEGER;
-    return ra - rb || byDate(a, b, -1, resolve) || b.id.localeCompare(a.id);
-  });
-  return out;
+  // mailbox — see the note above on why this is a rank and not a comparison of addresses.
+  // Rank and time are read once per hit, not once per comparison; the map already makes the copy.
+  const decorated = items.map((hit) => ({
+    hit,
+    rank: mailboxRank.get(hit.message.mailboxId) ?? Number.MAX_SAFE_INTEGER,
+    at: stampOf(hit.message) ?? Number.NEGATIVE_INFINITY,
+  }));
+  // Undated pairs subtract to NaN and still fall to the id, newest id first, as before.
+  decorated.sort(
+    (x, y) => x.rank - y.rank || y.at - x.at || y.hit.message.id.localeCompare(x.hit.message.id),
+  );
+  return decorated.map((d) => d.hit);
 }
 
 /**

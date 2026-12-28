@@ -6,6 +6,7 @@ import type { CalendarTone } from "../tone.js";
 import "../../base/Primitives/slot.css";
 import "./event-form.css";
 import { eventField } from "./EventField.js";
+import { PlaceButton } from "./PlaceButton.js";
 import type { TimeFieldProps } from "./TimeField.js";
 
 /** One thing in a row of the form. A row is made of these, in the order given. */
@@ -224,19 +225,18 @@ function item(it: EventFormItem, key: number): ReactNode {
       return eventField(it, key);
     case "openText":
       return (
-        <button
+        <PlaceButton
           key={key}
-          type="button"
           className="oh-control oh-evform-field"
           data-kind="open-text"
           aria-label={it.label}
-          aria-description={descriptionOf(it.value, it.label)}
+          description={descriptionOf(it.value, it.label)}
           aria-haspopup="dialog"
           ref={it.ref}
           onClick={it.onPress}
         >
           {it.value || it.placeholder}
-        </button>
+        </PlaceButton>
       );
     case "status":
       return (
@@ -282,17 +282,16 @@ function item(it: EventFormItem, key: number): ReactNode {
       return held(it, key);
     case "link":
       return (
-        <button
+        <PlaceButton
           key={key}
-          type="button"
           className="oh-control oh-evform-link"
           data-link-href={it.href}
-          aria-description={it.title}
+          description={it.title}
           data-tip={it.title}
           onClick={it.onPress}
         >
           {it.text}
-        </button>
+        </PlaceButton>
       );
     case "remove":
       return remove(it, key);

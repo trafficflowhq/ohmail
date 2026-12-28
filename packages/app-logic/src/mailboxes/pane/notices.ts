@@ -101,30 +101,30 @@ export function useOrganizerNotices(input: OrganizerNoticesInput): PaneNotice[] 
   const dismiss = (rows: readonly OrganizerNotice[]): void => {
     const press: object = {};
     for (const n of rows) pressOf.current.set(changeKey(n), press);
+    const settle = (key: string, why: Refused | null): void => {
+      if (pressOf.current.get(key) !== press) return;
+      pressOf.current.delete(key);
+      setRefused((m) => {
+        const before = m.get(key);
+        if (why === null ? before === undefined : before === why) return m;
+        const next = new Map(m);
+        if (why === null) next.delete(key);
+        else next.set(key, why);
+        return next;
+      });
+    };
     void Promise.all(
       rows.map((n) => {
         const key = changeKey(n);
         return acknowledge(n.id).then(
           () => {
             setAcknowledged((s) => new Set([...s, key]));
-            return { key, why: null };
+            settle(key, null);
           },
-          (err: unknown) => ({ key, why: noticeRefusalOf(err) }),
+          (err: unknown) => settle(key, noticeRefusalOf(err)),
         );
       }),
-    ).then((answers) => {
-      input.refresh();
-      const mine = answers.filter(({ key }) => pressOf.current.get(key) === press);
-      for (const { key } of mine) pressOf.current.delete(key);
-      setRefused((m) => {
-        const next = new Map(m);
-        for (const { key, why } of mine) {
-          if (why === null) next.delete(key);
-          else next.set(key, why);
-        }
-        return next;
-      });
-    });
+    ).then(() => input.refresh());
   };
   return (["stopped", "elsewhere"] as const).flatMap((kind): PaneNotice[] => {
     const rows = live.filter((n) => n.kind === kind).sort((x, y) => x.order - y.order);

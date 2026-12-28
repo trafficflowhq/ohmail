@@ -163,25 +163,28 @@ const ANSWER: Readonly<Record<string, InviteeValues["answer"]>> = {
   "NEEDS-ACTION": "none", ACCEPTED: "accepted", DECLINED: "declined", TENTATIVE: "tentative", DELEGATED: "delegated",
 };
 
-/** A link to a call: an https address the URL reader accepts, short enough to keep. */
+/** A link to a call: an https address the URL reader accepts, short enough to keep, and none that carries a sign-in: no app opens such a one. */
 function callLinkOf(url: string | null): string | null {
   if (url === null || url.length > CALL_LINK_MAX_CHARS || !URL.canParse(url)) return null;
-  return new URL(url).protocol === "https:" ? url : null;
+  const { protocol, username, password } = new URL(url);
+  return protocol === "https:" && username === "" && password === "" ? url : null;
 }
 
-/** The meeting link as written: the event's own URL where that is a usable link, else Google's conference property, else the first usable standard conference one. */
+/** The meeting link as written: the event's own URL where that is a usable link, else Google's conference property, else the first usable standard conference one, else a URL line recovered by the walk. */
 function callLinkOfEvent(e: CalEvent): string | null {
   const own = callLinkOf(e.url);
   if (own !== null) return own;
-  let conference: string | null = null;
+  // One walk keeps the first usable value per name, so an unusable line before a good one does not blind it.
+  const first: Map<string, string> = new Map();
   for (const p of e.component.properties) {
     const name = p.name.toUpperCase();
-    if (name === "X-GOOGLE-CONFERENCE") {
-      const link = callLinkOf(p.value.trim());
-      if (link !== null) return link;
-    } else if (name === "CONFERENCE" && conference === null) conference = callLinkOf(p.value.trim());
+    if (name !== "URL" && name !== "CONFERENCE" && name !== "X-GOOGLE-CONFERENCE") continue;
+    if (first.has(name)) continue;
+    const value = p.value.trim();
+    const link = name === "URL" && value === e.url ? own : callLinkOf(value); // the URL above already tried
+    if (link !== null) first.set(name, link);
   }
-  return conference;
+  return first.get("X-GOOGLE-CONFERENCE") ?? first.get("CONFERENCE") ?? first.get("URL") ?? null;
 }
 
 /** Invitees by mail address only, each once, in the order written; an address past the store's bound is not kept. */

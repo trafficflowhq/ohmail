@@ -437,7 +437,10 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
   const onKeyFree = (e: KeyboardEvent): void => {
     // Only a key this adapter saw begin: the key that made the landing renders it mid-dispatch.
     if (e.defaultPrevented) { if (began.has(e)) endRest(); }
-    else if (SCROLL_KEYS.has(e.key) && !editable(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) lastEvidence = now();
+    else if (SCROLL_KEYS.has(e.key) && !editable(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // An Element target owns the key only when the path reaches this scroller; window and document keys stay eligible.
+      if (!(e.target instanceof Element) || e.composedPath().includes(scroller)) lastEvidence = now();
+    }
   };
   /* A key, a focus move or a selection change voids the evidence: what scrolls next may be theirs. */
   const began = new WeakSet<Event>();

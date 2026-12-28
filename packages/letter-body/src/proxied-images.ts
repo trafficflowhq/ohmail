@@ -55,7 +55,7 @@ interface Task {
   address: string;
   start(src: string): HTMLImageElement;
   resolve?: ResolveImage;
-  settle(failed: boolean): void;
+  settle(failed: boolean, paints: Set<() => void>): void;
   retryable?: boolean;
 }
 
@@ -123,11 +123,12 @@ function cssTasks(el: Element): Task[] {
       probe.src = src;
       return probe;
     },
-    settle: (failed) => {
+    settle: (failed, paints) => {
       const first = pending.delete(url);
       if (failed) unavailable.add(url);
       const recovered = !failed && unavailable.delete(url);
-      if (pending.size === 0 && (first || recovered)) apply();
+      // Collect the repaint instead of running it here: a pass can end several urls of one sheet.
+      if (pending.size === 0 && (first || recovered)) paints.add(apply);
     },
     retryable: !pixels.has(url),
   }));
@@ -173,6 +174,7 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
   const pump = (): void => {
     // Monotonic time: a wall clock correction must not age flights out or in.
     const now = performance.now();
+    const paints = new Set<() => void>();
     for (const [flight, task] of flying) {
       const { image, at, refused } = flight;
       const gone = !live(task.owner);
@@ -180,7 +182,7 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
         flying.delete(flight);
         if (gone) continue;
         const failedLoad = !image?.complete || image.naturalWidth === 0;
-        task.settle(failedLoad);
+        task.settle(failedLoad, paints);
         if (task.retryable && failedLoad) {
           const doc = task.owner.ownerDocument;
           const failed = failures.get(doc);
@@ -190,6 +192,7 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
         }
       }
     }
+    for (const paint of paints) paint();
     while (flying.size < max && waiting.length > 0) {
       const batch = waiting[0]!;
       const task = batch.shift();

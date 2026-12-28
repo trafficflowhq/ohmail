@@ -1,5 +1,4 @@
 import {
-  useId,
   useLayoutEffect,
   useRef,
   type CSSProperties,
@@ -8,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { KeyHint } from "../../base/index.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { tagDot } from "../../base/Primitives/hue.js";
 import { isContextMenuKey } from "../../base/Overlays/menu-place.js";
 import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
@@ -132,7 +132,6 @@ function nameAlreadyHeard(
 
 export function RailEntry(props: RailEntryProps) {
   const { kind, children, icon, sign, hue, count, keyHint, digit, current, expanded, depth, onPress } = props;
-  const descriptionId = useId();
   const counted = useCountTick(count);
   const style = {
     ...(hue === undefined ? {} : { "--oh-railentry-dot": tagDot(hue) }),
@@ -149,6 +148,9 @@ export function RailEntry(props: RailEntryProps) {
 
   const shortcutHint = keyHint && !props.disabled && [keyHint, digit].filter(Boolean).join(" / ");
   const nameHeard = nameAlreadyHeard(kind, props.title, children, props.label);
+  const titleText =
+    props.title && !nameHeard && props.title !== (props.label ?? children) ? props.title : undefined;
+  const said = useDescriptionWords(props.status?.description || titleText);
   const entry = (
     <button
       type="button"
@@ -163,7 +165,7 @@ export function RailEntry(props: RailEntryProps) {
       data-drop={props.drop}
       aria-current={current ? "page" : undefined}
       data-current-mark={props.currentMark ? "" : undefined}
-      aria-describedby={props.status?.description ? descriptionId : undefined}
+      aria-describedby={said.attrs["aria-describedby"]}
       ref={props.popup?.trigger}
       aria-haspopup={props.popup ? "dialog" : undefined}
       aria-expanded={props.popup?.open ?? (folds ? Boolean(expanded) : undefined)}
@@ -172,11 +174,7 @@ export function RailEntry(props: RailEntryProps) {
       aria-label={props.label}
       aria-keyshortcuts={[props.shortcut, digit].filter(Boolean).join(" ") || undefined}
       data-shortcut-hint={shortcutHint || undefined}
-      aria-description={
-        props.title && !nameHeard && props.title !== (props.label ?? children) && !props.status?.description
-          ? props.title
-          : undefined
-      }
+      aria-description={titleText && !props.status?.description ? titleText : undefined}
       data-tip={props.title}
       style={style}
       onClick={onPress}
@@ -228,11 +226,7 @@ export function RailEntry(props: RailEntryProps) {
         </span>
       ) : null}
       {props.status?.mark}
-      {props.status?.description ? (
-        <span hidden id={descriptionId}>
-          {props.status.description}
-        </span>
-      ) : null}
+      {said.words}
       {count ? (
         <span ref={counted} className="oh-railentry-count" data-hot={props.countHot ? "" : undefined}>
           {count}

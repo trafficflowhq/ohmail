@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Avatar, Button, Spinner, mailContextTrigger, type Point } from "../../base/index.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import type { IconName } from "../../icons/Icon.js";
 import { RailEntry } from "./RailEntry.js";
 import "./rail-foot.css";
@@ -46,6 +47,7 @@ export interface RailFootProps {
 
 /** The rail's foot: the one notice, Pull new mail, the account with its two quiet tools. */
 export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
+  const said = useDescriptionWords(account && account.title !== account.note ? account.title : undefined);
   return (
     <div className="oh-railfoot">
       {notice}
@@ -70,7 +72,7 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
           <button
             type="button"
             className="oh-control oh-railfoot-account"
-            aria-description={account.title !== account.note ? account.title : undefined}
+            {...said.attrs}
             data-tip={account.title}
             aria-label={[account.name, account.note, account.address]
               .filter((part, index, all) => part !== "" && all.indexOf(part) === index)
@@ -85,6 +87,7 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
               <span className="oh-railfoot-note">{account.note}</span>
             </span>
             {account.loading && <Spinner />}
+            {said.words}
           </button>
         ) : null}
         {tools?.length ? (

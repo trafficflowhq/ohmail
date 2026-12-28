@@ -1,6 +1,7 @@
 import { HeldRow } from "../calendar/HeldRow.js";
 import { CalendarList } from "../calendar/patterns.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
+import { eventRowLabel } from "../calendar/row-stop.js";
 import { useMemo } from "react";
 import { GroupHeading } from "@ohmail/ui/mail";
 import {
@@ -73,19 +74,7 @@ export function PickedDay({
               "timeEditable" in r.item &&
               r.item.timeEditable === true;
             // The waiting dot is silent to a screen reader; a letter's word stands on the second line already.
-            const suffix =
-              "letter" in r.item && r.item.letter
-                ? undefined
-                : r.item.state === "off"
-                  ? calendar("edit.cancelled")
-                  : r.item.waits
-                    ? calendar("toAnswer")
-                    : undefined;
-            const parts = [r.item.title, words, r.item.second, ...r.item.people, suffix, r.item.status?.text];
-            const label =
-              suffix === undefined && r.item.status?.text === undefined
-                ? undefined
-                : parts.filter(Boolean).join(" · ");
+            const label = eventRowLabel(r.item, words, calendar, false);
             return (
               <div key={r.key} role="listitem">
                 <HeldRow

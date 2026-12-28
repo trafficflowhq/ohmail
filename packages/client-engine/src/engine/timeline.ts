@@ -33,7 +33,8 @@ export abstract class EngineTimeline extends EngineArchive {
       .then((wire): StoreTimelineOutcome => (wire === null ? { state: "unavailable" } : { state: "ready", timeline: wire }))
       .catch((err: unknown): StoreTimelineOutcome => ({ state: "failed", errorClass: errorClassOf(err) }))
       .finally(() => {
-        this.timelineCall = null;
+        // An old completion must not clear a newer visit's read; only its own clears it.
+        if (this.timelineCall === call) this.timelineCall = null;
       });
     this.timelineCall = call;
     return call;
@@ -219,7 +220,11 @@ export abstract class EngineTimeline extends EngineArchive {
 
   /** Drop the cached pages — a History visit starts from the store's present; `list` narrows it. */
   resetStorePages(list?: string): void {
-    if (list === undefined || list === "all") this.storePageEpoch += 1;
+    if (list === undefined || list === "all") {
+      this.storePageEpoch += 1;
+      // A new visit reads the store's timeline of THAT visit; a search-only reset keeps the read.
+      this.timelineCall = null;
+    }
     this.storePages.clear(list);
   }
 

@@ -16,6 +16,7 @@ import { Icon } from "../../icons/Icon.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { useEventTitle } from "../use-event-title.js";
+import { PlaceButton } from "./PlaceButton.js";
 import "./event-card.css";
 
 interface Way {
@@ -200,16 +201,15 @@ export function EventCard(p: EventCardProps) {
           <p key={i} className="oh-text oh-ecard-where">
             {w.text}
             {w.maps ? (
-              <button
-                type="button"
+              <PlaceButton
                 className="oh-control oh-ecard-link"
-                aria-description={w.maps.title}
+                description={w.maps.title}
                 data-tip={w.maps.title}
                 data-link-href={w.maps.href}
                 onClick={w.maps.onPress}
               >
                 {w.maps.label}
-              </button>
+              </PlaceButton>
             ) : null}
           </p>
         ))}

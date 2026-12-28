@@ -7,6 +7,8 @@
  * Door-free like `network-return.ts`: the bridge binding is handed in.
  */
 
+import { wakeDelay } from "@ohmail/app-logic/session/shared-wake";
+
 /** The door's route (`apps/sidecar/src/window-report.ts`). */
 export const WINDOW_ATTENTION_PATH = "/local/window/attention";
 
@@ -28,12 +30,10 @@ export interface WindowAttentionRelay {
 
 /** Arm the relay; the returned function disarms it. A refused or failed post is dropped. */
 export function startWindowAttentionRelay(relay: WindowAttentionRelay): () => void {
-  const now = relay.now ?? (() => performance.now());
-  let lastAt = Number.NEGATIVE_INFINITY;
+  let cooled: (() => boolean) | undefined;
   const onInput = (): void => {
-    const at = now();
-    if (at - lastAt < ATTENTION_SIGNAL_GAP_MS) return;
-    lastAt = at;
+    if (cooled && !cooled()) return;
+    cooled = wakeDelay(ATTENTION_SIGNAL_GAP_MS, relay.now);
     void (async () => {
       try {
         if (!(await relay.isCloudDoor())) return;
