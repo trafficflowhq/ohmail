@@ -25,6 +25,7 @@ describe("ColumnHandle with the Alt arrows", () => {
     expect(fireEvent.keyDown(handle(), { key: "ArrowRight", cancelable: true })).toBe(false);
     expect(fireEvent.keyDown(handle(), { key: "Home", cancelable: true })).toBe(false);
     expect(fireEvent.keyDown(handle(), { key: "End", cancelable: true })).toBe(false);
-    expect(onChange.mock.calls.map((c) => c[0])).toEqual([304, 336, 200, 500]);
+    // A quick second press steps from the width the first one asked for.
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual([304, 320, 200, 500]);
   });
 });

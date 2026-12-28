@@ -13,6 +13,8 @@ export interface SaidLine {
   readonly warn?: boolean;
   /** Its one press: ask the whole mailbox again. */
   readonly again?: boolean;
+  /** The wait that follows that press: the same line, so focus keeps its place. */
+  readonly searching?: true;
   /** Its one press: continue walking past the relevance bound. */
   readonly further?: boolean;
 }
@@ -34,7 +36,7 @@ function verdictLines(model: SearchListModel, t: Text, total: string): SaidLine[
     case "noStore":
       return reading;
     case "searching":
-      return [...reading, { say: t("saidSearching"), busy: true }];
+      return [...reading, { say: t("saidSearching"), busy: true, searching: true }];
     case "unanswered": {
       /* With no hits, the silent server has no answer to attribute: the device sentence may only name hits that stand. */
       if (model.found === 0)

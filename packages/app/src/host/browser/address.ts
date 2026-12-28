@@ -3,7 +3,7 @@ import type { AddressMark, HostAddress, ListEntryPosition, ReaderEntryPosition }
 import { historyPosition, type EntryPosition } from "./history-position.js";
 import { historyListPosition } from "./list-history.js";
 import { layerHistory } from "./layer-history.js";
-import { markEntry, pageMarks } from "./page-marks.js";
+import { markEntry, pageMarks, tryHistoryMark } from "./page-marks.js";
 import { leaveHold } from "../leave-hold.js";
 
 /** Write the address and preserve the browser entry's position and frame state. */
@@ -29,7 +29,7 @@ function writeFragment(
             ? { ohmailOpenedDialog: true }
             : {};
     if (Object.keys({ ...marks, ...flag }).length > 0) {
-      markEntry(window, flag);
+      tryHistoryMark(() => markEntry(window, flag));
       position.returned(current);
     }
     return current;
@@ -242,21 +242,13 @@ function readerEntryPosition(
   window: Window,
   read: () => string,
 ): Pick<HostAddress, "readReaderPosition" | "keepReaderPosition" | "forgetReaderPosition"> {
-  // A bookmark the browser refuses (writes come too fast) must leave the reader usable.
-  const quietly = (write: () => void) => {
-    try {
-      write();
-    } catch {
-      // Refused: the entry keeps its earlier state.
-    }
-  };
   return {
     forgetReaderPosition(fragment) {
       const previous = window.history.state;
       if (read() !== fragment || previous?.ohmailReaderPosition?.fragment !== fragment) return;
       const next = { ...previous };
       delete next.ohmailReaderPosition;
-      quietly(() => window.history.replaceState(next, ""));
+      tryHistoryMark(() => window.history.replaceState(next, ""));
     },
     readReaderPosition(scope, fragment) {
       const held = window.history.state?.ohmailReaderPosition;
@@ -279,7 +271,7 @@ function readerEntryPosition(
         held.offset === position.offset
       )
         return;
-      quietly(() => markEntry(window, { ohmailReaderPosition: { scope, fragment, ...position } }));
+      tryHistoryMark(() => markEntry(window, { ohmailReaderPosition: { scope, fragment, ...position } }));
     },
   };
 }

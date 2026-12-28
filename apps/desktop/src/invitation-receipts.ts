@@ -141,7 +141,7 @@ function settleHistory(
   open: ReadonlySet<string>,
   nowMs: number,
   endOf?: (id: string) => number | null | undefined,
-): void {
+): ReadonlySet<string> {
   const seen = seenThrough(nowMs);
   for (const [id, receipt] of account.records) {
     if (open.has(id)) {
@@ -166,6 +166,19 @@ function settleHistory(
     // A clock jump back can leave a deadline far in the future; keep it at one retry away.
     else if (at - nowMs > INVITATION_RETRY_MS) account.retryAt.set(id, nowMs + INVITATION_RETRY_MS);
   }
+  if (endOf === undefined) return account.handled;
+  let finished: Set<string> | null = null;
+  for (const id of open) {
+    if (account.handled.has(id)) continue;
+    const end = endOf(id);
+    // A meeting already over stays quiet even if its receipt is gone; nothing is stored for it.
+    // The end of a meeting without a time zone is read as UTC, so a day is left for the reader's own.
+    if (typeof end === "number" && Number.isFinite(end) && end + DAY_MS < nowMs) {
+      if (finished === null) finished = new Set(account.handled);
+      finished.add(id);
+    }
+  }
+  return finished ?? account.handled;
 }
 
 /** The main desktop window shares receipt history and retry deadlines across emitter replacements. */
@@ -174,8 +187,7 @@ export const desktopInvitationReceipts: InvitationReceipts = {
     const marker = awaitingRemoval.has(scope) ? null : door.get(invitationReceiptsKey(scope));
     const known = accounts.get(scope);
     if (known && marker === (known.stored ? known.marker : null)) {
-      settleHistory(known, open, nowMs, endOf);
-      return known.handled;
+      return settleHistory(known, open, nowMs, endOf);
     }
 
     const account = readAccount(scope, marker, nowMs);
@@ -189,8 +201,7 @@ export const desktopInvitationReceipts: InvitationReceipts = {
           remember(account, id, { sequence: null, seenThroughMs: seenThrough(nowMs), endsAtMs: endOf?.(id) ?? null });
       }
     }
-    settleHistory(account, open, nowMs, endOf);
-    return account.handled;
+    return settleHistory(account, open, nowMs, endOf);
   },
   retryAt: (scope, event) => accounts.get(scope)?.retryAt.get(event),
   post(scope, event, nowMs, endsAtMs, send) {

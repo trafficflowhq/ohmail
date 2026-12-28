@@ -44,12 +44,20 @@ function paceBursts(frame: HTMLIFrameElement, port: Element) {
   let animation = 0;
   // The top the queued distance was measured at; any other top means someone else scrolled.
   let anchored = port.scrollTop;
+  // A remaining distance only helps if it fits the range the port can show right now:
+  // between -top and max-top, with max never below zero.
+  function clip(distance: number, top: number, max: number) {
+    return Math.max(-top, Math.min(max - top, distance));
+  }
   function advance() {
     animation = 0;
     if (!frame.isConnected || !port.clientHeight || port.scrollTop !== anchored) {
       pending = 0;
       return;
     }
+    const max = Math.max(0, port.scrollHeight - port.clientHeight);
+    pending = clip(pending, port.scrollTop, max);
+    if (!pending) return;
     const limit = Math.ceil(port.clientHeight / 2);
     const step = Math.min(limit, Math.max(-limit, pending));
     port.scrollTop += step;
@@ -74,7 +82,9 @@ function paceBursts(frame: HTMLIFrameElement, port: Element) {
     const top = port.scrollTop;
     if (top !== anchored) pending = 0;
     anchored = top;
-    pending = Math.max(-top, Math.min(port.scrollHeight - port.clientHeight - top, pending + event.deltaY));
+    const max = Math.max(0, port.scrollHeight - port.clientHeight);
+    pending = clip(pending, top, max);
+    pending = clip(pending + event.deltaY, top, max);
     if (!pending && !animation) return;
     event.preventDefault();
     if (!animation) animation = requestAnimationFrame(advance);

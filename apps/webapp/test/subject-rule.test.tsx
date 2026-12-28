@@ -2,7 +2,7 @@
 import type { EngineMessage, EngineMutation, Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine, type SyncChange } from "@ohmail/client-engine";
 import { within } from "@testing-library/react";
 import { confirmSyncOwner, createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
@@ -469,6 +469,12 @@ async function clearMountedSender() {
   mountedSender = false;
 }
 afterEach(clearMountedSender);
+
+// The first mount of a run also loads the whole shell: many seconds on a slow machine, and no part of any case.
+beforeAll(async () => {
+  await pressSubject(CORPUS(), []);
+  await clearMountedSender();
+}, 60_000);
 
 const click = async (node: Element | null | undefined) => {
   expect(node, "the control this test drives does not exist").toBeTruthy();

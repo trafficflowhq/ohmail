@@ -165,14 +165,19 @@ export function displayPictures(root: Element, attachment: (src: string) => Blob
     const scale = Math.min(1, Math.ceil(room * window.devicePixelRatio) / width, 4096 / height);
     const w = Math.max(1, Math.round(width * scale));
     const h = Math.max(1, Math.round(height * scale));
+    // A sender may change object-fit later; a screen copy is only right while the fit is fill.
+    const fills = () => getComputedStyle(img).objectFit === "fill";
     const prior = current.get(img);
-    if (prior && prior.src === src && prior.width >= w) return;
+    if (prior && prior.src === src && prior.width >= w) {
+      if (!fills()) clear(img);
+      return;
+    }
     clear(img);
     if (!room || scale >= 1 || width * height > MAX_PIXELS || w * h > 4_000_000) return;
     const blob = src.startsWith("blob:") ? attachment(src) : undefined;
     if (!blob && !/^data:image\/(?:jpeg|png|webp);base64,/i.test(src)) return;
     const style = getComputedStyle(img);
-    if (style.backgroundImage !== "none" || style.objectFit !== "fill") return;
+    if (style.backgroundImage !== "none" || !fills()) return;
     const key = `${w}x${h}:${src}`;
     let copy = cache.get(key);
     if (!copy) {

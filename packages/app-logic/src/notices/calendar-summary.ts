@@ -7,6 +7,7 @@ import {
   type NoticeTaken,
 } from "@ohmail/client-engine";
 import { dayKeyAt } from "../calendar/spans/format.js";
+import { wakeDelay } from "../session/wake-delay.js";
 import { postCalendarSummaryOnce } from "./browser-channels.js";
 import type { HostNoticeEmitter, NoticeReads } from "./notice-reads.js";
 
@@ -73,9 +74,9 @@ export class CalendarSummary {
           JSON.stringify(held.summary?.(scope, reference, time)) === JSON.stringify(due)
         );
       };
-      // A tab woken past the window owes no agenda; the logical clock alone would still say yes.
-      const deadline = Date.now() + summary.atMs + AGENDA_WINDOW_MS - nowMs;
-      const within = () => Date.now() < deadline && current();
+      // A tab past the window owes no agenda: sleep or a rolled-back clock must end the wait.
+      const expired = wakeDelay(summary.atMs + AGENDA_WINDOW_MS - nowMs);
+      const within = () => !expired() && current();
       const notice = summaryNotice(summary);
       const agenda = summary.agenda;
       let begun = false;

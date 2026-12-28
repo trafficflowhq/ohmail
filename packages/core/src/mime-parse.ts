@@ -166,8 +166,29 @@ const WIDE_LABEL = /jis|2022|utf-?(?:7|16|32)|ucs|binary/i;
 /** How much of a multipart without parts is kept as its text: past a long letter it is files, not text. */
 const LOOSE_TEXT_MAX_BYTES = 256 * 1024;
 
-/** An html text that stops inside a tag's attribute. */
-const CUT_TAG = /^<[a-z][\w:-]*\s[^<>]*=\s*["'][^"'<>]*$/i;
+/**
+ * An html text that stops inside a tag's attribute. A quote inside the value (an apostrophe in an
+ * alt text) no longer hides the missing end: each `=` assignment is read to its own delimiter, and
+ * a delimiter that never comes closes the letter damaged.
+ */
+function cutTag(tail: string): boolean {
+  if (tail.includes(">") || !/^<[a-z][\w:-]*\s/i.test(tail)) return false;
+  let at = 0;
+  for (;;) {
+    const eq = tail.indexOf("=", at);
+    if (eq === -1) return false;
+    let start = eq + 1;
+    while (start < tail.length && /\s/.test(tail.charAt(start))) start++;
+    const quote = tail.charAt(start);
+    if (quote !== "'" && quote !== '"') {
+      at = eq + 1;
+      continue;
+    }
+    const end = tail.indexOf(quote, start + 1);
+    if (end === -1) return true;
+    at = end + 1;
+  }
+}
 
 /** What a mail program puts above the parts for a reader that shows none. */
 const USUAL_SENTENCE = /^this is a (multi-?part|cryptographically signed) message in mime format\.?$/i;
@@ -220,25 +241,32 @@ const VERSION_LINE = /^mime-version[ \t]*:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)
 
 /** Whether a window opens a part on a version line reading plain 1.0 once at most one
  * parenthesized comment per edge falls away — a scan counts its parens, nested ones included, a
- * backslash before them is ordinary text — and a content- header stands under it. */
+ * backslash inside a comment quoting the next character — and a content- header stands under it. */
 function versionFirst(window: string): boolean {
   const line = VERSION_LINE.exec(window);
   if (line === null) return false;
   const value = line[1].replace(/\r?\n[ \t]+/g, " ").trim();
-  let depth = 0;
-  let rest = "";
-  for (let at = 0; at < value.length; at++) {
-    const c = value.charAt(at);
-    if (c === "(") depth++;
-    else if (c === ")") {
-      if (depth === 0) return false;
-      // One space stands for each comment that falls away, so digits never join across it.
-      if (--depth === 0) rest += " ";
-    } else if (depth === 0) rest += c;
-  }
-  // A paren that never closes leaves the reading unknown.
-  if (depth !== 0) return false;
-  return rest.trim() === "1.0" && PART_HEADER.test(window.slice(line[0].length).replace(/^\r?\n/, ""));
+  const readsPlain = (quoted: boolean): boolean => {
+    let depth = 0;
+    let rest = "";
+    for (let at = 0; at < value.length; at++) {
+      const c = value.charAt(at);
+      // Inside a comment a backslash quotes its following character; outside it is plain text.
+      if (quoted && c === "\\" && depth > 0) { at++; continue; }
+      if (c === "(") depth++;
+      else if (c === ")") {
+        if (depth === 0) return false;
+        // One space stands for each comment that falls away, so digits never join across it.
+        if (--depth === 0) rest += " ";
+      } else if (depth === 0) rest += c;
+    }
+    // A paren that never closes leaves the reading unknown.
+    return depth === 0 && rest.trim() === "1.0";
+  };
+  // The literal scan first, so malformed but recoverable old input keeps its reading; the quoting
+  // scan only when it fails and a backslash occurs.
+  const plain = readsPlain(false) || (value.includes("\\") && readsPlain(true));
+  return plain && PART_HEADER.test(window.slice(line[0].length).replace(/^\r?\n/, ""));
 }
 
 /**
@@ -457,7 +485,7 @@ class SettlingMailParser extends MailParser {
       if (this.selection === undefined && !this.recovering) this.recordLeaf(node);
       const end = node.textContent.slice(-2000).trimEnd();
       if (this.shortBase64.get(node.node) === 1
-        || (node.contentType === "text/html" && CUT_TAG.test(end.slice(end.lastIndexOf("<"))))) {
+        || (node.contentType === "text/html" && cutTag(end.slice(end.lastIndexOf("<"))))) {
         this.signs.damaged = true;
       }
     }

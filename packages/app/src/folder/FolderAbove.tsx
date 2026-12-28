@@ -7,6 +7,7 @@ import { useFrame } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { PlaceMeeting } from "../place-list/index.js";
 import { useText } from "../text/index.js";
+import { useUnreadBlank } from "../text/unread-blank.js";
 
 export function FolderAbove({ model, children }: { model: FolderModel; children: ReactNode }) {
   const { host, route } = useFrame();
@@ -31,16 +32,14 @@ export function FolderAbove({ model, children }: { model: FolderModel; children:
     [available, bodyFor, open, row],
   );
   const t = useText("folder");
-  const reader = useText("reader");
-  const ohbox = useText("ohbox");
   const unread = model.list.rows.filter((row) => row.unread).length;
-  const label = unread > 0 ? ohbox("blank.unread", { count: unread }) : reader("blank.none");
+  const blank = useUnreadBlank(model.loading, model.count, unread);
   return (
     <FolderModelContext.Provider value={model}>
       <PlaceMeeting
         visit={model.list.visit}
         offMirror={offMirror}
-        blank={model.loading ? null : { label, hot: unread > 0 }}
+        blank={blank}
         steps={{ up: t("step.up"), down: t("step.down") }}
       >
         {children}

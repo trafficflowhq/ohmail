@@ -70,7 +70,9 @@ if (!secondary) window.addEventListener("drop", (event) => {
   const files = Array.from(event.dataTransfer?.files ?? []).filter(
     (file) => /\.(ics|ical)$/i.test(file.name) || isCalendarType(file.type),
   );
-  if (files.length === 0) return;
+  // A file the hover accepted but this filter refuses is not offered; cancel anyway so the
+  // window does not navigate on the drop.
+  if (files.length === 0) return acceptCalendarDrag(event);
   event.preventDefault();
   for (const file of files) {
     if (file.size > 512 * 1024) {

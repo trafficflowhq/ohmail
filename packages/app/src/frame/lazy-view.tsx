@@ -8,6 +8,7 @@ import {
   lazy,
   useContext,
   useEffect,
+  useId,
   useState,
   useSyncExternalStore,
   type ComponentProps,
@@ -217,19 +218,15 @@ const BuildReplaced = createContext(false);
 /** The sentence and the press, for any frame a caller puts them in. */
 export function LoadFailed({ onRetry }: { onRetry: () => void }): ReactElement {
   const t = useText("viewError");
+  const explanationId = useId();
   const remedy = useContext(ChunkLoadContext);
-  if (useContext(BuildReplaced) && remedy !== null) {
-    return (
-      <div className="view-fail-card" role="alert">
-        <p>{t("updated")}</p>
-        <Button onPress={() => remedy.reload()}>{t("action")}</Button>
-      </div>
-    );
-  }
+  const reload = useContext(BuildReplaced) && remedy !== null;
   return (
     <div className="view-fail-card" role="alert">
-      <p>{t("loadFailed")}</p>
-      <Button onPress={onRetry}>{t("tryAgain")}</Button>
+      <p id={explanationId}>{reload ? t("updated") : t("loadFailed")}</p>
+      <Button onPress={reload ? () => remedy?.reload() : onRetry} describedBy={explanationId}>
+        {reload ? t("action") : t("tryAgain")}
+      </Button>
     </div>
   );
 }

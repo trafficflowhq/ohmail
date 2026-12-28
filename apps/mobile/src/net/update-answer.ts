@@ -150,28 +150,46 @@ export function keepCheckingUpdate(
   let scheduled: ReturnType<typeof setTimeout> | undefined;
   let checking = false;
   let stopped = false;
+  /* THE WAIT'S OWN START STAMP, on both clocks: the background clears the timer, not the time already
+     waited, so a return meets the wait where it stood and a long one is due at once. */
+  let stampDate: number | null = null;
+  let stampPerf: number | null = null;
 
+  const elapsed = (): number => stampDate === null || stampPerf === null
+    ? 0
+    : Math.max(0, Math.max(Date.now() - stampDate, performance.now() - stampPerf));
   const clear = () => {
     clearTimeout(scheduled);
     scheduled = undefined;
   };
   const active = () => !stopped && stands() && lifecycle.now() === "active";
   const schedule = () => {
-    if (!active()) {
+    if (checking) return;
+    if (!stands()) {
       clear();
-      if (!stands()) wait = RECOVERY_FIRST_MS;
+      stampDate = null;
+      stampPerf = null;
+      wait = RECOVERY_FIRST_MS;
       return;
     }
-    if (!checking && scheduled === undefined) {
+    stampDate ??= Date.now();
+    stampPerf ??= performance.now();
+    if (!active()) {
+      clear();
+      return;
+    }
+    if (scheduled === undefined) {
       scheduled = setTimeout(() => {
         scheduled = undefined;
         retry();
-      }, wait);
+      }, Math.max(0, wait - elapsed()));
     }
   };
   function retry() {
     if (checking || !active()) return;
     clear();
+    stampDate = null;
+    stampPerf = null;
     checking = true;
     void check().catch(() => undefined).finally(() => {
       checking = false;

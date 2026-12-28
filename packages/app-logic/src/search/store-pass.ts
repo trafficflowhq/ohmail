@@ -86,7 +86,8 @@ export function useStorePass(
      STORE_SEARCH_FOLLOWUP_HOLD_MS, so a prefix costs the store one page. Enter, the two "search
      again" controls, a pressed facet and a sort change settle the question: they ask at once. */
   const askedTick = useRef(retryTick);
-  const lastText = useRef<string | null>(null);
+  // Starts as the empty field, so a question opened with a pressed filter is settled at once, not as typed text.
+  const lastText = useRef<string>("");
   const askedText = useRef<AskedSearch | null>(null);
   useEffect(() => {
     const asked = askedTick.current !== retryTick;

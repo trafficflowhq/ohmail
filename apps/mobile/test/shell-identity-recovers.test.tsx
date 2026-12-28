@@ -542,13 +542,14 @@ it("retries a temporary update with backoff in the foreground and returns to mai
     await act(async () => { setAppState("background"); });
     await advance(120_000);
     expect(checks).toHaveLength(1);
+    // The wait ran out in the background, so the return asks at once, and once only.
     await act(async () => { setAppState("active"); });
-    await advance(2_000);
+    await advance(0);
     expect(checks).toHaveLength(2);
-    await advance(3_999);
+    await advance(3_990);
     expect(checks).toHaveLength(2);
     updating = false;
-    await advance(1);
+    await advance(10);
     expect(checks).toHaveLength(3);
     expect(fixture.paints.at(-1)).toBe("mail");
     expect(view.el.textContent).not.toContain("being updated");

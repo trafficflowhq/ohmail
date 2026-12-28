@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { guardRepeatPress, KeyHint } from "../../base/index.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { activeShortcut } from "../../base/Primitives/KeyHint.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./action-panel.css";
@@ -230,6 +231,7 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
   const name = verb.closeLabel ?? verb.name ?? verb.label;
   /* What the name does not say: nothing where it says all of it. */
   const more = verb.disabledHint ?? verb.tooltip ?? (verb.disabled ? undefined : verb.refused);
+  const words = useDescriptionWords(more === name ? undefined : more);
   return (
     <button
       type="button"
@@ -252,7 +254,7 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       aria-keyshortcuts={activeShortcut(verb)}
       data-shortcut-hint={activeShortcut(verb) && !verb.shortcutWhileWriting ? verb.keyHint : undefined}
       data-shortcut-send={verb.shortcutWhileWriting ? "" : undefined}
-      aria-description={more === name ? undefined : more}
+      {...words.attrs}
       data-tip={
         verb.disabledHint ??
         verb.tooltip ??
@@ -320,6 +322,7 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
           {verb.keyHint}
         </KeyHint>
       ) : null}
+      {words.words}
     </button>
   );
 }
