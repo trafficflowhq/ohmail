@@ -358,6 +358,8 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
   "setFolderConflict", "deferFolderReconcile",
   // `folder_state.desired_folder` + `change_log` for own mail at the gate — neither is projected.
   "releaseOwnMailAtGate",
+  // The same two tables, for letters a person's rule brings out of Junk.
+  "liftAllowedFromJunk", "junkLettersToConfirm", "confirmJunkSender", "notJunkPlace", "notJunkPlaces",
   "deferFlagReconcile", "recordAudit", "recordAuditMany", "recordChange",
   // `flag_state.conflict` and `reconcile_status` only, never `observed_seen`.
   "markFlagUnanswered",

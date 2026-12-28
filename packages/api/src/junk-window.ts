@@ -12,6 +12,7 @@ import {
   FOLDER_PAGE_MAX, epochOf, sameEpoch,
   type FolderPage, type FolderPageItem, type FolderSearchPage,
 } from "@trafficflow/core/adapters/imap";
+import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 /* `core/mail`, never the default barrel: the barrel re-exports `ai/workflows/*`, whose workflow runner
  * imports the db cloud barrel — so one barrel import here pulls the hosted schema (billing,
  * credits, staff grants) into the LOCAL ENGINE bundle this module is part of. The mail subpath
@@ -68,6 +69,11 @@ export interface JunkItem extends Omit<FolderPageItem, "seq"> {
    * same fact from here and the client needs one shape for it.
    */
   rescue?: "queued" | "refused";
+  /**
+   * Where "Not junk" brings this letter by the person's own rule for its sender. ABSENT means the inbox:
+   * no such rule, one that keeps the mail back, or a letter ohmail does not hold.
+   */
+  place?: string;
   /** The standing command's id, beside `rescue` — what `DELETE /screener/junk/rescue/:id` names. */
   rescueId?: string;
 }
@@ -261,7 +267,8 @@ export interface JunkSearchPage {
 /**
  * Origin attribution shared by the list and the search: a live junk row whose message-id matches
  * a mirror row parked at this mailbox's junk path was filed by US on the user's order. Bounded:
- * at most one IN() over the rows' mids. Mutates `origin` in place.
+ * at most one IN() over the rows' mids. Mutates `origin` in place, and takes out a row whose own
+ * letter is filed elsewhere and waits only for its move: every list shows it at its new place.
  */
 async function attributeOrigin(
   deps: ApiDeps, accountId: string, items: JunkItem[],
@@ -274,8 +281,12 @@ async function attributeOrigin(
   // below is on the normalised key regardless.
   const wanted = [...new Set(keys.flatMap((k) => [k, `<${k}>`]))];
   const rows = await deps.db
-    .select({ messageIdHeader: messages.messageIdHeader, mailboxId: messages.mailboxId, nativeLocator: messages.nativeLocator })
+    .select({
+      id: messages.id, messageIdHeader: messages.messageIdHeader, mailboxId: messages.mailboxId, nativeLocator: messages.nativeLocator,
+      desired: folderState.desiredFolder, observed: folderState.observedFolder, setBy: folderState.lastSetBy,
+    })
     .from(messages)
+    .leftJoin(folderState, eq(folderState.messageId, messages.id))
     .where(and(eq(messages.accountId, accountId), inArray(messages.messageIdHeader, wanted)));
   const filedByUs = new Set(
     rows
@@ -285,10 +296,26 @@ async function attributeOrigin(
       })
       .map((r) => `${r.mailboxId} ${midKey(r.messageIdHeader!)}`),
   );
+  /** The row's own letter, by where it lies: its Message-ID alone names every copy of it. */
+  const letterAt = new Map(rows.filter((r) => {
+    const loc = r.nativeLocator as { folder?: string } | null;
+    return loc?.folder !== undefined && loc.folder === junkPathOf.get(r.mailboxId);
+  }).map((r) => [`${r.mailboxId} ${(r.nativeLocator as { ref?: string }).ref ?? ""}`, r]));
+  const letterOf = (it: JunkItem) => letterAt.get(`${it.mailboxId} ${it.uidValidity}:${it.uid}`);
+  const staying = items.filter((it) => {
+    const r = letterOf(it);
+    return r === undefined || r.setBy !== "us" || r.desired === SPAM_RULE_DESTINATION || r.desired === r.observed
+      || r.observed !== junkPathOf.get(r.mailboxId);
+  });
+  if (staying.length < items.length) items.splice(0, items.length, ...staying);
+  const places = await makeDrizzleRepo(deps.db as unknown as Parameters<typeof makeDrizzleRepo>[0])
+    .notJunkPlaces(accountId, items.flatMap((it) => letterOf(it)?.id ?? []));
   for (const it of items) {
     if (it.messageIdHeader !== null && filedByUs.has(`${it.mailboxId} ${midKey(it.messageIdHeader)}`)) {
       it.origin = "verdict";
     }
+    const place = places.get(letterOf(it)?.id ?? "");
+    if (place !== undefined) it.place = place;
   }
 }
 
@@ -520,8 +547,8 @@ export interface JunkRescueQueued {
 }
 
 /**
- * "NOT JUNK" — the rescue (§16.2/G3): the user's command to move ONE message out of Junk back to
- * INBOX, RECORDED and handed to the organizer. The API never opens IMAP to APPLY organization, so
+ * "NOT JUNK" — the rescue (§16.2/G3): the user's command to move ONE message out of Junk to the place
+ * of their own rule for its sender, else to INBOX, RECORDED and handed to the organizer. The API never opens IMAP to APPLY organization, so
  * this writes a `junk_rescues` row and rings the doorbell; `junkRescuePass` makes the move under
  * the epoch guard and the lease, and deletes the row. Answered 202: nothing has moved yet.
  *

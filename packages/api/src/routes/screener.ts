@@ -453,7 +453,8 @@ export const screenerRoutes: Route[] = [
     },
   },
   {
-    // "Not junk" — the user's command to move ONE message out of \Junk back to INBOX, RECORDED
+    // "Not junk" — the user's command to move ONE message out of \Junk, to the place of their own rule
+    // for its sender or back to INBOX (the organizer decides; the body names no place), RECORDED
     // here (`junk_rescues`) with the doorbell and executed by the organizer under its lease; the
     // message then re-enters through the worker's NORMAL ingest. 202, because nothing has moved
     // yet. `work` and not `connection`: this opens no socket.

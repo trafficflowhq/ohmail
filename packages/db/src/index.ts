@@ -536,6 +536,10 @@ export {
   readOwnAddresses, readHistoricalOwnAddresses, readGoneMailboxIds, ruleKeyIsOwnAddress, releaseOwnMailAtGate, OWN_MAIL_RELEASE_BATCH, notFailedAuthSql,
   messageInResolvedSentSql, OwnAddressesPerPass, type OwnMailboxRow,
 } from "./own-mail.js";
+/** The letters in the provider's Junk that a person's own rule may bring out. */
+export {
+  junkLettersOfNamedSenders, confirmLetterSender, letterAtJunk, lettersToPlace, JUNK_LIFT_MAX, type JunkCoordinate, type JunkLetterScope,
+} from "./junk-allowed.js";
 
 /** The gate's authentication verdicts, this package's pinned copy of core's (`screening-verdicts.ts`). */
 export { GATE_SCREENING_AUTH_VERDICTS, storedAuthScreens, authScreensSql, unconfirmedSql } from "./screening-verdicts.js";

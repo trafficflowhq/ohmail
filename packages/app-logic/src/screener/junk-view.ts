@@ -19,13 +19,18 @@ export interface JunkKeyed {
 /** One row's key: the twin of the shell's `junkKeyOf`. */
 export const junkKey = (i: JunkKeyed): string => `${i.mailboxId}:${i.uidValidity}:${i.uid}`;
 
-/** What a row says of itself: a standing "not junk" first (what will happen outranks who filed it), else who filed it. */
-export type JunkLabel = "junkRowMoving" | "junkRowRefused" | "junkOriginVerdict" | "junkOriginProvider";
+/**
+ * What a row says of itself: a standing "not junk" first (what will happen outranks who filed it), else who filed it.
+ * `junkRowMovingPlace` names the row's `place`.
+ */
+export type JunkLabel =
+  "junkRowMoving" | "junkRowMovingPlace" | "junkRowRefused" | "junkOriginVerdict" | "junkOriginProvider";
 export function junkLabelOf(i: {
   readonly rescue?: "queued" | "refused";
+  readonly place?: string;
   readonly origin: "verdict" | "provider";
 }): JunkLabel {
-  if (i.rescue === "queued") return "junkRowMoving";
+  if (i.rescue === "queued") return i.place === undefined ? "junkRowMoving" : "junkRowMovingPlace";
   if (i.rescue === "refused") return "junkRowRefused";
   return i.origin === "verdict" ? "junkOriginVerdict" : "junkOriginProvider";
 }

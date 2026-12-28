@@ -180,6 +180,17 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
     fence: "the fenced live group (desired-state only); the visit's reconcile makes the moves under the lease",
   },
   {
+    name: "junk_allowed",
+    module: `${O}/junk-allowed.ts`, entry: "junkAllowedPass",
+    // "visit" is every door that runs `runSyncCycle`; the phone's hands no signature check, so it reads nothing again.
+    triggers: ["visit"],
+    cadence: "at an organizer visit's tail before the reconcile, once per mailbox every JUNK_LIFT_EVERY_MS; a new letter is answered as it is stored",
+    budget: "JUNK_LIFT_MAX letters, none older than JUNK_LIFT_WINDOW_MS or the mailbox's connect; JUNK_SIGNATURES_PER_RUN letters read again, "
+      + "within the cycle's one lookup budget",
+    owns: "a letter the provider put into Junk whose confirmed sender the person's own rule lets in goes where the rule says, once",
+    fence: "the visit's leased adapter, read-only (BODY.PEEK); writes through the fenced group; the visit's reconcile makes the moves under the lease",
+  },
+  {
     name: "junk_sweep",
     module: `${W}/junk-sweep.ts`, entry: "junkSweepPass",
     triggers: ["visit", "cli"], cli: ["run-junk-sweep.ts"],

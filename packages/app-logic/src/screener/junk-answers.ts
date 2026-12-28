@@ -14,6 +14,8 @@ export interface JunkItemWire {
   seen: boolean;
   origin: "verdict" | "provider";
   rescue?: "queued" | "refused";
+  /** Where "Not junk" brings it by the person's own rule; absent: the inbox. */
+  place?: string;
   rescueId?: string;
 }
 

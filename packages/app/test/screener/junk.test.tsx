@@ -268,6 +268,17 @@ describe("the third section with the mail server's Junk handed", () => {
     expect(got.rescued).toEqual([]);
   });
 
+  it("a letter the person's own rule places is said to go there, in the list and in its panel", () => {
+    const queued = item(1, "Konto", { rescue: "queued", place: "ohmail/News" });
+    const { junk } = junkOf({ items: [queued], visible: [queued] });
+    mountJunk(junk);
+    expect(within(reading()).getByRole("toolbar", { name: "Actions" }).textContent).toContain(
+      "Will be moved to News.",
+    );
+    expect(screen.getByRole("list", { name: "Junk" }).textContent).toContain("To News");
+    expect(document.body.textContent).not.toContain("inbox");
+  });
+
   it("a text that could not be read offers Try again, which asks that letter again", () => {
     const { junk, got } = junkOf({ bodyFor: () => ({ phase: "failed" }) });
     mountJunk(junk);

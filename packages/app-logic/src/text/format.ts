@@ -97,6 +97,18 @@ export function placeLabel(folder: string): string {
 }
 
 /**
+ * WHERE A LETTER LIES, for every surface that says it (a search row, the reader's foot): the folder the lists show it
+ * in (`placeOf`), else its own; null where consent keeps it in History. {@link placeLabel} is its word.
+ */
+export function letterFolder(
+  m: { readonly id: string; readonly folder: string },
+  placeOf: ReadonlyMap<string, string | null> | null | undefined,
+): string | null {
+  const shown = placeOf?.get(m.id);
+  return shown === undefined ? m.folder : shown;
+}
+
+/**
  * Which sentence a withheld body gets — the `body.*` catalogue key per marker AND where the
  * message is now. Each member of the server's closed set owes its own sentence: the storage cap
  * names the space, the junk filing the verdict, the expunge the gone copies, the size refusal the
