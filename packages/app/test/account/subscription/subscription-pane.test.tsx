@@ -193,7 +193,9 @@ describe("a mailbox added at any time, its price on the Mailboxes line and its p
     /* Its words are a purchase's, never the words of connecting a mailbox. */
     const add = screen.getAllByRole("button", { name: /^Add an extra mailbox/ });
     expect(add).toHaveLength(1);
-    expect(add[0]!.textContent).toBe(said("addMailbox"));
+    const drawnWords = add[0]!.cloneNode(true) as HTMLElement;
+    for (const spoken of drawnWords.querySelectorAll("[hidden]")) spoken.remove();
+    expect(drawnWords.textContent).toBe(said("addMailbox"));
     expect(add[0]!.getAttribute("aria-label")).toBe("Add an extra mailbox, $3/month");
     expect(within(foot()).getAllByRole("button")).toEqual(add);
     fireEvent.click(add[0]!);

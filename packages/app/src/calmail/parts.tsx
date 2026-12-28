@@ -37,6 +37,8 @@ export function useRowOf(): (row: TodayRow, withDay: boolean, today?: string) =>
           ? `${dayShort(row.day, locale, today ? yearOf(today) : undefined)} ${hour}`
           : hour,
       title: row.title === null ? t("busy") : drawsNoWords(row.title) ? cal("file.untitled") : row.title,
+      startDescription:
+        row.now && !row.allDay && row.startMinute !== null ? `${cal("create.from")} ${hour}` : undefined,
       now: row.now,
       tag: row.toAnswer ? { text: t("toAnswer"), hot: true } : undefined,
       onPress: () => commands.event(row.ref),

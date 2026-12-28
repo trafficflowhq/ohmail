@@ -23,11 +23,18 @@ export function showing(el: HTMLElement): boolean {
   return selfShown(el) && containerShown(el, el.ownerDocument.documentElement);
 }
 
-/* A display:none container hides its descendants however they are styled themselves. */
-function containerShown(el: HTMLElement, root: HTMLElement): boolean {
+/* A display:none container hides its descendants however they are styled themselves.
+   `cache` remembers each ancestor's answer for one scan: a shared container is asked about
+   again and again for every candidate below it, and the css does not change mid-scan. */
+function containerShown(el: HTMLElement, root: HTMLElement, cache?: Map<HTMLElement, boolean>): boolean {
   const view = el.ownerDocument.defaultView;
   for (let node: HTMLElement | null = el.parentElement; node; node = node.parentElement) {
-    if (view?.getComputedStyle(node).display === "none") return false;
+    let hidden = cache?.get(node);
+    if (hidden === undefined) {
+      hidden = view?.getComputedStyle(node).display === "none";
+      if (cache) cache.set(node, hidden);
+    }
+    if (hidden) return false;
     /* A closed fold admits only its first summary; the fields inside stay out. */
     if (node.matches("details:not([open])")) {
       const fold = node.querySelector<HTMLElement>(":scope > summary:first-of-type");
@@ -43,8 +50,9 @@ export function tabbables(root: HTMLElement): HTMLElement[] {
   // A control under a hidden or display:none container is skipped as well: in a browser the
   // focus on it fails and the entry would fall through to the root, past the marked action.
   if (!containerShown(root, root.ownerDocument.documentElement)) return [];
+  const cache = new Map<HTMLElement, boolean>();
   return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && selfShown(el) && containerShown(el, root),
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && selfShown(el) && containerShown(el, root, cache),
   );
 }
 

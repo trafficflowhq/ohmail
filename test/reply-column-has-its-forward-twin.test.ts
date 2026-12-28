@@ -38,6 +38,7 @@ const REPLY_ONLY: ReadonlyArray<readonly [string, string, string]> = [
   ["packages/organizer/src/rule-retro.ts", "d.in_reply_to_message_id = ${messages.id}", "engagement"],
   ["packages/organizer/src/gap-catchup.ts", "dr.in_reply_to_message_id = ${messages.id}", "engagement"],
   ["packages/db/src/own-mail.ts", "dr.in_reply_to_message_id = ${messages.id}", "engagement"],
+  ["packages/db/src/junk-allowed.ts", "dr.in_reply_to_message_id = ${messages.id}", "engagement"],
   ["packages/services/src/held-release-service.ts", "d.in_reply_to_message_id = ${messages.id}", "engagement"],
   ["packages/core/src/unscreened-set.ts", "dr.in_reply_to_message_id = ${messages.id}", "engagement"],
   ["packages/services/src/sensitive-rescreen.ts", "d.in_reply_to_message_id = ${messages.id}", "engagement"],

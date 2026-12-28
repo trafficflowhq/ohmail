@@ -835,7 +835,9 @@ export function parseContentLine(line: string): ContentLine | null {
     const eq = s.indexOf("=");
     if (eq <= 0) continue;
     const key = s.slice(0, eq).trim().toUpperCase();
-    if (!params.has(key)) params.set(key, s.slice(eq + 1).trim());
+    // TZID and CN may repeat an empty entry before the real value; it yields, other keys keep first.
+    if (!params.has(key) || ((key === "TZID" || key === "CN") && params.get(key) === ""))
+      params.set(key, s.slice(eq + 1).trim());
   }
   return { name, params, value };
 }

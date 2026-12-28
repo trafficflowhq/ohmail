@@ -1,4 +1,4 @@
-import { createChangeWaitDelay, isChangeWaitJson } from "@trafficflow/core/drain-policy";
+import { createChangeWaitDelay, isChangeWaitJson, listedRetryMs } from "@trafficflow/core/drain-policy";
 import type { Diagnostic } from "./log.js";
 
 /**
@@ -252,18 +252,23 @@ export function startCloudWake(cfg: CloudWakeConfig): CloudWake {
       // never faster than {@link WAKE_THROTTLE_RETRY_MS} — which is one dial a minute at most,
       // not the reconnect storm the permanent-off doctrine exists to prevent.
       if (res.status === 429) {
-        // `Retry-After` is delay-seconds OR an HTTP-date; a proxy is free to use either form,
-        // and reading a date with Number() yields NaN — which would fall to the floor and
+        // `Retry-After` is delay-seconds OR an HTTP-date, and a proxy is free to comma-several of
+        // them in one line; the longest named pause wins. Reading a whole line with Number() or
+        // Date.parse() yields NaN for the combined forms — which would fall to the floor and
         // redial into the very limiter that asked for more time.
-        const raw = res.headers.get("retry-after");
+        const now = Date.now();
+        const raw = res.headers.get("retry-after") ?? "";
+        const listed = listedRetryMs(raw, now, (field) => (/^\d+$/.test(field) ? Number(field) * 1000 : null));
         const asSeconds = Number(raw);
         const asDate = raw ? Date.parse(raw) : Number.NaN;
-        const askedMs = Number.isFinite(asSeconds) && asSeconds > 0
+        const fallbackMs = Number.isFinite(asSeconds) && asSeconds > 0
           ? asSeconds * 1000
           : Number.isFinite(asDate)
-            ? asDate - Date.now()
+            ? asDate - now
             : 0;
-        const waitMs = Math.max(throttleRetryMs, askedMs);
+        const askedMs = listed ?? fallbackMs;
+        // The cap keeps an oversized merged delay from overflowing the 32-bit timer to a dial now.
+        const waitMs = Math.min(2_147_483_647, Math.max(throttleRetryMs, askedMs));
         cfg.log?.("cloud_wake_throttled", {
           reason: "the hosted events stream is rate-limited right now; the dial repeats on a " +
             "slow cadence and the mirror stays on its poll until it connects",

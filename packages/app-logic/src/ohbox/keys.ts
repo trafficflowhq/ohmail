@@ -3,6 +3,7 @@
  * cursor's keys. Declaration order is precedence inside the layer.
  */
 import type { KeyBinding } from "../keys/index.js";
+import { oncePerPress } from "../keys/binding.js";
 import { selectionKeys } from "../lists/selection.js";
 import { isModalOpen } from "../session/modal-gate.js";
 import type { KeyParts, NoCursor } from "./key-parts.js";
@@ -273,7 +274,7 @@ function cursorKeys({
       label: t("keyMarkUnread"),
       disabled: selected == null,
       ...noCursor,
-      run: () => selected && markUnread(selected),
+      run: oncePerPress(() => selected && markUnread(selected)),
     },
     {
       chord: "shift+i",
@@ -281,7 +282,7 @@ function cursorKeys({
       label: t("keyMarkRead"),
       disabled: selected == null,
       ...noCursor,
-      run: () => selected && markConversationRead(selected),
+      run: oncePerPress(() => selected && markConversationRead(selected)),
     },
     {
       /**

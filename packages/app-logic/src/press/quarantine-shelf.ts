@@ -6,6 +6,7 @@
  */
 
 import type { SpamRow } from "../screener/spam-row.js";
+import { nameSearchKey } from "../text/name-search-key.js";
 
 /** Each row restricted to its held letters; rows left empty are dropped. Order and `pinned` kept. */
 export function quarantineShelf(spam: readonly SpamRow[], held: ReadonlySet<string>): SpamRow[] {
@@ -23,25 +24,22 @@ export function shelfRowMatches(row: SpamRow, query: string): boolean {
   return senderMatches(row.sender, query);
 }
 
-/** One comparison spelling: one case, one NFC form, the final sigma folded to the plain one, ß to ss. */
-function comparable(text: string): string {
-  return text.toLowerCase().normalize("NFC").replaceAll("ς", "σ").replaceAll("ß", "ss");
-}
-
 /** The one rule over both parts of spam: address, optional name, and any held subject. */
 export function spamTextMatches(
   from: SpamRow["sender"]["from"],
   subjects: readonly { subject: string }[],
   query: string,
 ): boolean {
-  // One spelling on both sides: a name can come with its umlaut as two characters, and lower-casing
-  // a prefix can end on a final sigma or an eszett where the stored text has a plain one.
-  const q = comparable(query.trim());
-  if (q.length === 0) return true;
+  // One spelling on both sides: the search key drops the invisible characters a pasted name or
+  // subject can hide between letters, and folds case, ß and the final sigma.
+  const trimmed = query.trim();
+  if (trimmed.length === 0) return true;
+  const q = nameSearchKey(trimmed);
+  if (q.length === 0) return false;
   return (
-    comparable(from.address).includes(q)
-    || (from.name ? comparable(from.name).includes(q) : false)
-    || subjects.some((m) => comparable(m.subject).includes(q))
+    nameSearchKey(from.address).includes(q)
+    || (from.name ? nameSearchKey(from.name).includes(q) : false)
+    || subjects.some((m) => nameSearchKey(m.subject).includes(q))
   );
 }
 

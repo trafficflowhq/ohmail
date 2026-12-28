@@ -69,6 +69,7 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
       return;
     }
     if (!online || !check || typeof enabledAt !== "string") return;
+    setEmpty(null);
     let live = true;
     // A mirror still catching up does not prove the account has no connections.
     const finish = (connected: boolean | undefined) => {

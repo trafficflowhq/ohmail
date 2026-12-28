@@ -59,7 +59,9 @@ export function useHostCalendarNotices(
         .flatMap(({ entity }) => entity ?? []),
     ownAddresses: () => ownAddresses,
     zone: readerZone,
-    zones: readerZones(),
+    get zones() {
+      return readerZones();
+    },
     showTitles,
     acts,
   });

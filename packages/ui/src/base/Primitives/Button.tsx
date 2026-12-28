@@ -1,5 +1,6 @@
 import type { MouseEventHandler, Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
+import { preventRepeatedEnter } from "../Overlays/composing-key.js";
 import "../Overlays/tip.js";
 import "./button.css";
 import { activeShortcut, KeyHint } from "./KeyHint.js";
@@ -171,6 +172,7 @@ export function Button(props: ButtonProps) {
       aria-disabled={held ? true : undefined}
       disabled={disabled}
       tabIndex={stop === false ? -1 : undefined}
+      onKeyDown={type === "button" && expanded !== undefined && !opens ? preventRepeatedEnter : undefined}
       onClick={held ? (event) => event.preventDefault() : onPress}
     >
       {inside}

@@ -103,7 +103,11 @@ never an expunge. (Not yet in the standalone desktop app.)
 
 **Spam and deletion.** Mail you mark as spam goes to Junk if your provider
 has that folder. Otherwise it goes to `ohmail/Quarantine`. Mail the AI marks
-as spam stays in Quarantine for review. “Not junk” moves mail back out.
+as spam stays in Quarantine for review. “Not junk” moves mail back out, to the
+place your own rule gives its sender or else to your inbox.
+When your provider puts a new message in Junk although your own rule lets its
+sender in, ohmail files it where the rule says, once, if the sender is
+confirmed. Older mail in Junk stays there, and so does a message you moved there.
 Delete moves mail to your provider’s Trash without expunging it.
 
 **What travels, and what stays.** Not a slogan — the architecture. ohmail's desktop app, the hosted service and

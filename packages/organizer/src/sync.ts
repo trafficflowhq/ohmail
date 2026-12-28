@@ -23,7 +23,7 @@ import { LeaseUnavailableError } from "@trafficflow/core/adapters/organizer-leas
 import { MailboxErasedError, OWN_MAIL_RELEASE_BATCH } from "@trafficflow/db";
 import type { FilingRefusalClass, OrganizerRole, RefundObligationPort } from "@trafficflow/db";
 import type { WorkerRepo, DrizzleRepo, PendingFolderState, PendingFlagState, IngestRunContext, IngestRunResult } from "@trafficflow/core/adapters/drizzle-repo";
-import { recordAppearedSentFolder, recordAppearedTrashFolder } from "@trafficflow/core/adapters/drizzle-repo";
+import { junkLiftSince, recordAppearedSentFolder, recordAppearedTrashFolder } from "@trafficflow/core/adapters/drizzle-repo";
 import { ClassifierFaultError } from "./classifier-fault.js";
 import {
   DeadLetterLedger, classifyIngestFault, isStoreStatementFault, nextAttemptAfter,
@@ -43,6 +43,7 @@ import { invitationDone, invitationBackfillPass } from "./invitation-backfill.js
 import { blankSettled, blankRepairPass } from "./blank-repair.js";
 import { folderOpsPass } from "./folder-ops.js";
 import { junkRescuePass } from "./junk-rescue.js";
+import { junkAllowedPass, junkLiftDue } from "./junk-allowed.js";
 import { newsFoldPass } from "./news-fold.js";
 import { legacyNewsRepairPass } from "./news-repair.js";
 import {
@@ -2041,6 +2042,8 @@ async function syncCycleWithin(
   // uses it — so an idle cycle and an inbound-only page pay no statement for it.
   const correspondenceSince = await consentPointFor(deps, readerMode, batch.creates);
   const ownAddresses = await ownAddressesFor(deps, readerMode, batch.creates);
+  // Asked only when the page holds a letter of the provider's Junk: from when on a rule may bring one out.
+  const junkLift = await junkLiftFor(deps, readerMode, batch.creates);
   /** After a letter's commit settled: the ledger's progress and the Screener's mark. */
   const noteCommitted = (ch: Change, plan: ChangePlan): void => {
     if (deps.census && (plan.outcome !== "duplicate" || relearnedUnderNewEpoch(plan))) {
@@ -2112,7 +2115,7 @@ async function syncCycleWithin(
       const parsed = runs !== undefined && raw !== undefined && raw.length > 0 ? await normalizeMime(raw, { log }) : undefined;
       // A plan reads what the letters before it stored: a run they are in is committed first.
       if (open !== null && (ch.fingerprintV2 !== undefined || parsed === undefined || runMeets(open, parsed, raw!))) await flushRun();
-      const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders: await specialFoldersForCycle(), ...(ownAddresses !== undefined ? { ownAddresses } : {}),
+      const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders: await specialFoldersForCycle(), ...junkLift, ...(ownAddresses !== undefined ? { ownAddresses } : {}),
         forgetEmptyPlaces, ...identityReader }, parsed);
       if (runs !== undefined && parsed !== undefined && runnable(plan)) {
         const run = open ??= { members: [], keys: new Set(), ids: new Set(), bodyBytes: 0, openedAt: Date.now(), teaches: false };
@@ -2603,6 +2606,21 @@ async function syncCycleWithin(
     }
   }
 
+  // Letters lying in Junk against the person's own rule (`junk-allowed.ts`): the own-mail release's place and rules.
+  if (!readerMode && importHold === undefined) {
+    try {
+      await junkAllowedPass({
+        repo, adapter, accountId, mailboxId, signatures, trustedAuthservIds,
+        junkFolder: (await specialFoldersForCycle()).junkFolder,
+        ...(ohboxPolicy !== undefined ? { ohboxPolicy } : {}), ...(log !== undefined ? { log } : {}),
+        write: (fn) => fencedLiveGroup(deps, fn),
+      });
+    } catch (err) {
+      rethrowRefusal(err);
+      log?.warn("junk_allowed_failed", { mailboxId, accountId, err });
+    }
+  }
+
   // The reconciler's own refusal gets the pass's name for the junk restore's reason — its arms
   // otherwise report a removal as bookkeeping that "did not commit", which is a sentence about
   // our database when the fact is that the mailbox has gone. Rethrown: terminal for the cycle,
@@ -2659,6 +2677,15 @@ async function syncCycleWithin(
  * on every visit.
  */
 const ownMailReleaseDone = new Set<string>();
+
+/** `PlanDeps.junkLiftSince` for a page: absent for a reader, an open import decision and a page without Junk. */
+async function junkLiftFor(
+  deps: SyncDeps, readerMode: boolean, creates: readonly { junk?: boolean }[],
+): Promise<Pick<PlanDeps, "junkLiftSince">> {
+  if (readerMode || deps.importHold !== undefined || !creates.some((c) => c.junk === true)) return {};
+  const since = await junkLiftSince(deps.repo, deps.mailboxId, new Date());
+  return since === undefined ? {} : { junkLiftSince: since };
+}
 
 /**
  * LETTERS AN OLDER VERSION MARKED DELETED THOUGH THEY LIE ON THE SERVER. One moved into Sent (or Junk)
@@ -2912,7 +2939,7 @@ async function retryFailedMessages(
       // `own_copy` for a Sent twin of mail we hold.
       try {
         const correspondenceSince = await consentPointFor(deps, readerMode, [change]);
-        const plan = await planChange(change, { repo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders, ...identityReader });
+        const plan = await planChange(change, { repo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders, ...await junkLiftFor(deps, readerMode, [{ junk: change.junk === true || change.locator.folder === specialFolders.junkFolder }]), ...identityReader });
         // THROUGH THE INGEST'S OWN COMMIT DOOR, and never a second fence. `planChange` above ran
         // outside every transaction exactly as the ordinary path's does, so a removal lands in the
         // same gap and this commit needs the same question asked inside the same transaction —
@@ -4695,7 +4722,7 @@ export function visitWorkDue(
   trash: string | null,
   metered: boolean,
 ) {
-  if (!ownMailReleaseDone.has(id) || !invitationDone(id) || (mode !== "off" && !blankSettled(id, mode)))
+  if (!ownMailReleaseDone.has(id) || junkLiftDue(id, now) || !invitationDone(id) || (mode !== "off" && !blankSettled(id, mode)))
     return true;
   if (
     junkRestoreDue(id, now) ||

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { StaticKeyProvider } from "@trafficflow/core";
-import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
-import { accounts, changeLog, contacts, folderState, mailboxes, mailboxCredentials, messageInstances, messages } from "@trafficflow/db";
+import { makeSignatureCheck } from "@trafficflow/core/adapters/dkim";
+import { UNMETERED_STORAGE_CAP, type PlanSignatures } from "@trafficflow/core/mail";
+import { accounts, changeLog, contacts, folderState, junkRescues, mailboxes, mailboxCredentials, messageInstances, messages, rules } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { realPgAvailable } from "@trafficflow/db/testing";
@@ -20,6 +21,7 @@ import {
   rawClient,
   uidInFolder,
 } from "../../../packages/organizer/test/_workerenv.js";
+import { fakeKeys, letter as plain, nodemailerSign, rsaKey } from "../../../packages/core/test/fixtures/dkim-signed.js";
 import { startWorker } from "../src/index.js";
 import { fakePlane, waitFor } from "./_account-fixture.js";
 import { workerDatabase } from "./_worker-db.js";
@@ -30,11 +32,14 @@ const dbUrl = dbUrlFor(import.meta.url);
 const pgAvailable = await realPgAvailable(dbUrl);
 const spam = "ohmail/Quarantine";
 const trash = "Trash";
+const authserv = "mx.provider.example";
 
 const providers = [
   { provider: "Gmail", junk: "[Gmail]/Spam" },
   { provider: "Dovecot", junk: "INBOX/Spam" },
 ];
+
+const yesterday = () => new Date(Date.now() - 24 * 60 * 60 * 1000);
 
 describe.skipIf(!pgAvailable)("provider Junk mirror (GreenMail and Postgres)", () => {
   beforeAll(async () => {
@@ -86,15 +91,41 @@ describe.skipIf(!pgAvailable)("provider Junk mirror (GreenMail and Postgres)", (
           version: "previous-build",
           nextAttemptAt: null,
         }),
-      cycle: () =>
+      serverNews: `ohmail${delimiter}News`,
+      /** The person let this sender in yesterday; the mailbox was connected then, unless stated. */
+      letIn: async (address: string, connected = yesterday()) => {
+        await h.db.update(mailboxes).set({ createdAt: connected }).where(eq(mailboxes.id, h.mailboxId));
+        await h.db.insert(rules).values({
+          accountId: h.accountId, kind: "sender", match: address, destination: "ohmail/News", provenance: "manual",
+          createdAt: yesterday(),
+        });
+      },
+      /** "Not junk" as the server records it. */
+      notJunk: async (header: string) => {
+        const [uid] = await uidInFolder(server, serverJunk, header);
+        const lock = await server.getMailboxLock(serverJunk);
+        try {
+          const selected = server.mailbox;
+          if (!selected) throw new Error("Junk was not selected");
+          await h.db.insert(junkRescues).values({
+            accountId: h.accountId, mailboxId: h.mailboxId, folder: junk, uidvalidity: BigInt(selected.uidValidity), uid: uid!,
+          });
+        } finally { lock.release(); }
+      },
+      press: (messageId: string, folder: string) => service.move(ctx, messageId, { folder }),
+      foldersOff: () =>
+        h.db.update(mailboxes).set({ foldersDisabledAt: new Date() }).where(eq(mailboxes.id, h.mailboxId)),
+      cycle: (role: "organizer" | "reader" = "organizer", signatures: PlanSignatures | null = null) =>
         runSyncCycle({
           repo: h.repo,
           adapter: h.adapter,
           accountId: h.accountId,
           mailboxId: h.mailboxId,
           storageCap: UNMETERED_STORAGE_CAP,
-          role: "organizer",
-          writeAuthority: FIXTURE_LEASE,
+          role,
+          signatures,
+          trustedAuthservIds: new Set([authserv]),
+          writeAuthority: role === "reader" ? { noLease: "reader" } : FIXTURE_LEASE,
         }),
       rows: (header: string) =>
         h.db
@@ -129,6 +160,147 @@ describe.skipIf(!pgAvailable)("provider Junk mirror (GreenMail and Postgres)", (
   function letter(messageId: string) {
     return emlOf({ from: "anna@x.example", subject: "A letter", messageId });
   }
+
+  /** The sender's letter with what the mail server found out about it. */
+  const checked = (messageId: string, verdict = "pass") =>
+    `Authentication-Results: ${authserv}; dmarc=${verdict} header.from=lichtgrat.example\r\n`
+    + emlOf({ from: "support@lichtgrat.example", subject: "What is new", messageId });
+  async function byHand(m: Awaited<ReturnType<typeof mailbox>>, from: string, to: string, header: string) {
+    const uids = await uidInFolder(m.server, from, header);
+    expect(uids).toHaveLength(1);
+    const lock = await m.server.getMailboxLock(from);
+    try { await m.server.messageMove(uids, to, { uid: true }); } finally { lock.release(); }
+  }
+
+  it.each(providers)("files a letter the person's rule lets in out of $provider Junk, in the visit that finds it, once", async ({ junk }) => {
+    const m = await mailbox(junk);
+    const header = "let-in@lichtgrat.example";
+    const forged = "forged@lichtgrat.example";
+    await m.letIn("support@lichtgrat.example");
+    await m.server.append(m.serverJunk, checked(header));
+    await m.server.append(m.serverJunk, checked(forged, "fail"));
+    await m.cycle();
+
+    const [stored] = await m.rows(header);
+    const [other] = await m.rows(forged);
+    expect(await uidInFolder(m.server, m.serverNews, header), "on the server too").toHaveLength(1);
+    expect(await uidInFolder(m.server, m.serverJunk, header)).toHaveLength(0);
+    expect(await m.placement(stored!.id)).toEqual([
+      { desiredFolder: "ohmail/News", observedFolder: "ohmail/News", reconcileStatus: "reconciled" },
+    ]);
+    expect(await m.spamIds(), "the forged one alone").toEqual([other!.id]);
+    expect(await uidInFolder(m.server, m.serverJunk, forged)).toHaveLength(1);
+
+    // The provider, or the person in another mail program, puts it back: that stands.
+    await byHand(m, m.serverNews, m.serverJunk, header);
+    await m.cycle();
+    await m.cycle();
+    expect(await uidInFolder(m.server, m.serverJunk, header)).toHaveLength(1);
+    expect(await m.placement(stored!.id)).toEqual([
+      { desiredFolder: spam, observedFolder: junk, reconcileStatus: "reconciled" },
+    ]);
+    expect((await m.spamIds()).sort()).toEqual([other!.id, stored!.id].sort());
+  }, 60_000);
+
+  it("brings home a letter stored in Spam before, when this install organizes the mailbox", async () => {
+    const m = await mailbox("INBOX/Spam");
+    const header = "stored-before@lichtgrat.example";
+    await m.letIn("support@lichtgrat.example");
+    await m.server.append(m.serverJunk, checked(header));
+    await m.cycle("reader");
+    const [stored] = await m.rows(header);
+    expect(await m.placement(stored!.id)).toMatchObject([{ desiredFolder: spam }]);
+    expect(await uidInFolder(m.server, m.serverJunk, header), "a reader moves nothing").toHaveLength(1);
+
+    await m.cycle();
+    expect(await uidInFolder(m.server, m.serverNews, header)).toHaveLength(1);
+    expect(await m.placement(stored!.id)).toMatchObject([{ desiredFolder: "ohmail/News", reconcileStatus: "reconciled" }]);
+    expect(await m.spamIds()).toEqual([]);
+  }, 60_000);
+
+  it("files a let-in letter that is read on retry", async () => {
+    const m = await mailbox("INBOX/Spam");
+    const header = "let-in-retry@lichtgrat.example";
+    await m.letIn("support@lichtgrat.example");
+    await m.server.append(m.serverJunk, checked(header));
+    const uids = await uidInFolder(m.server, m.serverJunk, header);
+    const lock = await m.server.getMailboxLock(m.serverJunk);
+    try {
+      const selected = m.server.mailbox;
+      if (!selected) throw new Error("Junk was not selected");
+      await m.recordRetry(uids[0]!, String(selected.uidValidity));
+    } finally { lock.release(); }
+    await m.cycle();
+    const [stored] = await m.rows(header);
+    expect(await m.placement(stored!.id)).toMatchObject([{ desiredFolder: "ohmail/News" }]);
+  }, 60_000);
+
+  it("checks the sender's own signature where the provider says nothing: on arrival, and for a stored letter", async () => {
+    const key = rsaKey();
+    const keys = fakeKeys({ "s1._domainkey.lichtgrat.example": key.record });
+    const signatures = { ...makeSignatureCheck({ keys }), listLetters: false, needsAction: false };
+    const signed = (id: string) => nodemailerSign(
+      plain({ from: "support@lichtgrat.example", messageId: `<${id}>` }), "lichtgrat.example", "s1", key);
+    const m = await mailbox("INBOX/Spam");
+    await m.letIn("support@lichtgrat.example");
+    const before = "signed-before@lichtgrat.example";
+    const fresh = "signed-fresh@lichtgrat.example";
+    const bare = "unsigned@lichtgrat.example";
+    await m.server.append(m.serverJunk, await signed(before));
+    await m.cycle("reader");
+    expect(keys.calls, "a reader asks nothing").toEqual([]);
+    await m.server.append(m.serverJunk, await signed(fresh));
+    await m.server.append(m.serverJunk, plain({ from: "support@lichtgrat.example", messageId: `<${bare}>` }));
+    await m.cycle("organizer", signatures);
+    for (const header of [before, fresh]) expect(await uidInFolder(m.server, m.serverNews, header), header).toHaveLength(1);
+    expect(await uidInFolder(m.server, m.serverJunk, bare)).toHaveLength(1);
+    expect(keys.calls).toHaveLength(2);
+  }, 60_000);
+
+  it("Not junk brings a letter to the place of the person's rule, confirmed or not, and to the inbox without one", async () => {
+    const m = await mailbox("INBOX/Spam");
+    const forged = "pressed@lichtgrat.example";
+    const stranger = "stranger@x.example";
+    const marked = "marked@lichtgrat.example";
+    await m.letIn("support@lichtgrat.example");
+    await m.server.append(m.serverJunk, checked(forged, "fail"));
+    await m.server.append(m.serverJunk, letter(stranger));
+    await m.server.append("INBOX", checked(marked));
+    await m.cycle();
+    // Marked as spam here: it lies in the server's folder, and ohmail keeps no place of it.
+    const [own] = await m.rows(marked);
+    await m.press(own!.id, spam);
+    await m.cycle();
+    expect(await uidInFolder(m.server, m.serverJunk, marked)).toHaveLength(1);
+
+    for (const header of [forged, stranger, marked]) await m.notJunk(header);
+    await m.cycle();
+    await m.cycle();
+    for (const [header, where, desiredFolder] of [
+      [forged, m.serverNews, "ohmail/News"], [marked, m.serverNews, "ohmail/News"], [stranger, "INBOX", "INBOX"],
+    ] as const) {
+      expect(await uidInFolder(m.server, where, header), header).toHaveLength(1);
+      const [stored] = await m.rows(header);
+      expect(await m.placement(stored!.id), header).toEqual([
+        { desiredFolder, observedFolder: desiredFolder, reconcileStatus: "reconciled" },
+      ]);
+    }
+    expect(await m.spamIds()).toEqual([]);
+  }, 60_000);
+
+  it("moves nothing out of Junk while folders are off, nor at a first import", async () => {
+    for (const quiet of ["folders off", "first import"]) {
+      const m = await mailbox("INBOX/Spam");
+      const header = "quiet@lichtgrat.example";
+      await m.letIn("support@lichtgrat.example", quiet === "first import" ? new Date(Date.now() + 60_000) : undefined);
+      if (quiet === "folders off") await m.foldersOff();
+      await m.server.append(m.serverJunk, checked(header));
+      await m.cycle();
+      expect(await uidInFolder(m.server, m.serverJunk, header), quiet).toHaveLength(1);
+      const [stored] = await m.rows(header);
+      expect(await m.placement(stored!.id), quiet).toMatchObject([{ desiredFolder: spam }]);
+    }
+  }, 60_000);
 
   it.each(providers)("keeps a deleted letter deleted when $provider Junk still has a copy", async ({ junk }) => {
     const m = await mailbox(junk);

@@ -1,11 +1,12 @@
 /**
  * ONE LETTER OF JUNK, OPEN: who filed it, its text read from the mail server as text only (Junk is the one pile whose
- * letters are hostile by definition, so never its html), and its presses in the panel. Not junk is one move back to
- * the inbox, where it arrives again as new mail; Not junk, always allow also lets the sender in from now on. A move
+ * letters are hostile by definition, so never its html), and its presses in the panel. Not junk is one move to
+ * the place of the person's own rule for the sender, else to the inbox; Not junk, always allow also lets the sender in from now on. A move
  * that stands is said where the presses were; one the mail server refused is said, and can be asked again or left.
  */
 import { useRef, useState } from "react";
 import { junkKey, junkLabelOf } from "@ohmail/app-logic/screener";
+import { placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Dot, Menu, MenuItem, RefusalLine, Sentence, Slot, Tag } from "@ohmail/ui/base";
 import { ActionPanel, Message, MessageHead, Sheet, type PanelNote, type PanelVerb } from "@ohmail/ui/mail";
@@ -31,6 +32,12 @@ function Body({ junk, item }: { junk: ScreenerJunk; item: ScreenerJunkItem }) {
     </p>
   );
 }
+
+/** What a standing "not junk" waits for: the place of the person's own rule, else the inbox. */
+const waiting = (item: ScreenerJunkItem, t: ReturnType<typeof useText>) =>
+  item.place === undefined
+    ? t("junkRescueQueued")
+    : t("junkRescueQueuedPlace", { place: placeLabel(item.place) });
 
 /** The Junk slot uses the same rescue actions as the panel. */
 function JunkHead({ item, rescue }: { item: ScreenerJunkItem; rescue: readonly PanelVerb[] }) {
@@ -123,7 +130,12 @@ export function JunkLetter({
         ];
   const items: (PanelNote | PanelVerb)[] =
     item.rescue === "queued"
-      ? [{ note: t("junkRescueQueued"), keep: true }]
+      ? [
+          {
+            note: waiting(item, t),
+            keep: true,
+          },
+        ]
       : [
           ...rescue,
           ...(item.rescue === "refused" && item.rescueId !== undefined

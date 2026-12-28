@@ -178,9 +178,9 @@ describe("every SQL reader of a rule's sender asks with the rule's destination",
     return /\brule(?:Set)?NamesSenderSql\s*\(/.test(text) ? twinCalls(f, text) : [];
   });
 
-  it("twelve callers, each destination-aware — a new caller is a reading this census is told about", () => {
+  it("thirteen callers, each destination-aware — a new caller is a reading this census is told about", () => {
     expect(found.filter((c) => !c.destination).map((c) => c.at)).toEqual([]);
-    expect(found.length, found.map((c) => c.at).join("\n")).toBe(12);
+    expect(found.length, found.map((c) => c.at).join("\n")).toBe(13);
   });
 
   it("reads a rule set passed through a local object and refuses a shadowed object without a destination", () => {

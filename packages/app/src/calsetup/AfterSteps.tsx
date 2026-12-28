@@ -344,6 +344,7 @@ export function DefaultStep({ mirror, connection, port, next }: StepBase & { rea
               ref={anchor}
               kind={picked ? "done" : "fill"}
               label={t("default.label")}
+              nameValue
               expanded={open}
               onPress={() => !gate.busy() && setOpen(true)}
             >

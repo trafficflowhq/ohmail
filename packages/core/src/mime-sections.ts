@@ -322,6 +322,7 @@ function quotedPrintableDecode(input: Buffer): Buffer {
     })
     .replace(/=(?:\r?\n|$)/g, "");
   const encodedBytesCount = (str.match(/=[\da-fA-F]{2}/g) || []).length;
+  if (encodedBytesCount === 0) return Buffer.from(str, "latin1");
   const buffer = Buffer.alloc(str.length - encodedBytesCount * 2);
   let bufferPos = 0;
   for (let i = 0, len = str.length; i < len; i += 1) {

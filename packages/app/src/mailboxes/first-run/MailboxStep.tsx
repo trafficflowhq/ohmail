@@ -9,6 +9,7 @@
  */
 import type { ReactNode } from "react";
 import { Button, Dot, Page, Sentence, Tag } from "@ohmail/ui/base";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { MailboxRows } from "../../doors/stage/MailboxRows.js";
 import { SaidTrail } from "../../text/Said.js";
 import { useFrame } from "../../frame/index.js";
@@ -105,7 +106,7 @@ function Connect({ run, say, slots, connect, deviceReady, sender, onCodeStarted 
   const onDone = (result: ConnectResult): void => {
     if (result.kind === "connected") run.acts.connected(result.mailboxId);
   };
-  const addresses = run.add ? (run.rows?.map((row) => row.address) ?? []) : [];
+  const addresses = run.add ? (run.rows?.map((row) => displayAddress(row.address)) ?? []) : [];
   if (connect === NONE)
     return (
       <Page {...stepTop(run, say, { back: true })} refusal={refusalOf(run, say)} acts={null}>

@@ -19,6 +19,7 @@ import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writ
   activeSenderKeysSql, activeSenderMessageSql, cutlineInstant, senderIsDecidedSql,
   senderIsOwnSql, heldSortKey, senderHasHeldClaimSql, heldClaimKeysSql,
   heldClaimInsideSql, heldForIdentitySql, heldArrivedInsideSql, ruleSetNamesSenderSql, notSpamStampSql,
+  junkLettersOfNamedSenders, confirmLetterSender, letterAtJunk, lettersToPlace, type JunkCoordinate, type JunkLetterScope,
 } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
@@ -65,11 +66,15 @@ import { epochOf, epochOfRef, sameEpoch } from "../epoch.js";
  */
 const AWAY_BOUNCE_SENDERS_PER_REPORT = 25;
 import { dialect, pgOnly, type Dialect } from "@trafficflow/db/dialect";
-import { effectForDestination } from "../rules.js";
+import { effectForDestination, type OhboxPolicy } from "../rules.js";
 // The Sent shape's single source — the stale-residue cleanup must never take a Sent row (its
 // export in imap-types.ts carries the watermark argument).
 import { userFolderExclusion } from "./imap-types.js";
 import { COMMON_TRASH_NAMES, namesTrashOrJunk } from "./special-use-names.js";
+import { junkLifts } from "./junk-allowed.js";
+export { junkLiftSince } from "./junk-allowed.js";
+/** One run over a mailbox's Junk (`junk-allowed.ts`). */
+export type JunkLiftScope = JunkLetterScope & { ohboxPolicy?: OhboxPolicy; now: Date };
 import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 /* The stop's two shapes, imported rather than respelt: `BudgetStop` is what a pass REPORTS (it
    names the folder), `FolderBudgetStop` what one folder's row HOLDS (the row names it). */
@@ -360,7 +365,7 @@ export interface FolderOpRow {
  * ONE PENDING "NOT JUNK" (`junk_rescues`, mail 0117) — a COORDINATE, never a message row. Junk
  * lives outside the mirror (FOLDERS-SPEC.md §16.2), so there is nothing to join: the press
  * recorded the Junk folder as it stood and the UID under its epoch, and the pass moves exactly
- * that to INBOX.
+ * that, to the place of the person's own rule or to INBOX ({@link WorkerRepo.notJunkPlace}).
  */
 export interface PendingJunkRescue {
   id: string;
@@ -541,6 +546,8 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
       id: string; accountId: string; address: string; kickstartAt: Date | null; foldersOff: boolean;
       /** The last successful cycle's start (`last_sync_at`); absent from a double that states none. */
       lastSyncAt?: Date | null;
+      /** When the mailbox was connected here; absent from a double that states none. */
+      connectedAt?: Date;
     } | null
   >;
   /**
@@ -967,6 +974,22 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * Desired-state only, inside the caller's transaction; returns how many rows it released.
    */
   releaseOwnMailAtGate(accountId: string, mailboxId: string, limit: number): Promise<number>;
+  /**
+   * Letters of senders the person let in, lying in the provider's Junk since `since`, go where the
+   * person's rule says (`junk-allowed.ts`). Desired-state only, inside the caller's transaction;
+   * answers how many. Optional: a repo without it lifts none.
+   */
+  liftAllowedFromJunk?(scope: JunkLiftScope): Promise<number>;
+  /** The letters such a rule would bring out were their sender confirmed: the provider said nothing of it. */
+  junkLettersToConfirm?(scope: JunkLiftScope): Promise<Array<{ messageId: string; fromAddress: string; ref: string }>>;
+  /** The letter's own signature confirmed its sender. */
+  confirmJunkSender?(accountId: string, messageId: string): Promise<void>;
+  /**
+   * WHERE "NOT JUNK" BRINGS A LETTER: the place the person's own rule gives its sender; `null`, the inbox,
+   * where none does, a rule keeps the mail back or ohmail does not hold the letter. The one answer for the
+   * organizer's move and for the sentence the window says ({@link DrizzleRepo.notJunkPlaces}).
+   */
+  notJunkPlace?(at: JunkCoordinate): Promise<string | null>;
   /**
    * Defer one refused move: record the refusal and when it may be attempted again (mail 0058).
    * Writes `attempts`, `next_attempt_at` and `error_class`, nothing else: touching the intent
@@ -3130,6 +3153,47 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return releaseOwnMailAtGate(this.db as LedgerTx, this.d, { accountId, mailboxId, limit });
   }
 
+  /** {@link WorkerRepo.liftAllowedFromJunk} — the move's `from` is where the letter was shown. */
+  async liftAllowedFromJunk(scope: JunkLiftScope): Promise<number> {
+    const tx = this.db as unknown as Tx;
+    const letters = await junkLettersOfNamedSenders(tx, this.d, scope, "pass");
+    const lifts = await junkLifts(letters, this, scope.accountId, scope.ohboxPolicy);
+    for (const { letter, to } of lifts) {
+      await writePlacementIntent(tx, letter, to, scope.now);
+      await this.recordChange({
+        accountId: scope.accountId, entityType: "message", entityId: letter.messageId, op: "move",
+        meta: { from: "ohmail/Quarantine", to },
+      });
+    }
+    return lifts.length;
+  }
+
+  async junkLettersToConfirm(scope: JunkLiftScope) {
+    const letters = await junkLettersOfNamedSenders(this.db as unknown as Tx, this.d, scope, "unavailable");
+    const lifts = await junkLifts(letters, this, scope.accountId, scope.ohboxPolicy);
+    return lifts.flatMap(({ letter }) => {
+      const at = letter.nativeLocator as { folder?: string; ref?: string } | null;
+      return at?.folder === scope.junkFolder && at.ref !== undefined
+        ? [{ messageId: letter.messageId, fromAddress: letter.fromAddress, ref: at.ref }] : [];
+    });
+  }
+
+  async notJunkPlace(at: JunkCoordinate): Promise<string | null> {
+    const id = await letterAtJunk(this.db as unknown as Tx, at);
+    return id === null ? null : (await this.notJunkPlaces(at.accountId, [id])).get(id) ?? null;
+  }
+
+  /** {@link WorkerRepo.notJunkPlace} for letters ohmail holds; one that goes to the inbox is not in it. */
+  async notJunkPlaces(accountId: string, messageIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const letters = await lettersToPlace(this.db as unknown as Tx, accountId, messageIds);
+    const placed = await junkLifts(letters, this, accountId);
+    return new Map(placed.filter(({ to }) => to !== "INBOX").map(({ letter, to }) => [letter.messageId, to]));
+  }
+
+  confirmJunkSender(accountId: string, messageId: string): Promise<void> {
+    return confirmLetterSender(this.db as unknown as Tx, accountId, messageId);
+  }
+
   hasWrittenTo(accountId: string, recipient: string): Promise<boolean> {
     return hasWrittenTo(this.db as unknown as Tx, accountId, recipient);
   }
@@ -3664,14 +3728,14 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // The kickstart's mark rides the one read (`pass_progress` since mail 0203): no row is NULL.
     const rows = await this.db.select({
       id: mailboxes.id, accountId: mailboxes.accountId, address: mailboxes.address,
-      foldersDisabledAt: mailboxes.foldersDisabledAt, lastSyncAt: mailboxes.lastSyncAt,
+      foldersDisabledAt: mailboxes.foldersDisabledAt, lastSyncAt: mailboxes.lastSyncAt, connectedAt: mailboxes.createdAt,
       kickstartAt: passMark("kickstart", "doneAt", mailboxes.accountId, mailboxes.id),
     }).from(mailboxes).where(eq(mailboxes.id, mailboxId)).limit(1);
     return rows[0]
       ? {
         id: rows[0].id, accountId: rows[0].accountId, address: rows[0].address,
         kickstartAt: rows[0].kickstartAt ?? null, foldersOff: rows[0].foldersDisabledAt != null,
-        lastSyncAt: rows[0].lastSyncAt ?? null,
+        lastSyncAt: rows[0].lastSyncAt ?? null, connectedAt: rows[0].connectedAt,
       }
       : null;
   }

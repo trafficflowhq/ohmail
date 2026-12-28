@@ -9,8 +9,9 @@ import type { EngineMessage } from "@ohmail/wire";
 import { ConsentContext, PartitionContext } from "@ohmail/app-logic/consent";
 import { NOT_DERIVED_FROM, useDemoMode, useEngineOrNull } from "@ohmail/app-logic/engine";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
-import { contactScreening, screenContact } from "@ohmail/app-logic/press";
-import { senderName } from "@ohmail/app-logic/text/format";
+import { contactScreening, fileLetterThere, screenContact } from "@ohmail/app-logic/press";
+import { placeOfFolder } from "@ohmail/app-logic/reader";
+import { letterFolder, senderName } from "@ohmail/app-logic/text/format";
 import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
 import { isOwnSubject, RETRO_DEFAULT_ON, type ScreeningDest } from "@ohmail/app-logic/press/sender-screening";
 import { PILE_KEY, PILE_VERB_KEY } from "@ohmail/app-logic/screener";
@@ -37,12 +38,20 @@ export interface SenderRoute {
   can(letter: EngineMessage): boolean;
   /** Where this letter's sender's mail goes now, or null where it is spread or undecided. */
   placeOf(letter: EngineMessage): ScreeningDest | null;
+  /** Where this letter itself lies, as the lists show it; null where History keeps it. */
+  lies(letter: EngineMessage): string | null;
   /** The sender's name as the line and the report say it. */
   nameOf(letter: EngineMessage): string;
   /** The place's word: "News", "Screened out". */
   word(dest: ScreeningDest): string;
   /** Sends the letter's sender to a place, with the card's defaults. */
   route(letter: EngineMessage, dest: ScreeningDest, navigation?: { advance(): void; restore(): void }): void;
+  /** Files this letter alone where its sender's mail already goes; the sender's rule is not touched. */
+  bringThere(
+    letter: EngineMessage,
+    dest: ScreeningDest,
+    navigation?: { advance(): void; restore(): void },
+  ): void;
 }
 
 /** The one-press routing for letters of this account, or null where this host has no Screener to route through. */
@@ -78,6 +87,7 @@ export function useSenderRoute(): SenderRoute | null {
       !isOwnSubject(engine.verbRead(), letter.id, undefined, ownAddresses),
     word,
     nameOf,
+    lies: (letter) => letterFolder(letter, places),
     placeOf(letter) {
       /* The sign reads the places the lists are drawn with; a press still reads the mirror afresh. */
       const read = (): ScreeningDest | null => {
@@ -100,6 +110,21 @@ export function useSenderRoute(): SenderRoute | null {
         facts,
       ];
       return senderSign(engine, `${letter.id}\n${letter.from.address}`, from, read);
+    },
+    bringThere(letter, dest, navigation) {
+      const place = word(dest);
+      const t = words(dest);
+      fileLetterThere({
+        engine,
+        press,
+        seedId: letter.id,
+        dest,
+        name: nameOf(letter),
+        place,
+        t,
+        toast: report,
+        ...navigation,
+      });
     },
     route(letter, dest, navigation) {
       const translate = words(dest);
@@ -181,6 +206,8 @@ function useRoutesOf(here: ScreeningDest | null, routing: SenderRoute | null) {
   return (letter: EngineMessage | null, card?: (at: HTMLElement) => void) => {
     if (!routing || !letter || !routing.can(letter)) return undefined;
     const current = here ?? routing.placeOf(letter);
+    const lies = routing.lies(letter);
+    const elsewhere = lies !== null && placeOfFolder(lies) !== current;
     const choices = ROW_ORDER.map((dest) => ROUTE_PLACES.find((p) => p.dest === dest)!).map((p) => ({
       id: p.dest,
       label: s(PILE_VERB_KEY[p.dest]),
@@ -188,6 +215,7 @@ function useRoutesOf(here: ScreeningDest | null, routing: SenderRoute | null) {
       key: p.key,
       press: () => {
         if (p.dest !== current) routing.route(letter, p.dest);
+        else if (here === null && elsewhere) routing.bringThere(letter, p.dest);
       },
     }));
     const common = choices.find((p) => p.id === (current === "ohbox" ? "reads" : "ohbox"))!;

@@ -19,6 +19,7 @@ import {
 } from "@ohmail/app-logic/session/open-external";
 import {
   forgetContextPress,
+  isComposingKey,
   noteContextPress,
   ownSelectionOnPress,
   TEXT_FIELDS,
@@ -116,8 +117,16 @@ export function shutEnginePageMenu(
   // The letter focus watcher gets first chance in capture, including after focus returns to the page.
   // On the view, not the document: the app's key registry hears the copy on the document first.
   const copy = (event: KeyboardEvent): void => {
-    if (event.defaultPrevented || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    if (event.key?.toLowerCase() !== "c") return;
+    if (
+      event.defaultPrevented ||
+      isComposingKey(event) ||
+      !event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.key?.toLowerCase() !== "c"
+    )
+      return;
     const field = doc.activeElement;
     // Email and number fields can have a selection without exposing its bounds. A switch, a choice or a slider has none.
     if (field instanceof HTMLTextAreaElement || (field instanceof HTMLInputElement && inTextField(field))) {

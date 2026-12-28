@@ -2,6 +2,8 @@ import { useContext, useEffect, useRef, type RefObject } from "react";
 import { StepPastSenderContext, useListVisit } from "@ohmail/app-logic/reading";
 import { PILE_VERB_KEY } from "@ohmail/app-logic/screener";
 import type { ScreeningDest } from "@ohmail/app-logic/press/sender-screening";
+import { placeOfFolder } from "@ohmail/app-logic/reader";
+import { placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Menu, MenuItem, MenuRule, isComposingKey, type IconName } from "@ohmail/ui/base";
 import type { EngineMessage } from "@ohmail/wire";
@@ -20,10 +22,12 @@ export interface PlaceMenuModel {
   openCard(at: HTMLElement): void;
 }
 
-/**
- * THE PLACE IN THE PILL: the sender's current place as its sign, and its popover's model. A choice sends the sender
- * with the sender card's defaults; the card itself is the popover's last line.
- */
+/** The sign of a place: the four a choice offers, Spam and the Screener; any other folder is a folder. */
+function placeIcon(place: string | null): IconName {
+  const at = ROUTE_PLACES.find((p) => p.dest === place);
+  return at?.icon ?? (place === "spam" || place === "screener" ? place : "folder");
+}
+
 function shortAddress(address: string, most: number): string {
   const at = address.lastIndexOf("@");
   if (at < 1 || Array.from(address).length <= most) return address;
@@ -41,6 +45,12 @@ function shortAddress(address: string, most: number): string {
   return local.length <= count ? address : `${local.slice(0, count).join("")}…${domain}`;
 }
 
+/**
+ * THE PLACE IN THE PILL, and its popover's model. The sign says where the letter lies, by the search row's own reading
+ * (`letterFolder`): a letter in Spam is never said to be in News because its sender's mail goes there. Where the
+ * sender's mail goes is the popover's: its heading, and the place it checks. A choice sends the sender with the
+ * sender card's defaults; the card itself is the popover's last line.
+ */
 export function usePlaceMenu(
   sender: EngineMessage | null,
   onScreen: ((anchor: HTMLElement) => void) | undefined,
@@ -58,21 +68,28 @@ export function usePlaceMenu(
   /* The sender as a person reads it: the domain decoded, then the local part shortened where it is long. */
   const address = displayAddress(sender.from.address);
   const name = shortAddress(address, phone ? 30 : 34);
-  const at = ROUTE_PLACES.find((p) => p.dest === current);
-  const word = current === null ? screening("action") : routing.word(current);
+  /* An undecided sender's pill asks for the decision; a letter in History has no folder to name. */
+  const lies = current === null ? null : routing.lies(sender);
+  const here = lies !== null && placeOfFolder(lies) !== current ? lies : null;
+  const goes = (who: string) =>
+    current === null
+      ? screening("goesTo", { sender: who })
+      : screening("goesToPlace", { sender: who, place: routing.word(current) });
   return {
     trigger: {
-      icon: at?.icon ?? (current === "spam" ? "spam" : "screener"),
-      word,
+      icon: current === null ? "screener" : placeIcon(here === null ? current : placeOfFolder(here)),
+      word: current === null ? screening("action") : here === null ? routing.word(current) : placeLabel(here),
       /* The action, with the address whole: the name may shorten it. */
-      tooltip:
-        current === null
-          ? screening("goesTo", { sender: address })
-          : screening("goesToPlace", { sender: address, place: word }),
+      tooltip: goes(address),
+      /* The name says the word on the button too, where the letter lies elsewhere. */
       name:
-        current === null
-          ? screening("goesTo", { sender: name })
-          : screening("goesToPlace", { sender: name, place: word }),
+        current === null || here === null
+          ? goes(name)
+          : screening("liesAndGoesTo", {
+              here: placeLabel(here),
+              sender: name,
+              place: routing.word(current),
+            }),
     },
     menu: {
       address,
@@ -81,9 +98,12 @@ export function usePlaceMenu(
       places: ROUTE_PLACES.map((p) => ({ ...p, label: s(PILE_VERB_KEY[p.dest]) })),
       card: screening("screeningFor", { sender: name }),
       choose: (dest, opener) => {
+        /* The checked place is the sender's already: a letter lying elsewhere is brought there, by itself. */
+        if (dest === current && here === null) return;
+        const press = dest === current ? routing.bringThere : routing.route;
         const frame = opener?.closest(".fr-frame");
         let after: string | undefined;
-        routing.route(
+        press(
           sender,
           dest,
           fromRow
@@ -150,7 +170,7 @@ export function PlaceMenu({
   }, [armed, open]);
   const choose = (dest: ScreeningDest) => {
     close();
-    if (dest !== place.current) place.choose(dest, anchor.current);
+    place.choose(dest, anchor.current);
   };
   return (
     <Menu

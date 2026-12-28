@@ -8,6 +8,7 @@ export const visitProof = {
   news_repair: "repair continuation", junk_restore: "restore clock or continuation",
   junk_gone: "proved folder", trash_gone: "proved folder", storage_refill: "refill clock",
   invitation_backfill: "completed scan", blank_repair: "settled repair", own_mail_release: "completed drain",
+  junk_allowed: "lift clock",
   junk_sweep: "sweep", sensitive_fp_backfill: "repaired", agree_sweep: "promotion cursor",
   screener_impersonation: "senders heard from",
 } as const;

@@ -1,7 +1,7 @@
 /**
  * WHERE A FILING PHYSICALLY LANDS — the spam verdict's native-`\Junk` mapping and its completion. The
  * product rule (`packages/core/src/adapters/imap-types.ts`, the 2026-08-22 amendment) allows three
- * USER-COMMANDED writes: spam → native `\Junk`, not-junk → INBOX, delete → native `\Trash`. The PILE and
+ * USER-COMMANDED writes a press makes: spam → native `\Junk`, not-junk → INBOX, delete → native `\Trash`. The PILE and
  * PLACE are two facts: `desired_folder` stays `ohmail/Quarantine` while the message rides to Junk, so
  * completion writes `observed_folder = <junk path>` with `satisfiedBy` (the shape `reconcileStatusFor`
  * accepts) and PARKS the locator (`forgetInstanceAt`) so a user RESTORE is adopted via

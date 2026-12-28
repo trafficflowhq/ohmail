@@ -510,6 +510,14 @@ export function rulesInPlay(input: {
   // THE RULE THE SUBJECT'S MAIL FOLLOWS is named even while its letters sit where an older rule
   // filed them: it is where their mail goes, and the rows alone would leave it unsaid.
   const own = localJudges ? twinWinner(ruleTwins(local, input.scope, input.match)) : null;
+  // Display attribution only: each read mailbox's own organizer names the winner of its rows, and a
+  // mailbox without a domain rule of its own has none — it never borrows the local rule for a count.
+  const perMailbox = new Map<string, RuleDTO | null>();
+  if (input.scope === "domain") {
+    for (const p of profiles.filter((p) => reading.has(p.mailboxId))) {
+      perMailbox.set(p.mailboxId, twinWinner(ruleTwins(p.rules, "domain", input.match)));
+    }
+  }
   for (const m of input.subject) {
     const placed = messagePlacement(index, m, input.reader);
     if (placed.undecided !== null) unjudged.add(placed.undecided.id);
@@ -519,15 +527,16 @@ export function rulesInPlay(input: {
     let counted = by;
     if (input.scope === "domain" && by.kind === "sender") {
       const place = canonicalDestination(by.destination) as Folder;
+      const judge = documented.has(m.mailboxId) ? (perMailbox.get(m.mailboxId) ?? null) : own;
       // An address's rule to the domain's own place says nothing of its own: its letters are the domain's.
-      if (own === null || canonicalDestination(own.destination) !== place) {
+      if (judge === null || canonicalDestination(judge.destination) !== place) {
         const held = inside.get(place) ?? { place, senders: new Set<string>(), count: 0 };
         held.senders.add(ruleMatchKey(by.match));
         held.count++;
         inside.set(place, held);
         continue;
       }
-      counted = own;
+      counted = judge;
     }
     counts.set(counted.id, (counts.get(counted.id) ?? 0) + 1);
   }

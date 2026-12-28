@@ -2,7 +2,7 @@
 import type { OhmailView } from "@ohmail/wire";
 import { tallyVerdicts, type PressVerdict } from "@ohmail/client-engine";
 import { PLACE_LABEL } from "../text/format.js";
-import { organizerRefusalOf } from "./organizer-refusal.js";
+import { organizerRefusalSentence, organizerRefusalOf } from "./organizer-refusal.js";
 import type { MoveContext } from "./verb-context.js";
 
 export type ReportContext = Pick<MoveContext, "engine" | "press" | "t" | "toast">;
@@ -14,6 +14,11 @@ function refusalForMove(cx: ReportContext, verdict: Extract<PressVerdict, { kind
   if (organizer) {
     const copy = cx.press.refusalCopy;
     if (organizer.kind === "nobody" || organizer.kind === "starting") return copy.nobody();
+    /* An outdated organizer offers the way out (update it), so the refusal's own sentence is said after the denial. */
+    if (organizer.kind === "outdated") {
+      const why = organizerRefusalSentence(organizer, (key, values) => cx.t(`ohbox.${key}`, values));
+      if (why !== null) return `${cx.t("ohbox.toastMoveDenied")} ${why}`;
+    }
     return organizer.name ? copy.named(organizer.name) : copy.unknown();
   }
   if (refusal?.status === 404) return cx.t("ohbox.toastMoveGone");

@@ -143,6 +143,7 @@ export default defineConfig({
       "packages/core/test/tombstone-instanceless-candidates.test.ts",
       // The own-mail release and the own-address read: the visit runs them on this store too.
       "packages/core/test/own-mail-release-dialect.test.ts",
+      "packages/organizer/test/junk-allowed-dialect.test.ts",
       // The one own-address set, read three ways, on this store too (the phone's router reads it).
       "packages/db/test/own-mailbox-set-twins.test.ts",
       // The away pass's window predicate — the FIRST statement of every drain, and the one

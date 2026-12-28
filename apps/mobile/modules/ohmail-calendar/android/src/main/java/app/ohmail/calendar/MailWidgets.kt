@@ -248,6 +248,9 @@ internal object MailWidgets {
       else context.getString(R.string.ohmail_widget_checked, format.format(Date(checkedAt)))
     } else null
     val count = amount?.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }.orEmpty()
+    fun bellName(number: Int?, freshness: String?): String = listOfNotNull(
+      context.getString(R.string.ohmail_widget_doorbell), number?.toString(), freshness,
+    ).joinToString(", ")
     if (bell) {
       val diameter = if (Build.VERSION.SDK_INT >= 31) minOf(width, height).coerceAtLeast(1).toFloat() else 48f
       val disc = diameter * if (count.isEmpty()) 0.4f else 1f
@@ -262,9 +265,7 @@ internal object MailWidgets {
       }
       views.drawWidgetText(R.id.mail_widget_count, context, count, diameter * countScale,
         if (stale) R.color.ohcal_widget_ink_2 else R.color.ohmail_widget_on_hot)
-      views.setContentDescription(R.id.mail_widget_count, listOfNotNull(
-        context.getString(R.string.ohmail_widget_doorbell), amount?.toString(), freshnessWords,
-      ).joinToString(", "))
+      views.setContentDescription(R.id.mail_widget_count, bellName(amount, freshnessWords))
       val backdrop = if (amount == null) R.drawable.ohcal_widget_compact_ring
         else if (count.isEmpty()) R.drawable.ohcal_widget_ink_dot
         else if (stale) R.drawable.ohmail_widget_stale_bell
@@ -282,7 +283,9 @@ internal object MailWidgets {
     val showDetails = options.getBoolean(WidgetProfiles.DETAILS) &&
       context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
     val waiting = record?.getInt("waiting") ?: 0
-    views.drawWidgetLabel(R.id.mail_widget_capsule, context, waiting.toString().takeIf { !later && waiting > 0 && (wide || large) && !short }, R.color.ohmail_widget_on_hot)
+    val capsule = waiting.takeIf { !later && waiting > 0 && (wide || large) && !short }
+    views.drawWidgetLabel(R.id.mail_widget_capsule, context, capsule?.toString(), R.color.ohmail_widget_on_hot)
+    views.setContentDescription(R.id.mail_widget_capsule, capsule?.let { bellName(it, null) })
     views.setOnClickPendingIntent(R.id.mail_widget_capsule, active?.let { open(context, it.generation, "screener") })
     val foot = record?.optJSONObject("foot")
     if (layout == R.layout.ohmail_widget_mail) {

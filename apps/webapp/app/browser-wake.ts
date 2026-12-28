@@ -27,18 +27,18 @@ export function browserWake(
       let staleJar = "";
       return changeWait(async (path, init) => {
         if (holdMs) staleJar = jarMark();
-        const answer = await sessionFetch(base + path, init, owner);
-        if (answer.status === 200 && !init.signal?.aborted) {
-          // An older API has neither word. Never turn an option on mid-session.
-          if (holdMs) {
-            const cap = Number(answer.headers.get("x-ohmail-wait-ms"));
-            holdMs = cap > 24_000 ? Math.min(holdMs, cap) : undefined;
-          }
-          if (disableSharing && answer.headers.get("x-ohmail-wait-shared") !== "1") disableSharing();
-        }
-        return answer;
+        return sessionFetch(base + path, init, owner);
       }, undefined, false, receipt?.seq, {
         receivedAt: receipt?.receivedAt,
+        // An older API has neither word. Never turn an option on mid-session.
+        // Only a fully read body counts: a truncated reply must not settle the cap.
+        accepted: (headers) => {
+          if (holdMs) {
+            const cap = Number(headers.get("x-ohmail-wait-ms"));
+            holdMs = cap > 24_000 ? Math.min(holdMs, cap) : undefined;
+          }
+          if (disableSharing && headers.get("x-ohmail-wait-shared") !== "1") disableSharing();
+        },
         get holdMs() { return holdMs; },
         online: () => navigator.onLine !== false,
         renew: async () => (await resumeSession({

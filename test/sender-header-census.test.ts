@@ -299,6 +299,10 @@ const CLASSIFIED: Record<string, Row> = {
   },
   // `ohbox-tidy.ts` and `rule-retro.ts` had a row each for the own-sent engagement read. Both
   // copies collapsed into `packages/db/src/we-answered.ts`, classified below.
+  "packages/core/src/adapters/junk-allowed.ts": {
+    terms: ["messageIdHeader"], classes: ["refused"],
+    why: "the router's question about a stored letter in Junk, asked with no id at all: `null`, so no id decides",
+  },
   "packages/organizer/src/rule-pass.ts": {
     terms: ["messageIdHeader"], classes: ["threading-corroborated"],
     why: "the same own-sent engagement read, in the projection the three passes now share — it "

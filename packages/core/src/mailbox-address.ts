@@ -53,8 +53,9 @@ export function cleanDisplayName(raw: string | null | undefined): string {
 }
 
 export function avatarLetter(name: string | null | undefined, address = ""): string {
-  const letter = /[\p{L}\p{N}]/u;
-  return (name?.match(letter)?.[0] ?? address.match(letter)?.[0] ?? "").toUpperCase();
+  // A letter with the marks that follow it, so a decomposed accented name keeps its accent; NFC joins them back.
+  const letter = /[\p{L}\p{N}]\p{M}*/u;
+  return (name?.match(letter)?.[0] ?? address.match(letter)?.[0] ?? "").toUpperCase().normalize("NFC");
 }
 
 /** Reuse the stored objects unless a name actually needs cleaning. */

@@ -107,6 +107,7 @@ export function SuggestionList<R extends SuggestionRow = SuggestionRow>(props: S
     if (shown && !inline && card.current) animate(card.current, "pop", { ease: "--e-pop" });
   }, [shown, inline]);
   /* The row the keys are on is in sight. */
+  const groupKeys = JSON.stringify(groups.map((g, i) => g.head ?? i));
   useLayoutEffect(() => {
     const box = list.current;
     if (!box || active === null) return;
@@ -118,8 +119,9 @@ export function SuggestionList<R extends SuggestionRow = SuggestionRow>(props: S
     if (typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(reveal);
     observer.observe(box);
+    for (const group of box.children) observer.observe(group);
     return () => observer.disconnect();
-  }, [active, shown]);
+  }, [active, shown, groupKeys]);
   if (!shown) return null;
 
   let index = 0;

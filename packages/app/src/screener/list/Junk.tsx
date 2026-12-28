@@ -13,6 +13,7 @@ import { MailRow } from "../../place-list/MailRowMenu.js";
 import { headStamp, readerZone } from "@ohmail/app-logic/reader";
 import { junkKey, junkLabelOf, type JunkView } from "@ohmail/app-logic/screener";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
+import { placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListLine } from "@ohmail/ui/mail";
@@ -52,7 +53,7 @@ function JunkRow({
   const key = junkKey(item);
   const who = junkWho(item);
   const open = view.openKey === key;
-  const where = t(junkLabelOf(item));
+  const where = t(junkLabelOf(item), { place: placeLabel(item.place ?? "") });
   const { plan } = useFrame();
   return (
     <MailRow

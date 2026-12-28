@@ -106,6 +106,13 @@ internal object CalendarWidgets {
   private fun stamp(now: Long, pattern: String, zone: java.util.TimeZone, locale: Locale) =
     SimpleDateFormat(pattern, locale).apply { timeZone = zone }.format(Date(now))
 
+  /** The day's full spoken name at local noon, prefixed with the localized word for today. */
+  private fun dateName(context: Context, day: WidgetModel.Day, today: Boolean, zone: java.util.TimeZone, locale: Locale): String {
+    val c = java.util.Calendar.getInstance(zone).apply { clear(); set(day.year, day.month - 1, day.dom, 12, 0) }
+    val name = stamp(c.timeInMillis, android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMMEEEEd"), zone, locale)
+    return if (today) context.getString(R.string.ohcal_widget_today) + ", " + name else name
+  }
+
   private fun eventTime(at: Long, zone: java.util.TimeZone, locale: Locale, withDay: Boolean = false): String {
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "jm")
     // The zone's offset at this instant, so half-hour zones keep their minutes.
@@ -399,6 +406,7 @@ internal object CalendarWidgets {
         drawWidgetLabel(weekDates[index], context, entry.day.dom.toString(),
           if (entry.today) R.color.ohcal_widget_on_hot else R.color.ohcal_widget_ink,
           font = if (entry.today) R.font.hanken_700 else R.font.hanken_600, size = 16f, line = 19f)
+        setContentDescription(weekDates[index], dateName(context, entry.day, entry.today, zone, locale))
         setOnClickPendingIntent(weekDates[index], tap.day(entry.day))
         setInt(weekDates[index], "setBackgroundResource", if (entry.today) R.drawable.ohcal_widget_week_disc else 0)
         setImageViewBitmap(weekMarks[index], weekStroke(context, entry, now, zone, trackHeight.toFloat()))
@@ -459,14 +467,16 @@ internal object CalendarWidgets {
           else -> R.font.hanken_400
         }
         val colours = if (large) model.colours[day].orEmpty().map { hue(context, it) } else emptyList()
+        val date = if (day in 1..model.days) WidgetModel.Day(model.year, model.month, day, 0) else null
         drawWidgetLabel(id, context, if (day in 1..model.days) day.toString() else "", colour, font,
           size = if (large) 13f else 12f, line = if (large) 24f else 17f, markers = colours)
+        setContentDescription(id, date?.let { dateName(context, it, day == model.today, zone, locale) })
         setInt(id, "setBackgroundResource", when {
           day != model.today -> 0
           large -> R.drawable.ohcal_widget_month_disc_large
           else -> R.drawable.ohcal_widget_month_disc
         })
-        setOnClickPendingIntent(id, if (day in 1..model.days) tap.day(WidgetModel.Day(model.year, model.month, day, 0)) else null)
+        setOnClickPendingIntent(id, date?.let { tap.day(it) })
       }
       setOnClickPendingIntent(R.id.ohcal_m_name, tap.month(model.year, model.month))
       setOnClickPendingIntent(R.id.ohcal_m, tap.month(model.year, model.month))

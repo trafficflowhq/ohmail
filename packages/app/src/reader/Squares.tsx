@@ -10,7 +10,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 import { graphemesOf } from "@ohmail/ui/base";
 import { ReadSquares, type SquaresRun } from "@ohmail/ui/mail";
 import { squaresWindow, SQUARES_TAPER } from "@ohmail/ui/squares-window";
-import { squareKindsOf, squareStamp, type ThreadWalk } from "@ohmail/app-logic/reader";
+import { drawsNoWords, squareKindsOf, squareStamp, type ThreadWalk } from "@ohmail/app-logic/reader";
 import { nameOf } from "./conversation-people.js";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
@@ -27,7 +27,10 @@ function startOfGraphemeAt(text: string, at: number): number {
 
 /** The tip's preview: the snippet's first 64 units, kept to the last whole word the cut allows. */
 function previewOf(snippet: string | undefined): string {
-  const text = snippet?.trim().replace(/\s+/g, " ") ?? "";
+  const text = (snippet ?? "")
+    .split(/\s+/u)
+    .filter((word) => !drawsNoWords(word))
+    .join(" ");
   if (text.length <= 64) return text;
   const space = text.lastIndexOf(" ", 64);
   const cut = space >= 0 ? space : startOfGraphemeAt(text, 64);

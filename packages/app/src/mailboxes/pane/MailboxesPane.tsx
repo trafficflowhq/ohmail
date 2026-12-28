@@ -351,11 +351,15 @@ function useOpenRows(model: PaneModel, word: string | null, page: OpenRows | und
   useEffect(() => {
     if (id !== null) setOpen((s) => (s.has(id) ? s : new Set(s).add(id)));
   }, [id, setOpen]);
-  // A finished check belongs to the row that asked for it; a row that closed sets it free, so another row may check.
+  // A finished check belongs to the row that asked for it; a row that closed or left the list sets it free.
   const { checking, close } = model.peek;
   useEffect(() => {
-    if (checking?.peek && !rows.has(checking.id)) close();
-  }, [checking, close, rows]);
+    if (
+      checking?.peek &&
+      (!rows.has(checking.id) || (list !== null && !list.some((m) => m.id === checking.id)))
+    )
+      close();
+  }, [checking, close, rows, list]);
   return {
     named: id,
     set: setOpen,

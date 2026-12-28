@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo, useSyncExternalStore, type MouseEvent } from "react";
+import { useContext, useId, useMemo, useRef, useSyncExternalStore, type MouseEvent } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import {
   PULL_KEY,
@@ -9,10 +9,10 @@ import {
 } from "@ohmail/app-logic/session/pull-new-mail";
 import { syncMayRead } from "@ohmail/app-logic/session/sync-scheduler";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { Button, Icon, MenuRule } from "@ohmail/ui/base";
+import { Button, Icon, MenuRule, useReplacementFocus } from "@ohmail/ui/base";
 import { SyncMeter } from "@ohmail/ui/sync-trigger";
 import { NONE } from "../host/index.js";
-import { useLocale, useText, type Text } from "../text/index.js";
+import { useLocale, useText } from "../text/index.js";
 import { useResultLookup } from "../text/reader.js";
 import { FrameContext, type FrameInner, useFrame } from "./commands.js";
 import {
@@ -26,6 +26,7 @@ import {
   useSyncNotice,
   type SyncNotice,
 } from "./sync-activity.js";
+import { manualFeedback } from "./sync-manual-feedback.js";
 import { useRailLabel } from "./sync-rail-label.js";
 import { SyncStatus } from "./SyncStatus.js";
 import { ActivityCard, type ActivitySource } from "./ActivityCard.js";
@@ -178,17 +179,6 @@ function useCountFormat() {
   return useMemo(() => new Intl.NumberFormat(locale).format, [locale]);
 }
 
-function manualFeedback(pull: PullBinding, t: Text, canConfirm: boolean, name?: string | null) {
-  if (pull.pulling) return pull.checking ? t("pullChecking", { count: pull.checking }) : t("pulling");
-  if (pull.arrived) return t("pullArrived", { count: pull.arrived });
-  if (name) return t(pull.result?.mailboxId ? "pullFailedFor" : "pullWaitingFor", { name });
-  if (pull.result?.key === "pullFailed" || pull.result?.mailboxId) return t("pullFailed");
-  if (pull.result?.key === "pullPaused") return t("pullPaused");
-  if (pull.result?.key === "pullPending") return t("pullPending");
-  if (canConfirm && pull.result?.key === "pullCurrent") return t("pullCurrent");
-  return undefined;
-}
-
 interface SyncDetailsProps {
   pull: PullBinding;
   active: ActivityRow[];
@@ -213,6 +203,12 @@ function SyncDetails({
   close,
 }: SyncDetailsProps) {
   const uid = useId();
+  const shelter = useRef<HTMLDivElement>(null);
+  // A check can take the warning or its button away; the keyboard then lands on the dialog.
+  const keep = useReplacementFocus(
+    shelter,
+    (host) => host.closest<HTMLElement>('[role="dialog"]') ?? undefined,
+  );
   const t = useText("sync");
   const { mailboxes } = useMailState();
   const format = useCountFormat();
@@ -221,7 +217,7 @@ function SyncDetails({
       ? t("loadedOf", { count: format(count), total: format(total) })
       : t("loadedSoFar", { count: format(count) });
   return (
-    <div className="sync-details">
+    <div className="sync-details" ref={shelter} onFocus={keep.onFocus} onBlur={keep.onBlur}>
       {notice ? (
         <strong className="sync-issue">{t(notice)}</strong>
       ) : feedback ? (

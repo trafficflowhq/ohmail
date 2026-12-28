@@ -98,11 +98,12 @@ export function noticeWordingOf(say: NoticeSay): NoticeWording {
           : { title: say("revokedTitle"), body: say("revokedBody", { device }) };
       }
       case "cal_alert": {
-        // A tab that woke late says the time still left, not the lead it promised; past the start it names the start.
+        // The difference is signed and compared before rounding: a fraction past the start would
+        // round to zero, and zero minutes must not read as "starts now".
         if (!facts.allDay && facts.startMs !== undefined) {
-          const remaining = Math.ceil((facts.startMs - Date.now()) / 60_000);
-          if (remaining >= 0) return { title: "", body: leadOf(say, Math.min(facts.leadMin, remaining)) };
-          return { title: "", body: whenOf(say, facts.at, false) };
+          const deltaMs = facts.startMs - Date.now();
+          if (deltaMs < 0) return { title: "", body: whenOf(say, facts.at, false) };
+          return { title: "", body: leadOf(say, Math.min(facts.leadMin, Math.ceil(deltaMs / 60_000))) };
         }
         // A whole-day alert names the reader's own day, not the lead: a dated start is its date.
         if (facts.allDay) {
