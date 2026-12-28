@@ -14,6 +14,24 @@ export function documentHidden(): boolean {
 }
 
 /**
+ * Refresh when the person looks again: a window focus or a visibilitychange only counts while the
+ * page is not hidden. A sleeping tab whose network changed while hidden gets its reading only from
+ * the real online/offline events; the dispose takes the listeners off again.
+ */
+export function watchVisibleReturn(refresh: () => void): () => void {
+  if (typeof globalThis.addEventListener !== "function") return () => {};
+  const shown = () => {
+    if (!documentHidden()) refresh();
+  };
+  globalThis.addEventListener("focus", shown);
+  globalThis.addEventListener("visibilitychange", shown);
+  return () => {
+    globalThis.removeEventListener("focus", shown);
+    globalThis.removeEventListener("visibilitychange", shown);
+  };
+}
+
+/**
  * Is the person looking at THIS window? A window behind another one is still "visible"; only the one in front has the
  * focus. For what is said once and then counts as seen.
  */

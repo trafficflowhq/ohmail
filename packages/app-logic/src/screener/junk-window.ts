@@ -42,6 +42,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStableCallback } from "../press/stable-callback.js";
 import { UNDO_MS } from "../press/undo-window.js";
+import { spamTextMatches } from "../press/quarantine-shelf.js";
 import { FOLDER_OF_VIEW, createSessionBodyDoor, type EntityReader, type SessionBodyHeld } from "@ohmail/client-engine";
 import type { ToastFn } from "../press/report.js";
 import type { Translator } from "../text/translator.js";
@@ -230,11 +231,7 @@ export interface JunkHeldControl { ids: ReadonlySet<string>; truncated: boolean 
 /** Case-folded substring over subject, sender name and address — the local filter's whole rule. */
 export function junkRowMatches(item: JunkItemWire, query: string): boolean {
   // One spelling on both sides: a name can come with its umlaut as two characters.
-  const q = query.trim().toLowerCase().normalize("NFC");
-  if (q.length === 0) return true;
-  return item.subject.toLowerCase().normalize("NFC").includes(q)
-    || item.from.address.toLowerCase().normalize("NFC").includes(q)
-    || (item.from.name?.toLowerCase().normalize("NFC").includes(q) ?? false);
+  return spamTextMatches(item.from, [item], query);
 }
 
 /**

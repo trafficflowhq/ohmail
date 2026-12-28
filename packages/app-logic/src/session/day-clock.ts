@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { dayValueIn, firstDayAtIn } from "../reader/resurface-times.js";
-import { documentHidden } from "./document-hidden.js";
+import { watchVisibleReturn } from "./document-hidden.js";
 
 /**
  * THE DAY A HOST SAYS IT IS, where it says one: the demo's frozen day (its invented letters are dated around it). Null on
@@ -28,16 +28,11 @@ export function watchClockRestore(refresh: () => void): () => void {
   const wake = (event: Event) => {
     if ((event as PageTransitionEvent).persisted === true) refresh();
   };
-  const shown = () => {
-    if (!documentHidden()) refresh();
-  };
   globalThis.addEventListener("pageshow", wake);
-  globalThis.addEventListener("visibilitychange", shown);
-  globalThis.addEventListener("focus", shown);
+  const dropShown = watchVisibleReturn(refresh);
   return () => {
     globalThis.removeEventListener("pageshow", wake);
-    globalThis.removeEventListener("visibilitychange", shown);
-    globalThis.removeEventListener("focus", shown);
+    dropShown();
   };
 }
 

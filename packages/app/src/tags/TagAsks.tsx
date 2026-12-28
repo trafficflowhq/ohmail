@@ -3,7 +3,7 @@
  * takes off, and that the letters stay where they are, said before it is asked.
  */
 import type { TagEntity as TagDTO } from "@ohmail/wire";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { chordMatches } from "@ohmail/app-logic/keys";
 import type { TagsModel } from "@ohmail/app-logic/tags";
 import { Button, Dialog, Field } from "@ohmail/ui/base";
@@ -26,8 +26,10 @@ export function TagRename({
   const [draft, setDraft] = useState(tag.name);
   const answer = model.judge(tag.id, draft);
   /* The service refuses a name over the ceiling after collapsing spaces; a name over it stays
-     unsavable so the field stays open for correction. */
-  const savable = answer.kind === "save" && answer.name.length <= 40 ? answer.name : null;
+     unsavable so the field stays open for correction, and the reason is said beside the field. */
+  const tooLong = answer.kind === "save" && answer.name.length > 40;
+  const hintId = useId();
+  const savable = answer.kind === "save" && !tooLong ? answer.name : null;
   const save = () => {
     if (savable === null) return;
     model.rename(tag.id, savable);
@@ -58,7 +60,11 @@ export function TagRename({
         onChange={setDraft}
         onEnter={save}
         refusal={answer.kind === "taken" ? t("rename.taken", { name: answer.name }) : undefined}
+        aria-describedby={tooLong ? hintId : undefined}
       />
+      <span id={hintId} className="oh-vh" role="status">
+        {tooLong ? t("rename.tooLong") : ""}
+      </span>
       <Button kind="ink" disabled={savable === null} onPress={save}>
         {t("rename.save")}
       </Button>

@@ -1,5 +1,5 @@
 /** The provider-specific rule shapes allowed on a stored, reviewed series. */
-import { dayNumber, daysInMonth, MS_PER_DAY, wallIn, wallInstants } from "../time/arith.js";
+import { dayNumber, daysInMonth, MS_PER_DAY, resolveWall, wallIn } from "../time/arith.js";
 import type { EventTime, PlainDate, Wall, ZoneSource } from "../time/types.js";
 import type { RRule } from "./rrule.js";
 import { draftRepeatShape } from "./repeat-shapes.js";
@@ -168,11 +168,10 @@ function lastDate(until: NonNullable<RRule["until"]>, start: EventTime, zones: Z
   if (end === null || time === null) return null;
   const second = (w: Wall): number => (w.hour * 60 + w.minute) * 60 + w.second;
   if (until.kind === "instant" && start.kind === "zoned") {
-    // The cutoff's own clock reading may sit in the repeated hour, after a reading the series' clock
-    // already had that day; the day stays when the first reading of that clock falls before UNTIL.
+    // The same skipped and repeated hour rule as expansion reads the cutoff day on the series' clock.
     const candidate = { ...time, year: end.year, month: end.month, day: end.day };
-    const [first] = wallInstants(candidate, start.tzid, zones);
-    if (first !== undefined) return first > until.epochMs ? priorDate(end) : dateName(end);
+    const at = resolveWall(candidate, start.tzid, zones);
+    if (at !== null) return at > until.epochMs ? priorDate(end) : dateName(end);
   }
   return second(end) < second(time) ? priorDate(end) : dateName(end);
 }

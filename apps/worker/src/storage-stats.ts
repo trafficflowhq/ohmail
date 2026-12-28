@@ -258,8 +258,9 @@ async function advance(
           || (c.holdsText && !sameInstant(c.huskedAt, scan.marks.huskedAt))) scan.changed.add(c.mailboxId);
       }
     };
+    const stillChecking = (): boolean => round.checks.some((c) => !scan.changed.has(c.mailboxId));
     changedNow(scan.marks.pruned);
-    while (scan.lo < scan.marks.nextSeq && round.checks.some((c) => !scan.changed.has(c.mailboxId))) {
+    while (scan.lo < scan.marks.nextSeq && stillChecking()) {
       const hi = scan.lo + BigInt(STORAGE_STATS_CHANGES_PAGE) < scan.marks.nextSeq ? scan.lo + BigInt(STORAGE_STATS_CHANGES_PAGE) : scan.marks.nextSeq;
       const named = await changedIn(db, accountId, scan.lo, hi, timeoutMs);
       for (const c of round.checks) if ((named.get(c.mailboxId) ?? -1n) > c.throughSeq) scan.changed.add(c.mailboxId);
@@ -268,7 +269,8 @@ async function advance(
     }
     // Rows the retention pass deleted while the window was read raised the floor first. Only the floor
     // moved is asked again; the trim stamp it carries is unchanged, so the storage stamp is not read twice.
-    changedNow(BigInt((await syncStateOf(db, accountId))?.pruned ?? 0));
+    // Only a check that may still need a confirmation reads it: a changed check walks anyway.
+    if (stillChecking()) changedNow(BigInt((await syncStateOf(db, accountId))?.pruned ?? 0));
     // The walk reads its own folder counts; when every check changed, no confirmation needs a count.
     const unchanged = round.checks.filter((x) => !scan.changed.has(x.mailboxId));
     if (unchanged.length > 0) {

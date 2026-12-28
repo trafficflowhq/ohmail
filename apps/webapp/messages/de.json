@@ -6899,7 +6899,8 @@
       "field": "Name",
       "save": "Speichern",
       "cancel": "Abbrechen",
-      "taken": "Du hast schon einen Tag namens {name}."
+      "taken": "Du hast schon einen Tag namens {name}.",
+      "tooLong": "Verwende höchstens 40 Zeichen."
     },
     "delete": {
       "title": "{name} löschen.",
