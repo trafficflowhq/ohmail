@@ -153,7 +153,12 @@ export function foundOf(input: FoundInput): FoundRow[] {
     });
   }
   return rows
-    .sort((a, b) => (a.row.day === b.row.day ? a.at - b.at : a.row.day < b.row.day ? -1 : 1))
+    .sort((a, b) => {
+      // Same day, same stamp: the id decides, so the order never depends on the input order.
+      if (a.row.day !== b.row.day) return a.row.day < b.row.day ? -1 : 1;
+      if (a.at !== b.at) return a.at - b.at;
+      return a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0;
+    })
     .map((r) => r.row);
 }
 

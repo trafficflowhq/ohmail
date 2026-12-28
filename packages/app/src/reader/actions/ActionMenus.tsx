@@ -353,7 +353,7 @@ function BehindMore({
         icon={verb.icon}
         keyHint={verb.keyHint ?? (verb.id === "tag" ? "t" : verb.id === "move" ? "m" : undefined)}
         shortcut={verb.shortcut ?? (verb.id === "tag" ? "t" : verb.id === "move" ? "m" : undefined)}
-        opens={picker ? "menu" : undefined}
+        opens={verb.dialog ? "dialog" : (verb.opens ?? (picker ? "menu" : undefined))}
         label={verb.name}
         disabled={verb.disabled}
         description={verb.disabledHint}

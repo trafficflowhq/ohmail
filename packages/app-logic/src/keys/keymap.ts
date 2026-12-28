@@ -15,6 +15,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -742,20 +743,31 @@ export function useWritingSurface(): void {
 }
 
 /**
+ * The value as of the last COMMIT, not the last render: a render that suspended never publishes,
+ * and a keypress must reach what is on screen, not the arrays a suspended attempt carried.
+ */
+function useCommittedRef<T>(value: T) {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
+/**
  * OFFER TO PLACE THE CURSOR for as long as the caller is mounted — the shell's half of
  * {@link DisabledReason}. See {@link Registry.claimCursorPlacer} for the precedence rule.
  *
- * `place` is read through a ref, never closed over, so the dispatcher calls the closure the
- * CURRENT render published rather than the one that was live when the effect ran. That is the
- * same defect `Registry.press` exists to avoid, and it bites harder here: the placer's whole job
- * is to read the list and the cursor as they are at the keypress, and a stale one would place a
- * cursor from a list the user has since left.
+ * `place` is read through the committed ref of {@link useCommittedRef}, never closed over, so the
+ * dispatcher calls the closure of the newest commit rather than one from a render that suspended.
  */
 export function useCursorPlacer(place: CursorPlacer, scope: PlacerScope = "global"): void {
   const { claimCursorPlacer } = useStore();
-  const latest = useRef(place);
-  latest.current = place;
-  useEffect(() => claimCursorPlacer((label) => latest.current(label), scope), [claimCursorPlacer, scope]);
+  const latest = useCommittedRef(place);
+  useEffect(
+    () => claimCursorPlacer((label) => latest.current(label), scope),
+    [claimCursorPlacer, latest, scope],
+  );
 }
 
 /**
@@ -768,8 +780,7 @@ export function useCursorPlacer(place: CursorPlacer, scope: PlacerScope = "globa
  */
 export function useKeyBindings(bindings: KeyBinding[], scope: BindingScope = "view"): void {
   const { register } = useStore();
-  const latest = useRef(bindings);
-  latest.current = bindings;
+  const latest = useCommittedRef(bindings);
   /* `JSON.stringify` rather than a separator character, and that is not a style choice.
      Concatenating these fields with nothing between them makes chord "ab" + group "c"
      indistinguishable from chord "a" + group "bc", so two different binding sets produce one
@@ -795,7 +806,7 @@ export function useKeyBindings(bindings: KeyBinding[], scope: BindingScope = "vi
     ]),
   );
 
-  useEffect(() => register({ scope, get: () => latest.current }), [register, scope, shape]);
+  useEffect(() => register({ scope, get: () => latest.current }), [register, scope, shape, latest]);
 }
 
 /**
@@ -818,8 +829,7 @@ export function useOptionalKeyBindings(
   watch?: (onChange: () => void) => () => void,
 ): void {
   const ctx = useContext(KeymapContext);
-  const latest = useRef(bindings);
-  latest.current = bindings;
+  const latest = useCommittedRef(bindings);
   const now = typeof bindings === "function" ? bindings() : bindings;
   // The same JSON shape key as `useKeyBindings`, `disabledReason` included, for the same
   // collision argument and the same staleness one.
@@ -849,7 +859,7 @@ export function useOptionalKeyBindings(
       unwatch?.();
       off();
     };
-  }, [register, reshaped, scope, shape, watch]);
+  }, [register, reshaped, scope, shape, watch, latest]);
 }
 
 /**

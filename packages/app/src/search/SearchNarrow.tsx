@@ -21,6 +21,7 @@ import {
   dateWindowOf,
   type DateWindow,
 } from "@ohmail/app-logic/search/dates";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Button, Field, Menu, MenuItem, MenuNote, MenuRule, Seg, useSaidOnArrival } from "@ohmail/ui/base";
 import { DayField } from "../calendar/DayField.js";
 import { useFrame } from "../frame/commands.js";
@@ -190,9 +191,13 @@ function PeopleMenu({
     [open, query, rows, people],
   );
   const address = query.trim().toLowerCase();
-  const exact = ADDRESS_QUERY.test(address)
-    ? (listed.find((p) => p.address === address) ?? { name: "", address })
-    : null;
+  const full = ADDRESS_QUERY.test(address);
+  // One listed match for a full address: the stored one, by raw address or by its readable spelling.
+  const match = full
+    ? (listed.find((p) => p.address === address) ??
+      listed.find((p) => displayAddress(p.address).toLowerCase() === address))
+    : undefined;
+  const exact = full ? (match ?? { name: "", address }) : null;
   const empty = !listed.length && !exact;
   const held = useSaidOnArrival(open && empty);
   const close = () => {
@@ -245,7 +250,7 @@ function PeopleMenu({
           label={word}
           populated={!empty}
         >
-          {exact && !listed.some((p) => p.address === address) ? (
+          {exact && !match ? (
             <MenuItem stacked onPress={(event) => choose(exact, event.detail === 0)}>
               {address}
             </MenuItem>

@@ -150,7 +150,10 @@ export function parseComponents(text: string, limits: Limits): ParsedComponents 
     }
     const top = stack[stack.length - 1];
     if (keyword === "END") {
-      if (top === undefined || !sameName(top.name, parsed!.value.trim())) return { ok: false, reason: "unbalanced" };
+      const closing = parsed!.value.trim();
+      // A stray NUL right after the calendar's end still closes it, and only there: when the calendar is the only open component and nothing follows the NUL on the line.
+      const nulClosed = stack.length === 1 && top !== undefined && sameName(top.name, "VCALENDAR") && sameName(parsed!.value.trimStart(), "VCALENDAR\u0000");
+      if (top === undefined || (!sameName(top.name, closing) && !nulClosed)) return { ok: false, reason: "unbalanced" };
       stack.pop();
       const parent = stack[stack.length - 1];
       if (parent === undefined) done.push(top);

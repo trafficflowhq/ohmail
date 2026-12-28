@@ -5,6 +5,7 @@ import { useText } from "../../text/index.js";
 import { FORWARD_KEY, REPLY_KEY, type PanelMenu } from "../keys.js";
 import { type Verbs } from "./use-verbs.js";
 import { withAction } from "./action-verbs.js";
+import { doneHint } from "./done-hint.js";
 
 /** The room the panel stands in: the upright foldable and the phone keep some verbs behind More. */
 export type PanelRoom = "desktop" | "fold" | "foldl" | "phone";
@@ -178,7 +179,7 @@ function basePanelVerbs(
             icon: "check" as const,
             kind: "ink" as const,
             rank: 0,
-            keyHint: "⇧I",
+            ...doneHint(hints.actionDone),
             onPress: () => act("resurface_done"),
           },
         ]

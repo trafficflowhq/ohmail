@@ -23,8 +23,10 @@ function focusMenuRow(box: HTMLElement, row: HTMLElement | undefined): void {
   revealMenuRow(box.querySelector<HTMLElement>(".oh-menu-scroll") ?? box, row);
 }
 
-function moveMenuFocus(box: HTMLElement, key: string): void {
+function moveMenuFocus(box: HTMLElement, key: string): boolean {
   const items = menuItems(box).filter(visible);
+  // Nothing to move to: leave the press to the page, so a card still scrolls.
+  if (items.length === 0) return false;
   const at = items.indexOf(box.ownerDocument.activeElement as HTMLElement);
   const move = key === "ArrowDown" ? 1 : -1;
   // From no focused row (say, the filter field) up means the last choice, like End.
@@ -35,6 +37,7 @@ function moveMenuFocus(box: HTMLElement, key: string): void {
         ? items.length - 1
         : (at + move + items.length) % items.length;
   focusMenuRow(box, items[to]);
+  return true;
 }
 
 export function repairMenuFocus(box: HTMLElement, held: HTMLElement, onClose: () => void): void {
@@ -57,15 +60,21 @@ function claimKey(e: KeyboardEvent<HTMLDivElement>): void {
   e.nativeEvent.stopImmediatePropagation();
 }
 
-// A link menu item (the join row of a meeting menu) has no button activation:
-// plain Space must click it once instead of scrolling the page.
-function activateLinkItem(e: KeyboardEvent<HTMLDivElement>, menu: HTMLElement, dialog: boolean): boolean {
-  if (e.key !== " " || e.defaultPrevented || dialog || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
-    return false;
+// Enter and Space on a row of this menu (a button or the join anchor of a meeting menu):
+// a held Enter must not activate the row again, and Space clicks a link once.
+function activateMenuItem(e: KeyboardEvent<HTMLDivElement>, menu: HTMLElement, dialog: boolean): boolean {
+  if (e.key !== "Enter" && e.key !== " ") return false;
+  if (e.defaultPrevented || dialog || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
   const target = e.target;
-  if (!(target instanceof HTMLAnchorElement)) return false;
-  if (target.getAttribute("role") !== "menuitem" || !target.hasAttribute("href")) return false;
-  if (!menu.contains(target)) return false;
+  if (!(target instanceof HTMLElement) || !menu.contains(target) || !target.matches(ITEM)) return false;
+  const isButton = target instanceof HTMLButtonElement;
+  const isLink = target instanceof HTMLAnchorElement && target.hasAttribute("href");
+  if (!isButton && !isLink) return false;
+  if (e.key === "Enter" && e.repeat) {
+    claimKey(e);
+    return true;
+  }
+  if (e.key === "Enter" || isButton) return false;
   const first = consumeFirstPress(e);
   e.stopPropagation();
   e.nativeEvent.stopImmediatePropagation();
@@ -88,7 +97,7 @@ export function menuKeys(
   }
   if (dialog || onKey) e.stopPropagation();
   if (onKey?.(e)) return;
-  if (activateLinkItem(e, el, dialog)) return;
+  if (activateMenuItem(e, el, dialog)) return;
   if (
     toolbarMenu &&
     /^[a-z]$/i.test(e.key) &&
@@ -131,8 +140,7 @@ export function menuKeys(
       if (!dialog && !onKey) e.stopPropagation();
       return;
     }
-    moveMenuFocus(el, e.key);
-    claimKey(e);
+    if (moveMenuFocus(el, e.key) || !dialog) claimKey(e);
   } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
     // Keep typing local without blocking the default action of an input inside the menu.
     e.stopPropagation();
