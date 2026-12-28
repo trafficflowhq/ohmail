@@ -89,7 +89,7 @@ async function swipe(p: Page, distance = 210) {
   await rows(p).first().evaluate((row,dx)=>{
     const rect = row.getBoundingClientRect();
     for(const [type,offset] of [["pointerdown",0],["pointermove",30],["pointermove",dx],["pointerup",dx]] as const){
-      row.dispatchEvent(new PointerEvent(type,{pointerType:"touch",pointerId:2,bubbles:true,clientX:rect.left+45+offset,clientY:rect.top+30}));
+      row.dispatchEvent(new PointerEvent(type,{pointerType:"touch",isPrimary:true,pointerId:2,bubbles:true,clientX:rect.left+45+offset,clientY:rect.top+30}));
     }
   },distance);
   return slot(p).locator(".oh-row-tray-button");

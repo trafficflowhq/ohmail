@@ -15,11 +15,16 @@ const HEADS = [
   "#/first-run", "#/first-run/again", "#/first-run/add", "#/first-run/x", "#/nowhere", "ohbox", "#ohbox",
 ];
 const TAILS = ["", "/m/a1", "/m/", "?mailbox=mb-1", "?mailbox=%20", "/m/a1?mailbox=mb-1", "?x=1"];
-const CORPUS = HEADS.flatMap((head) => TAILS.map((tail) => head + tail));
+/** The Tags overview is the frame's own address; the old shell had none (`packages/app/test/frame/route.test.ts`). */
+const OVERVIEW = /^#\/tag\/(?:\?|$)/;
+const CORPUS = HEADS.flatMap((head) => TAILS.map((tail) => head + tail)).filter((fragment) => !OVERVIEW.test(fragment));
 const DRAFT_LINKS = new Map([
   ["#/drafts/m/a1", "a1"],
   ["#/drafts/m/a1?mailbox=mb-1", "a1"],
 ]);
+
+/** A copied link may end in one slash: the frame reads the address without it, the old shell kept it in the name. */
+const asRead = (fragment: string): string => fragment.replace(/\/(?=\?|$)/, "");
 
 /** The old route's fields, written in the frame's words. */
 function said(old: OldRoute) {
@@ -42,7 +47,7 @@ describe("the frame's route and the old shell's agree", () => {
   it("on the place, its word, the open letter and the first run, for every fragment of the corpus", () => {
     for (const fragment of CORPUS) {
       const route = routeOf(fragment);
-      const expected = said(parseHash(fragment));
+      const expected = said(parseHash(asRead(fragment)));
       const draft = DRAFT_LINKS.get(fragment);
       if (draft !== undefined) expected.open = draft;
       expect({ place: route.place, sub: route.sub, open: route.open, firstRun: route.stage?.id === "firstRun" }, fragment)
@@ -53,7 +58,7 @@ describe("the frame's route and the old shell's agree", () => {
   it("on the address each writes back", () => {
     for (const fragment of CORPUS) {
       const draft = DRAFT_LINKS.get(fragment);
-      const expected = draft === undefined ? canonicalHash(parseHash(fragment)) : `#/drafts/m/${draft}`;
+      const expected = draft === undefined ? canonicalHash(parseHash(asRead(fragment))) : `#/drafts/m/${draft}`;
       expect(fragmentOf(routeOf(fragment)), fragment).toBe(expected);
     }
   });
