@@ -47,6 +47,12 @@ const tabKeys: NonNullable<ComponentProps<typeof Menu>["onKey"]> = (event) => {
   return true;
 };
 
+/* A dated choice with an unread time books nothing: the menu stays, and focus comes back to the time for the fix. */
+const refuseDated = (hour: Hour) => {
+  hour.leave();
+  hour.inputRef?.current?.focus();
+};
+
 interface ResurfaceMenuProps {
   phone: boolean;
   open: boolean;
@@ -123,7 +129,7 @@ export function ResurfaceMenu({
    */
   const dated = (shown: ResurfaceHorizon) => {
     if (hour.clock === null) {
-      hour.leave();
+      refuseDated(hour);
       return;
     }
     if (Date.parse(shown.iso) <= Date.now()) {

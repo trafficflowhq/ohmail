@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { Blank, Button, Sentence } from "@ohmail/ui/base";
 import { SettingActs, SettingNote } from "@ohmail/ui/mail";
 import { isProtonAddress } from "@ohmail/app-logic/mailboxes/connect/providers";
+import { plainSeparators } from "@ohmail/app-logic/session/call-link";
 import type { Drawn } from "./drawn.js";
 import type { ConnectFormProps } from "./contract.js";
 import { DeviceSignIn } from "./DeviceSignIn.js";
@@ -24,8 +25,10 @@ export function ProviderChoice({
   const [bridge, setBridge] = useState(false);
   const standalone = ask.purpose.kind === "standalone";
   const picker = text("providerPicker");
-  const query = typed.trim().toLowerCase();
-  const address = query.includes("@");
+  const raw = typed.trim().toLowerCase();
+  const address = raw.includes("@");
+  // A name pasted from a page carries nonbreaking spaces and hyphens; the tiles answer to plain ones.
+  const query = address ? raw : plainSeparators(raw);
   const matching = address
     ? form.preset
     : form.presets.find((preset) => matchesProvider(preset, query, picker));

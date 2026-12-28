@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Button, EndDot } from "../../base/index.js";
 import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import "./text-not-kept.css";
@@ -101,6 +102,7 @@ function KeptNotice({
   fine,
 }: Extract<TextNotKeptProps, { kind: "kept" }>) {
   const held = useSaidOnArrival(true) ? true : undefined;
+  const fineId = useId();
   const notice = (
     /* While a refusal stands the alert says it; a second announcement from this status would replay it. */
     <div
@@ -121,7 +123,14 @@ function KeptNotice({
       {act || more ? (
         <div className="oh-notkept-acts">
           {act ? (
-            <Button kind="two" size="s" busy={act.busy} onPress={act.onPress} ref={keepTheKeys}>
+            <Button
+              kind="two"
+              size="s"
+              busy={act.busy}
+              onPress={act.onPress}
+              ref={keepTheKeys}
+              describedBy={fine && !act.busy ? fineId : undefined}
+            >
               {act.label}
             </Button>
           ) : null}
@@ -133,7 +142,7 @@ function KeptNotice({
         </div>
       ) : null}
       {fine ? (
-        <p className="oh-text oh-notkept-fine" aria-hidden={held}>
+        <p id={fineId} className="oh-text oh-notkept-fine" aria-hidden={held}>
           {fine}
         </p>
       ) : null}
