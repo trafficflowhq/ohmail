@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "./change-log.js";
 import { assertThreadStructure, threadAccount } from "./thread-merge.js";
 import { dialect, pgOnly } from "./dialect/index.js";
-import { accountPass, readPassProgress, writePassProgress } from "./pass-progress.js";
+import { accountPass, type PassMarks, readPassProgress, writePassProgress } from "./pass-progress.js";
 import {
   mailboxes,
   messageBodies,
@@ -37,6 +37,60 @@ export const box = (accountId: string) =>
 
 const pass = (accountId: string) => accountPass("thread_citations", accountId);
 const decode = (cursor: string | null): Cursor => (cursor ? JSON.parse(cursor) : {});
+
+const uuid = (id: string) => typeof id === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id);
+
+// Accept the walk's stored text. Only the database compares the fractional seconds.
+function knownStamp(date: string, pg: boolean) {
+  if (typeof date !== "string") return false;
+  if (!pg) return /^-?\d+$/.test(date) && Number.isSafeInteger(Number(date));
+  const stamp = /^[1-9]\d{3}-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?[+-](?:0\d|1[0-5])(?::[0-5]\d)?$/;
+  const day = date.slice(0, 10);
+  return stamp.test(date) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day);
+}
+
+// Filter the fixed recent window only when the cursor proves which letters were indexed.
+export function citationSampleFilter(tx: Tx, { cursor, startedAt }: PassMarks) {
+  if (!cursor || !startedAt) return sql``;
+  let state: Cursor;
+  try {
+    state = decode(cursor);
+  } catch {
+    return sql``;
+  }
+  if (
+    !state?.after || state.skipped ||
+    Object.keys(state).some(k => !["after", "pending", "scanned", "failures", "retry"].includes(k)) ||
+    Object.keys(state.after).length !== 2 || !uuid(state.after.id) ||
+    (state.scanned !== undefined && typeof state.scanned !== "boolean") ||
+    (state.failures !== undefined && !Number.isSafeInteger(state.failures)) ||
+    (state.retry !== undefined && !Number.isSafeInteger(state.retry))
+  ) return sql``;
+
+  const pending: string[] = [];
+  if (state.pending !== undefined && !Array.isArray(state.pending)) return sql``;
+  for (const item of state.pending ?? []) {
+    if (!item || !uuid(item.id) || Object.keys(item).length !== 2) return sql``;
+    if ("offset" in item && Number.isSafeInteger(item.offset) && item.offset >= 0) pending.push(item.id);
+    else if (!("child" in item) || (item.child !== "" && !uuid(item.child))) return sql``;
+  }
+
+  const d = dialect(tx);
+  const pg = d.name === "pg";
+  const { date, id } = state.after;
+  let behind = sql`recent.date is null and recent.id < ${id}`;
+  if (date !== null) {
+    if (!knownStamp(date, pg)) return sql``;
+    const stamp = pg ? pgOnly(sql`${date}::timestamptz`) : sql`${Number(date)}`;
+    behind = sql`recent.date is null or (recent.date, recent.id) < (${stamp}, ${id})`;
+  }
+  // A tombstone undone since the walk began may have been invisible at its seek.
+  // Older writers can also insert or restore without maintaining the index. Their stamp is taken before
+  // they commit, perhaps by another clock, so the hour before the walk began counts as well.
+  const since = d.ts(new Date(startedAt.getTime() - 60 * 60_000));
+  return sql`and (${behind} or recent.created_at >= ${since} or recent.updated_at >= ${since}
+    ${pending.length ? sql`or ${inArray(sql`recent.id`, pending)}` : sql``})`;
+}
 
 export async function queueCitations(tx: Tx, accountId: string, pending: Pending[]) {
   if (!pending.length) return;
