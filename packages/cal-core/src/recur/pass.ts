@@ -84,9 +84,10 @@ function place(pass: Pass, t: EventTime): { ms: number; exact: boolean } {
   return exact === null ? { ms: clockSeconds(t) * MS_PER_SECOND, exact: false } : { ms: exact, exact: true };
 }
 
-/** The occurrence into `found` when it touches the window, or is the one asked for. */
-function keep(pass: Pass, occurrence: Occurrence): void {
-  const [from, to] = [place(pass, occurrence.start), place(pass, occurrence.end)];
+/** The occurrence into `found` when it touches the window, or is the one asked for.
+ * `from` is a placement of its start already made, when the caller holds one. */
+function keep(pass: Pass, occurrence: Occurrence, from = place(pass, occurrence.start)): void {
+  const to = place(pass, occurrence.end);
   if (pass.only === null) {
     const early = from.exact ? 0 : UNKNOWN_ZONE_BEHIND_MS;
     const late = to.exact ? 0 : UNKNOWN_ZONE_AHEAD_MS;
@@ -195,7 +196,9 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
     if (seen.has(id)) return;
     seen.add(id);
     if ((pass.only !== null && id !== pass.only) || excluded.has(id) || gone.has(id) || series.overrides.has(id)) return;
-    const range = rangeAt(ranges, place(pass, start).ms);
+    // The key of a resolved moment already holds that moment: reuse it rather than ask the zone again.
+    const origin = key.kind === "instant" ? { ms: key.epochMs, exact: true } : place(pass, start);
+    const range = rangeAt(ranges, origin.ms);
     if (range !== undefined) {
       if (range.cancelled) return;
       const at = shifted(start, range.shiftSeconds);
@@ -203,7 +206,11 @@ function fromMaster(pass: Pass, master: CalEvent, first: EventTime, gone: Readon
       return;
     }
     const end = own === null ? ownEnd(start) : (own.end ?? (own.duration === null ? ownEnd(start) : endOf(start, { kind: "nominal", duration: own.duration }, null, zones)));
-    keep(pass, { uid: series.uid, key, start, end, source: repeats ? "rule" : "single", event: master });
+    keep(
+      pass,
+      { uid: series.uid, key, start, end, source: repeats ? "rule" : "single", event: master },
+      origin,
+    );
   };
 
   // An added date with its own length keeps it even on a day the rule also names, so periods go first and claim their key.

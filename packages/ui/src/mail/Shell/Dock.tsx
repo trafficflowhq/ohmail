@@ -166,6 +166,9 @@ function useDockFit({
   return { rail, strip, moreButton, foldedCurrent, keptPlace };
 }
 
+/** The current place's button, drawn and pressable. */
+const CURRENT_PLACE = 'button[data-place][aria-current="page"]:not([hidden]):not(:disabled)';
+
 /** Keeps the keyboard on its place when the entry mounts again, as it does when the count changes source. */
 function useKeptPlace(
   strip: RefObject<HTMLDivElement | null>,
@@ -178,7 +181,10 @@ function useKeptPlace(
     const found = [...host.querySelectorAll<HTMLButtonElement>("[data-place]")].find(
       (el) => el.dataset.place === id,
     );
-    if (!found || found.disabled) return undefined;
+    if (found === undefined)
+      /* The kept place left the dock: the standing current place takes the keyboard. */
+      return host.querySelector<HTMLButtonElement>(CURRENT_PLACE) ?? undefined;
+    if (found.disabled) return undefined;
     return found.hidden ? (moreButton.current ?? undefined) : found;
   });
   return {

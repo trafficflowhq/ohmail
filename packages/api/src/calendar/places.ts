@@ -344,7 +344,7 @@ export function makePlaceSuggester(cfg: PlaceSuggesterConfig, deps: PlaceSuggest
         if (res.status === 200 || res.status === 400 || res.status === 503) {
           const read = whileAsked(jsonOf(res.stream, res.headers["content-length"]), ac.signal);
           body = await read.catch((error: unknown) => {
-            if (res.status === 200 || ac.signal.aborted) throw error;
+            if (res.status === 200 || left?.aborted) throw error;
             return undefined;
           });
         } else {

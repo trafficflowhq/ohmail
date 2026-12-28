@@ -133,10 +133,10 @@ function metaCharset(bytes: Buffer): string | undefined {
       );
       return inContent === null ? undefined : (inContent[1] ?? inContent[2] ?? inContent[3]);
     }
-    // Only non-declaring metadata steps past: a name without an equiv, or a compatibility tag with content.
-    const named = said.get("name")?.trim();
+    // Only non-declaring metadata steps past: a name or property without an equiv, or a compatibility tag with content.
+    const named = [said.get("name"), said.get("property")].some((value) => Boolean(value?.trim()));
     const steps =
-      (named !== undefined && named !== "" && equiv === undefined) ||
+      (named && equiv === undefined) ||
       (equiv === "x-ua-compatible" && (said.get("content")?.trim() ?? "") !== "");
     if (!steps) return undefined;
     const next = tagEnd(head, from, true);

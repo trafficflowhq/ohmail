@@ -51,8 +51,10 @@ function retryClock(v: string, aliases = false): Date | null {
   if (v.length > MAX_READ) return null;
   const s = uncomment(v);
   if (s === null) return null;
+  // In the aliases pass a leading dotted day ("7. Dez. 2026") loses its dot after the day; the month period stays for FORM.
+  const base = aliases ? s.trim().replace(/^(?:([a-z]+)\.?,?\s+)?(\d{1,2})\.(?=\s+[a-zä]{3,9}\.?\s)/i, "$1 $2") : s;
   const m = FORM.exec(
-    s
+    base
       .replace(/\s+/g, " ")
       .trim()
       .replace(/ *([,:]) */g, "$1")

@@ -143,8 +143,11 @@ const STREET = [
 ].join("|");
 /** A street, after a comma or on the line before, right up to the postcode. */
 const UP_TO_POSTCODE = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}])(?:${STREET})(?:,${ADDRESS_SPACE}?|,?\n)(?:[A-Z]{1,2}-)?$`, "u");
-/** The postcode with its town. What may be a year is no postcode here. */
-const POSTCODE = new RegExp(String.raw`(?<!\d)(?!(?:19|20)\d\d${ADDRESS_SPACE})\d{4,5}${ADDRESS_SPACE}(?=\p{Lu})`, "gu");
+/** The postcode with its town. After a postal country marker the year exclusion steps aside. */
+const POSTCODE = new RegExp(
+  String.raw`(?<!\d)(?:(?<=[A-Z]{1,2}-)|(?!(?:19|20)\d\d${ADDRESS_SPACE}))\d{4,5}${ADDRESS_SPACE}(?=\p{Lu})`,
+  "gu",
+);
 const TOWN = new RegExp(
   String.raw`^(?:(?:St|Sta|Ste|Sto|Skt)\.${ADDRESS_SPACE}|\p{Lu}[\p{L}\p{M}'’]{1,3}${ADDRESS_SPACE})?\p{Lu}${NAME}{1,40}`,
   "u",

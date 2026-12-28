@@ -26,7 +26,14 @@ export interface Placed {
   readonly end: EventTime;
 }
 
-export function boundariesOf({ start, end }: Placed, zone: string, zones: ZoneSource) {
+const isMomentKind = (t: EventTime) => t.kind === "instant" || t.kind === "zoned";
+
+/**
+ * With `pointMinute`, a zero-length point in time is given the whole minute it falls in, so a
+ * moment holds its own minute and no longer; the wall clock alone would misplace it in a repeated
+ * hour. Every other input answers as before.
+ */
+export function boundariesOf({ start, end }: Placed, zone: string, zones: ZoneSource, pointMinute = false) {
   const boundary = (time: EventTime) => {
     const zoned =
       time.kind === "date"
@@ -38,6 +45,10 @@ export function boundariesOf({ start, end }: Placed, zone: string, zones: ZoneSo
   };
   const first = boundary(start);
   const last = boundary(end);
+  if (pointMinute && isMomentKind(start) && isMomentKind(end) && first !== null && first === last) {
+    const minute = Math.floor(first / 60_000) * 60_000;
+    return { first: minute, last: minute + 60_000 };
+  }
   return first === null || last === null || first >= last ? null : { first, last };
 }
 

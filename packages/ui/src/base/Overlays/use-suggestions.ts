@@ -36,18 +36,25 @@ export interface SuggestionStore<R extends SuggestionRow = SuggestionRow> {
 export function suggestionStore<R extends SuggestionRow = SuggestionRow>(
   keep: number = KEEP,
 ): SuggestionStore<R> {
-  const kept = new Map<string, { at: number; groups: readonly SuggestionGroup<R>[] }>();
+  // A sleep can jump the wall clock past the window while the monotonic clock barely moved, so both are kept.
+  const now = () => ({ wall: Date.now(), elapsed: performance.now() });
+  const fresh = (was: { wall: number; elapsed: number }, at: { wall: number; elapsed: number }) =>
+    Math.max(at.wall - was.wall, at.elapsed - was.elapsed) <= keep;
+  const kept = new Map<
+    string,
+    { stamp: { wall: number; elapsed: number }; groups: readonly SuggestionGroup<R>[] }
+  >();
   return {
     get(text) {
       const found = kept.get(text);
-      if (found && performance.now() - found.at <= keep) return found.groups;
+      if (found && fresh(found.stamp, now())) return found.groups;
       kept.delete(text);
       return undefined;
     },
     set(text, groups) {
-      const now = performance.now();
-      for (const [key, was] of kept) if (now - was.at > keep) kept.delete(key);
-      kept.set(text, { at: now, groups });
+      const stamp = now();
+      for (const [key, was] of kept) if (!fresh(was.stamp, stamp)) kept.delete(key);
+      kept.set(text, { stamp, groups });
     },
   };
 }

@@ -4,11 +4,12 @@ import { externalTargetOf, mailtoTargetOf, proseDestination } from "@ohmail/app-
  * The closing marks at the end of the text before a prose URL, reversed back to the opener order.
  * The marks must follow whitespace, an opening bracket or brace, a quotation mark or an apostrophe
  * (a bracket or quote that may open the prose), so a URL after plain letters keeps its trailing
- * marks. One to three stars or exactly two tildes, optionally with a single backtick on one side
- * only, or a single backtick alone; four stars and double backticks are no paired opener.
+ * marks. One to three stars, one to three underscores or exactly two tildes, optionally with a
+ * single backtick on one side only, or a single backtick alone; four stars or underscores and
+ * double backticks are no paired opener.
  */
 const CLOSING_MARK =
-  /(?:(?:^|[\s\p{Ps}\p{Pi}\p{Pf}\p{Quotation_Mark}])((?:`(?:\*{1,3}|~~))|(?:\*{1,3}|~~)`?|`))$/u;
+  /(?:(?:^|[\s\p{Ps}\p{Pi}\p{Pf}\p{Quotation_Mark}])((?:`(?:\*{1,3}|_{1,3}|~~))|(?:\*{1,3}|_{1,3}|~~)`?|`))$/u;
 
 function closingInlineMark(before: string): string | null {
   const marks = CLOSING_MARK.exec(before)?.[1];
@@ -42,25 +43,34 @@ function proseLabel(part: string, before: string): string {
 export function linkedText(text: string, list = false) {
   const parts = list
     ? text.split(/^([ \t]*(?:https?:\/\/[^\s]+|mailto:[^\s]+))/im)
-    : text.split(/(\b(?:https?:\/\/|mailto:)[^\s<>"]+)/i);
+    : text.split(/(\b(?:(?:_{1,3})?https?:\/\/|mailto:)[^\s<>"]+)/i);
   if (parts.length === 1) return text;
   return parts.map((part, index) => {
     if (index % 2 === 0) return part;
     // A saved URI list may indent its lines; keep the indentation out of the destination.
     const indent = list ? part.slice(0, part.length - part.trimStart().length) : "";
+    // In prose a leading run of underscores opens emphasis; it stays outside the link.
+    const prefix = list ? "" : (/^_{1,3}/u.exec(part)?.[0] ?? "");
+    const rest = part.slice(prefix.length);
     const before = parts[index - 1] ?? "";
-    let label = list ? part.slice(indent.length) : proseDestination(part, before.at(-1));
+    let label = list ? part.slice(indent.length) : proseDestination(rest, before.at(-1));
     // Prose http(s) links may sit inside inline marks, itself inside a quote or bracket.
-    if (!list && /^https?:/i.test(part)) label = proseLabel(part, before);
+    if (!list && /^https?:/i.test(rest)) {
+      const open = before + prefix;
+      label = proseLabel(rest, open);
+      // An opener no marks ever close leaves the part plain.
+      if (prefix !== "" && label.length >= proseDestination(rest, open.at(-1)).length) return part;
+    }
     const href = externalTargetOf(label) ?? mailtoTargetOf(label);
     if (!href) return part;
     return (
       <span key={index}>
         {indent}
+        {prefix}
         <a href={href} target="_blank" rel="noopener noreferrer">
           {label}
         </a>
-        {part.slice(indent.length + label.length)}
+        {part.slice(indent.length + prefix.length + label.length)}
       </span>
     );
   });

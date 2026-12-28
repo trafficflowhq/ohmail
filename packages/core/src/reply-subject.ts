@@ -2,12 +2,14 @@
  * The reply subject — `Re: ` exactly once, in ONE implementation for every surface that composes
  * a reply: the client engine, and the away responder in `packages/services` on hosts that may
  * not import the browser engine. A second copy is how `Re: RE: Re:` ships on the one reply no
- * human reads before it leaves. A LEAF on its own source subpath, dependency-free, imported by
- * two graphs that share nothing else. `forwardSubject` stays in `mutations.ts`: nothing outside
+ * human reads before it leaves. A LEAF on its own source subpath, importing only the local
+ * display-breaks leaf, used by two graphs that share nothing else. `forwardSubject` stays in `mutations.ts`: nothing outside
  * the compose window forwards. The localized PREFIX TABLE lives here for the same reason: the
  * server names threads with it, the client faces its own forwards with it, and a second copy is
  * how "WG:" once survived where "AW:" was stripped.
  */
+
+import { withoutNameBreaks } from "./display-breaks.js";
 
 /**
  * The reply subject for a parent subject — `Re: ` exactly once.
@@ -135,9 +137,10 @@ const FORWARD_TOKENS = new Set([
  * threading, naming or a merge.
  */
 export function opensWithForwardPrefix(subject: string): boolean {
+  // Invisible break characters read as nothing, so they come off before the prefix is read.
   // Fullwidth runs fold to their halfwidth forms so mixed letters, dots, brackets and digits
   // use the same prefix grammar ("ＦＷ［２］：" matches like "FW[2]:").
-  const folded = subject.trim().replace(/[\uFF01-\uFF5E]+/gu, (run) => run.normalize("NFKC"));
+  const folded = withoutNameBreaks(subject).trim().replace(/[\uFF01-\uFF5E]+/gu, (run) => run.normalize("NFKC"));
   const m = folded.match(LEADING_PREFIX_RE);
   return m !== null && FORWARD_TOKENS.has(m[1]!.toLowerCase());
 }

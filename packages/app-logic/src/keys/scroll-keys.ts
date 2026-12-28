@@ -18,9 +18,14 @@ export const SCROLL_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * A vertical wheel with no modifier and uncanceled is a scroll the person's own hand made: a Ctrl wheel is the
- * browser's zoom, a Shift wheel a sideways scroll, and an Alt, Meta, or canceled wheel a gesture another control
- * took, none a reading hand. A plain trackpad diagonal still counts.
+ * An uncanceled wheel with no modifier is the person's own hand: a Ctrl wheel is the browser's zoom, a Shift
+ * wheel a sideways scroll, and an Alt or Meta wheel a gesture another control took.
  */
-export const verticalReadingWheel = (e: WheelEvent): boolean =>
-  !e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.deltaY !== 0;
+export const plainWheel = (e: WheelEvent): boolean =>
+  !e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
+
+/**
+ * A vertical wheel the person's own hand made: a reading scroll, not a zoom chord or another control's gesture.
+ * A plain trackpad diagonal still counts.
+ */
+export const verticalReadingWheel = (e: WheelEvent): boolean => plainWheel(e) && e.deltaY !== 0;

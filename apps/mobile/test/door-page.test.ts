@@ -33,7 +33,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 /** The one file of the engine the door's page holds: the provider table the connect form reads, a leaf. */
 const PROVIDER_LEAF = "packages/client-engine/src/providers.ts";
 /** What the connect form reads to offer a sender's name: rules of words alone, the first importing the other two. */
-const NAME_RULES = ["sender-name", "rule-order", "seed-filters"].map((name) => `packages/core/src/${name}.ts`);
+const NAME_RULES = ["sender-name", "display-breaks", "rule-order", "seed-filters"].map((name) => `packages/core/src/${name}.ts`);
 
 const STATE: DoorState = {
   session: "none", migrating: null, said: null, openId: null, syncing: false, syncSaid: null, syncStopped: null, pinned: false, total: null, paired: [], after: null,
@@ -105,7 +105,7 @@ describe("the door's page, built", () => {
     expect(Object.keys(metafile.inputs)).toEqual([PROVIDER_LEAF]);
   });
 
-  it("may hold the name rules because they are all there is: built alone, the three files are the bundle's inputs", async () => {
+  it("may hold the name rules because they are all there is: built alone, the four files are the bundle's inputs", async () => {
     const { metafile } = await build({
       absWorkingDir: ROOT, entryPoints: [NAME_RULES[0]!], bundle: true, write: false, metafile: true,
       format: "esm", platform: "browser", conditions: ["ohmail-source"], logLevel: "silent",

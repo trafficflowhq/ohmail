@@ -62,6 +62,12 @@ export function useFilterPosition(
       if (before.hands !== undefined) mark.current = null;
       return;
     }
+    const hands = read.hands?.() ?? 0;
+    // A hand scroll after the mark kept its first count: the reader's newer place is theirs.
+    if (before.hands !== undefined && hands !== before.hands) {
+      if (mark.current === before) mark.current = null;
+      return;
+    }
     // Reinstating the address is not a new request to land at the top of that card.
     landed.current = before.flight;
     // A fold since the mark stays folded: the live landing says the link is shut.
@@ -69,12 +75,7 @@ export function useFilterPosition(
       before.flight?.mayExpand === false && before.flight.id === before.linked ? null : before.linked,
     );
     if (!scroller || !armed || !ids.length) return;
-    before.hands ??= read.hands?.() ?? 0;
-    // A hand scroll after the mark kept its first count: the reader's newer place is theirs.
-    if ((read.hands?.() ?? 0) !== before.hands) {
-      if (mark.current === before) mark.current = null;
-      return;
-    }
+    before.hands ??= hands;
     const index = before.id === undefined ? -1 : ids.indexOf(before.id);
     if (index >= 0 && (index < start || index >= end)) {
       ensure(index);

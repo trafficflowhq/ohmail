@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { Button } from "../../base/index.js";
 import { useMeasuredMark } from "../../base/measured-mark.js";
 import { useReplacementFocus } from "../../base/use-replacement-focus.js";
@@ -38,6 +38,9 @@ export function ListLine({ children, warn, busy, said, fine, act }: ListLineProp
   );
   const live = Boolean(busy || warn || said);
   const held = useSaidOnArrival(live);
+  const wordsId = useId();
+  /* The press says what it retries, in words that add to its label; only once the region stands. */
+  const saidWords = live && act && typeof children === "string" && children !== "" && children !== act.label;
   return (
     <p
       ref={line}
@@ -52,6 +55,7 @@ export function ListLine({ children, warn, busy, said, fine, act }: ListLineProp
           {warn ? <Icon name="warn" size={18} /> : null}
           <span
             className="oh-listline-words"
+            id={saidWords ? wordsId : undefined}
             aria-hidden={held && typeof children === "string" ? true : undefined}
           >
             {children}
@@ -59,7 +63,14 @@ export function ListLine({ children, warn, busy, said, fine, act }: ListLineProp
         </span>
       ) : null}
       {act ? (
-        <Button ref={press} kind={act.quiet ? "quiet" : "two"} size="s" icon={act.icon} onPress={act.onPress}>
+        <Button
+          ref={press}
+          kind={act.quiet ? "quiet" : "two"}
+          size="s"
+          icon={act.icon}
+          onPress={act.onPress}
+          describedBy={saidWords && !held ? wordsId : undefined}
+        >
           {act.label}
         </Button>
       ) : null}

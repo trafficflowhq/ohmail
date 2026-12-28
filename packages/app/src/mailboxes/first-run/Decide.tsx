@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Avatar, Button, Menu, MenuItem, Page, RadioLines, Slot, Tag } from "@ohmail/ui/base";
 import { drawsNoWords } from "@ohmail/app-logic/reader";
 import { useDecisionChoice } from "@ohmail/app-logic/mailboxes/first-run/use-decide";
@@ -15,7 +15,14 @@ export function Decide({ run, say }: StepProps): ReactNode {
   const onboarding = useText("onboarding");
   const anchor = useRef<HTMLButtonElement>(null);
   const placeOf = usePlaceKey(sender?.address, run.mailbox?.id);
-  const [open, setOpen] = useDecisionChoice(run.mailbox?.id, sender?.address, false);
+  const [how, setHow] = useDecisionChoice<"keyboard" | "pointer" | null>(
+    run.mailbox?.id,
+    sender?.address,
+    null,
+  );
+  const open = how !== null;
+  const toggle = (event: MouseEvent<HTMLButtonElement>): void =>
+    open ? setHow(null) : setHow(event.detail === 0 ? "keyboard" : "pointer");
   const [place, setPlace] = useDecisionChoice<(typeof PLACES)[number]>(
     run.mailbox?.id,
     sender?.address,
@@ -105,17 +112,14 @@ export function Decide({ run, say }: StepProps): ReactNode {
         level={1}
         parts={onboarding.rich("decideGoes", {
           name: sender.name,
-          place: () => (
-            <Slot kind="fill" ref={anchor} expanded={open} onPress={() => setOpen(!open)}>
-              {say(place.name)}
-            </Slot>
-          ),
+          place: () => <PlaceSlot anchor={anchor} open={open} name={say(place.name)} onPress={toggle} />,
         })}
       />
       <DestinationMenu
         anchor={anchor}
         open={open}
-        close={() => setOpen(false)}
+        fromKeyboard={how === "keyboard"}
+        close={() => setHow(null)}
         place={place}
         choose={setPlace}
         senderAddress={sender.address}
@@ -123,6 +127,25 @@ export function Decide({ run, say }: StepProps): ReactNode {
         say={say}
       />
     </Page>
+  );
+}
+
+/** The place word in the sentence: the one control that opens the menu. */
+function PlaceSlot({
+  anchor,
+  open,
+  name,
+  onPress,
+}: {
+  anchor: RefObject<HTMLButtonElement | null>;
+  open: boolean;
+  name: string;
+  onPress: (event: MouseEvent<HTMLButtonElement>) => void;
+}): ReactNode {
+  return (
+    <Slot kind="fill" ref={anchor} expanded={open} onPress={onPress}>
+      {name}
+    </Slot>
   );
 }
 
@@ -151,6 +174,7 @@ function Held({ sender, say }: { sender: FirstRunSender; say: StepProps["say"] }
 function DestinationMenu({
   anchor,
   open,
+  fromKeyboard,
   close,
   place,
   choose,
@@ -160,6 +184,7 @@ function DestinationMenu({
 }: {
   anchor: RefObject<HTMLButtonElement | null>;
   open: boolean;
+  fromKeyboard: boolean;
   close: () => void;
   place: (typeof PLACES)[number];
   choose: (place: (typeof PLACES)[number]) => void;
@@ -177,6 +202,7 @@ function DestinationMenu({
       anchor={anchor}
       open={open}
       label={say("onboarding.decidePlace")}
+      initialFocusOnTouch={fromKeyboard}
       onClose={close}
       onKey={(event) => {
         const choice = placeOf(event);
