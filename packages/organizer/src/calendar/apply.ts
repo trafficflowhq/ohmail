@@ -537,6 +537,9 @@ function partsOf(w: Work): Work[] {
   return [w];
 }
 
+/** A row as a series membership check reads it: no children and no times, so no child queries. */
+export type SeriesRow = Pick<StoredRow, "id" | "uid" | "recurrenceId" | "excludes">;
+
 /**
  * The stored rows of these provider ids, and of these UIDs, in one read of one bound transaction:
  * a slice of ids a statement, since a subscription's one page may name a hundred thousand. An id or
@@ -545,7 +548,13 @@ function partsOf(w: Work): Work[] {
  */
 export async function storedRowsOf(
   ctx: ApplyContext, providerIds: readonly string[], uids: readonly string[],
-): Promise<StoredRow[] | "gone"> {
+): Promise<StoredRow[] | "gone">;
+export async function storedRowsOf(
+  ctx: ApplyContext, providerIds: readonly string[], uids: readonly string[], mode: "series",
+): Promise<SeriesRow[] | "gone">;
+export async function storedRowsOf(
+  ctx: ApplyContext, providerIds: readonly string[], uids: readonly string[], mode?: "series",
+): Promise<SeriesRow[] | "gone"> {
   if (providerIds.length === 0 && uids.length === 0) return [];
   return inConnection(ctx.db, ctx.key, async ({ tx }) => {
     const pick = {
@@ -564,7 +573,8 @@ export async function storedRowsOf(
     for (const some of slicesOf([...new Set(uids)].filter(storableKey))) {
       for (const r of await tx.select(pick).from(calEvents).where(and(mine, inArray(calEvents.uid, some)))) found.set(r.id, r);
     }
-    return withChildren(tx, ctx.key.accountId, [...found.values()]);
+    const rows = [...found.values()];
+    return mode === "series" ? rows : withChildren(tx, ctx.key.accountId, rows);
   });
 }
 

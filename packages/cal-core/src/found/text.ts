@@ -34,6 +34,7 @@ const replyPrefixOf = (subject: string): number => {
     }
   if (cut === 0) return 0;
   let i = cut;
+  if (subject.charCodeAt(i) === 46) i += 1; // one abbreviating dot ("Antw.")
   while (isBlank(subject.charCodeAt(i))) i += 1;
   if (subject.charCodeAt(i) === 91) {
     const open = i;
@@ -43,7 +44,8 @@ const replyPrefixOf = (subject: string): number => {
     i += 1;
     while (isBlank(subject.charCodeAt(i))) i += 1;
   }
-  return subject.charCodeAt(i) === 58 ? i + 1 : 0;
+  const c = subject.charCodeAt(i); // 58, or 65306: the fullwidth colon zh clients emit
+  return c === 58 || c === 65306 ? i + 1 : 0;
 };
 
 /** Is this subject an earlier letter's, as a reply or a forward carries it? */

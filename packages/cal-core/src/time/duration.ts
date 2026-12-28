@@ -41,7 +41,8 @@ export function elapsedEnd(shown: Wall, zone: string, epochMs: number, zones: Zo
 /**
  * `t` plus `d`, in the kind `t` has. Days first, by the calendar; then the clock part as elapsed
  * time where the zone is known, so that an hour added before a clock change lands where a watch
- * would. A date takes the days alone. `null` when the result leaves the years 1 to 9999. The mode
+ * would. A date takes the days alone, except in mode "occurrence", where a partial last day counts
+ * toward the exclusive end. `null` when the result leaves the years 1 to 9999. The mode
  * "occurrence" keeps the wall reading of an elapsed end only where it names the moment back, and
  * gives an instant across a clock change instead.
  */
@@ -62,7 +63,9 @@ export function addDuration(
       : null;
   }
   if (t.kind === "date") {
-    const moved = addDays(t, days + Math.trunc(seconds / SECONDS_PER_DAY));
+    const dayPart =
+      mode === "occurrence" ? Math.ceil(seconds / SECONDS_PER_DAY) : Math.trunc(seconds / SECONDS_PER_DAY);
+    const moved = addDays(t, days + dayPart);
     return moved.year >= 1 && moved.year <= 9999 ? moved : null;
   }
   const byDays = shiftWall(t.wall, days, 0);

@@ -117,6 +117,8 @@ export interface SearchListInput {
    * and sent. A host that holds no hello answers `words`.
    */
   readonly searchBy: "people" | "words";
+  /** Only the desktop reading its own store. */
+  readonly localStore?: boolean;
   readonly people?: () => readonly AddressBookEntry[];
   readonly readMailboxTotal?: () => Promise<number | null>;
 }

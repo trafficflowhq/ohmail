@@ -76,14 +76,18 @@ export function startMsOf(start: EventTime, zone: string, zones: ZoneSource): nu
  * The alerts the calendar wants from `nowMs` less what may ring late to `nowMs` and eight days, unsorted: `aheadSet`
  * sorts, bounds and dedupes them for a surface. The occurrences are read from the reader's yesterday as far as an
  * alarm four weeks ahead of the window's last day reaches back into it. An expansion that stopped at its ceiling still
- * answers what it found. Only whole series can ring — the ones that hold an alarm or wait for a change — so the
- * expansion sees just those series; when none remains it is skipped.
+ * answers what it found. Only whole series can ring — the ones that hold a device alarm or wait for a change —
+ * so the expansion sees just those series; when none remains it is skipped.
  */
 export function alertsAhead(input: AheadInput): NoticeAhead[] {
   const loudSeries = new Set<string>();
   for (const event of input.events) {
     const { alarms } = event.record;
-    if (!Array.isArray(alarms) || alarms.length > 0 || event.occurrenceEdits?.length) {
+    if (
+      !Array.isArray(alarms) ||
+      alarms.some((a) => a?.method === "notice") ||
+      event.occurrenceEdits?.length
+    ) {
       loudSeries.add(recordSeriesKey(event.record));
     }
   }

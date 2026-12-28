@@ -235,7 +235,7 @@ export abstract class EngineTimeline extends EngineArchive {
    */
   async pageSearch(
     key: StoreSearchKey,
-    opts: { cursor?: string | null; at?: number; transient?: boolean; lane?: ServerSearchOpts["lane"]; signal?: AbortSignal } = {},
+    opts: { cursor?: string | null; at?: number; transient?: boolean; lane?: ServerSearchOpts["lane"]; signal?: AbortSignal; readSignal?: AbortSignal } = {},
   ): Promise<ServerSearchOutcome> {
     const cursor = opts.cursor ?? null;
     const pageKey = storeSearchPageKey(key, cursor, HISTORY_PAGE_ROWS);
@@ -253,7 +253,7 @@ export abstract class EngineTimeline extends EngineArchive {
       ...(cursor !== null ? { cursor } : {}),
       ...(key.filters ? { filters: key.filters } : {}),
       ...(opts.lane ? { lane: opts.lane } : {}),
-      ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(opts.readSignal || opts.signal ? { signal: opts.readSignal ?? opts.signal } : {}),
     });
     // A page the store cut short is asked again, never kept; a request abandoned on the way
     // (its leave aborted, or the visit replaced it) never replaces what a newer visit cached.

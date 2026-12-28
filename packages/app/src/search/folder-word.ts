@@ -15,7 +15,10 @@ export function distanceOf(word: string, typed: string): number {
   const nfcRank = gapRank(wordForms.nfc, typedForms.nfc);
   if (nfcRank !== null) return 2 + nfcRank;
   const foldedRank = gapRank(wordForms.folded, typedForms.folded);
-  return foldedRank === null ? 5 : 4.25 + foldedRank / 4;
+  if (foldedRank === null) return 5;
+  /* The fold collapses gaps, so the original whitespace counts again as a penalty of its own. */
+  const gapPenalty = gapRank(word.replace(/\S+/gu, ""), typed.replace(/\S+/gu, ""));
+  return 4.25 + Math.max(foldedRank, gapPenalty ?? 2) / 4;
 }
 
 /** The same word up to gaps: as it is, then with ordinary spaces dropped, then with every kind of gap dropped; null

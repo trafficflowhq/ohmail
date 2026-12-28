@@ -262,23 +262,27 @@ function startOf(line: ContentLine): { startRaw: string | null; startsAt: Date |
   return { startRaw: START_SHAPE.test(written) ? written : null, startsAt: instantOf(t.epochMs), line };
 }
 
-/** DTSTAMP's seconds, which the card's date parse leaves out. */
-const STAMP_SECONDS = /^\d{8}T\d{4}(\d{2})Z$/;
+/** DTSTAMP's seconds and fraction, which the card's date parse leaves out. */
+const STAMP_SECONDS = /^(\d{8}T\d{4})(?:(\d{2})(?:\.(\d+))?)?Z$/;
 
 /** One spelling for the date reads: the standard's letters may arrive in either case. */
 const spellingOf = (line: ContentLine) => line.value.trim().toUpperCase();
 
 /**
- * A UTC stamp (DTSTAMP is UTC by the standard), to the second: it orders a person's answers, and
- * two of them may fall within one minute. Null for anything else.
+ * A UTC stamp (DTSTAMP is UTC by the standard), to the second and the fraction after it: it orders a
+ * person's answers, and two of them may fall within one minute. Null for anything else.
  */
 function stampOf(line: ContentLine | undefined): Date | null {
   if (line === undefined) return null;
-  const spelling = spellingOf(line);
-  const t = parseIcsDate(spelling, null, null);
+  const stamp = STAMP_SECONDS.exec(spellingOf(line));
+  if (stamp === null) return null;
+  const [, minutes, seconds, fraction] = stamp;
+  const t = parseIcsDate(`${minutes}Z`, null, null);
   if (t === null || !t.utc) return null;
-  const seconds = STAMP_SECONDS.exec(spelling)?.[1];
-  return instantOf(t.epochMs, seconds === undefined ? 0 : Number(seconds) * 1000);
+  const whole = seconds === undefined ? 0 : Number(seconds);
+  if (fraction !== undefined && whole > 59) return null;
+  const part = fraction === undefined ? 0 : Number(fraction.slice(0, 3).padEnd(3, "0"));
+  return instantOf(t.epochMs, whole * 1000 + part);
 }
 
 /** Milliseconds since 1970, and as many more, as a Date; null for none. */

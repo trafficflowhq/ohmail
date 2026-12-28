@@ -180,9 +180,16 @@ function Block(p: EventBlockProps) {
   const layout = blockLayout(p.place, { dense: p.dense, shortest: p.shortest, hasSecond });
   const handles = p.handles && !p.viewOnly;
   const detailId = useId();
-  const detail = showStatus ? p.status?.text : p.second;
-  /* Decided without layout.second: a short block still speaks its detail, through a hidden node. */
-  const describedBy = p.label && detail && !`, ${p.label}, `.includes(`, ${detail}, `) ? detailId : undefined;
+  /* Speak the first detail the name does not already say: the shown status, then the second line. */
+  const detail = p.label
+    ? [showStatus ? p.status?.text : undefined, p.second].find(
+        (text) => text && !`, ${p.label}, `.includes(`, ${text}, `),
+      )
+    : undefined;
+  const describedBy = detail ? detailId : undefined;
+  /* The id sits on the visible line only when that line is the spoken detail; else a hidden node. */
+  const shown = showStatus ? p.status?.text : p.second;
+  const onSecondLine = layout.second && detail !== undefined && detail === shown;
   const chip = (
     <button
       {...shared(p, layout.style)}
@@ -224,15 +231,14 @@ function Block(p: EventBlockProps) {
         {tail(p)}
       </span>
       {layout.second ? (
-        <span id={describedBy} className="oh-ev-p">
+        <span id={onSecondLine ? detailId : undefined} className="oh-ev-p">
           {showStatus ? <span className="oh-ev-st">{p.status?.text}</span> : null}
           {!showStatus && p.was ? <s className="oh-ev-was">{p.was}</s> : null}
           {!showStatus && p.was && p.second ? " " : null}
           {showStatus ? null : p.second}
         </span>
-      ) : describedBy && detail ? (
-        <DescriptionWords id={describedBy} text={detail} />
       ) : null}
+      {detail && !onSecondLine ? <DescriptionWords id={detailId} text={detail} /> : null}
       {!p.viewOnly && (p.timeEdges?.start || (handles && layout.height >= 28)) ? (
         <span
           className="oh-ev-hd"

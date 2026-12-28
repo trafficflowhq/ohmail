@@ -77,7 +77,7 @@ export function parseDate(value: string): PlainDate | null {
   return isValidDate(year, month, day) ? { kind: "date", year, month, day } : null;
 }
 
-/** A clock reading and whether it is an instant: the trailing Z or a signed numeric offset, `+0530`, `-04:00` or an hour only, `+02`. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. */
+/** A clock reading and whether it is an instant: the trailing Z or a signed numeric offset, `+0530`, `-04:00` or an hour only, `+02`. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. Hour 24 with nothing after the minute is the next midnight, not an error. */
 export function parseDateTime(value: string): { wall: Wall; utc: boolean } | null {
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(?:(\d{2})(?:\.0+)?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(
     value,
@@ -91,8 +91,12 @@ export function parseDateTime(value: string): { wall: Wall; utc: boolean } | nul
     Number(m[5]),
   ];
   const second = Math.min(Number(m[6] ?? 0), 59);
-  if (!isValidDate(year, month, day) || hour > 23 || minute > 59 || Number(m[6] ?? 0) > 60) return null;
-  const wall = { year, month, day, hour, minute, second };
+  if (!isValidDate(year, month, day) || hour > 24 || minute > 59 || Number(m[6] ?? 0) > 60) return null;
+  // Hour 24 stands only for a clean midnight: nothing after the minute, and it reads as the next day's start.
+  if (hour === 24 && (minute !== 0 || Number(m[6] ?? 0) !== 0)) return null;
+  const raw = { year, month, day, hour, minute, second };
+  const wall = hour === 24 ? wallFromSeconds(wallSeconds(raw)) : raw;
+  if (!isValidDate(wall.year, wall.month, wall.day)) return null;
   const suffix = m[7];
   if (suffix === undefined) return { wall, utc: false };
   if (suffix.toUpperCase() === "Z") return { wall, utc: true };

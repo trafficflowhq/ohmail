@@ -353,11 +353,15 @@ export function makePlaceSuggester(cfg: PlaceSuggesterConfig, deps: PlaceSuggest
         return { status: res.status, retryAfter: res.headers["retry-after"], body };
       };
       let answer = await fetchAnswer().catch((error: unknown) => {
-        if (ac.signal.aborted || !callable(now())) throw error;
+        if (ac.signal.aborted) throw error;
         return null;
       });
-      if (answer === null || (answer.status === 500 && answer.retryAfter === undefined && !ac.signal.aborted && callable(now()))) {
-        answer = await fetchAnswer();
+      if (answer === null || (answer.status === 500 && answer.retryAfter === undefined)) {
+        // A pause an earlier answer asked for stands while this failure lands late.
+        const t = now();
+        if (hold !== null && t < hold.until) return none(hold.state);
+        if (!ac.signal.aborted && callable(t)) answer = await fetchAnswer();
+        else if (answer === null) throw new Error("connection");
       }
       return judged(answer.status, answer.retryAfter, answer.body, q, key, log);
     } catch {
