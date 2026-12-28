@@ -19,9 +19,9 @@ const currentInstant = (): Date => new Date();
 
 /**
  * REFRESH ON A WAKING PAGE: a tab thawed from the bfcache arrives by a persisted pageshow, and one whose
- * timers slept shows its check times expired when it becomes visible again. `refresh` runs for those
- * events; a pageshow counts only when persisted, a visibilitychange only when the page is not hidden.
- * The returned disposer takes both listeners off again.
+ * timers slept refreshes when it becomes visible again or its window regains focus. `refresh` runs for
+ * those events; a pageshow counts only when persisted, a visibilitychange and a focus only when the
+ * page is not hidden. The returned disposer takes the listeners off again.
  */
 export function watchClockRestore(refresh: () => void): () => void {
   if (typeof globalThis.addEventListener !== "function") return () => {};
@@ -33,9 +33,11 @@ export function watchClockRestore(refresh: () => void): () => void {
   };
   globalThis.addEventListener("pageshow", wake);
   globalThis.addEventListener("visibilitychange", shown);
+  globalThis.addEventListener("focus", shown);
   return () => {
     globalThis.removeEventListener("pageshow", wake);
     globalThis.removeEventListener("visibilitychange", shown);
+    globalThis.removeEventListener("focus", shown);
   };
 }
 
@@ -69,14 +71,11 @@ export function useDayClock(given: Date | null, zone: string): Date {
     /* A zone chosen late can already be on a new day: look once now, not at the next midnight. */
     look();
     /* A sleeping tab has its timers suspended: coming back must look at once, and aim at midnight again.
-       The globals stay behind the host: listeners on the global object, the looking read shared. */
-    if (typeof globalThis.addEventListener !== "function") return () => clearTimeout(timer);
+       The restore watch listens on the global object; the looking read is shared. */
     const stopRestore = watchClockRestore(look);
-    globalThis.addEventListener("focus", look);
     return () => {
       clearTimeout(timer);
       stopRestore();
-      globalThis.removeEventListener("focus", look);
     };
   }, [fixed, zone]);
   return fixed ?? now;

@@ -301,7 +301,8 @@
     "held": {
       "from": "From {day}",
       "load": "Load earlier",
-      "failed": "Earlier days could not be read."
+      "failed": "Earlier days could not be read.",
+      "failedLater": "Later days could not be read."
     },
     "calendars": "Calendars",
     "settings": "Settings",

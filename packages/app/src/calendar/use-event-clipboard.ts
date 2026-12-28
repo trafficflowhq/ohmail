@@ -4,7 +4,7 @@ import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame, useReport } from "../frame/commands.js";
 import { useText } from "../text/index.js";
 import type { CalendarSurfaceProps } from "./CalendarBody.js";
-import { DROP } from "./calendar-drag-target.js";
+import { dayTarget, DROP } from "./calendar-drag-target.js";
 import { copyKeys, copyVerb, freeToCopy, type CopyVerb } from "./copy-keys.js";
 import { slotShift, type Slot } from "./event-copy.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -14,6 +14,8 @@ import { useCopyEvent } from "./use-copy-event.js";
 type Selection = { snapshot: CalendarEventRecord; face: CalendarEventFace; series: boolean; cut?: string };
 /* The cell is the fallback when the document cannot probe: jsdom has no elementFromPoint. */
 type Point = { clientX: number; clientY: number; cell: HTMLElement };
+/* A lane or a month week is kept too: the paste resolves the day from its cells. */
+const HOVER = `${DROP}, [data-cal-all-day-lane], .oh-mo-week`;
 
 export function useEventClipboard(
   props: CalendarSurfaceProps,
@@ -129,7 +131,7 @@ export function useEventClipboard(
         hover.current = null;
       },
       onPointerMoveCapture: (event: PointerEvent<HTMLDivElement>) => {
-        const cell = (event.target as Element).closest<HTMLElement>(DROP);
+        const cell = (event.target as Element).closest<HTMLElement>(HOVER);
         hover.current = cell ? { clientX: event.clientX, clientY: event.clientY, cell } : null;
       },
     },
@@ -142,10 +144,15 @@ function pointedSlot(view: RefObject<HTMLDivElement | null>, point: Point | null
   const root = view.current;
   if (!root || !point) return null;
   const doc = root.ownerDocument;
-  const cell =
-    typeof doc.elementFromPoint === "function"
-      ? doc.elementFromPoint(point.clientX, point.clientY)?.closest<HTMLElement>(DROP)
-      : point.cell;
+  let cell: HTMLElement | null;
+  if (typeof doc.elementFromPoint === "function") {
+    // A surface from elsewhere on top says nothing about the day: leave it to the cursor.
+    const top = doc.elementFromPoint(point.clientX, point.clientY);
+    if (!top || !root.contains(top)) return null;
+    cell = dayTarget(root, point);
+  } else {
+    cell = point.cell;
+  }
   if (!cell || !root.contains(cell)) return null;
   const day = cell.dataset.calDropDay;
   if (!day) return null;

@@ -166,6 +166,7 @@ function inviteeRow(
                 kind: "slot" as const,
                 label: t("edit.addInvitees"),
                 value: t("create.add"),
+                popup: "dialog" as const,
                 expanded: picker?.kind === "invitees",
                 state: "none" as const,
                 onPress: open("invitees"),

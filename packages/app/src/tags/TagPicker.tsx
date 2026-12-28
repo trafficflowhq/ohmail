@@ -43,10 +43,31 @@ export function TagPicker({
       form.folded.includes(sought.folded)
     );
   });
-  const exact = shown.find(({ name }) => normalized(name).nfc === sought.nfc);
-  // A whole folded word beats a longer name that merely holds the typed one (Alte Straße vs Straße).
-  const whole = shown.find(({ name }) => normalized(name).folded === sought.folded);
-  const create = onCreate && draft && !draft.taken && !exact ? draft.name : null;
+  // Rank the shown names against what was typed: exact spelling first, then accent and spacing
+  // folded forms. The typed two spaces tell two imports apart, so the uncollapsed form ranks
+  // above the collapsed one. Ties keep the earlier name.
+  const typed = query.trim().toLowerCase();
+  const typedForms = searchForms(query.trim());
+  const rankOf = (name: string) => {
+    if (name.toLowerCase() === typed) return 1;
+    if (searchForms(name).nfc === typedForms.nfc) return 2;
+    const form = normalized(name);
+    if (form.nfc === sought.nfc) return 3;
+    if (form.folded === sought.folded) return 4;
+    return 5;
+  };
+  let best: TagDTO | undefined;
+  let bestRank = 6;
+  for (const tag of shown) {
+    const rank = rankOf(tag.name);
+    if (rank < bestRank) {
+      best = tag;
+      bestRank = rank;
+    }
+  }
+  // A folded spelling alone is not enough to say the typed name is taken: keep Create.
+  const create =
+    onCreate && draft && !draft.taken && (best === undefined || bestRank > 3) ? draft.name : null;
   const toggle = (id: string) => onToggle(id, !assigned.includes(id));
 
   return (
@@ -76,9 +97,7 @@ export function TagPicker({
         value={query}
         onChange={setQuery}
         onEnter={() => {
-          const typed = query.trim().toLowerCase();
-          const literal = shown.find(({ name }) => name.toLowerCase() === typed);
-          const first = literal ?? exact ?? whole ?? shown[0];
+          const first = best ?? shown[0];
           if (first) toggle(first.id);
           else if (create) onCreate?.(create);
         }}

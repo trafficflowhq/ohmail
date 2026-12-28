@@ -190,6 +190,8 @@ export function placeRowsOf(answer: unknown, limit: number, typed = "", home: st
   const words = typedWords(typed);
   // The whole phrase typed as one folded line, or "" when nothing was typed: the name a kept city must carry.
   const query = wordsOf(typed).map(folded).join(" ");
+  /** A row whose first line is the whole phrase typed. */
+  const namesQuery = (row: PlaceSuggestion): boolean => wordsOf(row.first).map(folded).join(" ") === query;
   const inTown: PlaceSuggestion[] = [];
   const atHome: PlaceSuggestion[] = [];
   const rest: PlaceSuggestion[] = [];
@@ -205,15 +207,18 @@ export function placeRowsOf(answer: unknown, limit: number, typed = "", home: st
     if (seen.has(key)) continue;
     seen.add(key);
     (inTypedTown(f, words) ? inTown : home !== null && row.country === home ? atHome : rest).push(row);
-    // The first city of another country whose name is the whole phrase typed, kept for the cut should the person's own rows fill it.
-    if (rescued === null && query !== "" && home !== null && row.country !== home) {
+    // A city whose name is the whole phrase typed, kept for the cut should the person's own rows fill it:
+    // the first one, unless it is foreign and the person's own country's one comes.
+    if (query !== "" && home !== null) {
       const p = (f as { properties: Record<string, unknown> }).properties;
-      if (text(p.type) === "city" && text(p.city) === "" && wordsOf(row.first).map(folded).join(" ") === query) rescued = row;
+      if (text(p.type) === "city" && text(p.city) === "" && namesQuery(row)
+        && (rescued === null || (rescued.country !== home && row.country === home))) rescued = row;
     }
   }
-  const rows = [...inTown, ...atHome, ...rest];
-  // At the cut: the person's own rows fill it and none of them is the phrase typed — keep the city that is.
-  if (rescued !== null && limit > 0 && inTown.length === 0 && atHome.length >= limit
-    && !atHome.some((r) => wordsOf(r.first).map(folded).join(" ") === query)) rows[limit - 1] = rescued;
-  return rows.slice(0, limit);
+  const rows = [...inTown, ...atHome, ...rest].slice(0, limit);
+  // At the cut: the person's own rows fill it and no visible row is the phrase typed — put the candidate city in its place.
+  if (rescued !== null && limit > 0 && inTown.length === 0 && atHome.length >= limit && !rows.some(namesQuery)) {
+    rows[limit - 1] = rescued;
+  }
+  return rows;
 }

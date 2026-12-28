@@ -15,7 +15,13 @@ export const CONVERSATION_ROW_MOVE: MoveSubject = "letter";
 /** The letters reading a conversation row reads. */
 export function conversationRowReads(reader: EntityReader, m: EngineMessage): string[] {
   if (searchConversationKeyOf(m) === `msg:${m.id}`) return [m.id];
-  const ids = threadOf(reader, m.id)
+  const members = threadOf(reader, m.id);
+  // The row's own letter may live only in a page, not in the mirrored list the thread walks.
+  const extra =
+    members.length > 0 && !members.some((x) => x.id === m.id)
+      ? reader.get<EngineMessage>("message", m.id)
+      : undefined;
+  const ids = (extra ? [...members, extra] : members)
     .filter((x) => x.unread && !isOwnSent(x))
     .map((x) => x.id);
   return ids.length > 0 ? ids : [m.id];

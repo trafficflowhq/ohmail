@@ -301,7 +301,8 @@
     "held": {
       "from": "Ab {day}",
       "load": "Früher laden",
-      "failed": "Frühere Tage konnten nicht gelesen werden."
+      "failed": "Frühere Tage konnten nicht gelesen werden.",
+      "failedLater": "Spätere Tage konnten nicht gelesen werden."
     },
     "calendars": "Kalender",
     "settings": "Einstellungen",

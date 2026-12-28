@@ -156,12 +156,14 @@ function recurrenceOf(v: unknown): readonly Property[] | LeftReason {
     const scanned = scanContentLine(line, MAX_PARAMS_PER_LINE);
     if (scanned === "too_many_parameters") return scanned;
     if (scanned === null) return "unreadable";
-    if (!RECURRENCE_NAMES.some((name) => sameName(scanned.name, name))) continue;
+    // Google may indent a recurrence line; the indent is not part of the name.
+    const name = scanned.name.replace(/^[ \t]+/, "");
+    if (!RECURRENCE_NAMES.some((allowed) => sameName(name, allowed))) continue;
     for (const param of scanned.params) {
       const tooLong = !param.bare && (param.values.length === 0 || param.values.some((value) => value.length > MAX_ZONE_NAME_CHARS));
       if (tooLong && sameName(param.name.trim(), "TZID")) return "zone_name_too_long";
     }
-    out.push(scanned);
+    out.push({ ...scanned, name });
   }
   return out;
 }

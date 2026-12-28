@@ -13,7 +13,7 @@ import { MAX_NOTICE_ID_CHARS, MICROSOFT_NOTICE_MAX_MS, NOTICE_MIN_LIFE_MS } from
 import type { Answer, CalendarNotices, NoticeChannel } from "../port.js";
 import { retryAfterMs, type HttpResponse } from "../request/index.js";
 import { graphBaseOf } from "./graph.js";
-import { graphAuthorization, stamp, type MicrosoftDeps } from "./reader.js";
+import { graphAuthorization, graphReadFailure, stamp, type MicrosoftDeps } from "./reader.js";
 
 /** What a subscription rings for: every change of an event. */
 const CHANGES = "created,updated,deleted";
@@ -40,8 +40,7 @@ export function makeNotices(deps: MicrosoftDeps): CalendarNotices {
     if (res.status === 400) return refuse("unsupported");
     if (res.status === 429 || res.status === 509 || (res.status === 503 && wait !== null))
       return refuse("throttled", wait);
-    if (res.status >= 500) return refuse("unavailable", wait);
-    return refuse("unknown");
+    return graphReadFailure(res.status, wait, res.status >= 500 || deps.fixes);
   }
 
   return {

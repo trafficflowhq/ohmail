@@ -18,15 +18,25 @@ const PAIRED_FRAGMENT_CLOSES = new Map<string, RegExp>(
     .map((name) => [name, new RegExp(`<\\/${name}\\s*>`, "i")]),
 );
 
-export function looksLikeHtmlPreview(text: string): boolean {
+// Padding a bulletin hides its words behind: whitespace plus invisible filler tokens at the start only.
+function previewStart(raw: string): string {
+  return raw.replace(/^[\s\u034f\u200b\u200c\u00ad\u2060]+/u, "");
+}
+
+function htmlPreviewFrom(text: string): boolean {
   const name = LEADING_TAG_NAME.exec(text)?.[1].toLowerCase() ?? "";
   const doc = /^\s*<(?:!doctype\s+html\b|!--|\?xml\b|(?:html|head|body|meta|link|title|style|script|table|tr|td|o:p|h[1-6]|div|p|center|section|article|span|font|br|img|a|strong|b|ul|ol|blockquote)(?=[\s/>]))/i.test(text);
   return doc || PAIRED_FRAGMENT_CLOSES.get(name)?.test(text) === true;
 }
 
+export function looksLikeHtmlPreview(text: string): boolean {
+  return htmlPreviewFrom(previewStart(text));
+}
+
 /** Extract words before truncation. The head alone can fill the entire preview. */
-export function snippetOfText(text: string, html?: string | null): string {
-  const source = looksLikeHtmlPreview(text) ? text : !text.trim() ? html : null;
+export function snippetOfText(raw: string, html?: string | null): string {
+  const text = previewStart(raw);
+  const source = htmlPreviewFrom(text) ? text : !text.trim() ? html : null;
   let words = source ? htmlWords(source) : text;
   // A discussion of a tag can start with an unclosed comment, title or style element.
   if (!words.trim() && source === text && !/<(?:!doctype\s+html\b|\?xml\b|(?:html|head|body)(?=[\s/>]))/i.test(text)) {

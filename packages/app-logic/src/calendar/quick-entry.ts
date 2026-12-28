@@ -332,7 +332,7 @@ export function readQuickEntry(
       }
     } else if (guest === undefined && ["with", "mit"].includes(word)) {
       const next = words[i + 1]?.text;
-      if (next && /^\p{L}[\p{L}'’-]*$/u.test(next)) guest = next;
+      if (next && /^\p{L}[\p{L}\p{M}'’-]*$/u.test(next)) guest = next;
     }
   }
   if (time && time.to === undefined && duration) claim(durationAt, duration.size);

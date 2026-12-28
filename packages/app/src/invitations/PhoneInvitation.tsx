@@ -209,12 +209,17 @@ function InvitationContent({
         {calendar?.name ? (
           <span className="cal-invitation-calendar">
             <CalendarSquare tone={calendar.tone} />
-            {/* The move control belongs to the occurrence on screen: a new key remounts it closed. */}
-            <InvitationCalendar
-              key={JSON.stringify([row.calendarId, row.recordId, row.ref.event, row.ref.occurrence])}
-              name={calendar.name}
-              move={compact?.move}
-            />
+            {/* The move control belongs to the occurrence on screen: a new key remounts it closed,
+                and with no move option it leaves the name as plain text. */}
+            {compact?.move ? (
+              <InvitationCalendar
+                key={JSON.stringify([row.calendarId, row.recordId, row.ref.event, row.ref.occurrence])}
+                name={calendar.name}
+                move={compact.move}
+              />
+            ) : (
+              calendar.name
+            )}
           </span>
         ) : null}
       </div>
@@ -257,11 +262,10 @@ function InvitationCalendar({
   move,
 }: {
   name: string;
-  move: NonNullable<PhoneInvitationProps["compact"]>["move"];
+  move: NonNullable<NonNullable<PhoneInvitationProps["compact"]>["move"]>;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  if (!move) return name;
   return (
     <>
       <Slot ref={anchor} label={move.label} nameValue expanded={open} onPress={() => setOpen(true)}>

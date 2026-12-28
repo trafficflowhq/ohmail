@@ -737,7 +737,7 @@
     "subjectConfirmAlready": "You already have this rule. Nothing will be written.",
     "subjectConfirmGo": "Make rule",
     "subjectTermPlaceholder": "invoice",
-    "subjectMatchCount": "Goes to · {hit} of {total} match",
+    "subjectMatchCount": "Goes to · {hit} of {total} {hit, plural, one {matches} other {match}}",
     "closeGroup": "Close",
     "routeUnsubscribe": "{sender} · Screened out + unsubscribe.",
     "routeReport": "{sender} · {place}.",
