@@ -29,22 +29,16 @@ export type BridgeShapesAreTheContracts = Holds<[
 
 /** The sync loop's "online" source, from native's network facts: each listener is told when the phone comes back online. */
 export function onlineEvents(online: Signal<boolean>) {
-  const offs = new Map<() => void, () => void>();
-  return {
-    addEventListener(_type: "online", listener: () => void): void {
-      let was = online.read();
-      offs.get(listener)?.();
-      offs.set(listener, online.subscribe(() => {
-        const now = online.read();
-        if (now && !was) listener();
-        was = now;
-      }));
-    },
-    removeEventListener(_type: "online", listener: () => void): void {
-      offs.get(listener)?.();
-      offs.delete(listener);
-    },
-  };
+  const target = new EventTarget();
+  let was = online.read();
+  // One subscription for the page's life; the EventTarget itself takes listeners on and off.
+  online.subscribe(() => {
+    const now = online.read();
+    const wasOnline = was;
+    was = now;
+    if (now && !wasOnline) target.dispatchEvent(new Event("online"));
+  });
+  return target;
 }
 
 export interface PhoneSignals {

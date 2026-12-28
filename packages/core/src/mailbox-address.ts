@@ -43,7 +43,7 @@ export function needsActionExclusionOf(typed: string): string | null {
 }
 
 /** Complete wrapper pairs: a name that starts and ends with one pair loses exactly that pair. */
-const NAME_WRAPPERS = new Set(["''", '""', "‘’", "“”", "„“", "‚‘"]);
+const NAME_WRAPPERS = new Set(["''", '""', "‘’", "“”", "„“", "‚‘", "«»", "»«", "‹›", "›‹"]);
 
 /** Remove one matching wrapper, leaving apostrophes inside a name alone. */
 export function cleanDisplayName(raw: string | null | undefined): string {

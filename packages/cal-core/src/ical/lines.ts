@@ -339,6 +339,8 @@ export function paramOf(p: Property, name: string): string | null {
 
     return param.values[0] ?? null;
   }
-  // No named one: the first match as it stands, empty or bare; a person's CN stays one display value.
+  // No named one: the first match as it stands, empty or bare; a zone whose one value is all padding
+  // carries no name at all, so it reads as none. A person's CN stays one display value.
+  if (isZone && first?.values.length === 1 && /^[ \t]+$/.test(first.raw)) return "";
   return first === null || !namedCN ? (first?.values[0] ?? null) : cnDisplay(first);
 }
