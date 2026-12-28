@@ -41,7 +41,9 @@ const usableToken = (v: unknown, max: number): v is string =>
 
 export function quotaSpent(body: Uint8Array): boolean {
   const error = jsonOf(body)?.error;
-  const listed = isRecord(error) && Array.isArray(error.errors) ? error.errors : [];
+  if (!isRecord(error)) return false;
+  if (typeof error.status === "string" && error.status.trim() === "RESOURCE_EXHAUSTED") return true;
+  const listed = Array.isArray(error.errors) ? error.errors : [];
   return listed.some((e) => isRecord(e) && typeof e.reason === "string" && QUOTA_REASONS.has(e.reason.trim()));
 }
 

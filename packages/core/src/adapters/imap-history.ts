@@ -100,13 +100,16 @@ export function historyPolicy(host: string, condstore: boolean) {
 }
 
 export const MAX_PROVIDER_WAIT_MS = 15 * 60 * 1000;
+const CONNECTION_NOUN = "(?:(?:simultaneous|concurrent|open) )?(?:imap )?connections";
+const CONNECTION_REFUSAL = new RegExp(
+  `(?:too many ${CONNECTION_NOUN}|maximum number of ${CONNECTION_NOUN}(?: (?:from user(?:[+]ip)?|per user))? exceeded)`,
+);
 /** Provider bandwidth and connection refusals come in many wordings; match plain phrases. */
 function quotaAlert(message: string): boolean {
   const text = message.toLowerCase().replace(/[ \t]+/g, " ");
   return (
     /(?:exceeded command|exceeded bandwidth|bandwidth limits|bandwidth limit exceeded)/.test(text) ||
-    /(?:too many (?:(?:simultaneous|concurrent|open) )?(?:imap )?connections|maximum number of connections from user(?:[+]ip)? exceeded)/
-      .test(text)
+    CONNECTION_REFUSAL.test(text)
   );
 }
 

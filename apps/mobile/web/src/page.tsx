@@ -8,7 +8,7 @@ import { CalendarDeviceContext } from "@ohmail/app/calsettings";
  * shows are the ones registered with the frame, and where none is registered yet the frame stands with nothing in it.
  * Native holds its one waiting sentence over the page until the page says it has drawn.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConsentContext, useConsentRow } from "@ohmail/app-logic/consent";
 import { EngineContext, useDerivedVersion, useEngine, useSyncStatus, type EngineBinding } from "@ohmail/app-logic/engine";
 import { SYNC_BOOTSTRAPPING, type SyncStatus } from "@ohmail/app-logic/session/sync-scheduler";
@@ -230,6 +230,9 @@ export function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRe
   const refused = dead || sync.terminal || sync.refused || sync.ownerLost || !!sync.standingDown;
   const publish = useMemo(() => calendarPublisher(widgets.send, widgets.clear), [widgets, previewRevision]);
   const opening = useRef(false);
+  // A tap held during publication opens in the zone on screen when it is released, not the boot zone.
+  const shownZone = useRef(zone);
+  useLayoutEffect(() => { shownZone.current = zone; }, [zone]);
   const [settledOpen, setSettledOpen] = useState(0);
   useEffect(() => {
     const update = () => {
@@ -242,7 +245,7 @@ export function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRe
       const arrival = widgets.take();
       if (arrival !== null) {
         opening.current = true;
-        void publish.afterPublication(() => widgets.open(arrival, zone)).catch(() => {}).finally(() => {
+        void publish.afterPublication(() => widgets.open(arrival, shownZone.current)).catch(() => {}).finally(() => {
           opening.current = false;
           setSettledOpen((previous) => previous + 1);
         });

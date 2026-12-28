@@ -27,10 +27,11 @@ function firstFilled(c: Component, name: string): Property | null {
   return c.properties.find((p) => sameName(p.name, name) && p.value.trim() !== "") ?? null;
 }
 
-/** One offset line of a block, as seconds east of UTC: a whole signed clock with an optional `:SS` (some servers spell it with colons) is normalized to the compact form, every other spelling goes to the shared parser. */
+/** One offset line of a block, as seconds east of UTC: a sign with hours only (`+02`) reads as those hours with `00` minutes, a whole signed clock with an optional `:SS` (some servers spell it with colons) is normalized to the compact form, every other spelling goes to the shared parser. */
 function fileOffsetOf(line: Property | null): number | null {
   const value = (line?.value ?? "").trim();
-  return parseUtcOffset(value.replace(/^([+-]\d{2}):(\d{2})(?::(\d{2}))?$/, "$1$2$3"));
+  const normalized = /^([+-]\d{2})$/.test(value) ? `${value}00` : value.replace(/^([+-]\d{2}):(\d{2})(?::(\d{2}))?$/, "$1$2$3");
+  return parseUtcOffset(normalized);
 }
 
 /** One STANDARD or DAYLIGHT block; `null` without its three required lines; `"too_many"` when it lists more dates than `room` is left for. `alone` is set when this is the zone's only block and a STANDARD. */
