@@ -103,9 +103,11 @@ function onFocusIn(k: Kept, doc: Document, event: FocusEvent): void {
     k.home = true;
     if (el === opened) return;
     k.standIn = el;
-    /* A layer that opened in the same commit (an ask after its menu) holds the keyboard: the hand-on stands down. */
+    /* A layer that opened in the same commit (an ask after its menu) holds the keyboard: the hand-on stands down.
+       The return runs only while this element still holds the keyboard: a later focus has already taken it. */
     queueMicrotask(() => {
-      if (doc.activeElement?.closest(SEATED.layer) == null) back();
+      if (k.standIn !== el || doc.activeElement !== el || el.closest(SEATED.layer) !== null) return;
+      back();
     });
     return;
   }
@@ -152,8 +154,10 @@ function onTakenAway(k: Kept, doc: Document): void {
     const now = doc.activeElement;
     if ((now !== null && now !== doc.body) || k.last !== was) return;
     if (doc.querySelector('[aria-modal="true"]') !== null) return;
+    /* The same return decision as everywhere: to the opener while the list owes it, to the list otherwise. */
+    const back = owed(k) ? backTo(k, doc) : () => focusTheList(doc);
     k.home = true;
-    focusTheList(doc);
+    back();
   });
 }
 

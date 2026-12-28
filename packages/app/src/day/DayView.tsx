@@ -195,7 +195,7 @@ function dayPills(
 
 export const dayView: CalendarView = { View: DayView, span: (anchor) => daySpan(anchor) };
 
-/** What a pill says of its own days: one day, or its first and last joined as the form joins a span. */
+/** What a pill says of its own days: one day, or its first and last joined as the form joins a span, then its room. */
 export function pillDescription(
   item: CalendarEventView,
   props: CalendarViewProps,
@@ -205,8 +205,13 @@ export function pillDescription(
   const span = daySpanOf(item, props.clock.zone, props.clock.zones);
   if (span === null || !span.allDay) return undefined;
   const first = dayHead(dayOfIso(span.first)!, locale).label;
-  if (span.first === span.last) return first;
-  return `${first} ${calendar("create.toWord")} ${dayHead(dayOfIso(span.last)!, locale).label}`;
+  const dates =
+    span.first === span.last
+      ? first
+      : `${first} ${calendar("create.toWord")} ${dayHead(dayOfIso(span.last)!, locale).label}`;
+  const room = item.letter ? undefined : item.second?.trim();
+  if (!room || room === item.title.trim()) return dates;
+  return `${dates} · ${room}`;
 }
 
 export function freeHours(t: ReturnType<typeof useText>, minutes: number): string {

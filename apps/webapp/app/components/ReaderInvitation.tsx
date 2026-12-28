@@ -3,6 +3,7 @@ import { InvitationLetterCard, LinkedInvitation, type InvitationLetterProps, typ
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import { useDemoMode } from "@ohmail/app-logic/engine";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
+import { correspondentName } from "@ohmail/app-logic/text/format";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
 import { linkedOutlookEvent, owaInvitationStub, owaStubDrawn, type IcsEventPreview, type IcsTime } from "@trafficflow/core/ics";
@@ -17,6 +18,10 @@ const cancelMethod = "CANCEL";
 
 const sameAddress = (a: string | null | undefined, b: string | null) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** A name as the card shows it: the reader's own rule — invisible names and repeats of the address say nothing. */
+const shownName = (name: string | null | undefined, address: string) =>
+  name && correspondentName({ name, address }) ? name : null;
 
 function matches(event: IcsEventPreview, invitation: MessageInvitationDTO) {
   const request = invitation.method === requestMethod && (event.method === requestMethod || event.method === null) && !event.cancelled;
@@ -70,8 +75,9 @@ function detailsOf(
     when: event ? formatWhen(event.start, event.end) : null,
     place: event?.location ?? null,
     from:
-      (event?.organizer?.name?.trim() && event.organizer.name) ||
-      (sameAddress(message.from.address, invitation.organizer) && message.from.name?.trim() && message.from.name) ||
+      (event?.organizer && shownName(event.organizer.name, event.organizer.email ?? "")) ||
+      (sameAddress(message.from.address, invitation.organizer) &&
+        shownName(message.from.name, message.from.address)) ||
       (invitation.organizer ? displayAddressee(null, invitation.organizer) : null),
     start: event ? storedTime(event.start) : retainedStart(invitation),
     end: event ? (event.end ? storedTime(event.end) : dayEnd(event.start)) : null,

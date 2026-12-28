@@ -8,7 +8,7 @@ afterEach(cleanup);
 const head = (
   <MessageHead
     sender={{ name: "Ada", address: "ada@example.org" }}
-    stamp={{ when: "Tue 09:40", full: false }}
+    stamp={{ when: "Tue 09:40", full: false, title: "Tuesday, 09:40" }}
   />
 );
 
