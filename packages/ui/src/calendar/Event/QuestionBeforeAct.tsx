@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { Button, EndDot, Menu, MenuItem, type MenuProps } from "../../base/index.js";
 import "./question-before-act.css";
 
@@ -47,12 +47,14 @@ export function QuestionBeforeAct({
   focusCancel,
 }: QuestionBeforeActProps) {
   const cancelButton = useRef<HTMLButtonElement>(null);
+  const followsId = useId();
   return (
     <Menu
       open={open}
       onClose={onClose}
       anchor={anchor}
       label={question}
+      describedBy={follows ? followsId : undefined}
       kind="ask"
       initialFocus={focusCancel ? cancelButton : undefined}
       onKey={(event) => {
@@ -68,7 +70,11 @@ export function QuestionBeforeAct({
         <p className="oh-text oh-display oh-ask-question">
           <EndDot kind="ink">{question}</EndDot>
         </p>
-        {follows ? <p className="oh-text oh-ask-follows">{follows}</p> : null}
+        {follows ? (
+          <p id={followsId} className="oh-text oh-ask-follows">
+            {follows}
+          </p>
+        ) : null}
         {scopes?.map((s) => (
           <MenuItem
             key={s.id}

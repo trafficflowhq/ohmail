@@ -110,10 +110,18 @@ export function useOverlayFocus(
   }, [open, box, inertBackground]);
 }
 
-/** Tab and Shift+Tab stay inside `box`: past its last stop comes its first, and with no stop at all Tab is taken and held. */
+/** Tab and Shift+Tab stay inside `box`: past its last stop comes its first, and with no stop at all Tab is taken and held. A Tab with Ctrl, Alt or Meta is the host's and leaves the box alone. */
 export function cycleTab(e: KeyboardEvent<HTMLElement>, box: HTMLElement): void {
-  /* One claim decides it here: not a Tab, already prevented, or fired mid-composition. */
-  if (e.key !== "Tab" || e.defaultPrevented || isComposingKey(e.nativeEvent ?? e)) return;
+  /* One claim decides it here: not a plain or Shift-only Tab, already prevented, or fired mid-composition. */
+  if (
+    e.key !== "Tab" ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    e.defaultPrevented ||
+    isComposingKey(e.nativeEvent ?? e)
+  )
+    return;
   const stops = reachable(box);
   if (!stops.length) {
     e.preventDefault();

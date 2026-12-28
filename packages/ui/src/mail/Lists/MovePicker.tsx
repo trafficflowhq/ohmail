@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import { Menu, MenuItem, MenuNote, MenuRule, type MenuProps } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import { folderFindEnter } from "../../base/row-open-key.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import "./move-picker.css";
 
 export interface MovePickerProps {
@@ -49,10 +50,16 @@ export function MovePickerFolders({
   folders,
   onMove,
 }: Pick<MovePickerProps, "find" | "mailbox" | "folders" | "onMove">) {
+  /* The folder Enter will take: the first that can take mail now, and the one the description names. */
+  const first = find && onMove ? folders.find((folder) => !folder.disabled) : undefined;
+  const words = useDescriptionWords(
+    first === undefined
+      ? undefined
+      : (pathLabel(first) ?? [first.name, first.path].filter(Boolean).join(" ")),
+  );
   const enter = (event: KeyboardEvent<HTMLInputElement>) => {
     // Only one unmodified press moves: a repeat, a chord and a composing key must not take a folder.
     if (!folderFindEnter(event)) return;
-    const first = folders.find((folder) => !folder.disabled);
     if (first) onMove?.(first.id);
   };
   return (
@@ -69,7 +76,9 @@ export function MovePickerFolders({
             value={find.value}
             onChange={(event) => find.onChange?.(event.target.value)}
             onKeyDown={enter}
+            {...words.attrs}
           />
+          {words.words}
         </label>
       ) : null}
       {mailbox ? <p className="oh-text oh-movepicker-mailbox">{mailbox}</p> : null}

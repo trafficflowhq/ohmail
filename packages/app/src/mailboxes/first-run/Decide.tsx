@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Avatar, Button, Menu, MenuItem, Page, RadioLines, Slot, Tag } from "@ohmail/ui/base";
+import { drawsNoWords } from "@ohmail/app-logic/reader";
 import { useDecisionChoice } from "@ohmail/app-logic/mailboxes/first-run/use-decide";
 import type { FirstRunSender } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { DoorSheet } from "../../doors/stage/DoorSheet.js";
@@ -136,8 +137,10 @@ function Held({ sender, say }: { sender: FirstRunSender; say: StepProps["say"] }
       </div>
       {letter === undefined ? null : (
         <div className="mbx-run-letter">
-          <p className="mbx-run-subject">{letter.subject || say("onboarding.decideNoSubject")}</p>
-          {letter.begins === "" ? null : <p className="mbx-run-begins">{letter.begins}</p>}
+          <p className="mbx-run-subject">
+            {drawsNoWords(letter.subject) ? say("onboarding.decideNoSubject") : letter.subject}
+          </p>
+          {drawsNoWords(letter.begins) ? null : <p className="mbx-run-begins">{letter.begins}</p>}
         </div>
       )}
     </DoorSheet>
