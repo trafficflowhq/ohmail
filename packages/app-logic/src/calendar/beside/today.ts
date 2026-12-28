@@ -69,14 +69,18 @@ function rowOf(p: Placed, now: ReaderNow): TodayRow {
   };
 }
 
-/** By day first, then whole days first within each day, then by minute (one begun before today first), then by title. */
+/** By day first, then whole days first within each day, then by minute (one begun before today first), then by title,
+ * then by id, so two events that agree on all of it still land in the same place whatever order they arrived in. */
 function earlier(a: TodayRow, b: TodayRow): number {
   if (a.day !== b.day) return a.day < b.day ? -1 : 1;
   if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
   const am = a.startMinute ?? -1;
   const bm = b.startMinute ?? -1;
   if (am !== bm) return am - bm;
-  return (a.title ?? "").localeCompare(b.title ?? "");
+  const byTitle = (a.title ?? "").localeCompare(b.title ?? "");
+  if (byTitle !== 0) return byTitle;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
 }
 
 /** The rest of today: what stands on today and has not ended. */

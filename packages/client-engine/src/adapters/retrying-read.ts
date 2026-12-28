@@ -1,3 +1,4 @@
+import { listedRetryMs } from "@trafficflow/core/drain-policy";
 import { OUTBOX_BACKOFF_CAP_MS } from "../engine.js";
 
 /**
@@ -41,11 +42,11 @@ export function retryAfterIn(raw: string | null | undefined): number | null {
   const seconds = secondsMs(trimmed);
   if (seconds !== null) return seconds;
   const now = Date.now();
-  const listed = listOfDelaysMs(trimmed, now);
-  if (listed !== null) return listed;
-  // A bare asctime (no zone) is parsed as local time; HTTP dates are UTC, so
-  // only there the GMT suffix is appended for Date.parse.
-  const when = Date.parse(ASCETIME.test(trimmed) ? `${trimmed} GMT` : trimmed);
+  const listed = listedRetryMs(trimmed, now, secondsMs);
+  if (listed !== null) return Math.max(0, listed);
+  // Bare asctime (no zone) is read as UTC by the shared list parser; here the
+  // fallback parses whatever stands alone.
+  const when = Date.parse(trimmed);
   if (Number.isNaN(when)) return null;
   return Math.max(0, when - now);
 }
@@ -84,53 +85,6 @@ const untilAborted = async (wait: Promise<void>, signal?: AbortSignal | null): P
  * its caller says; a read is never held for it.
  */
 export const RATE_LIMIT_WAIT_MAX_MS = 60_000;
-
-const WEEKDAY = /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)$/i;
-const HTTP_DATE = /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+GMT$/i;
-/** A bare asctime carries no zone but means UTC; the day is space-padded when under ten. */
-const ASCETIME =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
-
-/**
- * Several delays asked for at once: proxies or gates can each add a `Retry-After`, so the answer
- * arrives joined ("5, 5", "1.5, 3", or seconds beside a whole date). Each comma field is seconds —
- * whole or fractional — or a date; a lone weekday field belongs to the date that follows. Empty
- * fields are set aside before pairing. The longest wait is returned when every field reads, a
- * single complete delay included; null leaves the whole line to the reading it had.
- */
-function listOfDelaysMs(text: string, now: number): number | null {
-  const fields = text
-    .split(",")
-    .map((field) => field.trim())
-    .filter((field) => field !== "");
-  let longest: number | null = null;
-  for (let at = 0; at < fields.length; at++) {
-    let field = fields[at]!;
-    if (WEEKDAY.test(field) && at + 1 < fields.length) {
-      field = `${field}, ${fields[at + 1]!}`;
-      at++;
-    }
-    const ms = fieldMs(field, now);
-    if (ms === null) return null;
-    if (longest === null || ms > longest) longest = ms;
-  }
-  return longest === null ? null : Math.max(0, longest);
-}
-
-/** One field as a wait in milliseconds from `now`: seconds, or a date — bare asctime read as UTC — minus `now`. */
-function fieldMs(field: string, now: number): number | null {
-  const seconds = secondsMs(field);
-  if (seconds !== null) return seconds;
-  if (HTTP_DATE.test(field)) {
-    const parsed = Date.parse(field);
-    return Number.isNaN(parsed) ? null : parsed - now;
-  }
-  if (ASCETIME.test(field)) {
-    const parsed = Date.parse(`${field} GMT`);
-    return Number.isNaN(parsed) ? null : parsed - now;
-  }
-  return null;
-}
 
 /** The wait this answer asks for before the same read, or null when it is handed back as it is. */
 function waitAsked(res: Response): number | null {

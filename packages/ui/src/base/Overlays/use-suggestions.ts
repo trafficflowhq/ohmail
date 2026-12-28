@@ -309,7 +309,7 @@ export function useSuggestions<R extends SuggestionRow = SuggestionRow>(
       return true;
     }
     if (key !== "Enter" && key !== "Tab" && key !== "Escape") return false;
-    if (!shown && (key === "Escape" || !left)) return false;
+    if (!shown && !left) return false;
     const fresh = at === null && unseen();
     const on = left ?? (active === null || fresh ? null : rows[active]!);
     const row = key === "Escape" || event.shiftKey ? null : on;

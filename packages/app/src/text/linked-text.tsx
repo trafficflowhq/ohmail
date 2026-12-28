@@ -15,6 +15,29 @@ function closingInlineMark(before: string): string | null {
   return marks === undefined ? null : marks.split("").reverse().join("");
 }
 
+const OPENING_CHAR = /[\p{Ps}\p{Pi}\p{Pf}\p{Quotation_Mark}]$/u;
+const CLOSING_CHAR = /[\p{Pe}\p{Pi}\p{Pf}\p{Quotation_Mark}]$/u;
+
+/** The label of a prose http(s) part, which may sit inside inline marks, itself inside a quote
+ * or bracket. Direct marks: peel the punctuation and matching quote, then the complete marks.
+ * Outer marks (bold around a quote or bracket): the punctuation, the reversed marks and then
+ * the quote. A stray mark or a failed peel leaves the marks in the link. */
+function proseLabel(part: string, before: string): string {
+  const fallback = proseDestination(part, before.at(-1));
+  const direct = closingInlineMark(before);
+  if (direct !== null) {
+    const candidate = proseDestination(part, before.at(-direct.length - 1));
+    return candidate.endsWith(direct) ? candidate.slice(0, -direct.length) : fallback;
+  }
+  const outer = closingInlineMark(before.slice(0, -1));
+  if (outer === null || !OPENING_CHAR.test(before)) return fallback;
+  const plain = proseDestination(part);
+  if (!plain.endsWith(outer)) return fallback;
+  const inner = plain.slice(0, -outer.length);
+  const peeled = CLOSING_CHAR.test(inner) ? proseDestination(inner, before.at(-1)) : inner;
+  return peeled.length < inner.length ? peeled : fallback;
+}
+
 /** Calendar text may end a sentence after a URL. A URI list carries one exact destination per line. */
 export function linkedText(text: string, list = false) {
   const parts = list
@@ -27,16 +50,8 @@ export function linkedText(text: string, list = false) {
     const indent = list ? part.slice(0, part.length - part.trimStart().length) : "";
     const before = parts[index - 1] ?? "";
     let label = list ? part.slice(indent.length) : proseDestination(part, before.at(-1));
-    // Prose http(s) links may sit inside inline code, bold or strike marks, itself inside quotation
-    // marks: peel the closing quote with proseDestination from the character before the marks, then
-    // the marks. Only a complete matching closer is peeled; a stray mark stays part of the link.
-    if (!list && /^https?:/i.test(part)) {
-      const closer = closingInlineMark(before);
-      if (closer !== null) {
-        const candidate = proseDestination(part, before.at(-closer.length - 1));
-        if (candidate.endsWith(closer)) label = candidate.slice(0, -closer.length);
-      }
-    }
+    // Prose http(s) links may sit inside inline marks, itself inside a quote or bracket.
+    if (!list && /^https?:/i.test(part)) label = proseLabel(part, before);
     const href = externalTargetOf(label) ?? mailtoTargetOf(label);
     if (!href) return part;
     return (

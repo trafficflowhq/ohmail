@@ -1711,7 +1711,7 @@ export function countPlainVanished(client: unknown): boolean {
 }
 
 const IMAP_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?[ \t]*(?:([+-])(\d{2}):?(\d{2})|UTC|GMT|Z)\s*$/i;
+const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?[ \t]*(?:([+-])(\d{2}):?(\d{2})|UTC|GMT|Z)\s*$/i;
 
 /**
  * An RFC 3501 date-time (`dd-Mon-yyyy HH:MM:SS ±HHMM`) as an instant, read by hand. imapflow reads
@@ -1722,6 +1722,7 @@ const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2})
  * is allowed there and counts as milliseconds (digits past the third are cut).
  * Some servers space the zone away from the clock: any run of spaces or tabs separates the clock
  * from any zone, and a numeric offset, `UTC`, `GMT` or a trailing `Z` all read the same way.
+ * Some runtimes leave the day and the local hour unpadded, as one digit; both read as one or two.
  */
 export function imapDateTime(v: unknown): Date | null {
   if (v instanceof Date) return Number.isFinite(v.getTime()) ? v : null;

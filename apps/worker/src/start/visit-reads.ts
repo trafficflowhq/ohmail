@@ -69,7 +69,7 @@ export function readVisit(db: AccountHandles["db"], accountId: string, mailboxId
     }).from(mailboxes).where(and(eq(mailboxes.accountId, accountId), eq(mailboxes.id, mailboxId)));
     if (!box) return undefined;
     const repo = new DrizzleRepo(tx as unknown as Tx, dialect(db));
-    const failures = await repo.listMessageFailures(mailboxId);
+    const failures = quiet && box.failed === false ? [] : await repo.listMessageFailures(mailboxId);
     // A rename or delete changes the stored cursors before the walk.
     const folders = box.operations ? undefined : await repo.getMailboxFolders(mailboxId);
     return { ...box, failures, folders };

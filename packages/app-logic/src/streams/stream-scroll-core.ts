@@ -307,21 +307,20 @@ export class StreamScrollCore {
     if (this.heldStands(el)) return;
     let current: HTMLElement | null = null;
     // The end pin counts only once the pile is really scrolled (scrollTop above zero); at rest a pile
-    // that fits takes the reading-line walk, whose first card is current.
-    if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
-      current = cards[cards.length - 1]!; // scrolled and pinned to the end: the last card is current
-    } else {
-      const top = port.top;
-      for (const c of cards) {
-        if (cssRect(c).top - top <= READING_LINE_PX) current = c;
-        else break;
+    // that fits takes the reading-line walk, whose first card is current. Only overlapping cards count.
+    const atEnd = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+    for (const c of cards) {
+      const box = cssRect(c);
+      if (!overlapsViewport(port, box)) continue; // a collapsed card cannot be the cursor
+      if (!atEnd && box.top - port.top > READING_LINE_PX) {
+        current ??= c; // every card starts below the line: the first overlapping one stands in
+        break;
       }
+      current = c;
     }
-    if (!current) current = cards[0]!;
     // A window held while the scroll flew has not mounted this screen: the cursor waits for the commit that does.
-    const box = cssRect(current);
-    this.owed = !overlapsViewport(port, box);
-    if (this.owed) return;
+    this.owed = current == null;
+    if (this.owed || !current) return;
     const id = this.idOf(current);
     if (this.quiet) {
       this.quiet = false;
@@ -362,7 +361,7 @@ export class StreamScrollCore {
       box.top + Math.min(box.height, HELD_FIRST_LINES_PX) <= port.bottom + 0.5;
     const line =
       box != null && box.top - port.top <= READING_LINE_PX && box.bottom - port.top > READING_LINE_PX;
-    if (inPile && (port.height <= 0 || head || line)) {
+    if (inPile && (port.height <= 0 || (box != null && overlapsViewport(port, box) && (head || line)))) {
       this.quiet = false; // the hold took the visit's reset reading
       // A successful held reading settles a pending owed measurement, as an ordinary spy reading would.
       if (port.height > 0 && box != null && box.height > 0) this.owed = false;

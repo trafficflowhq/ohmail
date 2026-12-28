@@ -1,6 +1,16 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+  type RefObject,
+  type TouchEvent,
+} from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { mailContextTrigger, type Point } from "../../base/Overlays/menu-place.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { KeyHint } from "../../base/Primitives/KeyHint.js";
 import { cssPoint, uiZoom } from "../../base/ui-zoom.js";
 import "./dock.css";
@@ -152,7 +162,34 @@ function useDockFit({
     return () => watch.disconnect();
   }, [places, floor, round, shown, searches, writes]);
 
-  return { rail, strip, moreButton, foldedCurrent };
+  const keptPlace = useKeptPlace(strip, moreButton);
+  return { rail, strip, moreButton, foldedCurrent, keptPlace };
+}
+
+/** Keeps the keyboard on its place when the entry mounts again, as it does when the count changes source. */
+function useKeptPlace(
+  strip: RefObject<HTMLDivElement | null>,
+  moreButton: RefObject<HTMLButtonElement | null>,
+) {
+  const kept = useRef<string | undefined>(undefined);
+  const keep = useReplacementFocus(strip, (host) => {
+    const id = kept.current;
+    if (id === undefined) return undefined;
+    const found = [...host.querySelectorAll<HTMLButtonElement>("[data-place]")].find(
+      (el) => el.dataset.place === id,
+    );
+    if (!found || found.disabled) return undefined;
+    return found.hidden ? (moreButton.current ?? undefined) : found;
+  });
+  return {
+    onFocus: (event: FocusEvent<HTMLDivElement>) => {
+      const place = (event.target as HTMLElement).dataset?.place;
+      kept.current = place === undefined ? undefined : place;
+      if (place === undefined) keep.onBlur(event);
+      else keep.onFocus(event);
+    },
+    onBlur: keep.onBlur,
+  };
 }
 
 /** A tap can stop a fling and deliver touch events without delivering a click. */
@@ -220,7 +257,7 @@ export function Dock({
   const round = more?.drawer === true && !upright;
   const morePress = useDockPress(more?.onPress, round);
   const writePress = useDockPress(write?.onPress, !upright);
-  const { rail, strip, moreButton, foldedCurrent } = useDockFit({
+  const { rail, strip, moreButton, foldedCurrent, keptPlace } = useDockFit({
     places,
     floor,
     shown,
@@ -239,7 +276,7 @@ export function Dock({
       data-round={round ? "" : undefined}
     >
       {switcher}
-      <div className="oh-dock-places" ref={strip}>
+      <div className="oh-dock-places" ref={strip} onFocus={keptPlace.onFocus} onBlur={keptPlace.onBlur}>
         {places.map((place, index) => (
           <DockEntry
             /* A registered hook belongs to its own mount, separate from an entry with a supplied count. */
