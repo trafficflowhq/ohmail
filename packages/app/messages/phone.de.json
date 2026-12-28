@@ -238,7 +238,7 @@
     "subscriptionEmpty": "Noch kein Tarif",
     "companion": {
       "title": "{app} öffnen",
-      "line": "Du findest {app} im App Store dieses Handys.",
+      "line": "Du findest {app} bei Google Play.",
       "failed": "Dieses Handy konnte die App nicht öffnen.",
       "storeFailed": "{os, select, ios {Der App Store konnte nicht geöffnet werden.} other {Google Play konnte nicht geöffnet werden.}}",
       "appStore": "App Store öffnen",

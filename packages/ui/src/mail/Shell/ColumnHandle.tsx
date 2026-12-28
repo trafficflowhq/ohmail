@@ -19,7 +19,7 @@ export interface ColumnHandleProps {
   value: number;
   min: number;
   max: number;
-  /** When the rendered track can differ from value, use its measured width to start a pointer drag. */
+  /** When the rendered track can differ from value, use its measured width to start a drag or a step of the arrows. */
   resizeTarget?: RefObject<HTMLElement | null>;
   onChange?: (width: number) => void;
   /** A double press: back to the theme's own width. */
@@ -50,6 +50,12 @@ export function ColumnHandle({
   const from = useRef<Drag | null>(null);
   const [dragging, setDragging] = useState(false);
   const set = (width: number) => onChange?.(Math.max(min, Math.min(max, Math.round(width))));
+  /* What a drag or an arrow step starts from: the drawn track's width when it measures, else the value. */
+  const strideFrom = () => {
+    const target = resizeTarget?.current;
+    const drawn = target ? cssRect(target).width : 0;
+    return Number.isFinite(drawn) && drawn > 0 ? drawn : value;
+  };
   /* A handle that leaves the page mid-drag lets go of what the drag held. */
   useLayoutEffect(() => () => from.current?.release(), []);
 
@@ -67,10 +73,15 @@ export function ColumnHandle({
     }
     /* Ctrl with Home or End is the document's own navigation (start and end of the page), never this column's. */
     if (event.ctrlKey && (event.key === "Home" || event.key === "End")) return;
-    const to = { ArrowLeft: value - STEP, ArrowRight: value + STEP, Home: min, End: max }[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    set(to);
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      set(strideFrom() + (event.key === "ArrowLeft" ? -STEP : STEP));
+      return;
+    }
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      set(event.key === "Home" ? min : max);
+    }
   };
   const end = () => {
     const drag = from.current;
@@ -96,10 +107,9 @@ export function ColumnHandle({
     const refuse = (selecting: Event) => selecting.preventDefault();
     page.addEventListener("selectstart", refuse, true);
     view?.addEventListener("blur", end);
-    const target = resizeTarget?.current;
     from.current = {
       x: cssPoint(event).x,
-      width: target ? cssRect(target).width : value,
+      width: strideFrom(),
       release: () => {
         page.removeEventListener("selectstart", refuse, true);
         view?.removeEventListener("blur", end);

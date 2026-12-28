@@ -47,7 +47,10 @@ export function SearchPeople({
     : (side !== null && sideMatches !== undefined
         ? sideMatches()
         : peopleFor(side !== null ? open!.value : words, beside.people())
-      ).map((person) => overview.get(person.address) ?? { person, from: 0, to: 0 });
+      ).map((person) => {
+        const counted = overview.get(person.address);
+        return { person, from: counted?.from ?? 0, to: counted?.to ?? 0 };
+      });
   if (who.length === 0) return null;
   // The rows hold All themselves, so pressing it rerenders them alone, not the ranking above.
   return <PeopleRows who={who} side={side} resting={resting} onPick={onPick} />;

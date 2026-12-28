@@ -144,9 +144,16 @@ export function ContactCard(props: ContactCardProps) {
       ) : null}
       {now ? (
         <p className="oh-text oh-contactcard-now">
-          <span className="oh-contactcard-line" title={now.description} aria-description={now.description}>
+          <span
+            className="oh-contactcard-line"
+            title={now.description}
+            aria-hidden={now.description && now.description !== now.line && now.place ? true : undefined}
+          >
             {marked(now.line, now.place)}
           </span>
+          {now.description && now.description !== now.line ? (
+            <span className="oh-vh">{now.description}</span>
+          ) : null}
           {now.all ? (
             <Button kind="quiet" size="s" label={now.all.ariaLabel} onPress={now.all.onPress}>
               {now.all.label}

@@ -17,11 +17,17 @@ export function overlapTags(
   zone: string,
   zones: ZoneSource,
   t: Text,
+  beside?: readonly CalendarEventFace[],
 ) {
   const at = boundariesOf(event, zone, zones);
   if (!at || !countsForOverlap(event)) return [];
   const allDay = event.start.kind === "date";
-  return faces.flatMap((other) => {
+  const seen = new Set<string>();
+  const others =
+    beside && beside.length > 0
+      ? [...faces, ...beside].filter((other) => !seen.has(other.id) && seen.add(other.id))
+      : faces;
+  return others.flatMap((other) => {
     if (other.id === event.id || !countsForOverlap(other) || (other.start.kind === "date") !== allDay)
       return [];
     const span = boundariesOf(other, zone, zones);

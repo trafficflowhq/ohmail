@@ -1,6 +1,8 @@
 import { SwipeHeading, type RowSwipe } from "../Lists/row-swipe.js";
-import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../base/index.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
+import { useReturnKeys } from "./use-return-keys.js";
 import "./message.css";
 
 /** A letter of a stream, cut until it is opened. */
@@ -92,33 +94,16 @@ export function Message({
   const shut = clip ? !clip.open : false;
   const waits = Boolean(lead || after || files || clip?.incomplete || clip?.pending);
   const [cut, fits] = useFits(shut, clip?.goes, Boolean(clip?.pending));
+  const words = useDescriptionWords(shut ? clip?.description : undefined);
   const showClip = clip && !(shut && fits && !waits);
-  // A card that loses its focused control leaves the keys on the body; the article takes them back.
-  const sheet = useRef<HTMLElement>(null);
-  const lostKeys = useRef(false);
-  const keepKeys = useCallback((button: HTMLButtonElement | null) => {
-    if (!button) return;
-    return () => {
-      if (button.ownerDocument.activeElement === button) lostKeys.current = true;
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (!lostKeys.current) return;
-    lostKeys.current = false;
-    const paper = sheet.current;
-    if (!showClip && paper && paper.ownerDocument.activeElement === paper.ownerDocument.body) {
-      // Focusable from here on only: a click on any other card stays a click.
-      paper.tabIndex = -1;
-      paper.focus({ preventScroll: true });
-    }
-  });
+  const { sheet, keepKeys } = useReturnKeys(showClip);
   return (
     <article
       className="oh-message"
       id={id}
       ref={sheet}
       aria-labelledby={position && subject?.trim() ? subjectId : undefined}
-      aria-description={shut ? clip?.description : undefined}
+      {...words.attrs}
       aria-posinset={position?.at}
       aria-setsize={position?.total}
       data-unread={unread ? "" : undefined}
@@ -172,6 +157,7 @@ export function Message({
           {clipAction}
         </div>
       ) : null}
+      {words.words}
     </article>
   );
 }

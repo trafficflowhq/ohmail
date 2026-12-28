@@ -3,7 +3,7 @@
  * system's form for one of two. Each answer says how many letters it moves; keeping their rules stands first.
  */
 import { useState } from "react";
-import type { ContactQuestion } from "@ohmail/app-logic/press";
+import { sameQuestion, type ContactQuestion } from "@ohmail/app-logic/press";
 import { displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import { Dialog, RadioLines } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
@@ -24,7 +24,11 @@ export function OthersQuestion({
   onClose: () => void;
 }) {
   const t = useText("screening");
-  const [answer, setAnswer] = useState<Answer>("keep");
+  /* The second radio belongs to the rules it was chosen for: a different question brings keep back. */
+  const [choiceFor, setChoiceFor] = useState<ContactQuestion | null>(null);
+  const stale = choiceFor !== null && !sameQuestion(choiceFor, question);
+  const answer: Answer = choiceFor !== null && !stale ? "remove" : "keep";
+  if (stale) setChoiceFor(null);
   const everyone = t("scopeDomain", { domain: displayDomainLabel(address) });
   const moves = (count: number) => t("cardMoves", { count });
   return (
@@ -38,7 +42,7 @@ export function OthersQuestion({
       <RadioLines<Answer>
         label={t("resolveChoiceAria")}
         value={answer}
-        onChange={setAnswer}
+        onChange={(next) => setChoiceFor(next === "keep" ? null : question)}
         options={[
           { value: "keep", label: t("resolveInsideKeepTitle"), note: moves(question.moves.keep) },
           {

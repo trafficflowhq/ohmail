@@ -9,6 +9,7 @@ import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
 import { SidePanel } from "@ohmail/ui/calendar";
 import { GroupHeading, ListHead } from "@ohmail/ui/mail";
 import { pressAndHear, type CalendarAct, type CalendarPort } from "@ohmail/app-logic/calendar";
+import { chordMatches } from "@ohmail/app-logic/keys";
 import {
   pressAnswer,
   type AnswerOutcome,
@@ -160,8 +161,10 @@ function keysOf(step: (by: number) => void, close: () => void) {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     /* While an IME is converting, its keys belong to the candidate list, not to the rows. */
     if (calendarComposing(event.nativeEvent)) return;
-    if (event.key === "j" || event.key === "ArrowDown") step(1);
-    else if (event.key === "k" || event.key === "ArrowUp") step(-1);
+    /* The registry's rule, not exact letters: a capital from caps lock still walks, a shifted arrow belongs to no one. */
+    const matches = (chord: string) => chordMatches(chord, event.nativeEvent);
+    if (matches("j") || matches("ArrowDown")) step(1);
+    else if (matches("k") || matches("ArrowUp")) step(-1);
     else if (event.key === "Escape") close();
     else return;
     event.preventDefault();

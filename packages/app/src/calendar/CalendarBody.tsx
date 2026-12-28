@@ -303,6 +303,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
               <OpenEvent
                 key={opened.id}
                 {...{ event: opened, events: found.events, zones, today, actions, editNext, reply }}
+                beside={beside?.events}
               />
             )}
             <EventActionQuestion actions={actions} />

@@ -50,6 +50,8 @@ export interface MenuProps {
   resolveReturnFocus?: () => HTMLElement | null;
   /** Its name, said to a screen reader. */
   label: string;
+  /** The id of an element that describes the menu, said after its name. */
+  describedBy?: string;
   /**
    * `context`: the verbs about the thing under the pointer, with their keys. `card`: a card of a few
    * lines and controls. `picker`: a field followed by choices. `ask`: a question before an act.
@@ -240,6 +242,7 @@ export function Menu(props: MenuProps) {
         role={dialog ? "dialog" : "menu"}
         aria-modal={dialog && modal ? true : undefined}
         aria-label={label}
+        aria-describedby={props.describedBy}
         tabIndex={-1}
         data-kind={kind}
         data-wide={wide ? "" : undefined}
