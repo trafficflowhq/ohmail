@@ -619,10 +619,10 @@ export class SearchIndex {
   }
 
   /**
-   * A query without a single whole word (`x`, `#4`) still names something, so it is matched as typed over subject
-   * and sender. This walks every letter, which only such a query may do.
+   * A query without a single whole word (`x`, `#4`) still names something, so it is matched as typed over subject,
+   * sender and every recipient. This walks every letter, which only such a query may do.
    *
-   * Two strings per letter; `search-budget.test.ts` holds the time on a synthetic index of twenty thousand rows
+   * A few strings per letter; `search-budget.test.ts` holds the time on a synthetic index of twenty thousand rows
    * (spelled out, because the publish gate reads a bare count beside "messages" as somebody's mail). `tier` is
    * `exact`: the typed characters are there, in order.
    */
@@ -639,11 +639,14 @@ export class SearchIndex {
      * No phrase bonus, there are no words to stand together.
      */
     const rows: RankedRow[] = [];
+    // One predicate for every person on a letter: same words, same case folding as the index posted.
+    const holdsNeedle = (person: EmailAddress): boolean =>
+      canon(personWords(person)).toLowerCase().includes(needle);
     for (const [id, m] of this.messages) {
-      // Subject first, so a letter that matches both scores as the stronger one.
+      // Subject first, so a letter that matches more than one field scores as the strongest one.
       const weight = canon(m.subject).toLowerCase().includes(needle)
         ? FIELD_WEIGHT.subject
-        : canon(`${m.from.name ?? ""} ${m.from.address}`).toLowerCase().includes(needle)
+        : holdsNeedle(m.from) || m.to?.some(holdsNeedle) || m.cc?.some(holdsNeedle)
           ? FIELD_WEIGHT.from
           : 0;
       if (weight === 0 || leftOut?.(id) === true) continue;

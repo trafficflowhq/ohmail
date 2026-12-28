@@ -2,7 +2,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
-import { ACTED_FRESH_MS, nextRowAfter } from "../press/after-verb.js";
+import { actionIsFresh, nextRowAfter } from "../press/after-verb.js";
 import type { OhboxListInput } from "./types.js";
 
 /** The row a verb took, and where the verb's own advance put the cursor: the Undo's record reads both. */
@@ -51,9 +51,9 @@ export function useAfterVerbLanding(
     prevRows.current = navRows;
     prevSel.current = selectedId;
     const acted = lastActed?.current;
+    const now = Date.now();
     /* A VERB TOOK THE OPEN ROW OUT OF THE LIST: remember it as it stood, for an Undo. */
-    const fresh = (m: { at: number } | null | undefined): boolean =>
-      m != null && Date.now() - m.at <= ACTED_FRESH_MS;
+    const fresh = (m: { at: number } | null | undefined): boolean => m != null && actionIsFresh(m.at, now);
     const took = fresh(acted) ? acted!.id : fresh(verbTook.current) ? verbTook.current!.id : null;
     if (took !== null && wasSel === took && before.includes(took) && !ids.includes(took)) {
       verbTook.current = null;
@@ -63,7 +63,7 @@ export function useAfterVerbLanding(
     if (!acted || wasSel !== acted.id || (selectedId != null && selectedId !== acted.id)) return;
     if (ids.includes(acted.id)) return; // the verb left the row in place
     if (!before.includes(acted.id)) return; // never in the three groups
-    if (Date.now() - acted.at > ACTED_FRESH_MS) return;
+    if (!actionIsFresh(acted.at, now)) return;
     const narrow = columnHidden();
     const land = narrow ? onLandAfterVerb : onSelect;
     if (!land || (narrow && readerId !== acted.id)) return;

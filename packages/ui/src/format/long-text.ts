@@ -58,11 +58,10 @@ export function pageEnd(
   if (count === lines) return at;
   if (limit >= text.length) return text.length;
   if (pairEnd >= floor && pairEnd > start) return pairEnd;
-  // The single line break: the later of the last LF and the last CR — a complete CRLF ends after
-  // its LF, and a bare CR is a break too (the forward scan above counts it), so a link that
-  // follows a CR is not cut in half at the bound.
-  const brk = Math.max(text.lastIndexOf("\n", limit - 1), text.lastIndexOf("\r", limit - 1));
-  if (brk >= floor && brk > start) return brk + 1;
+  // The single line break: the one the forward scan ended at last, whose own break length makes
+  // the earlier index — a complete CRLF ends after its LF, and a bare CR counts too.
+  const brk = prevEnd > 0 ? prevEnd - 1 : -1;
+  if (brk >= floor && brk > start) return prevEnd;
   // The last whitespace, in the same class the plain link scanner excludes: a tab or a
   // nonbreaking space ends the page like a plain space, so the link after it stays whole.
   let space = -1;

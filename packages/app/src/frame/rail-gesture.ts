@@ -143,13 +143,17 @@ function listenForDrag(
   };
 }
 
-/** The window losing its focus ends the drag where the finger stands: no drop, no destination chosen. */
-function listenForBlur(win: Window, dragging: () => boolean, end: () => void): () => void {
-  const blur = (): void => {
+/** Losing focus or leaving the page mid-drag ends it where the finger stands: no drop, no destination. */
+function listenForInterruption(win: Window, dragging: () => boolean, end: () => void): () => void {
+  const stop = (): void => {
     if (dragging()) end();
   };
-  win.addEventListener("blur", blur);
-  return () => win.removeEventListener("blur", blur);
+  win.addEventListener("blur", stop);
+  win.addEventListener("pagehide", stop);
+  return () => {
+    win.removeEventListener("blur", stop);
+    win.removeEventListener("pagehide", stop);
+  };
 }
 
 /**
@@ -312,11 +316,11 @@ export function useRailGesture(
       event.stopPropagation();
     };
     const stop = listenForDrag(win, down, move, finish, click);
-    const stopBlur = listenForBlur(win, () => drag !== null, cancelSnap.current);
+    const stopInterruption = listenForInterruption(win, () => drag !== null, cancelSnap.current);
     return () => {
       reset();
       stop();
-      stopBlur();
+      stopInterruption();
     };
   }, [frame, panel, enabled]);
 

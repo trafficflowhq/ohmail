@@ -49,6 +49,7 @@ export function measureStream(
     const facts = id ? factsOf(id) : null;
     if (!id || !facts) continue;
     const r = cssRect(el);
+    if (r.height <= 0) continue;
     const lines =
       r.bottom > view.top && r.top < view.bottom ? previewLines(el, id, view.top - scrollTop) : undefined;
     items.push({

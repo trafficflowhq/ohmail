@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { SearchHit } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
-import { ACTED_FRESH_MS } from "../press/after-verb.js";
+import { actionIsFresh } from "../press/after-verb.js";
 import type { Slots } from "./slots.js";
 
 interface SearchAfterAction {
@@ -32,11 +32,10 @@ export function useSearchAfterAction(list: SearchAfterAction): (message: EngineM
     const last = acted.current;
     if (last === null) return;
     // A clock correction can move "now" before the action; retire the marker on a negative age.
-    const age = Date.now() - last.at;
     if (
       last.message.id !== list.openId ||
       last.question !== list.question ||
-      (!last.departed && (age < 0 || age > ACTED_FRESH_MS))
+      (!last.departed && !actionIsFresh(last.at, Date.now()))
     ) {
       acted.current = null;
       return;

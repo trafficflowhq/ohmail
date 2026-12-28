@@ -27,7 +27,7 @@ export function useStreamText(place: StreamPlace): Text {
 /** Fragments of the total pattern: the labels, the currency, the gap between currency and number, the number. */
 const LABELS =
   /grand[ \t\u00a0\u202f]+total|order[ \t\u00a0\u202f]+total|total(?:[ \t\u00a0\u202f]+paid)?|amount[ \t\u00a0\u202f]+paid|gesamtbetrag|endbetrag|totalbetrag|betrag[ \t\u00a0\u202f]+bezahlt/;
-const CURRENCY = /(?:CHF|EUR|USD|GBP)/;
+const CURRENCY = /(?:CHF|EUR|USD|GBP|€)/;
 const CURRENCY_GAP = /[ \t\u00a0\u202f]*/;
 const NUMBER = /(?:\d{1,3}(?:[ '’.,\u00a0\u202f]\d{3})+|\d+)[.,]\d{2}/;
 
@@ -43,12 +43,12 @@ const RECEIPT_TOTAL = new RegExp(
 
 /** A whole amount standing alone in words, as the total it reads as. */
 const WHOLE_AMOUNT = new RegExp(`^${AMOUNT_SOURCE}$`, "i");
-/** Every complete amount carried by a text, at word boundaries on both sides; looked at from each place, so "27.12 CHF 96.00" gives both readings. */
-const ALL_AMOUNTS = new RegExp(`\\b(?=(${AMOUNT_SOURCE})\\b)`, "gi");
+/** Every complete amount carried by a text, fenced by a non-word character or the text edge on both sides, so a punctuated currency works at either end; looked at from each place, so "27.12 CHF 96.00" gives both readings. */
+const ALL_AMOUNTS = new RegExp(String.raw`(?:^|[^\w])(?=(${AMOUNT_SOURCE})(?!\w))`, "gi");
 
-/** The key that ties the spellings of one total together: the currency in upper case and the digits only. */
+/** The key that ties the spellings of one total together: the currency in upper case, the mark read as its letters, and the digits only. */
 function amountKey(said: string): string {
-  return CURRENCY.exec(said.toUpperCase())![0] + said.replace(/\D/g, "");
+  return CURRENCY.exec(said.toUpperCase().replace("€", "EUR"))![0] + said.replace(/\D/g, "");
 }
 
 /** Show one explicitly stated total from the receipt text already available to the preview. */
@@ -80,7 +80,7 @@ export function saysTotal(words: string, total: string): boolean {
     const wanted = amountKey(sought);
     for (const match of text.matchAll(ALL_AMOUNTS)) {
       const said = match[1]!;
-      const at = match.index!;
+      const at = match.index! + match[0].length;
       const before = text.slice(0, at);
       const after = text.slice(at + said.length);
       if (!edgeClear(before, after, /^\d/.test(said), /\d$/.test(said))) continue;

@@ -129,17 +129,19 @@ function tellingNames(facts: readonly MailboxLabelFact[]): (m: MailboxLabelFact)
   for (const m of facts) {
     const name = m.displayName?.trim();
     if (name && hasVisibleName(name)) {
-      const key = displayNameKey(name);
+      const key = shortKey(name);
       holders.set(key, (holders.get(key) ?? new Set()).add(m.address.trim().toLowerCase()));
     }
   }
   return (m) => {
     const name = m.displayName?.trim();
-    if (!name || !hasVisibleName(name) || holders.get(displayNameKey(name))!.size !== 1) return null;
+    if (!name || !hasVisibleName(name)) return null;
+    // Read aloud, names in different capitals are one name, so they share one key and hold nothing apart.
+    const key = shortKey(name);
+    if (holders.get(key)!.size !== 1) return null;
     // A name that reads as another address names the wrong mailbox; fall back to the address.
     const own = m.address.trim().toLowerCase();
-    const folded = displayNameKey(name);
-    return folded.toLowerCase() === own || !addresses.has(folded.toLowerCase()) ? name : null;
+    return key === own || !addresses.has(key) ? name : null;
   };
 }
 

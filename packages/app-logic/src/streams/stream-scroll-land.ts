@@ -22,7 +22,8 @@ function streamLandingOf(el: HTMLElement, card: HTMLElement, align: StreamAlignm
     // The column already reserves the action bar's space in its bottom padding.
     const foot = Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
     const room = view - box.height - foot;
-    if (room >= LANDING_LEAD_PX) lead = Math.min(lead, room);
+    // It fits when the space left above it after the foot is nonnegative, even if that is less than the lead.
+    if (room >= 0) lead = Math.min(lead, room);
   }
   const raw = el.scrollTop + offset - lead;
   const top = Math.min(Math.max(raw, 0), Math.max(0, el.scrollHeight - view));
