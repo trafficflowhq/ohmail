@@ -58,8 +58,11 @@ export function ProductSwitch({ kind, onRail }: { kind: SwitcherProps["kind"]; o
   }
   const calendar = host.features.calendar;
   const CompanionSwitch = useContext(CompanionSwitchContext);
+  const builtIn = !CompanionSwitch && offered && calendar !== NONE && host.capabilities.products === "both";
+  /* The switch is gone or has no window to name: the menu is over, cleared so it cannot come back later. */
+  if (menu !== null && (!builtIn || windows === null)) setMenu(null);
   if (CompanionSwitch) return <CompanionSwitch kind={kind} onRail={onRail} />;
-  if (!offered || calendar === NONE || host.capabilities.products !== "both") return null;
+  if (!builtIn) return null;
   const props: SwitcherProps = {
     kind,
     label: t("products.label"),

@@ -30,14 +30,17 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
     const editing = active?.matches(
       "input:not([readonly]), textarea:not([readonly]), [contenteditable=true]",
     );
-    const resized = native > 0 && height - layout > MIN_KEYBOARD;
+    const remaining = Math.max(0, native - Math.max(0, height - layout));
     if (!editing && native === 0) height = layout;
     if ((viewport?.scale ?? 1) !== 1 || (!native && !(editing && cover > MIN_KEYBOARD))) {
       clear();
       return;
     }
     root.setAttribute("data-keys-up", "");
-    root.style.setProperty("--fr-keyboard-cover", `${cover > MIN_KEYBOARD || resized ? cover : native}px`);
+    root.style.setProperty(
+      "--fr-keyboard-cover",
+      `${cover > MIN_KEYBOARD ? cover : Math.max(cover, remaining)}px`,
+    );
   };
   const schedule = () => {
     if (!frame) frame = win.requestAnimationFrame(measure);
