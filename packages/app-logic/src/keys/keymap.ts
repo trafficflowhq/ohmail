@@ -612,7 +612,9 @@ export function useKeymapStore(): Store {
        not the end of `g o`. A child's blur does not bubble and does not reach here, so it changes
        nothing. A pointer press ends it too: clicking is a new intent, so the key after the click
        starts over. In capture, the outermost listener, so a control that stops its own press
-       cannot leave the prefix armed. */
+       cannot leave the prefix armed. A page put away ends it as well: a pagehide, or a bubbling
+       visibilitychange reaching the window, means the same as a blur. */
+    const interrupts = ["blur", "pagehide", "visibilitychange"];
     const cancelSequence = () => {
       pending.current = null;
     };
@@ -630,12 +632,12 @@ export function useKeymapStore(): Store {
     };
     document.addEventListener("keydown", onKey);
     globalThis.addEventListener("keydown", onCapture, true);
-    globalThis.addEventListener("blur", cancelSequence);
+    for (const name of interrupts) globalThis.addEventListener(name, cancelSequence);
     globalThis.addEventListener("pointerdown", cancelSequence, true);
     return () => {
       document.removeEventListener("keydown", onKey);
       globalThis.removeEventListener("keydown", onCapture, true);
-      globalThis.removeEventListener("blur", cancelSequence);
+      for (const name of interrupts) globalThis.removeEventListener(name, cancelSequence);
       globalThis.removeEventListener("pointerdown", cancelSequence, true);
     };
   }, [dispatch]);

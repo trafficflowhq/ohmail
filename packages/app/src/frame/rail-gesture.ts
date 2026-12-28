@@ -143,16 +143,25 @@ function listenForDrag(
   };
 }
 
-/** Losing focus or leaving the page mid-drag ends it where the finger stands: no drop, no destination. */
+/** Losing focus, leaving the page or a window width change mid-drag ends it where the finger stands: no drop, no destination. */
 function listenForInterruption(win: Window, dragging: () => boolean, end: () => void): () => void {
   const stop = (): void => {
     if (dragging()) end();
   };
+  let width = win.innerWidth;
+  const resized = (): void => {
+    const next = win.innerWidth;
+    const changed = next !== width;
+    width = next;
+    if (changed) stop();
+  };
   win.addEventListener("blur", stop);
   win.addEventListener("pagehide", stop);
+  win.addEventListener("resize", resized);
   return () => {
     win.removeEventListener("blur", stop);
     win.removeEventListener("pagehide", stop);
+    win.removeEventListener("resize", resized);
   };
 }
 

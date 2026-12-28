@@ -110,16 +110,26 @@ function endClockSuffix(
     if (!between || between.last <= between.first) return "";
     return `${suffix} (${elapsedWords((between.last - between.first) / 60_000, locale)})`;
   }
-  if (!between) return suffix;
+  return suffix + offsetDuration(event, zone, zones, locale, between);
+}
+
+// The parenthesized length of an event whose zone offset shifts between its ends, or "" when the
+// boundaries are unknown, the offsets match, or either end is not pinned to an instant or zone.
+export function offsetDuration(
+  event: Parameters<typeof boundariesOf>[0],
+  zone: string,
+  zones: ZoneSource,
+  locale: string,
+  between = boundariesOf(event, zone, zones),
+): string {
+  if (!between) return "";
   const { start, end } = event;
   const pinned =
     (start.kind === "instant" || start.kind === "zoned") && (end.kind === "instant" || end.kind === "zoned");
   const first = zones.offsetAt(zone, between.first);
   const last = zones.offsetAt(zone, between.last);
   const moved = first !== null && last !== null && first !== last;
-  return pinned && moved
-    ? `${suffix} (${elapsedWords((between.last - between.first) / 60_000, locale)})`
-    : suffix;
+  return pinned && moved ? ` (${elapsedWords((between.last - between.first) / 60_000, locale)})` : "";
 }
 
 export function calendarInterval(

@@ -1675,6 +1675,7 @@ packages/ui/test/old-new-apart.test.ts	source-text	an import census: reads sourc
 packages/ui/test/phone-type-census.test.ts	source-text	reads source as text (css)	layer 2	kit	
 packages/ui/test/pickable-return.test.tsx	behaviour	the old day grid's way back lands on a day that can be picked	none	kit	gone:packages/ui/src/primitives/DatePicker.tsx
 packages/ui/test/primitives/pageup-pickable.test.tsx	behaviour	Page Up in the old day grid lands on a day that can be picked	none	kit	gone:packages/ui/src/primitives/DatePicker.tsx
+packages/ui/test/quietdownloadarc.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/reader-close.test.tsx	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	
 packages/ui/test/reference/count.test.ts	data	reads data files (json): the kit's reference lists, manifests and picture data	none	kit	
 packages/ui/test/segmented-control.test.tsx	source-text	reads source as text (css, tsx)	layer 2	kit	

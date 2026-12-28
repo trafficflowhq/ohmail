@@ -122,7 +122,7 @@ function PlaceFailed({
         <p className="oh-text fr-place-failed-details">
           <code>{details}</code>
         </p>
-        <div className="fr-place-failed-actions">
+        <div className="fr-place-failed-actions" aria-atomic="false">
           <Button kind="ink" onPress={again}>
             {t("action")}
           </Button>

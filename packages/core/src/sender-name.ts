@@ -5,14 +5,7 @@
 import { isSharedProviderDomain } from "./rule-order.js";
 import { isRobotAddress } from "./seed-filters.js";
 
-// The four invisible break controls: zero width space, discretionary hyphen, word joiner and the
-// byte order mark that stands in for a word joiner. Meaningful joiners stay: they change the letters.
-const INVISIBLE_BREAK_CONTROLS = /[\u200b\u00ad\u2060\ufeff]/gu;
-
-/** A display name without the characters that read as nothing on screen. */
-export function withoutNameBreaks(value: string): string {
-  return value.replace(INVISIBLE_BREAK_CONTROLS, "");
-}
+export { withoutNameBreaks } from "./display-breaks.js";
 
 /** Generic service words a display name wears; never evidence of a claimed ORGANISATION. */
 export const GENERIC_NAME_TOKENS: ReadonlySet<string> = new Set([

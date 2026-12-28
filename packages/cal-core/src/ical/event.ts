@@ -185,7 +185,10 @@ function alarmOf(c: Component): Alarm {
     if (at !== null && at.kind === "instant") return { kind: "absolute", at };
     return null;
   });
-  return { action: word(propertyOf(c, "ACTION")), trigger, component: c };
+  // A blank action line before the real one must not blind the reminder: first that reads wins.
+  const actions = propertiesOf(c, "ACTION");
+  const action = firstReadable(actions, (p) => word(p) || null) ?? word(actions[0] ?? null);
+  return { action, trigger, component: c };
 }
 
 function addedOf(p: Property): AddedDate[] {

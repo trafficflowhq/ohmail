@@ -69,7 +69,7 @@ const PADDED_TYPE = /^([^\s/;]+)[ \t]*\/[ \t]*([^\s/;]+)$/;
 function typeOf(v: unknown): string {
   const t = tokenOf(v);
   if (t === null) return "";
-  const m = PADDED_TYPE.exec(t);
+  const m = PADDED_TYPE.exec(unfold(t));
   if (m === null) return t;
   if (m[1] === "multipart" || m[1] === "message") return t;
   return `${m[1]}/${m[2]}`;

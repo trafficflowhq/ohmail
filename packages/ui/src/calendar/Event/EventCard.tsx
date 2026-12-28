@@ -256,7 +256,7 @@ function CardRows({ status, rows }: Pick<EventCardProps, "status" | "rows">) {
         <div className="oh-ecard-row">
           <dt className="oh-ecard-term" hidden={marked} />
           <dd className="oh-ecard-value">
-            <span className="oh-ecard-status" data-failed={status.failed ? "" : undefined}>
+            <span role="status" className="oh-ecard-status" data-failed={status.failed ? "" : undefined}>
               {status.mark ? (
                 <SaveMark kind={status.mark} />
               ) : status.confirmed ? null : (

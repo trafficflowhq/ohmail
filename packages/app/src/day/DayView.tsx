@@ -209,9 +209,14 @@ export function pillDescription(
     span.first === span.last
       ? first
       : `${first} ${calendar("create.toWord")} ${dayHead(dayOfIso(span.last)!, locale).label}`;
+  return withRoom(dates, item);
+}
+
+/** The words of a meeting with its room after a middle dot, when a non-letter meeting has a room of its own. */
+export function withRoom(words: string, item: CalendarEventView): string {
   const room = item.letter ? undefined : item.second?.trim();
-  if (!room || room === item.title.trim()) return dates;
-  return `${dates} · ${room}`;
+  if (!room || room === item.title.trim()) return words;
+  return `${words} · ${room}`;
 }
 
 export function freeHours(t: ReturnType<typeof useText>, minutes: number): string {
@@ -236,7 +241,7 @@ function outOfSight(
       side={side}
       items={list.map((s) => {
         const text = say(s);
-        const spoken = withState(text, s.item, calendar);
+        const spoken = withRoom(withState(text, s.item, calendar), s.item);
         return s.item.tone === null
           ? { kind: "outlined" as const, text, spoken }
           : { kind: "calendar" as const, tone: s.item.tone, text, spoken };

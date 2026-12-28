@@ -8446,6 +8446,7 @@
   },
   "readerInvitation": {
     "invitation": "Invitation",
+    "repeatExceptions": "{rule} · Additional dates or exceptions apply.",
     "changed": "Changed",
     "cancelled": "Cancelled",
     "from": "From {organizer}",

@@ -162,7 +162,7 @@ interface EventLines {
   sequence?: ContentLine;
   start?: ReturnType<typeof startOf>;
   end?: ContentLine;
-  duration?: ContentLine;
+  durationMs?: number;
   stamp?: ContentLine;
   organizer?: ContentLine;
   cancelled: boolean;
@@ -222,7 +222,14 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
         if (event.start === undefined && /[tz]/.test(line.value)) fallback ??= startOf({ ...line, value: spellingOf(line) });
         break;
       case "DTEND": event.end ??= line; break;
-      case "DURATION": event.duration ??= line; break;
+      case "DURATION":
+        // Only the first parseable length sticks, as the card's parse does: an unreadable
+        // spelling ahead of a good one must not hide it.
+        if (event.durationMs === undefined) {
+          const parsed = parseIcsDuration(line.value);
+          if (parsed !== null) event.durationMs = parsed;
+        }
+        break;
       case "DTSTAMP": event.stamp ??= line; break;
       case "ORGANIZER": event.organizer ??= line; break;
       case "STATUS": if (line.value.trim().toUpperCase() === "CANCELLED") event.cancelled = true; break;
@@ -308,8 +315,7 @@ function proposedTime(line: ContentLine | undefined): CalendarTime | null {
 
 const icalInstant = (value: number) => new Date(value).toISOString().replace(/[-:]/g, "").replace(".000", "");
 
-function proposedEnd(start: CalendarTime, duration: ContentLine | undefined): CalendarTime | null {
-  const length = duration && parseIcsDuration(duration.value);
+function proposedEnd(start: CalendarTime, length: number | undefined): CalendarTime | null {
   if (!length || length < 0 || !Number.isFinite(length)) return null;
   if (start.kind === "date" && length % 86400000 !== 0) return null;
   const raw = start.kind === "floating" ? `${start.value}Z` : start.value;
@@ -324,7 +330,7 @@ function proposedEnd(start: CalendarTime, duration: ContentLine | undefined): Ca
 
 function proposedInterval(event: EventLines): InvitationProposalTimes | null {
   const start = proposedTime(event.start?.line);
-  const end = event.end ? proposedTime(event.end) : start && proposedEnd(start, event.duration);
+  const end = event.end ? proposedTime(event.end) : start && proposedEnd(start, event.durationMs);
   return start && end && start.kind === end.kind && start.value < end.value ? { start, end } : null;
 }
 

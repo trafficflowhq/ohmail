@@ -266,20 +266,18 @@ function proposalWords(zone: string, zones: ZoneSource, locale: string, t: Retur
     const interval = proposalFace({ face, act: times }, zone, zones);
     return interval ? calendarInterval(interval, zone, zones, today, locale, t) : null;
   };
-  return {
-    when,
-    currentTime: (face: CalendarEventFace) => {
-      const span = daySpanOf(face, zone, zones);
-      return span?.startMinute == null ? dayShort(face.ref.day, locale) : clockTime(span.startMinute, locale);
-    },
-    shortWhen: (face: CalendarEventFace, times: InvitationProposalTimes, today: string) => {
-      const preview = proposalFace({ face, act: times }, zone, zones);
-      const span = preview && daySpanOf(preview, zone, zones);
-      if (span && span.first === face.ref.day && span.startMinute !== null)
-        return clockTime(span.startMinute, locale);
-      return when(face, times, today);
-    },
+  const currentTime = (face: CalendarEventFace) => {
+    const span = daySpanOf(face, zone, zones);
+    return span?.startMinute == null ? dayShort(face.ref.day, locale) : clockTime(span.startMinute, locale);
   };
+  const shortWhen = (face: CalendarEventFace, times: InvitationProposalTimes, today: string) => {
+    const preview = proposalFace({ face, act: times }, zone, zones);
+    const span = preview && daySpanOf(preview, zone, zones);
+    const min = span && span.first === face.ref.day ? span.startMinute : null;
+    if (min !== null && clockTime(min, locale) !== currentTime(face)) return clockTime(min, locale);
+    return when(face, times, today);
+  };
+  return { when, currentTime, shortWhen };
 }
 
 function proposalFace(

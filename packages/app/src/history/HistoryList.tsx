@@ -6,6 +6,7 @@
 import { useListFind } from "../place-list/QuickFind.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useHistoryModel, type HistoryModel, type HistoryMonth } from "@ohmail/app-logic/history";
+import { plainWheel } from "@ohmail/app-logic/keys";
 import { cssRect, Empty, RefusalLine, Seg } from "@ohmail/ui/base";
 import { ListHead, MonthRail } from "@ohmail/ui/mail";
 import { SquaresRoomContext, useSquaresRoom } from "../ohbox/squares-run.js";
@@ -225,13 +226,19 @@ function useMonthScroll(
     const onScroll = (): void => {
       if (frame === 0) frame = requestAnimationFrame(look);
     };
+    // A plain wheel is the person's own scroll; a Ctrl zoom chord must not release the pin.
+    const onWheel = (e: WheelEvent): void => {
+      if (plainWheel(e)) release();
+    };
     box.addEventListener("scroll", onScroll, { passive: true });
-    for (const event of ["wheel", "touchstart", "pointerdown"])
+    box.addEventListener("wheel", onWheel, { passive: true });
+    for (const event of ["touchstart", "pointerdown"])
       box.addEventListener(event, release, { passive: true });
     box.ownerDocument.addEventListener("keydown", onKey, true);
     return () => {
       box.removeEventListener("scroll", onScroll);
-      for (const event of ["wheel", "touchstart", "pointerdown"]) box.removeEventListener(event, release);
+      box.removeEventListener("wheel", onWheel);
+      for (const event of ["touchstart", "pointerdown"]) box.removeEventListener(event, release);
       box.ownerDocument.removeEventListener("keydown", onKey, true);
       if (frame !== 0) cancelAnimationFrame(frame);
     };

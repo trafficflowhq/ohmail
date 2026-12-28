@@ -120,9 +120,11 @@ function quoteHeadKind(line: string, nextLine: string): QuoteHeadKind {
   const tail = lead.trimEnd();
   if (!tail.endsWith(":")) return "none";
   const low = tail.toLowerCase();
-  if (low.endsWith("wrote:") || low.endsWith("schrieb:")) return "attribution";
+  if (/(?:^|\s)wrote\s*[:(]/u.test(low) || low.endsWith("schrieb:")) return "attribution";
+  // "Lea wrote from her phone:" heads a quote; "What I wrote down:" is a line of the writer's own.
+  if (/\swrote\s/u.test(low) && !/\b(?:i|we|you) wrote\s/u.test(low)) return "attribution";
   // A head wrapped by its mail program: "Am … schrieb Lea Brunner <lea@…>:", "<lea@…>:" on a line of its own.
-  if (low.includes(" schrieb ") || low.includes(" wrote") || low.startsWith("schrieb ")) return "attribution";
+  if (low.includes(" schrieb ") || low.startsWith("schrieb ")) return "attribution";
   return low.startsWith("<") && low.endsWith(">:") ? "attribution" : "none";
 }
 

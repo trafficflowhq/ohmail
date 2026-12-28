@@ -1297,38 +1297,26 @@ export const THREAD_PARTICIPANTS_MAX = 3;
  * and the account holder is a voice wherever they have written. Capped at
  * {@link THREAD_PARTICIPANTS_MAX} — the row holds a constant-width slot.
  * `[]` for no thread or a sole member, the same "no conversation here"
- * contract as {@link threadOf}. O(mirror) per call; the Ohbox asks only
- * for mounted rows carrying a `threadId`.
+ * contract as {@link threadOf}. Membership comes from {@link placedThreadMembers},
+ * the same collapsed, oldest-first groups the reading panel draws.
  */
 export function threadParticipants(reader: EntityReader, threadId: string): EmailAddress[] {
-  const claims = winningStates(reader);
-  return participantsOfMembers(
-    reader.list<EngineMessage>("message").filter((m) => m.threadId === threadId && !standsHeld(m, claims)),
-  );
+  return participantsOfMembers(placedThreadMembers(reader).get(threadId) ?? []);
 }
 
 /**
  * Every thread's people in one pass — the same answer as
- * {@link threadParticipants}, for callers that need many: per-row calls are
- * O(mirror × rows), this walks the messages once and answers every thread
- * at the cost of one; memoize on the engine version and read the map.
- * Threads with no conversation of people are ABSENT rather than `[]`, so a
- * missing key and an empty answer are the same thing. Both forms share
+ * {@link threadParticipants}, for callers that need many: it reads the
+ * {@link placedThreadMembers} groups, which are memoized on the engine
+ * version, so a second caller costs one map walk, not one mirror walk per
+ * row. Threads with no conversation of people are ABSENT rather than `[]`,
+ * so a missing key and an empty answer are the same thing. Both forms share
  * {@link participantsOfMembers} — two implementations would be two answers,
  * and the one drawn would depend on which surface asked.
  */
 export function threadParticipantsIndex(reader: EntityReader): Map<string, EmailAddress[]> {
-  const byThread = new Map<string, EngineMessage[]>();
-  const claims = winningStates(reader);
-  for (const m of reader.list<EngineMessage>("message")) {
-    // A held stranger is no voice of the conversation a header threaded them into.
-    if (!m.threadId || standsHeld(m, claims)) continue;
-    const members = byThread.get(m.threadId);
-    if (members) members.push(m);
-    else byThread.set(m.threadId, [m]);
-  }
   const out = new Map<string, EmailAddress[]>();
-  for (const [threadId, members] of byThread) {
+  for (const [threadId, members] of placedThreadMembers(reader)) {
     const people = participantsOfMembers(members);
     if (people.length > 0) out.set(threadId, people);
   }
@@ -1336,12 +1324,13 @@ export function threadParticipantsIndex(reader: EntityReader): Map<string, Email
 }
 
 /** The shared core of both forms above: a thread's members in, its distinct senders out. */
-function participantsOfMembers(members: EngineMessage[]): EmailAddress[] {
+function participantsOfMembers(members: readonly EngineMessage[]): EmailAddress[] {
   if (members.length <= 1) return [];
-  const sorted = members.slice().sort(byDateDesc);
   const seen = new Set<string>();
   const out: EmailAddress[] = [];
-  for (const m of sorted) {
+  // The groups are oldest first; walk backwards for newest voice first, without touching the cached array.
+  for (let i = members.length - 1; i >= 0; i--) {
+    const m = members[i]!;
     for (const author of m.authors?.length ? m.authors : [m.from]) {
       const key = senderKey(author.address);
       if (seen.has(key)) continue;

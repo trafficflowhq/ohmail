@@ -24,7 +24,7 @@ import { viewOnlyOf } from "../offers.js";
 import { daySpanOf } from "../spans/days.js";
 import { explicitlyHidden } from "../window.js";
 import type { FoundRow } from "./contract.js";
-import { fieldsOf, timesOf } from "./fields.js";
+import { fieldsFromTimes, timesOf } from "./fields.js";
 import { mayOffer } from "./gate.js";
 import { labelKey } from "../../text/label-key.js";
 
@@ -56,6 +56,7 @@ function alreadyOnOf(
   seen: Map<CalendarEventRecord, EventTime | null>,
   floatingMoments: Map<EventTime, number | null>,
 ): ListedRef | null {
+  if (sameTitle.length === 0) return null;
   const at = momentOrUtc(start, zones);
   for (const record of sameTitle) {
     let own = seen.get(record);
@@ -125,7 +126,7 @@ export function foundOf(input: FoundInput): FoundRow[] {
   for (const s of input.suggestions) {
     if (!mayOffer(s)) continue;
     const times = timesOf(s, input.zones);
-    const fields = fieldsOf(s, input.zones);
+    const fields = fieldsFromTimes(s, times);
     const when = times === null ? null : daySpanOf(times, input.zone, input.zones);
     if (times === null || fields === null || when === null || when.first < input.todayKey) continue;
     rows.push({

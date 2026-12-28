@@ -215,7 +215,7 @@ export function isChangeWaitJson(headers: Headers): boolean {
 const WEEKDAY = /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)$/i;
 /** GMT is the standard zone; odd servers write UTC or a numeric offset for the same instants. */
 const HTTP_DATE =
-  /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+(?:GMT|UTC|[+-](?:[01]\d|2[0-3])[0-5]\d)$/i;
+  /^[a-z]+, \d{1,2}(?:[ \t]+[a-z]{3}[ \t]+\d{4}|-[a-z]{3}-\d{2})[ \t]+\d{2}:\d{2}:\d{2}[ \t]+(?:GMT|UTC|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/i;
 /** A bare asctime carries no zone but means UTC; the day is space-padded when under ten. */
 const ASCETIME =
   /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;

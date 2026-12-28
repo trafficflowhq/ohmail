@@ -4,6 +4,7 @@
  * `null`: nothing is taken as done that the answer did not say.
  */
 import type { FirstRunDecisionCount, FirstRunOrganizeOutcome } from "../../doors/first-run-host.js";
+import { hasVisibleName } from "../../text/idn.js";
 
 const record = (v: unknown): Record<string, unknown> | null =>
   typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null;
@@ -70,7 +71,7 @@ function candidateOf(v: unknown): SeedCandidate | null {
   if (c === null || typeof c.address !== "string" || c.address === "" || messages === null) return null;
   return {
     address: c.address,
-    name: typeof c.name === "string" && c.name.trim() !== "" ? c.name : null,
+    name: typeof c.name === "string" && hasVisibleName(c.name) ? c.name : null,
     messages,
     alreadyDecided: c.alreadyDecided === true,
     fresh: c.fresh === true,

@@ -19,6 +19,7 @@
  */
 import { readAheadSet, type AheadSet, type CalendarSummaryDetails, type MailNotice, type MailNoticeDetails, type Notice, type NoticeKind, type NoticeTaken } from "@ohmail/client-engine";
 import type { HostNoticeEmitter } from "@ohmail/app-logic/notices/use-notices";
+import { windowLookedAt } from "@ohmail/app-logic/session/document-hidden";
 import { desktopInvitationReceipts } from "./invitation-receipts.js";
 import { postOsNotice, setOsAlerts, type NoticeWriter } from "./native.js";
 
@@ -145,7 +146,7 @@ export function desktopNoticeEmitter(shell: NoticeShell): HostNoticeEmitter {
 /** The emitter this window hands in: the shell's own doors, and the window's focus. */
 export function desktopEmitterFor(writer: NoticeWriter | null): HostNoticeEmitter {
   return desktopNoticeEmitter({
-    focused: () => typeof document !== "undefined" && document.hasFocus(),
+    focused: () => typeof document !== "undefined" && windowLookedAt(),
     post: (notice, letter, details) => postOsNotice(
       notice, notice.kind === "ohbox" && writer !== null ? { ...writer, letter, ...(details ? { details } : {}) } : undefined,
     ),

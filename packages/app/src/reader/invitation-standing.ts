@@ -28,9 +28,13 @@ function repeatWords(
   { repeat, copyable, listed }: InvitationLetterProps,
   start: CalendarTime | null | undefined,
   text: ReturnType<typeof useText>,
+  reader: ReturnType<typeof useText>,
   locale: string,
 ): string | null {
-  if (repeat && start) return repeatLine(repeat, start.value, text, locale, start.zone);
+  if (repeat && start) {
+    const rule = repeatLine(repeat, start.value, text, locale, start.zone);
+    return listed && !copyable ? reader("repeatExceptions", { rule }) : rule;
+  }
   return listed && !copyable ? text("actions.repeat.dates") : null;
 }
 
@@ -42,6 +46,7 @@ export function useStanding(
 ) {
   const { message, invitation } = props;
   const text = useText("calendar");
+  const reader = useText("readerInvitation");
   const locale = useLocale();
   const mirror = usePresentedMirror();
   const stamp = mirror?.stampOf("message");
@@ -63,7 +68,7 @@ export function useStanding(
     cancelledBy: standing.cancelledBy,
     replacedBy: cancelled ? null : standing.replacedBy,
     newer: standing.replacedBy ? openLetter(standing.replacedBy) : undefined,
-    repeats: repeatWords(props, start, text, locale),
+    repeats: repeatWords(props, start, text, reader, locale),
     learn,
   };
 }
