@@ -71,6 +71,7 @@ class SharedWake implements WakeStreamLike {
   private pulse?: ReturnType<typeof setInterval>;
   private trailing?: ReturnType<typeof setTimeout>;
   private last = -Infinity;
+  private seen?: string;
   private proven = false;
   private sequence = 0;
   private readonly stopSignOut: () => void;
@@ -380,7 +381,10 @@ class SharedWake implements WakeStreamLike {
       this.emit("open");
       this.emit("ready");
     }
-    if (data.t === "ping") this.emit("ping");
+    // A sequence that moved in either direction can mean missed mail: sync.
+    const changed = !opening && this.seen !== undefined && this.seen !== data.seq;
+    this.seen = data.seq;
+    if (data.t === "ping" && !changed) this.emit("ping");
     else {
       // A backwards clock correction makes the gap negative; syncing on it
       // keeps a follower from missing prompts for however long it was off.

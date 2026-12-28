@@ -18,7 +18,7 @@ import { useRowMenuHold } from "../place-list/MailRowMenu.js";
 import { useRowSwipe } from "../touch/index.js";
 import type { OhboxBeside } from "./beside.js";
 import { ohboxRowSides } from "./row-sides.js";
-import { rowPeople, spokenOf } from "./row-words.js";
+import { rowList, rowPeople, spokenOf } from "./row-words.js";
 import { useSquaresRun } from "./squares-run.js";
 
 const SQUARE: Record<ThreadMark, SquareKind> = { read: "seen", unread: "unseen", mine: "own" };
@@ -108,7 +108,7 @@ function useDelivery(
   const delivered = said("short");
   const delivery = delivered.length
     ? t("row.delivery", {
-        mailboxes: delivered.length === 1 ? delivered[0]! : new Intl.ListFormat(locale).format(delivered),
+        mailboxes: rowList(locale, delivered),
       })
     : null;
   const chips = chip ? said("chip") : [];

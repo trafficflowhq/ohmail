@@ -287,7 +287,15 @@ export interface RuleNode { kind: "rule" }
  */
 export interface PreNode { kind: "pre"; text: string; blankLinesBefore?: number; columns?: true }
 /** `ul`/`ol`; each item is its own block list, so nested lists nest. */
-export interface ListNode { kind: "list"; ordered: boolean; compact?: true; items: BodyNode[][] }
+export interface ListNode {
+  kind: "list";
+  ordered: boolean;
+  compact?: true;
+  items: BodyNode[][];
+  /** The sender's own step numbers where written: the ol's start, and each item's value by index. */
+  start?: number;
+  itemValues?: readonly (number | undefined)[];
+}
 /** Spans are PARSED, BOUNDED INTS — see `MessageBody`'s `boundedSpan` — never sender strings. */
 export interface TableCellNode { header: boolean; colSpan: number; rowSpan: number; children: BodyNode[] }
 export interface TableRowNode { cells: TableCellNode[] }
@@ -656,9 +664,10 @@ function renderNodes(nodes: BodyNode[], keyPrefix: string, own: ReadonlySet<stri
         // One container per quoted run per level, so the left rule runs unbroken down the whole
         // quoted message instead of restarting at every paragraph. `data-quote-depth` still
         // carries the level for styling hooks and tests; the recursion is bounded by
-        // MAX_QUOTE_DEPTH, enforced where the tree is built.
+        // MAX_QUOTE_DEPTH, enforced where the tree is built. The role exposes the quotation
+        // boundary to screen readers on both the plain and the rich path.
         return (
-          <div className="msg-quote" data-quote-depth={node.depth} key={key}>
+          <div className="msg-quote" role="blockquote" data-quote-depth={node.depth} key={key}>
             {renderNodes(node.children, `${key}-`, own, links)}
           </div>
         );
@@ -724,11 +733,15 @@ function renderNodes(nodes: BodyNode[], keyPrefix: string, own: ReadonlySet<stri
         );
       case "list": {
         const items = node.items.map((item, j) => (
-          <li key={`${key}-${j}`}>{renderNodes(item, `${key}-${j}-`, own, links)}</li>
+          <li key={`${key}-${j}`} value={node.ordered ? node.itemValues?.[j] : undefined}>
+            {renderNodes(item, `${key}-${j}-`, own, links)}
+          </li>
         ));
-        return node.ordered
-          ? <ol className="msg-list" data-compact={node.compact} key={key}>{items}</ol>
-          : <ul className="msg-list" data-compact={node.compact} key={key}>{items}</ul>;
+        return node.ordered ? (
+          <ol className="msg-list" data-compact={node.compact} start={node.start} key={key}>{items}</ol>
+        ) : (
+          <ul className="msg-list" data-compact={node.compact} key={key}>{items}</ul>
+        );
       }
       case "table":
         // The wrap scrolls a genuinely wide table INSIDE the letter instead of letting it push

@@ -14,10 +14,21 @@ export const spokenState = (
   return null;
 };
 
+/** The tail a chip's name carries: the state's or letter's words, and the read-only word when the item is locked. */
+export const spokenTail = (
+  stateOrLetter: string | null | undefined,
+  viewOnly: boolean,
+  t: Text,
+): string | null => {
+  const parts = [stateOrLetter, viewOnly ? t("edit.readOnlyCalendar") : null].filter(Boolean);
+  return parts.length === 0 ? null : parts.join(", ");
+};
+
 /** A cancelled event is struck for the eye; its button's name says it for the ear. */
 export const withState = (words: string, item: CalendarEventView, calendar: Text): string => {
   const { state, letter } = item;
-  const tail = spokenState(state, Boolean(letter), calendar) ?? letter?.text;
+  const stateOrLetter = spokenState(state, Boolean(letter), calendar) ?? letter?.text;
+  const tail = spokenTail(stateOrLetter, item.viewOnly, calendar);
   return withSaveFailure(tail ? `${words}, ${tail}` : words, item);
 };
 

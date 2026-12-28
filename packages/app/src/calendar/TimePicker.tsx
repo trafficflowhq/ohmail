@@ -22,7 +22,8 @@ function matches(minutes: number, query: string, label: string): boolean {
   const text = cleanTimeQuery(query);
   if (!text) return true;
   if (/[ap]m?$/.test(text) || /^\d{3,4}$/.test(text)) return minutes === parseTimeInput(text);
-  const colon = /^(\d{1,2}):(\d{0,2})$/.exec(text);
+  const twoDigits = /^\d{2}$/.test(text) && parseTimeInput(text) !== null;
+  const colon = /^(\d{1,2}):(\d{0,2})$/.exec(twoDigits ? `${text}:` : text);
   if (colon) return clockValue(minutes).startsWith(`${colon[1]!.padStart(2, "0")}:${colon[2]!}`);
   const shown = label.toLowerCase().replace(/\s+/g, "");
   if (shown.includes(text)) return true;

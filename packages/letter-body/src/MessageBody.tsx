@@ -2508,16 +2508,17 @@ function parkDeclaredRatio(img: HTMLImageElement, size: { width: number; height:
 }
 
 /** The picture's name as already sanitized, or null when the sender named it nowhere. */
-function proseNameOf(el: Element): string | null {
+function proseNameOf(el: Element, richName = false): string | null {
   const alt = el.getAttribute("alt");
-  if (alt !== null) return alt;
+  if (alt !== null && !(richName && alt.trim() === "")) return alt;
   const role = (el.getAttribute("role") ?? "").trim().toLowerCase();
   if (role === "none" || role === "presentation") return "";
   if (el.getAttribute("aria-hidden") === "true") return "";
-  for (const name of ["aria-label", "title"]) {
-    const prose = (el.getAttribute(name) ?? "").trim();
-    if (prose !== "") return prose;
-  }
+  const label = (el.getAttribute("aria-label") ?? "").trim();
+  if (label !== "") return label;
+  if (alt !== null) return alt;
+  const title = (el.getAttribute("title") ?? "").trim();
+  if (title !== "") return title;
   return null;
 }
 
@@ -2535,7 +2536,7 @@ function appendElement(el: Element, out: InlineNode[], b: RichBudget, nest: numb
     const pending = el.getAttribute("data-ohmail-embedded") === "pending";
     if ((pending || (src !== BLANK_GIF && inlineImageAdmitted(src, b.own))) && spend(b)) {
       out.push({
-        kind: "image", src: pending ? null : src, alt: proseNameOf(el) ?? "",
+        kind: "image", src: pending ? null : src, alt: proseNameOf(el, true) ?? "",
         ...(b.reserveImages && { size: imageSizeOf(el) }),
       });
     }
@@ -2832,6 +2833,16 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
       // with none before — go ahead of the list rather than stealing step one.
       // A sender's list without a single `<li>` numbers its blocks themselves.
       const numbered = tag === "ol" && [...el.children].some((child) => child.tagName.toLowerCase() === "li");
+      // The sender's own step numbers, read where the DOM parsed them: the list's start and each
+      // item's value. A value with no leading integer is refused — the DOM getter alone turns
+      // junk into a zero restart.
+      const stepStart = tag === "ol" && el.hasAttribute("start") ? (el as HTMLOListElement).start : undefined;
+      const itemValues: (number | undefined)[] = [];
+      const noteValue = (li: HTMLLIElement): void => {
+        const written = /^\s*([-+]?\d+)/.exec(li.getAttribute("value") ?? "");
+        // Beyond 32 bits the browser reads no value either: the count goes on.
+        if (written !== null && Math.abs(Number(written[1])) <= 0x7fffffff) itemValues[items.length] = Number(written[1]);
+      };
       const placeLoose = (blocks: BodyNode[]): void => {
         if (tag === "ol") {
           const last = items.at(-1);
@@ -2863,13 +2874,17 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
         if (blocks.length === 0) continue;
         // Only real `<li>` blocks start a numbered step; anything else between them stays loose.
         if (numbered && item.tagName.toLowerCase() !== "li") placeLoose(blocks);
-        else items.push(blocks);
+        else {
+          if (tag === "ol" && item.tagName.toLowerCase() === "li") noteValue(item as HTMLLIElement);
+          items.push(blocks);
+        }
       }
       flushLoose();
       if (items.length > 0 && spend(b)) {
         const { marginTop, marginBottom } = (el as HTMLElement).style;
         const compact = parseFloat(marginTop) === 0 && parseFloat(marginBottom) === 0;
-        out.push({ kind: "list", ordered: tag === "ol", ...(compact ? { compact } : {}), items });
+        const numbering = { ...(stepStart !== undefined ? { start: stepStart } : {}), ...(itemValues.length > 0 ? { itemValues } : {}) };
+        out.push({ kind: "list", ordered: tag === "ol", ...(compact ? { compact } : {}), items, ...numbering });
       }
     } else if (tag === "pre") {
       // THE ONE BLOCK WHOSE WHITESPACE IS CONTENT. Everywhere else in this walk the sender's

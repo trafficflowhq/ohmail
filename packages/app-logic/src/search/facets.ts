@@ -203,15 +203,15 @@ export function facetGroupsOf(
   if (senders.size) {
     // One display name over different addresses would press into a single choice matching both; the shared labels
     // are counted here, and each such pick wears the address itself, so its filter sends one sender only.
-    const named = [...senders.values()].map(({ raw, name, keys }) => ({
-      raw,
-      label: name?.trim() ? name : displayAddress(raw),
-      keys,
-    }));
+    const named = [...senders.values()].map(({ raw, name, keys }) => {
+      // A name of only invisible break controls reads as nothing on screen; the address wears the row then.
+      const key = displayNameKey(name ?? "");
+      const label = key ? (name ?? "") : displayAddress(raw);
+      return { raw, label, key: key || displayNameKey(displayAddress(raw)), keys };
+    });
     // Precomposed and decomposed spellings of one accented name look alike; one NFC key counts and reserves both.
     const shared = new Map<string, number>();
-    for (const one of named) {
-      const key = displayNameKey(one.label);
+    for (const { key } of named) {
       shared.set(key, (shared.get(key) ?? 0) + 1);
     }
     // A name that equals another sender's displayed address would label that sender's own row twice;
@@ -220,13 +220,10 @@ export function facetGroupsOf(
     groups.push({
       group: "from",
       items: named
-        .map((one) => {
-          const key = displayNameKey(one.label);
-          return {
-            ...one,
-            label: (shared.get(key) ?? 0) > 1 || reserved.has(key) ? displayAddress(one.raw) : one.label,
-          };
-        })
+        .map(({ key, ...one }) => ({
+          ...one,
+          label: (shared.get(key) ?? 0) > 1 || reserved.has(key) ? displayAddress(one.raw) : one.label,
+        }))
         .sort((a, b) => b.keys.size - a.keys.size)
         .slice(0, 5)
         .map(({ raw, label, keys }) => item({ group: "from", key: label, raw }, label, keys.size)),

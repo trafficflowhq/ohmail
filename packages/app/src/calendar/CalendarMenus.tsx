@@ -20,6 +20,7 @@ import { useReadCardActions } from "./read-card-actions.js";
 import { useEventCall } from "./event-call.js";
 import { useEventLetters } from "./use-event-letters.js";
 import { CalendarMenuItems } from "./DraftCalendarMenu.js";
+import { returnToCalendar } from "./return-to-calendar.js";
 
 interface CalendarMenusProps {
   clipboard: EventClipboard;
@@ -73,13 +74,7 @@ export function CalendarMenus({
   useLayoutEffect(() => {
     const safe = fallback.current;
     if (!opened || !safe) return;
-    const owner = opened.ownerDocument;
-    return () => {
-      queueMicrotask(() => {
-        if (!opened.isConnected && safe.isConnected && owner.activeElement === owner.body)
-          safe.focus({ preventScroll: true });
-      });
-    };
+    return () => returnToCalendar(opened, safe);
   }, [opened, fallback]);
   useEffect(() => {
     if (context?.kind === "event" && !event) setMenu(null);

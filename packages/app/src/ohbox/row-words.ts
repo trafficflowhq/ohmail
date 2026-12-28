@@ -15,16 +15,19 @@ import type { RowPerson } from "@ohmail/ui/mail";
  * other, and from three the lead and a small circle counting everybody after it ("+2"). `names` is everybody whole for the circles' name, `you`
  * standing for the account's own ("3 people: Giulia Rossi, Ben Arnold and you"); null where there is one person.
  */
-/* One list format a language, made on first use: a row's draw made one a row before. */
+/* One list format a language, made on first use: a row's draw made one a row before. A host without the constructor
+   gets a plain join, and the fallback output is never cached. */
 const LISTS = new Map<string, Intl.ListFormat>();
-const listIn = (locale: string): Intl.ListFormat => {
+export function rowList(locale: string, parts: string[]): string {
+  if (parts.length < 2) return parts[0] ?? "";
+  if (typeof Intl.ListFormat !== "function") return parts.join(", ");
   let list = LISTS.get(locale);
   if (list === undefined) {
     list = new Intl.ListFormat(locale, { type: "conjunction" });
     LISTS.set(locale, list);
   }
-  return list;
-};
+  return list.format(parts);
+}
 
 export function peopleOf(
   all: readonly { letter: EngineMessage; you: boolean }[],
@@ -35,8 +38,7 @@ export function peopleOf(
   const people = all.slice(0, 2).map((p) => ({ name: name(p.letter), address: p.letter.from.address }));
   const said = all.map((p) => (p.you ? you : name(p.letter)));
   /* The product's English joins a list without a comma before "and", as its sentences do. */
-  const list = listIn(locale === "en" ? "en-GB" : locale);
-  const names = all.length > 1 ? list.format(said) : null;
+  const names = all.length > 1 ? rowList(locale === "en" ? "en-GB" : locale, said) : null;
   /* From three people on, the small circle counts everybody after the lead. */
   return { people, more: all.length >= 3 ? all.length - 1 : 0, count: all.length, names };
 }

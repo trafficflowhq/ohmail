@@ -92,7 +92,9 @@ function requestFor(
     changedOccurrence:
       exception !== null && record.repeat?.added.length === 0 && record.status !== "cancelled",
     firstOccurrence: Number(face.ref.occurrence) === Date.parse(record.startsAt),
-    movedAcross: record.repeat !== null && movedAcross(port.events(), record.uid, face.ref.occurrence),
+    movedAcross:
+      record.repeat !== null &&
+      movedAcross(port.events(), record.uid, face.ref.occurrence, record.calendarId),
     guests: names,
     audience,
   };
