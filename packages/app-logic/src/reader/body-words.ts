@@ -29,9 +29,11 @@ export function withheldKeyOf(
 export const emptiedForSpace = (body: Pick<MessageBody, "state" | "withheld">): boolean =>
   body.state === "withheld" && (body.withheld === "storage_cap" || body.withheld == null);
 
-/** A letter whose text is final for the read rule: its whole text, the sentence that stands for it, or its code's guard. */
-export const letterReady = (m: EngineMessage, body: Pick<MessageBody, "state">): boolean =>
-  body.state === "full" || body.state === "withheld" || isProtectedMessage(m);
+/** A letter whose text is final for the read rule: its whole text, a withheld text that is not on its way back from Junk, or its code's guard. */
+export const letterReady = (m: EngineMessage, body: Pick<MessageBody, "state" | "withheld">): boolean =>
+  body.state === "full" ||
+  (body.state === "withheld" && !isJunkHuskLeaving(body, m.folder)) ||
+  isProtectedMessage(m);
 
 /** A verification code's letter: its text never stands in the column. */
 export const isProtected = (m: EngineMessage): boolean => isProtectedMessage(m);

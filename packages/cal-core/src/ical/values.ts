@@ -77,7 +77,7 @@ export function parseDate(value: string): PlainDate | null {
   return isValidDate(year, month, day) ? { kind: "date", year, month, day } : null;
 }
 
-/** A clock reading and whether it is an instant: the trailing Z or a signed numeric offset, `+0530` or `-04:00`. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. */
+/** A clock reading and whether it is an instant: the trailing Z or a signed numeric offset, `+0530`, `-04:00` or an hour only, `+02`. Seconds may be left out; a leap second reads as :59. The T and Z may be lower case. Seconds may carry a decimal tail of nothing but zeros, one digit or more. */
 export function parseDateTime(value: string): { wall: Wall; utc: boolean } | null {
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(?:(\d{2})(?:\.0+)?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(
     value,
@@ -96,7 +96,7 @@ export function parseDateTime(value: string): { wall: Wall; utc: boolean } | nul
   const suffix = m[7];
   if (suffix === undefined) return { wall, utc: false };
   if (suffix.toUpperCase() === "Z") return { wall, utc: true };
-  const offset = parseUtcOffset(suffix.replace(":", ""));
+  const offset = parseUtcOffset(suffix.replace(":", "").padEnd(5, "0"));
   return offset === null ? null : { wall: wallFromSeconds(wallSeconds(wall) - offset), utc: true };
 }
 

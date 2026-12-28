@@ -90,6 +90,7 @@ function startPdfFrame(host, workerCode, fonts) {
           BinaryDataFactory: StandardFonts,
         });
         documentProxy = await task.promise;
+        if (documentProxy.numPages === 0) return fail();
         await paint(1);
       } catch {
         fail();

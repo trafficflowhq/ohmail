@@ -106,14 +106,16 @@ function sliceMarked(subject: string, start: number, end: number): MarkedSubject
 
 export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">): MarkedSubject | null {
   if (hit.matches.length === 0) return null;
-  const direct = literalCut(subject, hit.matches);
-  if (direct !== null) return sliceMarked(subject, direct.start, direct.end);
-  /* The engine indexes composed (NFC); a subject spelled with decomposed marks misses above and retries composed,
-     mapping both cut edges back onto the original characters. */
+  /* The engine indexes and ranks in one composed spelling (NFC), so the cut ranks there first; where the spelling
+     differed, both edges map back onto the original characters. Only an unaccented term then retries the original. */
   const composed = subject.normalize("NFC");
-  if (composed === subject) return null;
   const found = literalCut(composed, hit.matches);
+  if (found === null && composed !== subject) {
+    const direct = literalCut(subject, hit.matches);
+    if (direct !== null) return sliceMarked(subject, direct.start, direct.end);
+  }
   if (found === null) return null;
+  if (composed === subject) return sliceMarked(subject, found.start, found.end);
   return sliceMarked(
     subject,
     composedToSubject(subject, composed, found.start, false),

@@ -23,7 +23,7 @@ export function updateSearchFocus(
     const pressed = rail === "dock" && how?.whole === true;
     const ready = pointer !== "coarse" || pressed || from.place === "search" || select;
     focus.set(ready ? { select } : null);
-  } else if (next.place !== "search" && from.place === "search") {
+  } else if (from.place === "search" && (next.place !== "search" || next.open !== null)) {
     focus.set(null);
   }
 }

@@ -32,6 +32,7 @@ export { invitedByOthers } from "./invitations/index.js";
 export { shownAnswerOf } from "./invitations/index.js";
 export { calEventOf, keyTimeOf, recordAtOccurrence, seriesOfRecords, type RecordSeries } from "./records.js";
 export {
+  asWritten,
   edgeOf,
   explicitlyHidden,
   occurrencesIn,

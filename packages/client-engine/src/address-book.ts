@@ -160,6 +160,8 @@ function addTo(
   dated: number | null,
   tier: number,
   now: number,
+  /** Addresses already counted on this same letter; a repeat adds no count, but the name still evaluates. */
+  seen?: Set<string>,
 ): void {
   /* `lastAt`'s own contract is unchanged: `0` where nothing carrying this address was dated,
      which {@link rankOf} reads as "no recency bonus". That collapses the epoch with the absent
@@ -172,6 +174,10 @@ function addTo(
 
   const name = cleanDisplayName(who?.name);
   const nameAt = evidenceAt(dated, now);
+  // One letter counts a contact once, however many headers repeat the address;
+  // the name and the timestamp still get their say either way.
+  const firstHere = !seen || !seen.has(address);
+  if (firstHere) seen?.add(address);
   const prev = into.get(address);
   if (!prev) {
     // An empty name claims nothing, so it holds no tier either — see {@link NONE}.
@@ -182,7 +188,7 @@ function addTo(
     });
     return;
   }
-  prev.count += 1;
+  if (firstHere) prev.count += 1;
   if (at > prev.lastAt) prev.lastAt = at;
   // `""` is the absence of a claim, never a claim that the name is now nothing.
   if (name === "") return;
@@ -224,9 +230,15 @@ const stamp = (iso: string | null | undefined): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 
-function addSender(into: Map<string, Acc>, m: EngineMessage, at: number | null, now: number): void {
+function addSender(
+  into: Map<string, Acc>,
+  m: EngineMessage,
+  at: number | null,
+  now: number,
+  seen?: Set<string>,
+): void {
   const verdict = m.authVerdict ?? null;
-  addTo(into, verdict === "fail" ? unnamed(m.from) : m.from, at, verdict === "pass" ? SELF : WEAK, now);
+  addTo(into, verdict === "fail" ? unnamed(m.from) : m.from, at, verdict === "pass" ? SELF : WEAK, now, seen);
 }
 
 /** Only From headers count towards a sender's frequency and latest letter. */
@@ -288,13 +300,15 @@ export function addressBook(
   }
   const ours = (who: EmailAddress | null | undefined) => (who && unvouched.has(pair(who)) ? unnamed(who) : who);
 
+  const seen = new Set<string>();
   for (const m of rows) {
     const at = stamp(m.date);
+    seen.clear();
     // The From is the only self-declared name in the whole walk — see the header. A pass is the
     // strongest name; no verdict to read is a weak one; a "fail" names nobody.
-    addSender(into, m, at, now);
+    addSender(into, m, at, now, seen);
     const own = isOwnSent(m);
-    for (const who of [...(m.to ?? []), ...(m.cc ?? [])]) addTo(into, own ? ours(who) : unnamed(who), at, COPIED, now);
+    for (const who of [...(m.to ?? []), ...(m.cc ?? [])]) addTo(into, own ? ours(who) : unnamed(who), at, COPIED, now, seen);
   }
 
   for (const d of reader.list<EngineDraft>("draft")) {
@@ -306,7 +320,8 @@ export function addressBook(
     // `Name <address>` into the draft, so a name chosen here comes back through this very
     // list. At `SELF` it would re-elect itself for ever. A reply's names are its letter's.
     const tier = d.inReplyToMessageId ? COPIED : OBSERVED;
-    for (const who of [...(d.to ?? []), ...(d.cc ?? [])]) addTo(into, ours(who), at, tier, now);
+    seen.clear();
+    for (const who of [...(d.to ?? []), ...(d.cc ?? [])]) addTo(into, ours(who), at, tier, now, seen);
   }
 
   const blocked = new Set((opts.exclude ?? []).map((a) => a.trim().toLowerCase()));
