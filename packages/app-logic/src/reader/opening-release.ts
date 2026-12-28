@@ -37,17 +37,17 @@ export function useAnchorRelease(
     if (!win || !requested || (!anchored.current && landingTop.current === null)) return;
     const timer = win.setTimeout(() => (anchored.current = false), ceiling);
     const handover = (event: Event): void => {
+      if (!releasesReaderPosition(event)) return;
       if (event.type === "keydown") {
         const key = (event as KeyboardEvent).key;
-        // Tab always lets the open go; other keys count only when they scroll the column itself — a typing
-        // target or a pane beside it leaves the open held.
+        // An ordinary Tab always lets the open go; other keys count only when they scroll the column
+        // itself — a typing target or a pane beside it leaves the open held.
         if (key === "Tab") {
           release();
           return;
         }
         if (!SCROLL_KEYS.has(key) || isTypingTarget(event.target)) return;
       }
-      if (!releasesReaderPosition(event)) return;
       const own = !scroller || event.composedPath().includes(scroller);
       if (own || !(event.target instanceof win.Element)) release();
     };

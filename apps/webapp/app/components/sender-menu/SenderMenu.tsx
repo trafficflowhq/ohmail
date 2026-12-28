@@ -369,13 +369,14 @@ export function SenderMenu({
   /** What a rule claims — all of an address's mail, a subject or text term, or a whole domain. */
   const conditionOf = (r: RuleDTO): string => {
     if (r.kind === "domain") return t("scopeDomain", { domain: displayDomain(r.match) });
-    // At domain scope an address rule is somebody's own: named by the address it is about.
-    if (scope === "domain") return displayAddress(r.match);
     const subjectTerm = (r.subjectContains ?? "").trim();
-    if (subjectTerm) return t("ruleSubject", { term: subjectTerm });
     const bodyTerm = (r.bodyContains ?? "").trim();
-    if (bodyTerm) return t("ruleBody", { term: bodyTerm });
-    return t("ruleAll");
+    const term = subjectTerm ? t("ruleSubject", { term: subjectTerm })
+      : bodyTerm ? t("ruleBody", { term: bodyTerm }) : "";
+    // At domain scope an address rule is somebody's own: named by the address it is about,
+    // and the condition follows so the note does not claim all of the address's mail.
+    if (scope === "domain") return [displayAddress(r.match), term].filter((s) => s !== "").join(" · ");
+    return term || t("ruleAll");
   };
 
   /**

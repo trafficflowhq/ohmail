@@ -7,6 +7,7 @@ import { instantOfFloating, momentOrUtc, type EventTime, type ZoneSource } from 
 import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import { calendarOffers, connectionAllowsCalendarWrites, viewOnlyOf } from "../offers.js";
 import { dayOfIso } from "../grid/days.js";
+import { wallSpanOf } from "../grid/place.js";
 import { addDays, daySpanOf } from "../spans/days.js";
 import { occurrencesIn, type OccurrenceInput, type ShownOccurrence } from "../window.js";
 import { displayAddressee } from "../../text/idn.js";
@@ -93,6 +94,17 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): TimedRow {
   const span = daySpanOf(o.occurrence, input.zone, input.zones);
   const end = o.occurrence.end;
   const finish = span && !span.allDay ? daySpanOf({ start: end, end }, input.zone, input.zones) : null;
+  // On the night the clocks run back the end shows no later hour: its true length rides along, when the grid knows one.
+  const foldMinutes =
+    span &&
+    finish &&
+    finish.first === span.first &&
+    span.startMinute !== null &&
+    span.endMinute !== null &&
+    span.endMinute <= span.startMinute
+      ? wallSpanOf({ id: record.id, start: o.occurrence.start, end }, input.zone, input.zones, "second")?.fold
+          ?.minutes
+      : undefined;
   return {
     orderMs: invitationMoment(o.occurrence.start, input.zone, input.zones),
     ref: { event: (o.series ?? record).id, occurrence: o.key, day: o.day },
@@ -117,7 +129,9 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): TimedRow {
     when:
       span && finish && finish.first !== span.first
         ? { ...span, endDay: finish.first, endMinute: finish.startMinute ?? span.endMinute }
-        : span,
+        : span && foldMinutes !== undefined
+          ? { ...span, foldMinutes }
+          : span,
     place: record.place,
   };
 }

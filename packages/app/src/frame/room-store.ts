@@ -12,6 +12,7 @@ import { createContext, useContext, useEffect, useSyncExternalStore, type Mutabl
 import type { ShellDispatch } from "@ohmail/app-logic/press/shell-dispatch";
 import { mailboxLabelKey, mailboxLabelResolver, type MailboxLabelFact } from "@ohmail/app-logic/reader";
 import { ownAddressesOf, type rosterStateOf } from "@ohmail/app-logic/mail-state/mail-state";
+import { hasVisibleName } from "@ohmail/app-logic/text/idn";
 
 /** What the seam holds back for its Undo, as the presented mirror needs it: deletes and routing presses. */
 export interface RoomHolds {
@@ -155,7 +156,7 @@ export function useRoomFill(room: Room, { seam, rows }: RoomFill): void {
     const names = new Map(
       (labels ?? []).flatMap((m) => {
         const name = m.displayName?.trim();
-        if (!name) return [];
+        if (!name || !hasVisibleName(name)) return [];
         if (statuses.get(m.id) === "disabled" && named.has(m.address.toLowerCase())) return [];
         return [[m.address.toLowerCase(), name] as const];
       }),

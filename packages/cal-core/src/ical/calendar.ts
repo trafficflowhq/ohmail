@@ -147,10 +147,11 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
     for (const value of scan(...names)) return value;
     return null;
   };
-  // A translation of only invisible marks looks blank but is a value: a caption is the first value
-  // that holds one character one can see, taken whole, marks inside the word kept.
-  const caption = (...names: string[]): string | null => {
-    for (const value of scan(...names)) if (/[^\s\p{Default_Ignorable_Code_Point}]/u.test(value)) return value;
+  // A translation of only invisible marks looks blank but is a value: the first value that holds
+  // one character one can see and fits the limit, taken whole, marks inside the word kept.
+  const firstVisible = (names: readonly string[], max = Infinity): string | null => {
+    for (const value of scan(...names))
+      if (value.length <= max && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value)) return value;
     return null;
   };
   // The publisher's ask: REFRESH-INTERVAL first, then the older line, each value parsed once. The
@@ -174,14 +175,13 @@ export function calendarInfo(calendar: CalObject): CalendarInfo {
     }
   }
   if (refresh === null) refresh = firstStated;
-  const zone = text("X-WR-TIMEZONE");
   return {
-    name: caption("NAME", "X-WR-CALNAME"),
-    description: caption("DESCRIPTION", "X-WR-CALDESC"),
+    name: firstVisible(["NAME", "X-WR-CALNAME"]),
+    description: firstVisible(["DESCRIPTION", "X-WR-CALDESC"]),
     color: text("COLOR"),
     refreshInterval: refresh !== null && !refresh.negative ? refresh : null,
     source: text("SOURCE"),
     url: text("URL"),
-    timezone: zone !== null && zone.length <= MAX_ZONE_NAME_CHARS ? zone : null,
+    timezone: firstVisible(["X-WR-TIMEZONE"], MAX_ZONE_NAME_CHARS),
   };
 }

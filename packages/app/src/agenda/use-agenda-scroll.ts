@@ -4,6 +4,13 @@
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
+interface Seen {
+  readonly first: string;
+  readonly open: string | null;
+  readonly from: string | undefined;
+  readonly node: HTMLDivElement | null;
+}
+
 export function useAgendaScroll(
   first: string,
   hasOpenRow: boolean,
@@ -12,14 +19,18 @@ export function useAgendaScroll(
   open: string | null,
   from: string | undefined,
 ): void {
-  const seenFirst = useRef(first);
+  const seen = useRef<Seen | null>(null);
   useLayoutEffect(() => {
-    const moved = seenFirst.current !== first;
-    seenFirst.current = first;
-    if (hasOpenRow) {
-      openRow.current?.scrollIntoView?.({ block: "nearest" });
+    const node = hasOpenRow ? openRow.current : null;
+    const last = seen.current;
+    seen.current = { first, open, from, node };
+    if (node) {
+      const fresh =
+        !last || last.node !== node || last.first !== first || last.open !== open || last.from !== from;
+      if (fresh) node.scrollIntoView?.({ block: "nearest" });
       return;
     }
-    if (moved && open === null && from === undefined && scroller.current) scroller.current.scrollTop = 0;
-  }, [first, open, from, hasOpenRow, openRow, scroller]);
+    if (last && last.first !== first && open === null && from === undefined && scroller.current)
+      scroller.current.scrollTop = 0;
+  });
 }

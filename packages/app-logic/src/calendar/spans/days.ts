@@ -152,19 +152,15 @@ function clockOf(
   return at === null ? null : wallIn(at.epochMs - back, zone, zones);
 }
 
-/**
- * The days a thing stands on for a reader in `zone`. A date's end is exclusive, so a one-day event
- * ends on its own day; a timed end at midnight belongs to the day before. Null where a zone is not
- * known here: such a time is not guessed onto a day.
- */
-export function daySpanOf(p: Placed, zone: string, zones: ZoneSource = readerZones()): DaySpan | null {
+/** The same span as daySpanOf, but first and last as day numbers: no day names printed. */
+export function numberedSpanOf(p: Placed, zone: string, zones: ZoneSource) {
   const { start, end } = p;
   if (start.kind === "date") {
     const a = daysFromCivil(start.year, start.month, start.day);
     const z = end.kind === "date" ? daysFromCivil(end.year, end.month, end.day) - 1 : a;
     return {
-      first: dayIdOf(a),
-      last: dayIdOf(Math.max(a, z)),
+      first: a,
+      last: Math.max(a, z),
       allDay: true,
       startMinute: null,
       endMinute: null,
@@ -187,5 +183,15 @@ export function daySpanOf(p: Placed, zone: string, zones: ZoneSource = readerZon
        next day began at midnight or the clock skipped the midnight and began later. */
     endMinute = dayOfWall(shown) > z ? 1440 : minutesOf(shown);
   }
-  return { first: dayIdOf(a), last: dayIdOf(z), allDay: false, startMinute: minutesOf(s), endMinute };
+  return { first: a, last: z, allDay: false, startMinute: minutesOf(s), endMinute };
+}
+
+/**
+ * The days a thing stands on for a reader in `zone`. A date's end is exclusive, so a one-day event
+ * ends on its own day; a timed end at midnight belongs to the day before. Null where a zone is not
+ * known here: such a time is not guessed onto a day.
+ */
+export function daySpanOf(p: Placed, zone: string, zones: ZoneSource = readerZones()): DaySpan | null {
+  const span = numberedSpanOf(p, zone, zones);
+  return span === null ? null : { ...span, first: dayIdOf(span.first), last: dayIdOf(span.last) };
 }

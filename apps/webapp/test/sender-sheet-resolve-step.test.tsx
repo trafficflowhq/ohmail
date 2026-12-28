@@ -125,7 +125,7 @@ describe("the sheet lists the rules in play", () => {
     const card = within(el);
     const lines = within(card.getByRole("group", { name: "Their rules" })).getAllByRole("paragraph");
     expect(lines.map((line) => line.textContent)).toEqual(["NewsSubject contains “[Monitor]”1 message", "OhboxAll their mail1 message"]);
-    expect(card.getByText("Now in 2 places").getAttribute("aria-description")).toBe("2 messages — Ohbox 1 · News 1");
+    expect(card.getByText("Now in 2 places").closest(".oh-contactcard-now")!.querySelector(".oh-vh")!.textContent).toBe("2 messages — Ohbox 1 · News 1");
   });
 
   it("a single bare rule says nothing new", async () => {

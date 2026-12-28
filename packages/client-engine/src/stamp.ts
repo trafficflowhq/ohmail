@@ -9,7 +9,7 @@
  * Intl-formatted — `zonedFields` pins h23; deliberate, as bare `en` is 12-hour.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { zonedDayNumber, zonedFields } from "./zone.js";
+import { dayNumberFromFields, zonedDayNumber, zonedFields } from "./zone.js";
 
 /**
  * Day and month names from Intl, in the caller's locale and the reader's
@@ -205,14 +205,15 @@ export function messageStamp(
   const d = new Date(shown);
   if (Number.isNaN(d.getTime())) return "";
 
-  const ago = daysAgo(d, now, zone);
+  const today = zonedFields(now, zone);
+  const f = zonedFields(d, zone);
+  const ago = dayNumberFromFields(today) - dayNumberFromFields(f);
   selectBand?.(ago === 0 ? "clock" : "day");
   if (ago === 0) return clock(d, zone);
   if (ago >= 1 && ago <= 6) return weekdayClock(d, zone, locale);
 
-  const f = zonedFields(d, zone);
   const stamp = `${f.day} ${datedMonth(d, zone, locale, f.month)}`;
-  return f.year === zonedFields(now, zone).year ? stamp : `${stamp} ${f.year}`;
+  return f.year === today.year ? stamp : `${stamp} ${f.year}`;
 }
 
 type MessageStampBand = "clock" | "day";

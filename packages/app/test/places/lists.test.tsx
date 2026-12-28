@@ -374,7 +374,8 @@ describe("Tags", () => {
         .filter((button) => button.matches(".oh-row-open"))
         .map((button) => button.parentElement!),
     ).toEqual([]);
-    expect(column.textContent).toBe("Nothing open");
+    // A closed group still holds its letters, so the column keeps the count.
+    expect(column.textContent).toBe("1 unread");
     fireEvent.click(pottery);
     expect(
       within(groups[1]!)

@@ -66,7 +66,7 @@ function hasStoredAttendeeCopy(
 function mirrorInvitation(props: InvitationLetterProps, sources: ReturnType<typeof useSources>) {
   const i = props.invitation;
   return sources.events
-    .map(({ record }) => record)
+    .flatMap(({ record }) => (record.id === i.calendarEventId || record.uid === i.uid ? [record] : []))
     .filter((record) => {
       const calendar = sources.calendars.find(({ id }) => id === record.calendarId);
       if (
@@ -101,6 +101,7 @@ function hiddenInvitation(
   const organizer = folded(record?.organizer?.address ?? invitation.organizer);
   const series = invitation.recurrenceId
     ? sources.events
+        .filter(({ record }) => record.uid === invitation.uid)
         .map(({ record }) => record)
         .filter((master) => {
           const candidate = sources.calendars.find(({ id }) => id === master.calendarId);
@@ -112,7 +113,6 @@ function hiddenInvitation(
             (!mailbox || mailbox === message.mailboxId) &&
             !master.recurrenceId &&
             !!master.repeat &&
-            master.uid === invitation.uid &&
             folded(master.organizer?.address) === organizer &&
             master.hideAttendee === identity &&
             (!record || master.calendarId === record.calendarId)

@@ -142,6 +142,7 @@ export { KeyHelp } from "./Overlays/KeyHelp.js";
 export type { KeyHelpGroup, KeyHelpProps, KeyHelpRow } from "./Overlays/KeyHelp.js";
 
 export { ActivityLine } from "./Feedback/ActivityLine.js";
+export { graphemesOf, graphemeSegments } from "./graphemes.js";
 export { useSaidOnArrival } from "./said-on-arrival.js";
 export { Notice } from "./Feedback/Notice.js";
 export type { NoticeAct, NoticeProps } from "./Feedback/Notice.js";

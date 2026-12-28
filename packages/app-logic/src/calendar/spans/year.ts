@@ -7,9 +7,9 @@ import {
   addDays,
   dayIdOf,
   dayNumberOf,
-  daySpanOf,
   firstOfMonth,
   monthOfDay,
+  numberedSpanOf,
   weekStartOf,
   type DayId,
   type MonthId,
@@ -71,13 +71,12 @@ export function yearMonths<T extends Placed>(q: YearQuery<T>): YearData {
   const runs: { key: string; first: number; last: number }[] = [];
   let unplaced = 0;
   for (const item of q.items) {
-    const span = daySpanOf(item, q.zone, q.zones);
+    const span = numberedSpanOf(item, q.zone, q.zones);
     if (span === null) {
       unplaced++;
       continue;
     }
-    const first = dayNumberOf(span.first)!;
-    const last = dayNumberOf(span.last)!;
+    const { first, last } = span;
     for (let d = first; d <= last; d++) count.set(d, (count.get(d) ?? 0) + 1);
     if (last > first) runs.push({ key: q.keyOf(item), first, last });
   }

@@ -3,6 +3,7 @@ import { useMailPatterns } from "./patterns.js";
 import { useState } from "react";
 import { NOTICE_DELAY_MS } from "@ohmail/app-logic/mail-state/mail-state";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
+import { hasVisibleName } from "@ohmail/app-logic/text/idn";
 import type { CalendarConnectionRecord } from "@ohmail/wire";
 import { useFrame, useNotice } from "../frame/commands.js";
 import { useText } from "../text/index.js";
@@ -27,7 +28,7 @@ export function connectionName(
   t: (key: `way.${ReturnType<typeof wayOfConnection>}`) => string,
 ): string {
   const own = connection.label.trim();
-  if (own) return own;
+  if (hasVisibleName(own)) return own;
   const way = wayOfConnection(connection);
   return ((way === "caldav" || way === "ics") && connection.serverHost) || t(`way.${way}`);
 }

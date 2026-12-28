@@ -40,7 +40,7 @@ function EventLetterHistory({ links }: { links: Links }) {
   const renderLetter = (letter: Links[number], index: number) => {
     const descId = `${idBase}-${index}`;
     return (
-      <Fragment key={letter.id}>
+      <Fragment key={`letter-${letter.id}`}>
         <Button
           kind="quiet"
           size="s"
@@ -57,15 +57,20 @@ function EventLetterHistory({ links }: { links: Links }) {
       </Fragment>
     );
   };
+  // One flat list of siblings: a letter keeps its place and its focus when the list grows.
+  const siblings = (expanded ? links : links.slice(0, 2)).map((letter, index) => renderLetter(letter, index));
+  if (remaining > 0) {
+    siblings.splice(
+      2,
+      0,
+      <Button key="toggle" kind="quiet" size="s" expanded={expanded} onPress={() => setExpanded(!expanded)}>
+        {t(expanded ? "lettersLess" : "lettersMore", { count: remaining })}
+      </Button>,
+    );
+  }
   return (
     <div ref={root} className="cal-event-letter-history" onFocus={onFocus} onBlur={onBlur}>
-      {links.slice(0, 2).map((letter, index) => renderLetter(letter, index))}
-      {remaining > 0 && (
-        <Button kind="quiet" size="s" expanded={expanded} onPress={() => setExpanded(!expanded)}>
-          {t(expanded ? "lettersLess" : "lettersMore", { count: remaining })}
-        </Button>
-      )}
-      {expanded && links.slice(2).map((letter, index) => renderLetter(letter, index + 2))}
+      {siblings}
     </div>
   );
 }

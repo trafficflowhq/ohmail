@@ -30,7 +30,7 @@ export function listTime(iso: string | null | undefined): number {
   return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
 }
 
-function arrivalAt(m: EngineMessage): number {
+export function arrivalAt(m: EngineMessage): number {
   const iso = m.sortAt ?? m.date;
   const cached = arrivalCache.get(m);
   if (cached !== undefined && cached.iso === iso) return cached.ms;

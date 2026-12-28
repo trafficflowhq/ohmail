@@ -79,18 +79,15 @@ export function useFolderList(input: FolderInput): FolderModel {
   const { folder, folderId, messages, settled, owed } = input;
   /* The folder's own order: the store's arrival order, the newest arrival first, equal arrivals by the
      newer id — the order the server pages a folder in, whatever the header date says. */
-  const sorted = useMemo(() => {
-    /* Each arrival instant is parsed once here, not once per comparison: a large folder sorts in one pass. */
-    const stamped = [...messages].map((m) => ({ m, t: storeInstantOf(m) }));
+  const tail = input.tail;
+  /* One order over the mirror and the held pages together: an older letter returning to the mirror must
+     land where its arrival says, not above the page its neighbours still rest on. Each arrival instant
+     is parsed once here, not once per comparison: a large folder sorts in one pass. */
+  const combined = useMemo(() => {
+    const stamped = [...messages, ...(tail ?? [])].map((m) => ({ m, t: storeInstantOf(m) }));
     stamped.sort((x, y) => y.t - x.t || (x.m.id < y.m.id ? 1 : x.m.id > y.m.id ? -1 : 0));
     return stamped.map((s) => s.m);
-  }, [messages]);
-  /* The partition reads the sorted arrivals with the pages held below them; the tail is already in page order. */
-  const tail = input.tail;
-  const combined = useMemo(
-    () => (tail === undefined || tail.length === 0 ? sorted : [...sorted, ...tail]),
-    [sorted, tail],
-  );
+  }, [messages, tail]);
   /* The open letter keeps the group it stood in while it stays open: read in place, it files under what came
      before once it is left, and the row under the cursor never moves while it is read. */
   const keptNew = useRef<string | null>(null);

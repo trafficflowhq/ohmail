@@ -84,10 +84,12 @@ export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMail
   }, [
     load,
     f?.stuck,
+    f?.stuckSince,
     f?.deferred,
     f?.nextAttemptAt,
     f?.stuckRefusalClass,
     f?.lastRefusalClass,
+    f?.oldestPendingAt,
     m.pendingMoves,
   ]);
 

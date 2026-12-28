@@ -1,8 +1,12 @@
 import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { uiZoom } from "@ohmail/app-logic/geometry";
 import { afterPaint } from "@ohmail/app-logic/lists/visit";
-import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
+import {
+  releasesReaderPosition,
+  scrollProgrammatically,
+} from "@ohmail/app-logic/session/programmatic-scroll";
 import type { ListEntryPosition } from "../host/device.js";
+import { keepsPositionKey } from "../keys/modifier-keys.js";
 import { FrameContext } from "./commands.js";
 
 const rowsIn = (list: HTMLElement, selector: string) =>
@@ -10,9 +14,15 @@ const rowsIn = (list: HTMLElement, selector: string) =>
 const rowId = (row: HTMLElement) => row.dataset.id ?? row.dataset.streamItem ?? null;
 const gestures = ["pointerdown", "wheel", "touchstart", "keydown"];
 function holdGestures(target: EventTarget, hold: () => void): () => void {
-  for (const event of gestures) target.addEventListener(event, hold, true);
+  const one = (event: Event) => {
+    if (event.type === "keydown") {
+      if (keepsPositionKey(event as KeyboardEvent)) return;
+    } else if (!releasesReaderPosition(event)) return;
+    hold();
+  };
+  for (const event of gestures) target.addEventListener(event, one, true);
   return () => {
-    for (const event of gestures) target.removeEventListener(event, hold, true);
+    for (const event of gestures) target.removeEventListener(event, one, true);
   };
 }
 

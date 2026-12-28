@@ -164,7 +164,7 @@ describe("the scope line and the junk sentence are two sentences, whatever the v
     ["the mirror answered for an unreachable account",
       async () => ({ ...noMatches, answeredFrom: "mirror" }),
       messages.search.saidMirror],
-    ["the store did not answer", async () => { throw new Error("down"); }, messages.search.scopeUnanswered],
+    ["the store did not answer", async () => { throw new Error("down"); }, messages.search.scopeUnansweredAlone],
     ["no store behind this client", undefined, "Nothing matched"],
   ];
   it.each(arms)("%s", async (_arm, search, scopeEnd) => {

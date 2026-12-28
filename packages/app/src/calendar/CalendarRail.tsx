@@ -298,6 +298,13 @@ function useRailMiniMonth(
   const today = current === null ? null : isoOfDay(current.day);
   const anchor = dayOfIso(route.sub) ? route.sub! : today;
   if (!today || !anchor) return null;
+  // The panel is carried by the header; the mini month must pass the agenda word on too.
+  const go = (place: CalendarPlaceId, sub: string) =>
+    commands.go({
+      place,
+      sub,
+      ...(route.words.panel === "agenda" && isView(place) ? { words: { panel: "agenda" } } : {}),
+    });
   return (
     <CalendarMiniMonth
       anchor={anchor}
@@ -308,16 +315,13 @@ function useRailMiniMonth(
       visibleMonth={monthRun?.month}
       onPick={(day) => {
         monthRun?.jump(day);
-        commands.go({
-          place: isView(route.place) || route.place === "agenda" ? route.place : "day",
-          sub: day,
-        });
+        go(isView(route.place) || route.place === "agenda" ? route.place : "day", day);
       }}
       onMonth={(day) => {
         monthRun?.jump(day);
-        commands.go({ place: "month", sub: day });
+        go("month", day);
       }}
-      onWeek={(day) => commands.go({ place: "week", sub: day })}
+      onWeek={(day) => go("week", day)}
     />
   );
 }

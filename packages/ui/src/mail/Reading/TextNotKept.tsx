@@ -82,7 +82,7 @@ function LoadedLine({ line, more }: Extract<TextNotKeptProps, { kind: "loaded" }
     <p className="oh-text oh-notkept-source" role="status">
       <span aria-hidden={held}>{line}</span>
       {more ? (
-        <Button kind="quiet" size="s" onPress={more.onPress}>
+        <Button kind="quiet" size="s" onPress={more.onPress} ref={keepTheKeys}>
           {more.label}
         </Button>
       ) : null}
@@ -126,7 +126,7 @@ function KeptNotice({
             </Button>
           ) : null}
           {more ? (
-            <Button kind="quiet" size="s" onPress={more.onPress}>
+            <Button kind="quiet" size="s" onPress={more.onPress} ref={keepTheKeys}>
               {more.label}
             </Button>
           ) : null}

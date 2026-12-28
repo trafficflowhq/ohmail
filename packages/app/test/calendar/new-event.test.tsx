@@ -1804,7 +1804,10 @@ function holdOn(place: "month" | "week") {
   vi.useRealTimers();
   vi.useFakeTimers({ now: new Date(2026, 10, 16, 9) });
   mountFrame(`#/cal/${place}/2026-11-16`, world(), NONE, { window: fakeWindow("phone") });
-  const cell = document.querySelector<HTMLElement>('[data-cal-drop-day="2026-11-16"]')!;
+  // The day's column or cell: the all-day row above the hours takes a paste of its own, also while it is empty.
+  const cell = document.querySelector<HTMLElement>(
+    '[data-cal-drop-day="2026-11-16"]:not([data-cal-drop-kind="all-day"])',
+  )!;
   const weeks = cell.closest<HTMLElement>(".oh-mo-weeks");
   if (weeks) weeks.scrollTo = vi.fn();
   vi.spyOn(cell, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 1440));

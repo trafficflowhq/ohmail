@@ -117,6 +117,18 @@ export function listenToKeys(
   const onPress = (e: PointerEvent): void => {
     pressedHere = e.target instanceof Node && el.contains(e.target);
   };
+  /* A press gives the claim; focus moving to something outside the stream takes it back. */
+  const onAwayFocus = (e: FocusEvent): void => {
+    const target = e.target;
+    if (
+      target instanceof Node &&
+      !el.contains(target) &&
+      target !== doc.body &&
+      target !== doc.documentElement
+    ) {
+      pressedHere = false;
+    }
+  };
   const onFreeKey = (e: KeyboardEvent): void => {
     if (pressedHere && (e.target === doc.body || e.target === doc.documentElement)) onKey(e);
   };
@@ -167,6 +179,7 @@ export function listenToKeys(
   el.addEventListener("load", onLetterLoad, true);
   el.addEventListener("keydown", onKey);
   doc.addEventListener("pointerdown", onPress, true);
+  doc.addEventListener("focusin", onAwayFocus, true);
   win?.addEventListener("keydown", onFreeKey);
   return {
     isolatedLetterFocused(): boolean {
@@ -179,6 +192,7 @@ export function listenToKeys(
       removal?.disconnect();
       for (const stop of letters.values()) stop();
       doc.removeEventListener("pointerdown", onPress, true);
+      doc.removeEventListener("focusin", onAwayFocus, true);
       win?.removeEventListener("keydown", onFreeKey);
     },
   };

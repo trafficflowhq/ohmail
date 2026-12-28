@@ -4835,7 +4835,7 @@
     "subjectConfirmAlready": "Diese Regel hast du schon. Es wird nichts geschrieben.",
     "subjectConfirmGo": "Regel erstellen",
     "subjectTermPlaceholder": "Rechnung",
-    "subjectMatchCount": "Geht nach · {hit} von {total} passen",
+    "subjectMatchCount": "Geht nach · {hit} von {total} {hit, plural, one {passt} other {passen}}",
     "closeGroup": "Schließen",
     "routeUnsubscribe": "{sender} · Aussortiert + abmelden.",
     "routeReport": "{sender} · {place}.",
@@ -6135,7 +6135,7 @@
     "subscriptionEmpty": "Noch kein Tarif",
     "companion": {
       "title": "{app} öffnen",
-      "line": "Du findest {app} im App Store dieses Handys.",
+      "line": "Du findest {app} bei Google Play.",
       "failed": "Dieses Handy konnte die App nicht öffnen.",
       "storeFailed": "{os, select, ios {Der App Store konnte nicht geöffnet werden.} other {Google Play konnte nicht geöffnet werden.}}",
       "appStore": "App Store öffnen",
@@ -7724,7 +7724,8 @@
     "held": {
       "from": "Ab {day}",
       "load": "Früher laden",
-      "failed": "Frühere Tage konnten nicht gelesen werden."
+      "failed": "Frühere Tage konnten nicht gelesen werden.",
+      "failedLater": "Spätere Tage konnten nicht gelesen werden."
     },
     "calendars": "Kalender",
     "settings": "Einstellungen",

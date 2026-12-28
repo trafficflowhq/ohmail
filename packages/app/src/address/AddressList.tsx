@@ -18,16 +18,21 @@ export function AddressList({ plan }: PaneProps) {
   const t = useText("address");
   const search = useText("search");
   const sides: readonly AddressSide[] = ["all", "from", "to"];
-  /* When no letter named them, the model holds the address itself: show the domain decoded. */
-  const titled =
-    model.name.toLowerCase() === model.address.toLowerCase() ? displayAddress(model.name) : model.name;
+  /* A name that draws nothing or only repeats the address, raw or decoded, is no name: show the address decoded. */
+  const shown = displayAddress(model.address);
+  const candidate = correspondentName(model);
+  const named =
+    candidate !== "" &&
+    candidate.toLowerCase() !== model.address.toLowerCase() &&
+    candidate.toLowerCase() !== shown.toLowerCase()
+      ? candidate
+      : "";
+  const titled = named || shown;
   const head = (
     <ListHead
       title={titled}
       wrapTitle
-      meta={
-        model.name.toLowerCase() === model.address.toLowerCase() ? undefined : displayAddress(model.address)
-      }
+      meta={named === "" ? undefined : shown}
       aside={
         model.back === null ? null : (
           <Button kind="quiet" icon="x" label={model.back.label} onPress={model.back.run} />
@@ -94,6 +99,7 @@ function ArchiveScope({ model, t }: { model: AddressModel; t: Text }) {
         {reading}
         <ListLine
           warn={offline}
+          said
           act={offline ? undefined : { label: t("archive.retry"), onPress: archive.retry }}
         >
           {offline

@@ -74,7 +74,8 @@ export function useAddressFirst({
 }): AddressFirst {
   const domain = discoveryRequestFor(address)?.domain ?? null;
   const [answers, setAnswers] = useState<ReadonlyMap<string, Discovery | null>>(() => new Map());
-  const [looking, setLooking] = useState<string | null>(null);
+  /** Every domain a lookup went out for, published after each ask: pending notices survive leaving and returning. */
+  const [askedDomains, setAskedDomains] = useState<ReadonlySet<string>>(() => new Set());
   const asked = useRef(new Set<string>());
   const byHand = useRef(chosenByHand);
   /** The domain whose answer was still out when the manual tile was pressed: a preset it names still chooses. */
@@ -117,7 +118,7 @@ export function useAddressFirst({
     const { address: typed, domain: d, lookup: ask } = live.current;
     if (!ask || d === null || !ASKABLE.test(d) || tableGuess(typed) !== null || asked.current.has(d)) return;
     asked.current.add(d);
-    setLooking(d);
+    setAskedDomains(new Set(asked.current));
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
@@ -135,7 +136,6 @@ export function useAddressFirst({
           if (found?.preset && live.current.domain === d) byHand.current = false;
         }
         setAnswers((m) => new Map(m).set(d, found));
-        setLooking((l) => (l === d ? null : l));
       },
     );
   }, []);
@@ -159,7 +159,8 @@ export function useAddressFirst({
     ASKABLE.test(domain) &&
     tableGuess(address) === null &&
     !answers.has(domain);
-  return { guess, looking: domain !== null && looking === domain, unanswered, lookUp, pick };
+  const looking = domain !== null && unanswered && askedDomains.has(domain);
+  return { guess, looking, unanswered, lookUp, pick };
 }
 
 /** A discovered server as one host field holds it: the bare name on its protocol's usual ports. */

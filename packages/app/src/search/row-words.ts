@@ -3,9 +3,10 @@
  * was found by marked. Pure: the shell's words name, print and place it.
  */
 import type { SearchHit } from "@ohmail/client-engine";
-import type { SentRowRecipient } from "@ohmail/app-logic/text/format";
+import { correspondentName, type SentRowRecipient } from "@ohmail/app-logic/text/format";
 import type { RowPerson } from "@ohmail/ui/mail";
 import type { SearchWords } from "./beside.js";
+import { graphemesOf } from "@ohmail/ui/base";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 
 /** The subject cut around the matched word: the first term that stands whole in it wins, else the first one that appears at all. */
@@ -33,8 +34,6 @@ function wholeWordAt(lower: string, term: string): number {
   }
   return -1;
 }
-
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** The literal cut: where a term stands in this spelling of the subject, as offsets. Null where none appears. */
 function literalCut(
@@ -92,7 +91,7 @@ function literalCut(
  */
 function composedToSubject(subject: string, composed: string, at: number, isEnd: boolean): number {
   let folded = 0;
-  for (const { index, segment } of graphemes.segment(subject)) {
+  for (const { index, segment } of graphemesOf(subject)) {
     const next = folded + segment.normalize("NFC").length;
     if (at < next) return isEnd && at > folded ? index + segment.length : index;
     folded = next;
@@ -159,11 +158,12 @@ export function hitWho(
       people: [{ name: own.recipient.name, address: own.recipient.address }],
     };
   }
-  const name = words.name(m);
+  const name = correspondentName({ name: words.name(m), address: m.from.address });
   const address = words.address(m);
+  const who = name || address;
   return {
-    who: name ?? address,
-    address: name === null ? undefined : address,
-    people: [{ name: name ?? address, address: m.from.address }],
+    who,
+    address: who === address ? undefined : address,
+    people: [{ name: who, address: m.from.address }],
   };
 }

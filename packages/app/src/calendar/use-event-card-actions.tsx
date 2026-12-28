@@ -99,16 +99,19 @@ export function useEventCardActions({
   const behind = [duplicateInMore, remove, hide, event.viewOnly ? mail : undefined].filter(
     (verb) => verb !== undefined,
   );
-  const panel =
-    items.length || duplicate || retry || behind.length || moveRestriction ? (
-      <ReadActionPanel
-        {...{ items, blocked, more, setMore, retry, behind }}
-        note={moveRestriction ? t(`actions.moveRestriction.${moveRestriction}`) : undefined}
-        duplicate={duplicateInMore ? undefined : duplicate}
-        edit={retry && plan.device !== "phone" ? edit?.onPress : undefined}
-        duplicatePrimary={event.viewOnly && !join && !retry}
-      />
-    ) : null;
+  const hasPanel = Boolean(items.length || duplicate || retry || behind.length || moveRestriction);
+  useEffect(() => {
+    if (!hasPanel) setMore(null);
+  }, [hasPanel]);
+  const panel = hasPanel ? (
+    <ReadActionPanel
+      {...{ items, blocked, more, setMore, retry, behind }}
+      note={moveRestriction ? t(`actions.moveRestriction.${moveRestriction}`) : undefined}
+      duplicate={duplicateInMore ? undefined : duplicate}
+      edit={retry && plan.device !== "phone" ? edit?.onPress : undefined}
+      duplicatePrimary={event.viewOnly && !join && !retry}
+    />
+  ) : null;
   const toolbar = join ? (
     <>
       {retry && panel}
@@ -135,12 +138,5 @@ export function useEventCardActions({
         />
       </Menu>
     ) : null;
-  return {
-    blocked,
-    onKeyDown,
-    panel,
-    toolbar,
-    menu,
-    items,
-  };
+  return { blocked, onKeyDown, panel, toolbar, menu, items };
 }

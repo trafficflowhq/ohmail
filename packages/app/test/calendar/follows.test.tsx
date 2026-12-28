@@ -1770,13 +1770,13 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "7b7bd9f4687da48526a7813c65cc25f870d96051622ad2156c78db489d87a871"],
-  ["week/2026-11-16", "4ecd4874085307231717aebddb2009ccbf0d3c5a89d3dc45436935861710f9e7"],
+  ["day/2026-11-16", "d7a7031950af764727cd0d02c30a0efbe2432b3d23ae14b92904fef864d232b9"],
+  ["week/2026-11-16", "d47fd7f2a3252fd395b7d05af20308c79037c865a2a11f7af3241c4086a621e2"],
   ["year/2026-11-16", "d74f7a1ac87bf1b2825ddda26df643c21dc1a98150f4ddd5149cd72814e9dda6"],
   ["agenda/2026-11-16", "bdc6b7ff8c20d8e05815f1eba58a486cee0f895997a67afbb41f1d6339696575"],
-  ["find?q=Workshop", "2fd433db22243c058d3fffeb2a0ae47e5974697b11597ed88e2b5315f5b666ae"],
+  ["find?q=Workshop", "b839a7231b246224979319818f89b5bac6e87c1c6a6ad476d326784cb1eee7d8"],
   ["agenda/2026-11-16/e/0", "42d937ad0ad91d9c67532cba385b536512c8bfabf9bd0b03615b81a91c3a4544"],
-  ["from-mail", "61c131a9f8a494a6288980c3c427809425824e3e72fa4f54944c95f2440a974d"],
+  ["from-mail", "b5defbb193a058c47afd7c74d9e4382f6473df4b7e5208ae981d1670fdd49cd2"],
   ["calendars", "7398c3be0f451f817fde5c2c74eb5e49251d777fe9c309dbc93bd58558b94c42"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });

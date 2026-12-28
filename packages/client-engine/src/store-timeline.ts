@@ -65,6 +65,22 @@ interface Run<A> {
  * one request per direction in flight, a failed position asked again only after
  * {@link STORE_PAGE_RETRY_MS}. Positions are kept for every page seen; rows never are.
  */
+/** A page asked and not answered yet: the slot it was asked for, and the rows placed above by then. */
+interface Flight {
+  readonly start: number;
+  readonly moved: number;
+}
+
+/** A page that hides keys an earlier page claimed: its slot, the cursor that asks it, and whether a follow placed it. */
+interface Shadow<A> {
+  readonly start: number;
+  readonly anchor: A | null;
+  readonly followed: boolean;
+  readonly keys: ReadonlySet<string>;
+}
+
+const sameAnchor = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
 /** A page's rows without the hidden ones, a letter it repeats drawn once. By id, so the page may be read again shorter. */
 function unfolded(items: readonly EngineMessage[], hide: ReadonlySet<string>): EngineMessage[] {
   const drawn = new Set<string>();
@@ -76,6 +92,8 @@ export class PagedWalk<A> {
   private anchors = new Map<number, A | null>([[0, null]]);
   private skips = new Map<number, number>();
   private inFlight = { down: false, up: false };
+  /** The pages asked and not answered yet: {@link dropBelow} takes back those at or below its cut. */
+  private air = new Set<Flight>();
   /** The newest slot wanted in each lane — asked when the lane frees, so a walk outlives the move that began it. */
   private owed: { down: number | null; up: number | null } = { down: null, up: null };
   /** The last page answered was a failure — the rows it would have filled say so. */
@@ -104,6 +122,8 @@ export class PagedWalk<A> {
   private hidden = new Map<number, ReadonlySet<string>>();
   /** The slot of the page that first showed each fold key ({@link PageSource.foldKey}). */
   private claims = new Map<string, number>();
+  /** The pages that hide a key an earlier page claimed, down the walk: giving such a key up changes the list from there. */
+  private shadows: Shadow<A>[] = [];
 
   constructor(
     private readonly engine: OhmailEngine,
@@ -134,6 +154,7 @@ export class PagedWalk<A> {
     this.anchors = new Map([[0, null]]);
     this.skips.clear();
     this.inFlight = { down: false, up: false };
+    this.air.clear();
     this.owed = { down: null, up: null };
     this.failing = false;
     this.failedAt.clear();
@@ -145,6 +166,7 @@ export class PagedWalk<A> {
     this.ends.clear();
     this.hidden.clear();
     this.claims.clear();
+    this.shadows = [];
     this.heldKey = "";
     this.stand = [];
   }
@@ -152,6 +174,7 @@ export class PagedWalk<A> {
   /** The walk ended: answers still in the air are not read. */
   stop(): void {
     this.epoch += 1;
+    this.air.clear();
   }
 
   /** The cached rows of each live run — recomputed when the walk or the page cache moved. */
@@ -219,14 +242,20 @@ export class PagedWalk<A> {
   /** Ask the page that starts at `start`, from `anchor`; a `transient` step only learns positions. */
   fetch(start: number, anchor: A | null, dir: "down" | "up", transient = false): void {
     const epoch = this.epoch;
-    const moved = this.moved;
+    const flight: Flight = { start, moved: this.moved };
     this.inFlight[dir] = true;
+    this.air.add(flight);
     void this.source.ask(anchor, { at: start, transient }).then((out) => {
-      if (epoch !== this.epoch) return;
+      if (!this.air.delete(flight)) return;
+      if (epoch !== this.epoch) {
+        // The list was cut below this page while it was in the air: it lands, and asks for nothing.
+        if (out.state === "ready") this.land(this.slotOf(flight), anchor, transient, out);
+        return;
+      }
       this.inFlight[dir] = false;
       // Rows arrived above while this was in the air: it lands lower by as many. (Page one's own
       // null anchor is asked by `start` alone, before a visit can move.)
-      const at = start + this.moved - moved;
+      const at = this.slotOf(flight);
       if (out.state === "failed" && this.hooks.retryAtAnchor?.(anchor, out.errorClass)) {
         const wanted = this.owed[dir] ?? at;
         this.owed[dir] = null;
@@ -250,6 +279,11 @@ export class PagedWalk<A> {
       const owed = this.owed[dir];
       if (owed !== null && out.state === "ready" && out.items.length > 0 && this.freshAt(owed) === null) this.ask(owed, dir);
     });
+  }
+
+  /** Where a page still in the air lands now: lower by the rows placed above since it was asked. */
+  private slotOf(flight: Flight): number {
+    return flight.start + this.moved - flight.moved;
   }
 
   /** The followed page's cursor is the slot's position now; its page is asked unless the bound is met. */
@@ -291,18 +325,21 @@ export class PagedWalk<A> {
     this.failedAt.delete(key);
     this.failing = false;
     // The fold is asked at every landing, a transient step's too: the slots after a page are counted from what it shows.
-    const hide = this.source.foldKey ? this.hideFor(start, out.items, this.source.foldKey) : null;
+    const fold = this.source.foldKey ? this.hideFor(start, anchor, out.items, this.source.foldKey) : null;
+    const hide = fold?.hide ?? null;
     const skip = hide !== null ? 0 : !transient && this.source.dedupe ? this.skipFor(start, out.items) : this.skips.get(start) ?? 0;
     const len = hide !== null ? unfolded(out.items, hide).length : Math.max(0, out.items.length - skip);
     if (hide !== null) this.hidden.set(start, hide);
     const next = out.next ?? (this.source.anchorOf && out.items.length > 0
       ? this.source.anchorOf(out.items[out.items.length - 1]!) : null);
     // A cursor's page that lands again and no longer leads to what the walk holds below it (another
-    // number of rows, or another next: none where it had one, one where it had none) takes all of it back.
-    if (!transient && !this.source.anchorOf) {
+    // number of rows, or another next: none where it had one, one where it had none) takes all of it back. One that
+    // keeps its end, but gives up or takes a conversation of a page below, takes back the list from that page on.
+    if (!this.source.anchorOf) {
       const end = JSON.stringify([len, out.next]);
-      if ((this.ends.get(start) ?? end) !== end) this.dropBelow(start);
-      if (len > 0) this.ends.set(start, end);
+      if (!transient && (this.ends.get(start) ?? end) !== end) this.dropBelow(start);
+      else if (fold?.from) this.dropFrom(fold.from);
+      if (!transient && len > 0) this.ends.set(start, end);
     }
     // A slot a follow placed keeps that position: this page's own next is the first empty page's again.
     if (len > 0 && next !== null && !this.followed.has(start + len)) this.anchors.set(start + len, next);
@@ -329,12 +366,14 @@ export class PagedWalk<A> {
   /**
    * A CURSOR'S PAGE LANDED AGAIN WITH ANOTHER END (its rows' count or its next): every position below
    * it was counted from its old end and reached by its old next, and no row of a cursor's page says
-   * where it is. They all go, with the answers still in the air; the list ends at this page until its
-   * own next is asked, as on the first way down.
+   * where it is. They all go, with their answers still in the air; the list ends at this page until its
+   * own next is asked, as on the first way down. A page above that is being read still lands when it answers, for
+   * its rows are in the cache then and only the landing says which of them stand; it holds no lane any more.
    */
   private dropBelow(start: number): void {
     const above = <V>(m: Map<number, V>): Map<number, V> => new Map([...m].filter(([s]) => s <= start));
     this.epoch += 1;
+    for (const flight of this.air) if (this.slotOf(flight) >= start) this.air.delete(flight);
     this.inFlight = { down: false, up: false };
     this.owed = { down: null, up: null };
     this.runs = this.runs.filter((r) => r.start < start);
@@ -342,12 +381,31 @@ export class PagedWalk<A> {
     this.skips = above(this.skips);
     this.hidden = above(this.hidden);
     this.claims = new Map([...this.claims].filter(([, s]) => s <= start));
+    this.shadows = this.shadows.filter((h) => h.start <= start);
     this.ends = new Map([...this.ends].filter(([s]) => s < start));
     this.followed = new Set([...this.followed].filter((s) => s <= start));
     this.end = null;
     this.reached = start;
     this.emptyRun = 0;
     this.atBound = false;
+  }
+
+  /**
+   * THE LIST IS TAKEN BACK FROM ONE PAGE ON, that page included: what it hides or shows has changed with a page above.
+   * Every page before it keeps its slot and stays drawn; the walk goes on by this page's own cursor.
+   */
+  private dropFrom(from: Shadow<A>): void {
+    this.dropBelow(from.start);
+    const before = <V>(m: Map<number, V>): Map<number, V> => new Map([...m].filter(([s]) => s < from.start));
+    this.skips = before(this.skips);
+    this.hidden = before(this.hidden);
+    this.claims = new Map([...this.claims].filter(([, s]) => s < from.start));
+    const at = this.shadows.findIndex((h) => h.start === from.start && sameAnchor(h.anchor, from.anchor));
+    if (at >= 0) this.shadows.splice(at);
+    this.anchors.set(from.start, from.anchor);
+    // A page behind a wholly hidden one stands at that one's slot: the page above must not hand its own next to it.
+    if (from.followed) this.followed.add(from.start);
+    else this.followed.delete(from.start);
   }
 
   /**
@@ -363,6 +421,7 @@ export class PagedWalk<A> {
     this.skips = new Map(down(this.skips));
     this.hidden = new Map(down(this.hidden));
     this.claims = new Map([...this.claims].filter(([, s]) => s > 0).map(([key, s]) => [key, s + k]));
+    this.shadows = this.shadows.filter((h) => h.start > 0).map((h) => ({ ...h, start: h.start + k }));
     this.followed = new Set([...this.followed].filter((s) => s > 0).map((s) => s + k));
     this.ends = new Map(down(this.ends));
     this.owed = { down: this.owed.down === null ? null : this.owed.down + k, up: this.owed.up === null ? null : this.owed.up + k };
@@ -377,27 +436,56 @@ export class PagedWalk<A> {
 
   /**
    * The ids of a landing page's rows whose key a page at an earlier slot claimed, or another row above in the page: the
-   * page claims the rest. A later page that showed a key first keeps its row; this one claims it from here on. A letter
-   * the page repeats is not hidden by its id, which is the row that stays: {@link unfolded} draws it once.
+   * page claims the rest. A letter the page repeats is not hidden by its id, which is the row that stays: {@link unfolded}
+   * draws it once. `from`: the first page below that no longer stands as it was counted, because this one, read again,
+   * took a key that page showed or gave up one it hides.
    */
-  private hideFor(start: number, items: readonly EngineMessage[], keyOf: (m: EngineMessage) => string): ReadonlySet<string> {
-    // A page read again claims anew: what it held before and holds no more is free for the pages after it.
-    for (const [key, owner] of this.claims) if (owner === start) this.claims.delete(key);
+  private hideFor(
+    start: number,
+    anchor: A | null,
+    items: readonly EngineMessage[],
+    keyOf: (m: EngineMessage) => string,
+  ): { hide: ReadonlySet<string>; from: Shadow<A> | null } {
     const hide = new Set<string>();
     const kept = new Set<string>();
     const here = new Set<string>();
+    const behind = new Set<string>();
+    let taken: number | null = null;
     for (const m of items) {
       const key = keyOf(m);
       const owner = this.claims.get(key);
       if (here.has(key) || (owner !== undefined && owner < start)) {
+        if (!here.has(key)) behind.add(key);
         if (!kept.has(m.id)) hide.add(m.id);
         continue;
       }
+      if (owner !== undefined && owner > start) taken = Math.min(taken ?? owner, owner);
       kept.add(m.id);
       here.add(key);
       this.claims.set(key, start);
     }
-    return hide;
+    // A page read again claims anew: what it held before and holds no more is free for the pages after it.
+    const freed = new Set<string>();
+    for (const [key, owner] of this.claims) {
+      if (owner !== start || here.has(key)) continue;
+      this.claims.delete(key);
+      freed.add(key);
+    }
+    this.shade({ start, anchor, followed: this.followed.has(start), keys: behind });
+    const shadow = freed.size === 0 ? undefined : this.shadows.find((h) => h.start > start && [...h.keys].some((k) => freed.has(k)));
+    if (taken === null || (shadow !== undefined && shadow.start <= taken)) return { hide, from: shadow ?? null };
+    const showed = { start: taken, anchor: this.anchors.get(taken) ?? null, followed: this.followed.has(taken), keys: here };
+    return { hide, from: showed };
+  }
+
+  /** Keep what a landing page hides behind the pages above it, in the walk's order; a page that hides nothing is forgotten. */
+  private shade(page: Shadow<A>): void {
+    const at = this.shadows.findIndex((h) => h.start === page.start && sameAnchor(h.anchor, page.anchor));
+    if (at >= 0) this.shadows.splice(at, 1, ...(page.keys.size > 0 ? [page] : []));
+    else if (page.keys.size > 0) {
+      const after = this.shadows.findIndex((h) => h.start > page.start);
+      this.shadows.splice(after < 0 ? this.shadows.length : after, 0, page);
+    }
   }
 
   /** How many of a landing page's first rows another held page already shows. */
@@ -863,7 +951,7 @@ export class StoreSearchWalker {
   /** Page one's rows by conversation key, the device's paint kept in its places. */
   private order: string[] | null = null;
   private deviceKeys: (tier: "exact" | "similar") => readonly string[] = () => [];
-  /** {@link info}'s reading of an older store's answer, kept while the walk has not moved. */
+  /** {@link info}'s reading of a folded answer — an older store's, or a grouped count below the rows on screen — kept while the walk has not moved. */
   private folded: { meta: StoreSearchMeta; reached: number; end: boolean; out: StoreSearchMeta } | null = null;
   private cause: string | null = null;
   /** The question counter: only grows, and is this walker's lane generation. */
@@ -1170,13 +1258,16 @@ export class StoreSearchWalker {
    */
   info(): StoreSearchMeta | null {
     if (this.status !== "ready" || this.meta === null) return null;
-    if (this.meta.grouped) return this.meta;
     const reached = this.walk.reached;
     const end = this.walk.end !== null;
+    // The folded reading covers an older store (no `grouped`) and a grouped count below the rows reached.
+    if (this.meta.grouped && !(this.meta.totalExact && this.meta.total < reached)) return this.meta;
     const f = this.folded;
     if (f !== null && f.meta === this.meta && f.reached === reached && f.end === end) return f.out;
-    // The store's facets stand, their counts unsaid: they count letters, the list conversations.
-    const out: StoreSearchMeta = { ...this.meta, total: reached, totalExact: end, about: null, facetsExact: false };
+    // The store's facets stand, their counts unsaid: letters, or a whole set's count, are not the drawn rows.
+    const out: StoreSearchMeta = {
+      ...this.meta, total: reached, totalExact: !this.meta.grouped && end, about: null, facetsExact: false,
+    };
     this.folded = { meta: this.meta, reached, end, out };
     return out;
   }

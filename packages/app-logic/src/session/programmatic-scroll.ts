@@ -43,8 +43,12 @@ export function scrollByHand(el: Element, dy: number, wheel: { deltaY: number; d
   el.scrollTop += dy;
 }
 
-/** Is this the person's own reading scroll? A zoom or sideways wheel is not, so it must not let the place go. */
+/** Is this the person's own reading scroll? A zoom or sideways wheel, or a Tab the input method still owns, is not. */
 export function releasesReaderPosition(event: Event): boolean {
+  if (event.type === "keydown") {
+    const key = event as KeyboardEvent;
+    return !key.isComposing && key.keyCode !== 229;
+  }
   if (event.type !== "wheel") return true;
   const wheel = event as WheelEvent;
   if (!wheel.deltaX && !wheel.deltaY) return true; // No direction stated: the handover's old signal, unchanged.

@@ -163,11 +163,15 @@ class SharedWake implements WakeStreamLike {
     clearTimeout(this.election);
   }
 
+  private cancelTrailing() {
+    clearTimeout(this.trailing);
+    this.trailing = undefined;
+  }
+
   private releaseLock() {
     this.withdraw();
     clearTimeout(this.hidden);
-    clearTimeout(this.trailing);
-    this.trailing = undefined;
+    this.cancelTrailing();
     clearTimeout(this.fallback);
     this.fallback = undefined;
     clearInterval(this.pulse);
@@ -264,6 +268,9 @@ class SharedWake implements WakeStreamLike {
         }
         this.state = s.readyState;
         if (event !== "ready") awaitingReply = false;
+        // A real open or sync from the source is itself a drain request, so a
+        // trailing peer refresh coalesced behind it is already covered.
+        if (event === "open" || event === "sync") this.cancelTrailing();
         if (awaitingReply) return this.emit(event);
         const firstProof = !this.proven && event !== "open";
         this.proven = event !== "open" && this.state === 1;
@@ -340,7 +347,8 @@ class SharedWake implements WakeStreamLike {
 
   private sync = () => {
     this.trailing = undefined;
-    if (!this.current() || !this.visible() || this.release) return;
+    // No release check here: a lock grant must not discard a refresh already owed.
+    if (!this.current() || !this.visible()) return;
     this.last = Date.now();
     this.emit("sync");
   };
@@ -378,8 +386,7 @@ class SharedWake implements WakeStreamLike {
       // keeps a follower from missing prompts for however long it was off.
       const elapsed = Date.now() - this.last;
       if (elapsed < 0 || elapsed >= 1000) {
-        clearTimeout(this.trailing);
-        this.trailing = undefined;
+        this.cancelTrailing();
         this.sync();
       } else if (!this.trailing) {
         this.trailing = setTimeout(this.sync, 1000 - elapsed);
