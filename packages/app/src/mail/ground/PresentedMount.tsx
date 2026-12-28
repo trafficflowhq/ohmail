@@ -13,6 +13,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { PresentedMirrorContext, presentedOver } from "@ohmail/app-logic/reading";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { useRoomFacts, useRoomHolds } from "../../frame/index.js";
+import { LetterDay } from "../../reader/use-today.js";
 import { useTimeZone } from "../../text/index.js";
 
 export function PresentedMount({ children }: { readonly children: ReactNode }): ReactNode {
@@ -38,7 +39,9 @@ export function PresentedMount({ children }: { readonly children: ReactNode }): 
   );
   return (
     <PartitionContext.Provider value={partition}>
-      <PresentedMirrorContext.Provider value={presented}>{children}</PresentedMirrorContext.Provider>
+      <PresentedMirrorContext.Provider value={presented}>
+        <LetterDay.Provider value={now}>{children}</LetterDay.Provider>
+      </PresentedMirrorContext.Provider>
     </PartitionContext.Provider>
   );
 }

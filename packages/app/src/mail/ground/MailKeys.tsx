@@ -75,7 +75,9 @@ function searchKey(
     place: "lists",
     label: list ? t("searchList") : t("search"),
     inInput: chord === "mod+/",
-    run: () => {
+    run: (event: KeyboardEvent) => {
+      /* A held key reselects the question once: a repeat must not move the caret back. */
+      if (!freshPress(event)) return;
       if (list && focusQuickField()) return;
       commands.go(
         { place: "search", open: null, words: route.place === "search" ? route.words : {} },

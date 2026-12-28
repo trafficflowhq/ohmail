@@ -1,5 +1,5 @@
 import { CALENDAR_EVENT_DRAFT_PREFIX } from "./calendar-draft-keys.js";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { durableSet, onLocalStorageChanged } from "./durable.js";
 import { scopeSuffix, type StorageScope } from "./scope.js";
 
@@ -20,6 +20,12 @@ function watchStored(key: string, refresh: () => void): () => void {
     stopStorage();
     globalThis.removeEventListener("pageshow", onPageShow);
   };
+}
+
+/** A primitive stored value read live: another window's write and a restored tab both reread it. */
+export function useStoredSnapshot<T>(key: string, read: () => T, fallback: T): T {
+  const subscribe = useCallback((refresh: () => void) => watchStored(key, refresh), [key]);
+  return useSyncExternalStore(subscribe, read, () => fallback);
 }
 
 /**

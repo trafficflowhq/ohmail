@@ -1,4 +1,5 @@
 import { useId, useRef, type MouseEventHandler } from "react";
+import { preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { contextTrigger, type Point } from "../../base/Overlays/menu-place.js";
 import { Dot } from "../../base/Primitives/Dot.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
@@ -41,16 +42,21 @@ export function CalendarRow(p: CalendarRowProps) {
   const lockWordsId = useId();
   const defaultWordsId = useId();
   const square = <CalendarSquare tone={p.tone} hollow={!p.shown} />;
+  // Both switch buttons share these, so a held Enter cannot undo the first press on either.
+  const switchState = {
+    role: "switch" as const,
+    "aria-checked": p.shown,
+    "aria-label": p.switchLabel,
+    onKeyDown: preventRepeatedEnter,
+    onClick: () => p.onToggle?.(!p.shown),
+  };
   if (p.layerIcon) {
     return (
       <button
         type="button"
         className="oh-control oh-calrow"
         data-hidden={p.shown ? undefined : ""}
-        role="switch"
-        aria-checked={p.shown}
-        aria-label={p.switchLabel}
-        onClick={() => p.onToggle?.(!p.shown)}
+        {...switchState}
       >
         <span className="oh-calrow-sq">{square}</span>
         <span className="oh-calrow-name">
@@ -97,11 +103,8 @@ export function CalendarRow(p: CalendarRowProps) {
         type="button"
         disabled={p.onToggle === undefined}
         className="oh-control oh-calrow-sq"
-        role="switch"
-        aria-checked={p.shown}
-        aria-label={p.switchLabel}
+        {...switchState}
         aria-describedby={p.viewOnlyLabel ? lockWordsId : undefined}
-        onClick={() => p.onToggle?.(!p.shown)}
       >
         {square}
       </button>

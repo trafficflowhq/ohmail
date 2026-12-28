@@ -10,6 +10,9 @@ import { tagHue } from "./colours.js";
 // The NFC form catches names whose accent was typed as a combining mark; folded catches sigma and ss spellings.
 const normalized = (name: string) => searchForms(name.trim().replace(/\s+/g, " "));
 
+// The ordered whitespace runs of a value; two spellings of one name differ only in these.
+const runs = (value: string) => JSON.stringify(value.trim().match(/\s+/gu) ?? []);
+
 export function TagPicker({
   anchor,
   point,
@@ -43,21 +46,26 @@ export function TagPicker({
       form.folded.includes(sought.folded)
     );
   });
-  // Rank the shown names against what was typed: exact spelling first, then accent and spacing
-  // folded forms. The typed two spaces tell two imports apart, so the uncollapsed form ranks
-  // above the collapsed one. Ties keep the earlier name.
-  const typed = query.trim().toLowerCase();
+  // Rank the shown names: exact spelling first, then folded; a folded match whose typed whitespace
+  // runs agree ranks one better, so spacing-telling imports stay apart. Ties keep the earlier name.
   const typedForms = searchForms(query.trim());
+  const typedRuns = runs(query);
   const rankOf = (name: string) => {
-    if (name.toLowerCase() === typed) return 1;
-    if (searchForms(name).nfc === typedForms.nfc) return 2;
+    const raw = searchForms(name);
     const form = normalized(name);
-    if (form.nfc === sought.nfc) return 3;
-    if (form.folded === sought.folded) return 4;
-    return 5;
+    const folded = form.folded === sought.folded;
+    const checks = [
+      raw.plain === typedForms.plain,
+      raw.nfc === typedForms.nfc,
+      form.nfc === sought.nfc,
+      folded && runs(name) === typedRuns,
+      folded,
+      true,
+    ];
+    return checks.findIndex(Boolean) + 1;
   };
   let best: TagDTO | undefined;
-  let bestRank = 6;
+  let bestRank = 7;
   for (const tag of shown) {
     const rank = rankOf(tag.name);
     if (rank < bestRank) {

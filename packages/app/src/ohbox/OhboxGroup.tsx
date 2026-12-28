@@ -1,4 +1,5 @@
 import { useDisplayChoice } from "@ohmail/app-logic/consent";
+import { mailboxChipKey, useStoredSnapshot } from "@ohmail/app-logic/storage/persisted-ui";
 import { useWritingIfMounted } from "../write/above.js";
 import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
 /**
@@ -66,8 +67,10 @@ export function OhboxGroup({
   const frame = useContext(FrameContext)?.api;
   const host = frame?.host;
   const reader = host?.features.reader;
-  const newestFirst = useThreadOrder(host?.session.scope ?? null)[0] === "top";
-  const mailboxChip = useDisplayChoice("mailboxChip", readMailboxChip(host?.session.scope ?? null))[0];
+  const scope = host?.session.scope ?? null;
+  const newestFirst = useThreadOrder(scope)[0] === "top";
+  const chipStored = useStoredSnapshot(mailboxChipKey(scope), () => readMailboxChip(scope), false);
+  const mailboxChip = useDisplayChoice("mailboxChip", chipStored)[0];
   const canScreen = Boolean(
     (reader && reader !== NONE && reader.Screening) || (host && host.features.places.screener !== NONE),
   );

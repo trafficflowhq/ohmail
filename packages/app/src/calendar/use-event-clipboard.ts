@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type PointerEvent, type RefObject } from "react";
 import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { useFrame, useReport } from "../frame/commands.js";
@@ -31,12 +31,13 @@ export function useEventClipboard(
   const { source, copy } = useCopyEvent(props);
   const buffer = useRef<Selection | null>(null);
   const hover = useRef<Point | null>(null);
+  const clearHover = useCallback(() => (hover.current = null), []);
   useEffect(() => {
     buffer.current = null;
   }, [host.engine, port]);
   useEffect(() => {
-    hover.current = null;
-  }, [where.place, where.anchor, cursor]);
+    clearHover();
+  }, [where.place, where.anchor, cursor, clearHover]);
   const enabled =
     keysHere &&
     !route.stage &&
@@ -99,10 +100,16 @@ export function useEventClipboard(
     doc.addEventListener("copy", handle);
     doc.addEventListener("paste", handle);
     doc.addEventListener("cut", handle);
+    // Without a pointer event the window can regain focus: drop the stale point.
+    const win = doc.defaultView;
+    win?.addEventListener("blur", clearHover);
+    win?.addEventListener("pagehide", clearHover);
     return () => {
       doc.removeEventListener("copy", handle);
       doc.removeEventListener("paste", handle);
       doc.removeEventListener("cut", handle);
+      win?.removeEventListener("blur", clearHover);
+      win?.removeEventListener("pagehide", clearHover);
     };
   });
   return {
@@ -126,14 +133,16 @@ export function useEventClipboard(
       event.preventDefault();
       run(verb, event, face);
     },
-    hover: {
-      onPointerLeave: () => {
-        hover.current = null;
-      },
-      onPointerMoveCapture: (event: PointerEvent<HTMLDivElement>) => {
-        const cell = (event.target as Element).closest<HTMLElement>(HOVER);
-        hover.current = cell ? { clientX: event.clientX, clientY: event.clientY, cell } : null;
-      },
+    hover: hoverProps(hover, clearHover),
+  };
+}
+
+function hoverProps(hover: RefObject<Point | null>, clear: () => void) {
+  return {
+    onPointerLeave: clear,
+    onPointerMoveCapture: (event: PointerEvent<HTMLDivElement>) => {
+      const cell = (event.target as Element).closest<HTMLElement>(HOVER);
+      hover.current = cell ? { clientX: event.clientX, clientY: event.clientY, cell } : null;
     },
   };
 }

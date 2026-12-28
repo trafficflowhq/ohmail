@@ -23,19 +23,29 @@ export function shelfRowMatches(row: SpamRow, query: string): boolean {
   return senderMatches(row.sender, query);
 }
 
-/** One comparison spelling: one case, one NFC form, and the final sigma folded to the plain one. */
+/** One comparison spelling: one case, one NFC form, the final sigma folded to the plain one, ß to ss. */
 function comparable(text: string): string {
-  return text.toLowerCase().normalize("NFC").replaceAll("ς", "σ");
+  return text.toLowerCase().normalize("NFC").replaceAll("ς", "σ").replaceAll("ß", "ss");
+}
+
+/** The one rule over both parts of spam: address, optional name, and any held subject. */
+export function spamTextMatches(
+  from: SpamRow["sender"]["from"],
+  subjects: readonly { subject: string }[],
+  query: string,
+): boolean {
+  // One spelling on both sides: a name can come with its umlaut as two characters, and lower-casing
+  // a prefix can end on a final sigma or an eszett where the stored text has a plain one.
+  const q = comparable(query.trim());
+  if (q.length === 0) return true;
+  return (
+    comparable(from.address).includes(q)
+    || (from.name ? comparable(from.name).includes(q) : false)
+    || subjects.some((m) => comparable(m.subject).includes(q))
+  );
 }
 
 /** The same rule over a Screener sender of any section: name, address, held subjects. */
 export function senderMatches(sender: Pick<SpamRow["sender"], "from" | "held">, query: string): boolean {
-  // One spelling on both sides: a name can come with its umlaut as two characters, and lower-casing
-  // a prefix can end on a final sigma where the stored text has a plain one.
-  const q = comparable(query.trim());
-  if (q.length === 0) return true;
-  const { from, held } = sender;
-  return comparable(from.address).includes(q)
-    || (from.name ? comparable(from.name).includes(q) : false)
-    || held.some((m) => comparable(m.subject).includes(q));
+  return spamTextMatches(sender.from, sender.held, query);
 }
