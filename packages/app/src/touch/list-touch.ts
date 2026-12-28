@@ -327,10 +327,11 @@ export function createListTouch(): ListTouchStore {
     attach(scroller, live, enabled) {
       const press: Press = { swiping: null, pulling: null, swallow: false };
       const outside = (event: PointerEvent) => {
-        /* A finger that lands off the list ends the swipe in flight too. */
-        if (press.swiping && event.pointerType === "touch" && event.pointerId !== press.swiping.pointer) {
+        /* A finger that lands off the list ends a pull in flight, or a swipe with another pointer. */
+        const elsewhere = press.pulling || (press.swiping && event.pointerId !== press.swiping.pointer);
+        if (event.pointerType === "touch" && elsewhere) {
           const touched = event.target;
-          if (touched instanceof Node && !scroller.contains(touched)) stopSwipe(press, drawn);
+          if (touched instanceof Node && !scroller.contains(touched)) cancel();
         }
         if (!tray || !(event.target instanceof Element)) return;
         if (event.target.closest("[data-swipe-tray]")) return;

@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.44" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Invitations say who invited you and which calendar they belong to, and lists return to the same place</li>
+          <li>Lists, menus and headings say what they hold, and long letters turn their pages between characters</li>
+          <li>Meetings are found with the hours and dates as they are written, and more people stand in search</li>
+          <li>News stays unread while the window has lost its focus, and paths in quotes are found</li>
+          <li>Quoted words in a search stay words, and calendar files keep their zones, guests and last day</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.43" date="2026-12-28">
       <description>
         <ul>
@@ -129,24 +140,6 @@
           <li>Screen readers hear the time and what a new try will repeat</li>
           <li>Search in History and Spam finds what is there, and copied and weekly meetings keep their time</li>
           <li>Tests know today's calendar marks, and an older help bubble stands on its own again</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.39" date="2026-12-28">
-      <description>
-        <ul>
-          <li>A conversation stands once in a long search, also when the results change while you scroll</li>
-          <li>Arrival times, meeting suggestions and searches read more of what people really send</li>
-          <li>Contacts, searches and folders find more of your mail, and invitations open at the right time</li>
-          <li>Keyboard and screen reader steps for folders, conversations and the calendar</li>
-          <li>Mail and calendar wake up with the computer, and more phone numbers and addresses can be pressed</li>
-          <li>Mailed calendars keep their times and rooms, and a letter stays unread until its text is back</li>
-          <li>Meetings land where they are dropped, and folders and mailboxes keep their order and their counts</li>
-          <li>More letters are read with their accents and times, and previews and meetings say what is really there</li>
-          <li>Older browsers can open the app again, and screen readers hear more of what changes</li>
-          <li>Short meetings no longer grow when you make them shorter, and Month returns to today</li>
-          <li>Small steps for the keyboard and for screen readers in the reader, the lists and the calendar</li>
-          <li>The keyboard keeps its place in Today, in the letter and in the calendar beside your mail</li>
         </ul>
       </description>
     </release>

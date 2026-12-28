@@ -65,8 +65,8 @@ export const MAX_MULTISTATUS_DEPTH = 32;
 /** Members in one CalDAV answer: as many as a calendar text may hold components. */
 export const MAX_MULTISTATUS_RESPONSES = MAX_COMPONENTS;
 
-/** A calendar's name as it is shown. A longer one is nobody's name for a calendar and is not kept. */
-export const MAX_CALENDAR_NAME_CHARS = 1024;
+/** The name's display ceiling lives with the other string ceilings in the core; re-exported so every reader's path holds. */
+export { MAX_CALENDAR_NAME_CHARS } from "@ohmail/cal-core";
 
 /** A calendar's colour as a provider or a file writes it: a colour's name (the longest has 20 letters) or its hex form. */
 export const MAX_COLOR_CHARS = 64;

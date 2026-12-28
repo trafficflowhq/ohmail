@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { buildId } from "./build-id";
 import { reportRenderError } from "./error-report";
+import { ReferenceCopy } from "./reference-copy";
 
 /**
  * THE SCREEN BEHIND THE SCREEN. Both boundaries that can fire with no layout around them —
@@ -32,8 +33,6 @@ export function LastResortDocument({ digest }: { digest?: string }) {
 }
 
 export function LastResort({ digest }: { digest?: string }) {
-  const [copied, setCopied] = useState(false);
-
   useEffect(() => { reportRenderError(digest); }, [digest]);
 
   return (
@@ -59,21 +58,13 @@ export function LastResort({ digest }: { digest?: string }) {
           <p className="ohmail-lr-fact">
             <span>Error reference · Fehlerkennung</span>{" "}
             <code>{digest}</code>{" "}
-            <button
-              type="button"
+            <ReferenceCopy
+              key={digest}
+              digest={digest}
               className="ohmail-lr-copy"
-              onClick={() => {
-                // A clipboard write is refused outright in an insecure context and can be
-                // denied at any time. It must not throw here, and it does not have to
-                // succeed: the reference is selectable text on the page either way.
-                void navigator.clipboard?.writeText(digest).then(
-                  () => setCopied(true),
-                  () => setCopied(false),
-                );
-              }}
-            >
-              {copied ? "Copied · Kopiert" : "Copy · Kopieren"}
-            </button>
+              copyLabel="Copy · Kopieren"
+              copiedLabel="Copied · Kopiert"
+            />
           </p>
         ) : null}
       </main>

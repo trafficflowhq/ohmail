@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { NONE, type ConnectFormInput } from "./calls.js";
 import type { ConnectFacts, ConnectOutcome } from "./state.js";
 import { useMachine, type Machine } from "./use-machine.js";
@@ -31,21 +31,28 @@ export function useNamedMachine(
   const [busy, setBusy] = useState(false);
   /* The edit's whole run: retry holds it, and keep ends nothing while it stands. */
   const held0 = useRef(false);
+  /* The completion to end through now, or null once the form is gone: a late retry answers only to this. */
+  const done0 = useRef<ConnectFormInput["onDone"] | null>(null);
+  useLayoutEffect(() => {
+    done0.current = input.onDone;
+    return () => {
+      done0.current = null;
+    };
+  }, [input.onDone]);
   const end = ({ nameLeft: _name, ...of }: Connected): void => {
+    const done = done0.current;
+    if (done === null) return;
     setHeld(null);
-    input.onDone(of);
+    done(of);
   };
   const retry = async (of: Connected): Promise<void> => {
     if (held0.current || input.door.edit === NONE) return;
     held0.current = true;
     setBusy(true);
     const off = await input.door.edit(of.mailboxId, { displayName: null }).catch(() => null);
+    if (done0.current === null) return;
     setBusy(false);
-    if (off?.ok) {
-      end(of);
-      held0.current = false;
-      return;
-    }
+    if (off?.ok) end(of);
     held0.current = false;
   };
   const keep = (of: Connected): void => {

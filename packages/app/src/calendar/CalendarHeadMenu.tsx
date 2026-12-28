@@ -37,6 +37,8 @@ interface CalendarHeadMenuProps {
   step: (direction: number) => void;
   agenda: () => void;
   invitations: () => void;
+  /** What the invitations item opens on a phone; left out where it leads to a panel. */
+  invitationsPopup?: "dialog";
   openSettings: () => void;
   onOpen: (menu: HeadMenu) => void;
   onClose: () => void;
@@ -61,6 +63,7 @@ export function CalendarHeadMenu({
   step,
   agenda,
   invitations,
+  invitationsPopup,
   openSettings,
   onOpen,
   onClose,
@@ -131,6 +134,7 @@ export function CalendarHeadMenu({
             search,
             step,
             invitations,
+            invitationsPopup,
             agenda: bar ? undefined : agenda,
             openSettings,
           }}
@@ -159,6 +163,7 @@ function MoreItems({
   search,
   step,
   invitations,
+  invitationsPopup,
   agenda,
   openSettings,
 }: Pick<
@@ -173,6 +178,7 @@ function MoreItems({
   | "search"
   | "step"
   | "invitations"
+  | "invitationsPopup"
   | "openSettings"
 > & { run: (act: () => void) => () => void; agenda?: () => void }) {
   const t = useText("calendar");
@@ -210,7 +216,7 @@ function MoreItems({
       )}
       {!desktop && (
         <>
-          <MenuItem icon="invite" onPress={run(invitations)}>
+          <MenuItem icon="invite" opens={invitationsPopup} onPress={run(invitations)}>
             {t("invitations")}
           </MenuItem>
           {agenda && (

@@ -21,6 +21,48 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.44] — 2026-12-28
+
+### Invitations say who invited you and which calendar they belong to, and lists return to the same place
+
+Two invitations to the same lunch are told apart, a cancelled one says so while a reply still waits, and Back
+closes the invitations on a phone.
+
+After a sender's mail you return to the same row of Ohbox, an unreadable reminder time takes the keyboard back,
+and a pasted provider name is found.
+
+### Lists, menus and headings say what they hold, and long letters turn their pages between characters
+
+A long letter without spaces no longer splits an accent or an emoji between two pages, and a search result's
+subject is read as one word.
+
+A touch menu gives the caret back without closing suggestions, large command lists move faster, and Action says
+which letters have an attachment.
+
+### Meetings are found with the hours and dates as they are written, and more people stand in search
+
+Hours like "3 o'clock pm" or "10am to noon" in a letter and a year after a spaced date in search and Quick Add
+are read as meant.
+
+Contacts are found although a header left space around their address, and calendar servers and subscriptions that
+split or fold their answers keep their names, zones and rules.
+
+### News stays unread while the window has lost its focus, and paths in quotes are found
+
+A scroll that goes on after the window lost its focus no longer marks News as read, and what you have read stays
+below the line of your last visit.
+
+A path in quotes is found as written, a meeting written by two people stands on both contact cards, and the
+calendar says when its provider is off or asks to wait.
+
+### Quoted words in a search stay words, and calendar files keep their zones, guests and last day
+
+Words in German or English quotation marks are no longer taken for search filters, and a contact's name is found
+under both spellings of an international address.
+
+Calendar files with a renamed time zone, empty guest fields or a noon checkout are read as meant, and Google's
+own waiting time is kept before it is asked again.
+
 ## [2.2.43] — 2026-12-28
 
 ### Conversation repair can finish in large mailboxes
@@ -26614,7 +26656,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.43...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.44...HEAD
+[2.2.44]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.44
 [2.2.43]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.43
 [2.2.42]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.42
 [2.2.41]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.41

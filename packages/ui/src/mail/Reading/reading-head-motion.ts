@@ -41,7 +41,11 @@ export function useReadingHeadMotion(
       progress = next;
       head.style.setProperty("--oh-head-progress", String(progress));
       head.toggleAttribute("data-back", progress >= 0.5);
-      if (byline) byline.inert = progress >= 0.48;
+      if (byline) {
+        const still = progress >= 0.48 ? "none" : "";
+        byline.style.pointerEvents = still;
+        byline.style.userSelect = still;
+      }
     };
     const measure = () => {
       if (participants) {
@@ -103,7 +107,10 @@ export function useReadingHeadMotion(
       head.removeAttribute("data-morph");
       head.removeAttribute("data-back");
       head.style.removeProperty("--oh-head-under");
-      if (byline) byline.inert = false;
+      if (byline) {
+        byline.style.pointerEvents = "";
+        byline.style.userSelect = "";
+      }
     };
   }, [header, subject, names, hasSquares]);
 }

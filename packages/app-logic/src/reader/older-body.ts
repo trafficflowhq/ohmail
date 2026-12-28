@@ -2,6 +2,7 @@ import type { MessageBody, WithheldMarker } from "@ohmail/wire";
 import { useCallback, useRef, useState } from "react";
 import {
   createSessionBodyDoor,
+  decodeMailSnippet,
   type OlderBodyOutcome,
   type OlderBodyWire,
   type SessionBodyHeld,
@@ -23,7 +24,7 @@ export interface OlderBodyDoor {
 /** A resting `MessageBody` in one expression — every non-full state shares this shape. */
 function resting(text: string, state: MessageBody["state"], withheld?: WithheldMarker): MessageBody {
   return {
-    text,
+    text: decodeMailSnippet(text),
     state,
     html: null,
     loadedRemoteContent: false,

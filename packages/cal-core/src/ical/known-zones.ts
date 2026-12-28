@@ -9,6 +9,7 @@
  */
 import { civilFromDays, daysFromCivil, MS_PER_DAY, MS_PER_SECOND, resolveWall } from "../time/arith.js";
 import type { EventTime, ZonedTime, ZoneSource } from "../time/types.js";
+import { WINDOWS_ZONES } from "../time/windows-zones.js";
 import { fileZones, type ZoneDefinition } from "../time/zones.js";
 import type { CalEvent } from "./event.js";
 
@@ -117,6 +118,9 @@ function momentsOf(
   }
 }
 
+/** The first list, widened with the Exchange mappings, so a city missing from it needs no entry of its own. */
+const ALL_CLOCKS: readonly string[] = Array.from(new Set([...CLOCKS, ...Object.values(WINDOWS_ZONES)]));
+
 function clockLike(
   tzid: string,
   defined: ZoneSource,
@@ -126,9 +130,11 @@ function clockLike(
 ): string | null {
   const moments = momentsOf(tzid, defined, fromMs, toMs);
   if (moments === null) return null;
+  const offsets = moments.map((at) => defined.offsetAt(tzid, at));
+  const changes = offsets.some((at) => at !== offsets[0]);
   return (
-    CLOCKS.find((name) =>
-      moments.every((at) => platform.offsetAt(name, at) === defined.offsetAt(tzid, at)),
+    (changes ? ALL_CLOCKS : CLOCKS).find((name) =>
+      moments.every((at, i) => platform.offsetAt(name, at) === offsets[i]),
     ) ?? null
   );
 }

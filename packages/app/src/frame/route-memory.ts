@@ -12,6 +12,9 @@ const OHBOX_RETURN = "ohmail:calendar-ohbox-scroll";
 type MailListReturn = { fragment: string; position: ListEntryPosition };
 type StoredMailRoute = { fragment: string; scope?: string; position?: ListEntryPosition };
 
+/** The transient places whose Ohbox departure the return callback must hand back. */
+const TRANSIENT_PLACES: ReadonlySet<Route["place"]> = new Set(["search", "screener", "address"]);
+
 function rememberMailView(scope: string | null, view: MailListReturn | null): void {
   if (!scope || !view) return;
   try {
@@ -75,8 +78,7 @@ export function useListReturn(host: FrameHost) {
       }
       // A departure from Ohbox refreshes the memory: browser Back can revisit Ohbox without this callback.
       if (here.place === "ohbox")
-        beforeTransient.current =
-          next.place === "search" || next.place === "screener" ? departingOhbox : null;
+        beforeTransient.current = TRANSIENT_PLACES.has(next.place) ? departingOhbox : null;
       if (next.place !== "ohbox") return;
       if (isCalendarPlace(here.place)) {
         const saved = beforeCalendar.current;
@@ -85,8 +87,7 @@ export function useListReturn(host: FrameHost) {
       }
       const saved = beforeTransient.current;
       beforeTransient.current = null;
-      if ((here.place === "search" || here.place === "screener") && saved?.fragment === to)
-        return saved.position;
+      if (TRANSIENT_PLACES.has(here.place) && saved?.fragment === to) return saved.position;
     },
     [address, scope],
   );

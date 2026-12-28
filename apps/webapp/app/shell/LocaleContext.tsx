@@ -63,15 +63,21 @@ export function useAppLocale(): LocaleControls | null {
  * travelled during a long focus change has a new zone by the time it is looked at. The register is
  * updated first, so a non-hook reader (`format.ts`) formats with the new zone on the same pass.
  */
+function readSystemZone(): string {
+  const next = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  // The register moves with the read, so a remount without a focus event leaves
+  // row stamps in the old zone. Writes only in a browser; a server render stays read-only.
+  if (typeof window !== "undefined" && next !== activeFormatZone()) {
+    setActiveFormatZone(next);
+  }
+  return next;
+}
+
 export function useSystemTimeZone(): string {
-  const [zone, setZone] = useState(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-  );
+  const [zone, setZone] = useState(readSystemZone);
   useEffect(() => {
     const refresh = (): void => {
-      const next = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      if (next !== activeFormatZone()) setActiveFormatZone(next);
-      setZone(next);
+      setZone(readSystemZone());
     };
     const shown = (): void => {
       if (document.visibilityState !== "hidden") refresh();

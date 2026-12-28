@@ -696,7 +696,8 @@ export class SearchIndex {
     const compounds = new Map<string, NonNullable<ReturnType<typeof compoundPrefixOf>>>();
     const qTokens = /[./@+]/u.test(asked)
       ? asked.split(/\s+/u).flatMap((term) => {
-        const prefix = compoundPrefixOf(term);
+        // A token wrapped in one pair of quotes asks for its inside: the quotes only mark a path.
+        const prefix = compoundPrefixOf(/^"([^"]*)"$/.exec(term)?.[1] ?? term);
         if (prefix === null) return tokenize(term);
         compounds.set(prefix.text, prefix);
         return [prefix.text];

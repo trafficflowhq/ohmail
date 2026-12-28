@@ -48,7 +48,7 @@ import { useEventCardRows } from "./event-card-rows.js";
 import { useEventCardActions } from "./use-event-card-actions.js";
 import { useEventLetters } from "./use-event-letters.js";
 import { useReadCardActions } from "./read-card-actions.js";
-import { overlapTags } from "./overlap-tags.js";
+import { useOverlapTags } from "./overlap-tags.js";
 import { proposalDetails } from "./proposal-card.js";
 import { calendarInterval } from "./event-words.js";
 import { PendingInvitationControls, type PendingInvitationDetails } from "../reader/InvitationLetterCard.js";
@@ -85,7 +85,6 @@ export function OpenEvent(props: OpenEventProps) {
 }
 function OpenEventCard(props: OpenEventProps & { pending?: PendingInvitationDetails }) {
   const { event, events, beside, zones, today, actions, editNext, reply, pending } = props;
-  const near = [...(events ?? []), ...(beside ?? [])];
   const { plan, commands, host } = useFrame();
   const port = host.wires.calendar;
   const t = useText("calendar");
@@ -103,7 +102,6 @@ function OpenEventCard(props: OpenEventProps & { pending?: PendingInvitationDeta
     end,
   );
   const when = calendarInterval(event, zone, zones, today, locale, t);
-
   const { back, edit } = useReaderControls(event, !!current, begin);
   const removable =
     port !== NONE && !event.failedCreate ? removableEvent(host, port, event, known, zones) : null;
@@ -122,7 +120,10 @@ function OpenEventCard(props: OpenEventProps & { pending?: PendingInvitationDeta
   const readMenu = useEventCardMenu({
     ...{ event, port, actions, zones, reply, edit, removal, removable, blocked, otherActions },
   });
-  if (editing && editing.port === port && editing.engine === host.engine && current) {
+  const inEditor =
+    editing !== null && editing.port === port && editing.engine === host.engine && current !== null;
+  const conflicts = useOverlapTags(inEditor ? undefined : event, events, zone, zones, t, beside);
+  if (inEditor) {
     return (
       <>
         <EditEvent
@@ -182,7 +183,7 @@ function OpenEventCard(props: OpenEventProps & { pending?: PendingInvitationDeta
             : renderCardFoot(edit, panel, blocked, readActions.inlineRecovery)
         }
         {...readCardDetails(event, { when, rows, maps, invited, canEdit: current !== null }, t)}
-        tags={[...proposal.tags, ...eventTags(event, t), ...overlapTags(event, near, zone, zones, t, beside)]}
+        tags={[...proposal.tags, ...eventTags(event, t), ...conflicts]}
         close={{ label: t("closeEvent"), onPress: () => commands.event(null) }}
       />
       {plan.device !== "phone" && toolbar && (

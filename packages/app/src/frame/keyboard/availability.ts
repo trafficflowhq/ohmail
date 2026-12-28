@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useFrameElement } from "../FrameRoot.js";
+import { watchPointer } from "./pointer-watch.js";
 
 export const SHEET_CHORD = "?";
 export const TOUCH_ONLY = "(pointer: coarse) and (hover: none)";
@@ -19,10 +20,10 @@ export function useKeyboardHelpAvailable(phone: boolean): boolean {
     const update = () => setTouchOnly(query.matches);
     /* A saved page can return with a different pointer and no media change delivered while it slept. */
     update();
-    query.addEventListener?.("change", update);
+    const unwatch = watchPointer(query, update);
     view.addEventListener("pageshow", update);
     return () => {
-      query.removeEventListener?.("change", update);
+      unwatch();
       view.removeEventListener("pageshow", update);
     };
   }, [frame]);

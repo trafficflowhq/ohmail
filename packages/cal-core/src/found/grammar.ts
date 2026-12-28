@@ -99,6 +99,7 @@ export interface ClockMatch {
 const word = (t: Token | undefined): string => (t !== undefined && t.kind === "word" ? t.low : "");
 const isMark = (t: Token | undefined, m: string): boolean =>
   t !== undefined && t.kind === "mark" && t.low === m;
+const isDash = (t: Token | undefined): boolean => t !== undefined && t.kind === "mark" && DASHES.has(t.low);
 const digits = (t: Token | undefined, min: number, max: number): boolean =>
   t !== undefined && t.kind === "num" && t.end - t.start >= min && t.end - t.start <= max;
 
@@ -543,19 +544,27 @@ function faceAt(c: FormContext, i: number, bare: boolean): Face | null {
   const half = halfAt(c, j);
   const colon = withMinutes && sep!.low === ":";
   if (half.half === null && !colon) {
+    let spoken = false;
     if (
-      h!.value === 12 &&
+      h!.value >= 1 &&
+      h!.value <= 12 &&
       c.lex.language === "en" &&
-      word(look(c.r, j)) === "o" &&
+      // Without minutes the next word is the one already read: a second look would cost every number.
+      word(withMinutes ? look(c.r, j) : sep) === "o" &&
       word(look(c.r, j + 2)) === "clock"
     ) {
-      // A half the letter speaks after the hour: "12 o'clock am" is midnight.
+      // The letter may speak a half after the hour: "3 o'clock pm" is three in the afternoon.
       const tail = halfAt(c, j + 3);
-      if (tail.half === "am" || tail.half === "pm")
-        return { hour: 12, minute: 0, half: tail.half, colon: false, oneDigit: false, next: tail.next };
-      return { hour: 12, minute: 0, half: null, colon: false, oneDigit: false, next: j + 3 };
+      if (tail.half === "am" || tail.half === "pm") {
+        half.half = tail.half;
+        half.next = tail.next;
+        spoken = true;
+      } else if (h!.value === 12) {
+        // No half spoken: "12 o'clock" alone is noon.
+        return { hour: 12, minute: 0, half: null, colon: false, oneDigit: false, next: j + 3 };
+      }
     }
-    if (!bare) return null;
+    if (!bare && !spoken) return null;
   }
   const minute = withMinutes ? m!.value : 0;
   if (minute > 59) return null;
@@ -740,11 +749,12 @@ export function readClockAt(c: FormContext, i: number): ClockMatch | null {
     // "from 9am to noon": a noon word after a range word ends the range, but only when the sentence
     // ends there — at most one final mark (period, question or exclamation) may stand between the noon
     // word and the end; "to Noon Street" is a start's name, not an end.
-    const rel = word(look(c.r, first.next));
+    const sep = look(c.r, first.next);
+    const rel = word(sep);
     if (
       range === null &&
       c.lex.language === "en" &&
-      (rel === "to" || rel === "till" || rel === "until") &&
+      (isDash(sep) || rel === "to" || rel === "till" || rel === "until") &&
       NOON_WORDS.has(word(look(c.r, first.next + 1)))
     ) {
       const tail = look(c.r, first.next + 2);
@@ -903,7 +913,7 @@ function rangeAt(c: FormContext, j: number, bare: boolean): Range | null {
   const sep = look(c.r, j);
   const [between, and] = c.lex.betweenAnd;
   const joins = RANGE_WORDS.has(word(sep)) || (c.prev === between && word(sep) === and);
-  if (!((sep?.kind === "mark" && DASHES.has(sep.low)) || joins)) return null;
+  if (!(isDash(sep) || joins)) return null;
   const face = faceAt(c, j + 1, bare);
   return face === null ? null : { face, next: face.next };
 }

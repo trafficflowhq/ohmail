@@ -9,7 +9,7 @@
  */
 
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
-import { hasVisibleName } from "../text/idn.js";
+import { displayDomain, hasVisibleName } from "../text/idn.js";
 import { displayNameKey } from "../text/label-key.js";
 
 /** What the resolver reads of a mailbox — `MailboxFacts`' three relevant fields, structurally. */
@@ -88,7 +88,7 @@ const halves = (a: string): [string, string] => {
 function chipStem(address: string): string {
   const [local, domain] = halves(address);
   if (!domain || isSharedProviderDomain(domain)) return local;
-  const parts = domain.split(".").filter(Boolean);
+  const parts = displayDomain(domain).split(".").filter(Boolean);
   if (parts.length > 1) parts.pop();
   if (parts.length > 1 && REGISTRY_PARTS.has(parts.at(-1)!)) parts.pop();
   return parts.at(-1) ?? local;

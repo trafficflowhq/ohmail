@@ -93,6 +93,8 @@ export interface RailEntryProps {
   iconOnly?: boolean;
   /** The whole name, where the entry may cut it. */
   title?: string;
+  /** Pointer-only words beside the name: the tip, drawn for the mouse and said to nobody. */
+  tip?: string;
   disabled?: boolean;
   /** The entry takes the focus as it mounts, where the key or a naming just left it. */
   autoFocus?: boolean;
@@ -175,7 +177,7 @@ export function RailEntry(props: RailEntryProps) {
       aria-keyshortcuts={[props.shortcut, digit].filter(Boolean).join(" ") || undefined}
       data-shortcut-hint={shortcutHint || undefined}
       aria-description={titleText && !props.status?.description ? titleText : undefined}
-      data-tip={props.title}
+      data-tip={props.tip ?? props.title}
       style={style}
       onClick={onPress}
       onContextMenu={menu}

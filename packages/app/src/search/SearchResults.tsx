@@ -178,19 +178,20 @@ export function SearchHitRow({
   );
   const cut = markedSubject(m.subject, hit);
   const marks = beside.marks?.(m);
-  const subject = (
-    <>
-      {cut === null ? (
-        m.subject
-      ) : (
-        <>
+  /* The fragments stay for the eye, hidden from the name; the whole subject is said once beside them. */
+  const subject =
+    cut === null ? (
+      <>{m.subject}</>
+    ) : (
+      <>
+        <span aria-hidden="true">
           {cut.before}
           <mark className="sr-match">{cut.marked}</mark>
           {cut.after}
-        </>
-      )}
-    </>
-  );
+        </span>
+        <span className="oh-vh">{m.subject}</span>
+      </>
+    );
   const pick = selection?.rowProps(m.id);
   return (
     <MailRow

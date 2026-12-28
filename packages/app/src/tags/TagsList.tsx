@@ -160,7 +160,7 @@ function TagsColumn({ plan, route, model }: Pick<PaneProps, "plan" | "route"> & 
       {model.loading ? <Empty label={t("loading")} /> : null}
       {find.tail}
       {!find.filtering && model.empty ? (
-        <Empty label={tag === null ? t("empty.none") : t("empty.tag")} />
+        <Empty announceLabel label={tag === null ? t("empty.none") : t("empty.tag")} />
       ) : null}
       {tag !== null && asked === "delete" ? (
         <TagDelete tag={tag} model={model} close={() => setAsked(null)} />
