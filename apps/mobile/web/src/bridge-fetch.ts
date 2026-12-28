@@ -6,6 +6,7 @@
  */
 import type { Body, HttpMethod } from "../../src/shell/bridge-kinds";
 import { BridgeRefused, type Bridge } from "./bridge";
+import { bytesOfBase64 } from "./engine-package";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -49,7 +50,7 @@ export function bridgeFetch(bridge: Bridge, scope: string): Fetch {
     });
     const bytes = answer.body === null ? null
       : answer.body.as === "text" ? answer.body.text
-      : Uint8Array.from(atob(answer.body.b64), (c) => c.charCodeAt(0));
+      : bytesOfBase64(answer.body.b64);
     return new Response(NO_BODY.has(answer.status) ? null : bytes, { status: answer.status, headers: answer.headers as [string, string][] });
   };
 }

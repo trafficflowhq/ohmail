@@ -38,7 +38,7 @@ export function MailboxStep(props: StepProps): ReactNode {
                   tag:
                     row.organizerRole === "reader" && row.organizedBy != null
                       ? say("onboarding.readerTag")
-                      : row.unreachable
+                      : row.failed || row.unreachable
                         ? undefined
                         : say("onboarding.connectedTag"),
                 }))}

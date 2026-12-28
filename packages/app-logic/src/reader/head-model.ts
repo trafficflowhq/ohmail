@@ -24,9 +24,19 @@ export interface StampWords {
   readonly yesterday: (time: string) => string;
 }
 
-/** The zone the reader's clock shows: the window's own, as every stamp of the product reads it. */
+/**
+ * The zone the reader's clock shows: the window's own, as every stamp of the product reads it. One reading is
+ * shared per turn, so a long conversation asks the device once; the next turn asks again.
+ */
+let sharedZone: string | undefined;
 export function readerZone(): string {
-  return platformZone() ?? "UTC";
+  if (sharedZone === undefined) {
+    sharedZone = platformZone() ?? "UTC";
+    queueMicrotask(() => {
+      sharedZone = undefined;
+    });
+  }
+  return sharedZone;
 }
 
 /** The weekday a stamp of the rule leads with. */

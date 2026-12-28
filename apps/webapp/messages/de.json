@@ -1711,6 +1711,8 @@
     "scopeServerMs": "{ms} ms",
     "scopeUnanswered": "Dein Server hat nicht geantwortet. Diese Treffer stammen aus den neueren Mails auf diesem Gerät.",
     "scopeFailed": "Dein Server konnte diese Suche nicht ausführen. Diese Treffer stammen aus den neueren Mails auf diesem Gerät.",
+    "scopeFailedAlone": "Dein Server konnte diese Suche nicht ausführen.",
+    "scopeUnansweredAlone": "Dein Server hat nicht geantwortet.",
     "scopeWholeRetry": "Ganzes Postfach erneut durchsuchen",
     "saidSearching": "Dein ganzes Postfach wird durchsucht …",
     "saidReading": "Deine neueren Mails werden noch gelesen. Deshalb kommen weitere Treffer dazu.",
