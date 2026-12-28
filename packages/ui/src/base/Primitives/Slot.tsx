@@ -1,4 +1,4 @@
-import type { MouseEventHandler, Ref } from "react";
+import { useId, type MouseEventHandler, type Ref } from "react";
 import { useDescriptionWords } from "../DescriptionWords.js";
 import "./slot.css";
 
@@ -42,7 +42,10 @@ export function Slot({
   onPress,
   ref,
 }: SlotProps) {
-  const said = useDescriptionWords(describedBy ? undefined : description);
+  // The visible word is often the very description (the current choice): it describes the button itself, once.
+  const word = useId();
+  const own = !describedBy && description !== undefined && description === children;
+  const said = useDescriptionWords(describedBy || own ? undefined : description);
   const button = (
     <button
       ref={ref}
@@ -54,12 +57,12 @@ export function Slot({
       data-tip={label}
       aria-haspopup={popup ?? undefined}
       aria-expanded={popup === null ? expanded : (expanded ?? false)}
-      aria-describedby={describedBy ?? said.attrs["aria-describedby"]}
+      aria-describedby={describedBy ?? (own ? word : said.attrs["aria-describedby"])}
       aria-description={description}
       disabled={disabled}
       onClick={onPress}
     >
-      {children}
+      {own ? <span id={word}>{children}</span> : children}
       {kind === "done" ? null : <i className="oh-slot-arrow" aria-hidden="true" />}
     </button>
   );

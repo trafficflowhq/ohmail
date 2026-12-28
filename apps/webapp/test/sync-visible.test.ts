@@ -287,6 +287,8 @@ async function goTo(view: string): Promise<void> {
     window.dispatchEvent(new Event("hashchange"));
     await vi.advanceTimersByTimeAsync(0);
   });
+  // A place whose drawn part is a download of its own stands once that has come.
+  await act(async () => { await vi.dynamicImportSettled(); });
 }
 
 const rowCount = (el: HTMLElement): number => el.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]").length;

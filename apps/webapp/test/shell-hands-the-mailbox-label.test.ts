@@ -49,6 +49,8 @@ async function mountedDeliveries(withhold?: string) {
     const fragment = `#/${ADDRESS[id]}`;
     expect(routeOf(fragment).place).toBe(id);
     await act(async () => { window.location.hash = fragment; });
+    // The Screener's list is a download of its own.
+    await act(async () => { await vi.dynamicImportSettled(); });
     await tick(0);
     const options = rows.flatMap(({ entity }: (typeof rows)[number]) => {
       const option = (page.queryByRole("button", { name: (name, node) => node.matches(".oh-row-open") && new RegExp(`\\b${entity.subject}(?:\\b|$)`).test(name) })?.parentElement ?? null);

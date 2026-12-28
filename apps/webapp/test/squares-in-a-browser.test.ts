@@ -539,7 +539,7 @@ describe("conversation previews", () => {
     const { page } = await open(`n=4&device=${device}`, device === "phone" ? 390 : 1440, device === "phone" ? 844 : 900);
     try {
       const square = squaresOf(page).getByRole("button").first();
-      if (device === "phone") await square.dispatchEvent("pointerdown", { pointerType: "touch", bubbles: true });
+      if (device === "phone") await square.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true, bubbles: true });
       else await square.hover();
       const preview = page.getByRole("tooltip", { includeHidden: true });
       await preview.waitFor({ state: "visible" });

@@ -198,7 +198,8 @@ describe("Tags' own seat, over the mail ground", () => {
     const field = rail.getByRole("textbox", { name: "New tag" });
     expect(field).toBe(document.activeElement);
     fireEvent.change(field, { target: { value: " invoices " } });
-    expect(rail.getByRole("status").textContent).toContain("invoices");
+    // The tag is named as it stands, not as it was typed.
+    expect(rail.getByRole("status").textContent).toContain("Invoices");
     fireEvent.keyDown(field, { key: "Enter" });
     expect(mail.mutations).toHaveLength(0);
     expect(field.isConnected).toBe(true);
