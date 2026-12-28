@@ -43,6 +43,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStableCallback } from "../press/stable-callback.js";
 import { UNDO_MS } from "../press/undo-window.js";
 import { spamTextMatches } from "../press/quarantine-shelf.js";
+import { placeLabel } from "../text/format.js";
 import { FOLDER_OF_VIEW, createSessionBodyDoor, type EntityReader, type SessionBodyHeld } from "@ohmail/client-engine";
 import type { ToastFn } from "../press/report.js";
 import type { Translator } from "../text/translator.js";
@@ -657,7 +658,11 @@ export function useJunkWindow(
       send(item, allow);
     }, UNDO_MS + COMMIT_GRACE_MS);
     undoable.current.set(key, { timer, item, allow });
-    toast(t(allow ? "junkRescueQueuedAllowed" : "junkRescueQueued"), {
+    /* A sender the person's own rule places is let in already: both presses say the place, which the server named. */
+    const said = item.place === undefined
+      ? t(allow ? "junkRescueQueuedAllowed" : "junkRescueQueued")
+      : t("junkRescueQueuedPlace", { place: placeLabel(item.place) });
+    toast(said, {
       action: t("toastUndo"),
       duration: UNDO_MS,
       onAction: () => {

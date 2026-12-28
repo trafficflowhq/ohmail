@@ -62,6 +62,8 @@ export interface ScreenerJunkItem {
   readonly origin: "verdict" | "provider";
   /** A standing "not junk": waiting for the organizer, or refused by the mail server (a press tries once more). */
   readonly rescue?: "queued" | "refused";
+  /** The folder of the person's own rule for the sender, where Not junk brings it; absent, the inbox. */
+  readonly place?: string;
   readonly rescueId?: string;
 }
 
@@ -113,7 +115,7 @@ export interface ScreenerJunk {
   loadOlder(): void;
   bodyFor(item: ScreenerJunkItem): ScreenerJunkBody;
   openBody(item: ScreenerJunkItem, opts?: { retry?: boolean }): void;
-  /** Not junk: one move back to the inbox; `allow` also lets the sender in from now on. */
+  /** Not junk: one move to the letter's `place`, else back to the inbox; `allow` also lets the sender in from now on. */
   rescue(item: ScreenerJunkItem, opts?: { allow?: boolean }): void;
   rescuing(item: ScreenerJunkItem): boolean;
   /** Leave it in Junk: a refused move is cleared, and the letter stays. */

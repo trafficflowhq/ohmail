@@ -16,7 +16,8 @@ import {
  * THE JUNK-RESCUE PASS — "Not junk", executed where organization belongs (FOLDERS-SPEC.md §16.2).
  * The API records the press (`junk_rescues`, mail 0117); this pass runs once per cycle per mailbox
  * at the top — before the cursor is built, so the same cycle's `changesSince` ingests the arrival
- * with its bytes — and moves the message, then DELETES the row. Driven from the REPO, never through
+ * with its bytes — and moves the message where the person's own rule places its sender, else to INBOX
+ * (`WorkerRepo.notJunkPlace`, asked here and so alike for every client's press), then DELETES the row. Driven from the REPO, never through
  * an injected port: the hosted worker, the desktop engine and the standalone phone all run this
  * file, which is what a queued command rendering "Will be moved to your inbox" requires of every
  * door that can record one. Per-message `move`, never `moveMany`: each press earns its own verdict.
@@ -84,14 +85,23 @@ export async function junkRescuePass(deps: JunkRescueDeps): Promise<JunkRescueRe
       continue;
     }
     try {
-      await assertMayWriteToMailbox(deps.writeAuthority, "move");
-      // "Use folders" read AT THIS PRESS, not with the listing: switched off mid-pass, the door
-      // declines this move and the command is dropped below, as one already off at listing is.
-      const foldersOff = (await repo.getMailbox(mailboxId))?.foldersOff === true;
-      await adapter.move(
-        { folder: row.folder, ref: makeRef(row.uidValidity, row.uid) }, "INBOX",
-        writeDoorOf(deps.writeAuthority, { foldersOff }),
-      );
+      for (let to = await repo.notJunkPlace?.(row) ?? "INBOX"; ;) {
+        await assertMayWriteToMailbox(deps.writeAuthority, "move");
+        // "Use folders" read AT THIS PRESS, not with the listing: switched off mid-pass, the door
+        // declines this move and the command is dropped below, as one already off at listing is.
+        const foldersOff = (await repo.getMailbox(mailboxId))?.foldersOff === true;
+        try {
+          await adapter.move(
+            { folder: row.folder, ref: makeRef(row.uidValidity, row.uid) }, to,
+            writeDoorOf(deps.writeAuthority, { foldersOff }),
+          );
+          break;
+        } catch (err) {
+          // The rule names a folder the server no longer has: the letter still leaves Junk, for the inbox.
+          if (to === "INBOX" || classifyMoveRefusal(err) !== "no_such_folder") throw err;
+          to = "INBOX";
+        }
+      }
       await deps.write((r) => r.resolveJunkRescue(row.id));
       result.moved += 1;
     } catch (err) {

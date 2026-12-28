@@ -22,3 +22,4 @@ export {
   type ContactQuestion,
 } from "./contact-screening.js";
 export { contactMoving, othersCount, type ContactMoving } from "./contact-moving.js";
+export { fileLetterThere } from "./file-letter.js";

@@ -1294,3 +1294,26 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
 
   return { destination: null, matchedRuleId: null, source: "unclear", ...rides };
 }
+
+/**
+ * WHERE THE PERSON'S OWN RULE SENDS A LETTER THE MAIL SERVER HOLDS FOR SPAM, or `null` where no rule of
+ * theirs speaks for it: the one answer that outranks the server's guess, for a new letter
+ * (`pipeline.ts#planChange`) and for the ones already lying there (`adapters/junk-allowed.ts`) alike.
+ * The router's own answer (`decision`, from {@link evaluateRules} over this letter), narrowed. The sender must be CONFIRMED (`pass`): a forged `From` is what the
+ * spam folder is for, and an unknown one is no evidence against the server. The rule must name the
+ * sender (address or domain, any narrowing term met) and be the person's: written or imported by them,
+ * or promoted by their own press, never one ohmail wrote. A refinement the account asked for
+ * (`people_only`) still places it. Every hold and every denial of the router stands.
+ */
+export function personRulePlace(
+  decision: RuleDecision, input: Pick<EvaluateRulesInput, "msg" | "rules" | "auth">,
+): Destination | null {
+  if (input.auth !== "pass") return null;
+  const { destination, matchedRuleId, overriddenRuleId } = decision;
+  if (destination === null || effectForDestination(destination) === "deny") return null;
+  const rule = input.rules.find((r) => r.id === (matchedRuleId ?? overriddenRuleId));
+  if (rule === undefined || rule.byOhmail === true || !namesAuthor(rule, authorAddress(input.msg))) return null;
+  const theirs = rule.provenance === "manual" || rule.provenance === "migrated"
+    || (rule.provenance === "promoted" && rule.personDecided === true);
+  return theirs ? destination : null;
+}

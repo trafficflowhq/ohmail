@@ -4151,6 +4151,8 @@ export interface JunkItemWire {
    * ABSENT means no command — the row leaves the window when the move lands.
    */
   rescue?: "queued" | "refused";
+  /** Where "not junk" brings it by the person's own rule for the sender. ABSENT: the inbox. */
+  place?: string;
   /** The standing command's id, beside `rescue` — what clearing a refused one names. */
   rescueId?: string;
 }

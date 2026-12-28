@@ -20,7 +20,7 @@ import {
 import { useActionIds } from "@ohmail/app-logic/action";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { displayNameKey } from "@ohmail/app-logic/text";
-import { displayTime, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
+import { displayTime, letterFolder, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useFrame, useSearchPosition, useSearchQuery } from "../frame/commands.js";
 import { SearchIndexProgress } from "../frame/sync-activity.js";
@@ -210,11 +210,10 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
           const filed = heldPlaces.get(m.id);
           if (filed !== undefined) return placeLabel(filed);
           if (inAction.has(m.id)) return actionWord;
-          const presented = placeOf?.get(m.id);
-          if (presented === null) return t("hitHistory");
+          const lies = letterFolder(m, placeOf);
+          if (lies === null) return t("hitHistory");
           // Search filters by the stored Screener folder even when the letter presents in Ohbox.
-          if (presented === "INBOX" && m.folder === "ohmail/Screener") return placeLabel(m.folder);
-          return placeLabel(presented ?? m.folder);
+          return placeLabel(lies === "INBOX" && m.folder === "ohmail/Screener" ? m.folder : lies);
         },
         placeOfFolder,
       },

@@ -45,6 +45,7 @@ const WIDER: Readonly<Record<string, string>> = {
 /** A parameter property fed from another file, by `file#function:expression`, and the feeder that reads it. */
 const FED_ACROSS: Readonly<Record<string, { file: string; fn: string }>> = {
   "packages/core/src/pipeline.ts#planFromRaw:deps.ownAddresses": { file: "packages/organizer/src/sync.ts", fn: "ownAddressesFor" },
+  "packages/core/src/pipeline.ts#junkLiftPlace:deps.ownAddresses": { file: "packages/organizer/src/sync.ts", fn: "ownAddressesFor" },
 };
 
 type Verdict = { kind: "fed" | "built" | "unknown"; why: string; across?: string };
