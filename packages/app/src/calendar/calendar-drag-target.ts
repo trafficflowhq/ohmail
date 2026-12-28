@@ -170,6 +170,11 @@ export function listenDrag(
   doc.addEventListener("keydown", escape, true);
   view?.addEventListener("blur", cleanup);
   view?.addEventListener("pagehide", cleanup);
+  // A phone can park the page with no blur: hide means the drag is over.
+  const parked = () => {
+    if (doc.visibilityState === "hidden") cleanup();
+  };
+  doc.addEventListener("visibilitychange", parked);
   // A width change moves the day columns: drop the stale geometry at once.
   const resize = () => {
     if (view && view.innerWidth !== width) cleanup();
@@ -184,6 +189,7 @@ export function listenDrag(
     doc.removeEventListener("keydown", escape, true);
     view?.removeEventListener("blur", cleanup);
     view?.removeEventListener("pagehide", cleanup);
+    doc.removeEventListener("visibilitychange", parked);
     view?.removeEventListener("resize", resize);
   };
 }

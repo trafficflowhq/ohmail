@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { EndDot } from "../../base/index.js";
+import { EndDot, useReplacementFocus } from "../../base/index.js";
 import { cssRect } from "../../base/ui-zoom.js";
 import "./list-head.css";
 
@@ -106,6 +106,14 @@ export function ListHead({
     watch.observe(el);
     return () => watch.disconnect();
   }, [way]);
+  /* A press that gives way takes its button away; the place lands on the next opening part, else on the line. */
+  const replacement = useReplacementFocus(
+    line,
+    (host) =>
+      host.querySelector<HTMLButtonElement>(
+        "button[data-part]:not([hidden]), button[data-more]:not([hidden])",
+      ) ?? host,
+  );
 
   return (
     <header className="oh-listhead" data-way={way ? "" : undefined} data-sections={sections ? "" : undefined}>
@@ -129,7 +137,13 @@ export function ListHead({
           {meta ? <p className="oh-text oh-listhead-meta">{meta}</p> : null}
           {way ? (
             /* The line takes a programmatic focus when every press on it gave way; -1 adds no tab stop. */
-            <p ref={line} tabIndex={-1} className="oh-text oh-listhead-way" title={way.title}>
+            <p
+              ref={line}
+              tabIndex={-1}
+              className="oh-text oh-listhead-way"
+              title={way.title}
+              {...replacement}
+            >
               {way.parts[0] ? <WayStep key={0} part={way.parts[0]} first /> : null}
               {/* Where nothing opens, the mark only stands for the parts given up: it says the whole way, and takes
                   no press, so it is a mark and not a button. */}

@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { useId } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { Button } from "../Primitives/Button.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
@@ -26,6 +27,9 @@ export interface RefusalLineProps {
 export function RefusalLine({ children, icon, way, start, alert, ref }: RefusalLineProps) {
   /* A status arriving on a running page holds its words for two frames; an alert is said at once. */
   const held = useSaidOnArrival(!alert);
+  const sentence = useId();
+  /* The button's description is this line's own words, unless the label already says them. */
+  const described = way !== undefined && way.label !== children ? sentence : undefined;
   return (
     <p
       ref={ref}
@@ -35,11 +39,11 @@ export function RefusalLine({ children, icon, way, start, alert, ref }: RefusalL
       data-start={start ? "" : undefined}
     >
       <Icon name={icon ?? "warn"} size={18} />
-      <span className="oh-refusal-say" aria-hidden={held || undefined}>
+      <span id={described} className="oh-refusal-say" aria-hidden={held || undefined}>
         {children}
       </span>
       {way ? (
-        <Button kind="two" size="s" onPress={way.onPress}>
+        <Button kind="two" size="s" onPress={way.onPress} describedBy={described}>
           {way.label}
         </Button>
       ) : null}

@@ -9,6 +9,14 @@ import type { Signal } from "../signals.js";
 const COARSE = "(pointer: coarse)";
 const STILL = "(prefers-reduced-motion: reduce)";
 
+/** An old or thin host may answer matchMedia with a query that knows only matches, or only the older listeners. */
+interface PocketQuery {
+  addEventListener?: (type: string, fn: () => void) => void;
+  removeEventListener?: (type: string, fn: () => void) => void;
+  addListener?: (fn: () => void) => void;
+  removeListener?: (fn: () => void) => void;
+}
+
 function factsOf(win: Window): WindowFacts {
   const pointer: Pointer = win.matchMedia?.(COARSE).matches ? "coarse" : "fine";
   const width = win.innerWidth;
@@ -54,7 +62,9 @@ export function browserWindowFacts(win: Window): Signal<WindowFacts> {
       return held;
     },
     subscribe(changed) {
-      const queries = [COARSE, STILL].map((q) => win.matchMedia?.(q)).filter((q): q is MediaQueryList => !!q);
+      const queries = [COARSE, STILL]
+        .map((q) => win.matchMedia?.(q))
+        .filter((q): q is MediaQueryList & PocketQuery => !!q);
       let layoutWidth = cssViewport(win).width;
       const refresh = () => {
         layoutWidth = cssViewport(win).width;
@@ -68,11 +78,18 @@ export function browserWindowFacts(win: Window): Signal<WindowFacts> {
         });
       observer?.observe(win.document.documentElement, { attributes: true, attributeFilter: ["style"] });
       const stopViewport = watchViewport(win, refresh);
-      for (const q of queries) q.addEventListener("change", changed);
+      const stopQueries = queries.map((q) => {
+        if (typeof q.addEventListener === "function") {
+          q.addEventListener("change", changed);
+          return () => q.removeEventListener?.("change", changed);
+        }
+        q.addListener?.(changed);
+        return () => q.removeListener?.(changed);
+      });
       return () => {
         observer?.disconnect();
         stopViewport();
-        for (const q of queries) q.removeEventListener("change", changed);
+        for (const stop of stopQueries) stop();
       };
     },
   };

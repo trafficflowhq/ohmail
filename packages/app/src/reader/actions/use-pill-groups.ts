@@ -171,7 +171,9 @@ export function usePillGroups(
         hovering.current = false;
         return;
       }
-      if (consumed.current === trigger || (hovering.current && hovered.current === groupOf(trigger))) {
+      /* A click with no pointer detail is an assistive activation, not the touch's follow-up: leave it open. */
+      const followUp = event.detail !== 0 && consumed.current === trigger;
+      if (followUp || (hovering.current && hovered.current === groupOf(trigger))) {
         event.preventDefault();
         event.stopPropagation();
       }

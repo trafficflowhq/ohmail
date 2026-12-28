@@ -668,7 +668,7 @@ async function materializeRows(
     );
     out.push({
       dto: {
-        ...dto, to: openGroups(dto.to, r.headerTo), cc: openGroups(dto.cc, r.headerCc),
+        ...dto, to: openGroups(dto.to, r.headerTo, peopleCache), cc: openGroups(dto.cc, r.headerCc, peopleCache),
         // A paired desktop holds no headers: its row carries what the account's server said (`cloud-mirror.ts`).
         ...headerFacts({ from: r.headerFrom, replyTo: r.headerReplyTo, answers: r.headerAnswers }, peopleCache), ...mirroredPeople(r.m.nativeLocator),
         ...(r.sentBcc?.length ? { sentBcc: cleanPeople(r.sentBcc) } : {}),

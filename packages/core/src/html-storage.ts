@@ -57,15 +57,15 @@ export const HTML_TRUNCATION_MARKER =
 const DATA_URI = /data:[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+;base64,[A-Za-z0-9+/=]+/gi;
 
 /**
- * A quoted `src` whose base64 payload is folded across ASCII whitespace — the MIME fold, which
- * real mail makes with CR, LF, a bare space or a tab. DATA_URI admits no whitespace in its
- * payload, so a folded payload is invisible to stripInlineDataUris and the body rides into
- * truncation whole, costing every word after the picture. The prefix through the opening quote,
- * the quote, and the payload are captured separately; the backreference requires the same quote
- * to close, so no other text between the tags is matched.
+ * A quoted image attribute (`src` or `background`) whose base64 payload is folded across ASCII
+ * whitespace — the MIME fold, which real mail makes with CR, LF, a bare space or a tab. DATA_URI
+ * admits no whitespace in its payload, so a folded payload is invisible to stripInlineDataUris
+ * and the body rides into truncation whole, costing every word after the picture. The prefix
+ * through the opening quote, the quote, and the payload are captured separately; the
+ * backreference requires the same quote to close, so no other text between the tags is matched.
  */
-const WRAPPED_DATA_URI_SRC =
-  /(\ssrc[ \t\r\n\f]*=[ \t\r\n\f]*)(["'])[ \t\r\n\f]*data:image\/[a-zA-Z0-9!#$&^_.+-]+;base64,([A-Za-z0-9+/=\t\r\n\f ]+)\2/gi;
+const WRAPPED_DATA_URI_IMAGE_ATTR =
+  /(\s(?:src|background)[ \t\r\n\f]*=[ \t\r\n\f]*)(["'])[ \t\r\n\f]*data:image\/[a-zA-Z0-9!#$&^_.+-]+;base64,([A-Za-z0-9+/=\t\r\n\f ]+)\2/gi;
 
 /** ASCII whitespace: what a MIME fold is made of, gaps inside a quoted payload included. */
 const FOLD_WHITESPACE = /[ \t\r\n\f]/;
@@ -106,16 +106,17 @@ function truncateToBytes(s: string, maxBytes: number): string {
 }
 
 /**
- * Replace a folded image `src` the stripper would leave residue in — over the cap, or starting
- * with a full strip-minimum base64 run — with {@link STRIPPED_DATA_URI} in place, keeping both
- * quotes and the surrounding text. Payloads folded with no whitespace stay exactly as they were.
- * `lastChance` is the second pass, used only when the body still exceeds the cap: a folded
- * payload whose first line is under the minimum counts across its whole fold and is stripped
- * when the total base64 reaches the minimum, because many small-looking folds fill the body too.
+ * Replace a folded image `src` or `background` the stripper would leave residue in — over the
+ * cap, or starting with a full strip-minimum base64 run — with {@link STRIPPED_DATA_URI} in
+ * place, keeping both quotes and the surrounding text. Payloads folded with no whitespace stay
+ * exactly as they were. `lastChance` is the second pass, used only when the body still exceeds
+ * the cap: a folded payload whose first line is under the minimum counts across its whole fold
+ * and is stripped when the total base64 reaches the minimum, because many small-looking folds
+ * fill the body too.
  */
-function rescueWrappedImageSrcs(html: string, lastChance = false): string {
+function rescueWrappedImageAttrs(html: string, lastChance = false): string {
   if (!DATA_IMAGE_PRESENT.test(html)) return html;
-  return html.replace(WRAPPED_DATA_URI_SRC, (match, prefix, quote, payload) => {
+  return html.replace(WRAPPED_DATA_URI_IMAGE_ATTR, (match, prefix, quote, payload) => {
     const run = /^[A-Za-z0-9+/=]+/.exec(payload.slice(0, STRIP_DATA_URI_MIN_CHARS))?.[0] ?? "";
     let strippable =
       Buffer.byteLength(payload, "utf8") > STORED_HTML_CAP_BYTES ||
@@ -146,12 +147,12 @@ function rescueWrappedImageSrcs(html: string, lastChance = false): string {
  */
 export function prepareHtmlForStorage(html: string | null): string | null {
   if (html === null) return null;
-  const rescued = rescueWrappedImageSrcs(html);
+  const rescued = rescueWrappedImageAttrs(html);
   const stripped = stripInlineDataUris(rescued);
   if (Buffer.byteLength(stripped, "utf8") <= STORED_HTML_CAP_BYTES) return stripped;
   // Over the cap after stripping: fold-wrapped payloads too short for the first pass get one
   // retry that counts each fold's whole base64; only the rescue can clear them.
-  const retried = rescueWrappedImageSrcs(stripped, true);
+  const retried = rescueWrappedImageAttrs(stripped, true);
   if (Buffer.byteLength(retried, "utf8") <= STORED_HTML_CAP_BYTES) return retried;
   const budget = STORED_HTML_CAP_BYTES - Buffer.byteLength(HTML_TRUNCATION_MARKER, "utf8");
   const cut = truncateToBytes(retried, budget) + HTML_TRUNCATION_MARKER;

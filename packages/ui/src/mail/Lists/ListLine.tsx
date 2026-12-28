@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { Button } from "../../base/index.js";
 import { useMeasuredMark } from "../../base/measured-mark.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { useSaidOnArrival } from "../../base/said-on-arrival.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./list-line.css";
@@ -30,12 +31,18 @@ export interface ListLineProps {
  */
 export function ListLine({ children, warn, busy, said, fine, act }: ListLineProps) {
   const press = useRef<HTMLButtonElement>(null);
+  const line = useRef<HTMLParagraphElement>(null);
   useMeasuredMark(press, press, "fold", Boolean(act?.quiet));
+  const hold = useReplacementFocus(line, (host) =>
+    busy && !act ? (host.closest<HTMLElement>('div[tabindex="-1"]') ?? undefined) : undefined,
+  );
   const live = Boolean(busy || warn || said);
   const held = useSaidOnArrival(live);
   return (
     <p
+      ref={line}
       className="oh-text oh-listline"
+      {...hold}
       role={live ? "status" : undefined}
       data-warn={warn ? "" : undefined}
       data-fine={fine ? "" : undefined}

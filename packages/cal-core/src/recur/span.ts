@@ -95,7 +95,7 @@ export function endOf(start: EventTime, length: Length, endLike: EventTime | nul
     case "nominal":
       return addDuration(start, length.duration, zones, "occurrence") ?? start;
     case "wall":
-      return start.kind === "floating" || start.kind === "zoned" ? { ...start, wall: shiftWall(start.wall, 0, length.seconds) } : start;
+      return start.kind === "date" ? start : shifted(start, length.seconds);
     case "exact": {
       const at = momentOf(start, zones);
       if (at === null) return start.kind === "floating" || start.kind === "zoned" ? { ...start, wall: shiftWall(start.wall, 0, Math.round(length.ms / MS_PER_SECOND)) } : start;

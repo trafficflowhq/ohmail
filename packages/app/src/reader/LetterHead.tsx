@@ -1,5 +1,5 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { type Point } from "@ohmail/ui/base";
 import { BlockedImages, type MessageHeadProps } from "@ohmail/ui/mail";
 import {
@@ -23,6 +23,7 @@ import { useMailboxName, useMailboxWord, useOwnAddresses } from "../frame/room.j
 import { DeliveryLabel } from "../place-list/DeliveryLabel.js";
 import { usePlaceLabel } from "../place-list/own.js";
 import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
+import { LetterDay } from "./use-today.js";
 import { LetterMenu } from "./actions/LetterMenu.js";
 import type { ContactOf } from "./contact/Contact.js";
 import type { LetterControl, LetterDetailsState, LetterNotice } from "./ports.js";
@@ -223,7 +224,8 @@ function useLetterHead(props: LetterHeadProps) {
   const forwardTo = isForwardedByUs(message) && message.to?.length ? forwardedToNames(message) : null;
   const compact = useFrame().plan.device !== "desktop" && !preview && !streamCard && !details;
   const groups = recipientGroups(message, recipients, { t, card, preview, pending, name, person, compact });
-  const now = new Date();
+  /* The mounted panes' clock where one hangs below them: a head left open overnight moves with the day, never by its own. */
+  const now = useContext(LetterDay) ?? new Date();
   const stamp = headStamp(letterStampInstant(message), now, readerZone(), locale, {
     yesterday: (time) => t("head.yesterday", { time }),
   });

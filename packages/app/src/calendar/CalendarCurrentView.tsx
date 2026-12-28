@@ -14,7 +14,8 @@ import { calendarSearchWords } from "./use-agenda-panel.js";
 import type { Where } from "./where.js";
 import type { CalendarViewProps } from "./view.js";
 import { dayView } from "../day/index.js";
-import { weekView } from "../week/index.js";
+import { weekLayout, weekView } from "../week/index.js";
+import { shownWeek } from "./head-heading.js";
 import { MonthView } from "../month/index.js";
 import { YearView } from "../year/index.js";
 import { AgendaView } from "../agenda/index.js";
@@ -48,6 +49,15 @@ export function CurrentView({
   const drafting = route.words.panel === "new";
   const arrival = useMemo(() => (drafting ? { played: false } : null), [drafting]);
   const patterns = useMailPatterns();
+  /* The notice names the days the week actually shows; a later edge inside them is already held. */
+  const weekShown =
+    place === "week"
+      ? shownWeek(where.anchorDay, timeProps.settings, weekLayout(timeProps.plan, timeProps.panel).one)
+      : null;
+  const noticeFirst = weekShown ? weekShown.first : span.first;
+  const noticeLast = weekShown ? weekShown.last : span.last;
+  const noticeEdge =
+    weekShown && edge.later !== null && edge.later >= noticeLast ? { ...edge, later: null } : edge;
   const view =
     place === "week" ? (
       <weekView.View {...timeProps} />
@@ -111,9 +121,9 @@ export function CurrentView({
     <DraftChipArrival value={arrival}>
       {patterns && (place === "day" || place === "week") && (
         <HeldNotice
-          edge={edge}
-          first={span.first}
-          last={span.last}
+          edge={noticeEdge}
+          first={noticeFirst}
+          last={noticeLast}
           today={where.today}
           className="cal-ag-note"
         />

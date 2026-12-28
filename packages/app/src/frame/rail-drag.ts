@@ -222,6 +222,15 @@ function gestureOf(e: PointerLike, rows: string, engine: OhmailEngine): Gesture 
 }
 
 /**
+ * A new press of the same pointer proves the press before it ended, even when its release was lost outside the
+ * window. End that drag, ghost included, so this press starts its own.
+ */
+function reclaimPointer(prev: Gesture | null, e: PointerLike, detach: (() => void) | null): void {
+  if (prev === null || e.pointerId === undefined || prev.pointerId !== e.pointerId) return;
+  detach?.();
+}
+
+/**
  * The gesture, armed on a list's rows (`rows`: where a row carrying `data-id` stands) in the page the list is drawn
  * in. `sourceFor` says what a row's drag stands for (the whole selection where the row is in it; null refuses the
  * drag), `onDrop` is the list's own verb. Both are read at use time.
@@ -254,6 +263,7 @@ export function useRailDrag(opts: {
   const onPointerDown = useCallback(
     (e: PointerLike): void => {
       const { rows, engine } = latest.current;
+      reclaimPointer(gestureRef.current, e, detach.current);
       const g = gestureRef.current ? null : gestureOf(e, rows, engine);
       if (g === null) return;
       const { win } = g;
@@ -329,7 +339,7 @@ export function useRailDrag(opts: {
       win.addEventListener("pointercancel", onCancel);
       win.addEventListener("blur", cancel);
       win.addEventListener("keydown", onKey, true);
-      detach.current = teardown;
+      detach.current = cancel;
     },
     [feed, ghosts, leave, remove],
   );

@@ -56,7 +56,7 @@ const PLACE = new Set(["in", "at", "@", "im", "bei"]);
 const NEXT = new Set(["next", "nächsten", "naechsten", "kommenden"]);
 const EVERY = new Set(["every", "jeden", "jede", "jedes"]);
 const clockWord = (word = ""): boolean => ["am", "pm", "uhr"].includes(word);
-const stripOrdinals = (word: string) => word.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/g, "$1");
+const stripOrdinals = (word: string) => word.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, "$1");
 // a lone day.month only counts as a date when the final dot marks it as one
 const completeDotted = (token: string) => (/^\d{1,2}\.\d{1,2}$/.test(token) ? token + "." : token);
 const dayNumber = (word = "") => {
@@ -258,8 +258,9 @@ export function weekdayDateQuery(line: string, today: string): string | null {
 
 /** A complete date query, using this calendar year's dates when no year is typed. */
 export function readDateQuery(line: string, today: string): string | null {
-  const text = line.trim().toLowerCase();
-  if (text === "now") return today;
+  // entryWords keeps the case, which is what tells "Mo." from "mo."; only the word "now" folds.
+  const text = line.trim();
+  if (text.toLowerCase() === "now") return today;
   const weekday = weekdayDateQuery(text, today);
   if (weekday) return weekday;
   const startOfYear = today.slice(0, 4) + "-01-01";

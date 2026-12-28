@@ -51,7 +51,7 @@ function useFilteredTimeline(
   // A local search walks the device's letters, independent of the current page of the archive.
   const filtering = useFiltering("history");
   // Include archive rows already on screen even if they are older than the mirror.
-  const page = useRef({ start: 0, end: 0 });
+  const page = useRef({ start: 0, end: 0, shifted: 0 });
   const available = useMemo(() => {
     if (!filtering || archive.state !== "ready") return mirrorRows;
     const rows = new Map(mirrorRows.map((m) => [m.id, m]));
@@ -59,7 +59,11 @@ function useFilteredTimeline(
        different object at the same id means the row moved. When neither happens the mirror's own
        array already reads newest first — hand that back instead of sorting a copy of it again. */
     let changed = rows.size !== mirrorRows.length;
-    for (let i = page.current.start; i < Math.min(page.current.end, archive.length); i++) {
+    // Arrivals move the archive's slots, above the saved window or inside it: read where it stood and where it stands now.
+    const delta = archive.shifted - page.current.shifted;
+    const start = Math.max(0, page.current.start + Math.min(0, delta));
+    const end = Math.min(archive.length, page.current.end + Math.max(0, delta));
+    for (let i = start; i < end; i++) {
       const row = archive.rowAt(i);
       if (row && row !== "gone") {
         changed ||= rows.get(row.id) !== row;
@@ -114,7 +118,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     maxScrollHeight: 8_000_000 - 16,
     listKey: words,
   });
-  if (!filtering) page.current = { start: window.start, end: window.end };
+  if (!filtering) page.current = { start: window.start, end: window.end, shifted: archive.shifted };
   const { want } = tl;
   useEffect(() => {
     want(window.visibleStart, window.visibleEnd);

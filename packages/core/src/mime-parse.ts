@@ -87,8 +87,6 @@ interface SourceNode {
   getDecoder?: () => Emitting;
   _boundary: Buffer | false;
   _parentBoundaryOwner: SourceNode | false;
-  /** A message carried inside this one: its bytes are another parse's business. */
-  flowed?: boolean;
 }
 interface Splitter {
   node: SourceNode;
@@ -220,14 +218,27 @@ const PART_HEADER = /^content-[a-z-]+[ \t]*:/i;
 /** A MIME-Version line opening a part: its value, with any folded lines under the colon. */
 const VERSION_LINE = /^mime-version[ \t]*:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)/i;
 
-/** Whether a window opens a part on a version line reading plain 1.0 once at most one flat
- * parenthesized comment falls from either edge, and a content- header stands under it. */
+/** Whether a window opens a part on a version line reading plain 1.0 once at most one
+ * parenthesized comment per edge falls away — a scan counts its parens, nested ones included, a
+ * backslash before them is ordinary text — and a content- header stands under it. */
 function versionFirst(window: string): boolean {
   const line = VERSION_LINE.exec(window);
   if (line === null) return false;
   const value = line[1].replace(/\r?\n[ \t]+/g, " ").trim();
-  const bare = value.replace(/^\([^()\r\n]*\)[ \t]*/, "").replace(/[ \t]*\([^()\r\n]*\)$/, "").trim();
-  return bare === "1.0" && PART_HEADER.test(window.slice(line[0].length).replace(/^\r?\n/, ""));
+  let depth = 0;
+  let rest = "";
+  for (let at = 0; at < value.length; at++) {
+    const c = value.charAt(at);
+    if (c === "(") depth++;
+    else if (c === ")") {
+      if (depth === 0) return false;
+      // One space stands for each comment that falls away, so digits never join across it.
+      if (--depth === 0) rest += " ";
+    } else if (depth === 0) rest += c;
+  }
+  // A paren that never closes leaves the reading unknown.
+  if (depth !== 0) return false;
+  return rest.trim() === "1.0" && PART_HEADER.test(window.slice(line[0].length).replace(/^\r?\n/, ""));
 }
 
 /**
@@ -485,7 +496,6 @@ class SettlingMailParser extends MailParser {
     if (node.isAttachment !== false) return;
     const type = node.contentType;
     if (type !== "text/plain" && type !== "text/html") return;
-    if (node.node.flowed) return;
     const text = node.textContent;
     if (text === undefined || !text.includes("\ufffd")) return;
     const label = node.charset;

@@ -188,8 +188,13 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
     const verb = swipeEnd(s.track, cancelled || live().off, s.has);
     press.swiping = null;
     drawn.row(null);
-    if (verb === "tray") drawn.tray(s.id);
-    else if (verb !== null) drawn.verbs(s.id)?.[verb]?.press();
+    if (verb === null) return;
+    /* The letter may have left with its verbs mid-gesture: a returning id is a fresh start, not this row's. */
+    const current = drawn.verbs(s.id);
+    if (!current) return;
+    if (verb === "tray") {
+      if (current.tray && current.right) drawn.tray(s.id);
+    } else current[verb]?.press();
   };
   return [
     ["pointerdown", down, PASSIVE],

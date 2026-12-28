@@ -29,7 +29,7 @@ export function useCalendarMenu() {
     const target = { kind: "event" as const, id: event.id, day };
     return {
       onContextMenu: (press: MouseEvent<E>) => {
-        if (!available(press)) return;
+        if (!available(press, true)) return;
         press.stopPropagation();
         const opener = press.currentTarget;
         contextTrigger((at) => menu.open({ ...target, at, opener })).onContextMenu(press);
@@ -96,15 +96,14 @@ export function useCalendarMenu() {
   };
 }
 
-function available(event: KeyboardEvent | MouseEvent): boolean {
+function available(event: KeyboardEvent | MouseEvent, eventSurface = false): boolean {
   if (event.defaultPrevented || !(event.target instanceof Element)) return false;
   if (event.target.closest("input, textarea, select, [contenteditable], a[href], [data-drag]")) return false;
-  // Marks inside the chip hide themselves from speech on purpose; start from the chip so only the
-  // chip itself counts as hidden. Resize grips keep their own hidden state.
+  // On a chip or a row the marks hide themselves from speech on purpose; start from the element
+  // carrying the handlers so only the element itself counts as hidden. Resize grips keep their own.
   const from =
-    event.nativeEvent.type === "contextmenu" &&
+    eventSurface &&
     event.currentTarget instanceof Element &&
-    event.currentTarget.classList.contains("oh-ev") &&
     event.currentTarget.contains(event.target) &&
     !event.target.closest("[data-cal-resize]")
       ? event.currentTarget

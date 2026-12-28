@@ -15,6 +15,7 @@ import { useSources } from "./where.js";
 import { saveStatus } from "./save-status.js";
 import { useCalendarLoading } from "./CalendarFirstStep.js";
 import {
+  clockTime,
   dayLong,
   daySpanOf,
   recurrenceKeyOf,
@@ -242,7 +243,9 @@ function ChangeRow({
       ({ record: r }) => !r.recurrenceId && record.calendarId === r.calendarId && record.uid === r.uid,
     );
   const start = occurrence && !record.recurrenceId ? keyTimeOf(occurrence, first) : first;
-  const day = start && daySpanOf({ start, end: start }, zone)?.first;
+  const span = start ? daySpanOf({ start, end: start }, zone) : null;
+  const day = span?.first;
+  const clock = span?.startMinute != null ? ` ${clockTime(span.startMinute, locale)}` : "";
   const ref = { event: master ? master.record.id : record.id, occurrence, day: day ?? "" };
   const review = needsWriteReview(act, refusal?.word ?? null);
   const blocked =
@@ -286,7 +289,7 @@ function ChangeRow({
         what={
           <>
             {record.title}
-            {day ? <span className="oh-vh">{` ${dayLong(day, locale)}`}</span> : null}
+            {day ? <span className="oh-vh">{` ${dayLong(day, locale)}${clock}`}</span> : null}
           </>
         }
         why={label}

@@ -23,6 +23,7 @@ import {
   type WindowFrame,
 } from "./derive";
 import { nativePosture } from "./posture-native";
+import { watchNativeFolds } from "./watch-folds";
 import { logPostureDerived, logTextScaleRefresh } from "../../engine/engine-log";
 import { textEpochOf } from "../../theme/text-scale";
 import { TextEpochContext } from "../../theme/text-epoch";
@@ -62,12 +63,10 @@ export function PostureProvider({
   const [hasFold, setHasFold] = useState(false);
 
   useEffect(() => {
-    const native = nativePosture();
-    if (native === null) return;
-    setFolds(native.getFolds());
-    setHasFold(native.getHasFold());
-    const sub = native.addListener?.("onFoldsChanged", (payload) => setFolds(payload.folds));
-    return () => sub?.remove();
+    return watchNativeFolds(nativePosture(), (nextFolds, nextHasFold) => {
+      setFolds(nextFolds);
+      setHasFold(nextHasFold);
+    });
   }, []);
 
   /* THE WINDOW'S FRAME, re-read whenever the window changes size: iOS answers on the main queue,

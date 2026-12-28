@@ -8,7 +8,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { isComposingKey } from "../base/Overlays/composing-key.js";
 import { Icon } from "../icons.js";
 import { cssRect, cssViewport } from "../ui-zoom.js";
 import "./gloss.css";
@@ -129,7 +128,7 @@ export function Gloss({ text, caption, placement = "meta", className }: GlossPro
       if (!rootRef.current?.contains(e.target as Node)) closeAll();
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== "Escape" || e.defaultPrevented || isComposingKey(e)) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
       const target = e.target;
       if (target !== triggerRef.current && target !== doc.body) return;
       e.preventDefault();

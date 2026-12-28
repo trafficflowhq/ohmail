@@ -14,7 +14,7 @@ import { useListWindow } from "@ohmail/app-logic/lists";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { usePilesModel, type PileRow, type PilesModel } from "@ohmail/app-logic/piles";
 import { letterStampInstant } from "@ohmail/app-logic/reader";
-import { displayAddressee } from "@ohmail/app-logic/text/idn";
+import { senderName } from "@ohmail/app-logic/text/format";
 import { Button, Empty } from "@ohmail/ui/base";
 import { ListHead } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
@@ -52,9 +52,7 @@ function PileItem({
   rowPeople: ReturnType<typeof useRowPeople>;
 }) {
   const m = row.message;
-  const who = m
-    ? { name: displayAddressee(m.from.name?.trim(), m.from.address), address: m.from.address }
-    : null;
+  const who = m ? { name: senderName(m), address: m.from.address } : null;
   const back = row.entry.resurfaceAt ? backStamp(row.entry.resurfaceAt, tl, locale, model.now) : null;
   const instant = m && back === null ? letterStampInstant(m) : null;
   const name = who?.name ?? row.entry.title;

@@ -287,8 +287,7 @@ function frameTextAt(
   // used by the scroller and the frame document before finding the caret.
   const bounds = cssRect(frame);
   const offset = bounds.top - cssRect(scroller).top;
-  const start = line - offset;
-  if (start < 0 || start >= bounds.height) return null;
+  const start = Math.max(0, line - offset);
   const x = Math.min(bounds.width, doc.documentElement.clientWidth) / 2;
   const end = Math.min(bounds.height, view - offset);
   let y = start;

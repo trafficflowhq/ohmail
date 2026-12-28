@@ -112,6 +112,7 @@ function isHighSurrogate(unit: number): boolean {
  */
 export function pieceBytes(chunk: string): number | null {
   if (chunk.length > PIECE_MAX_BYTES) return null;
+  if (!/[^\x00-\x7f]/.test(chunk)) return chunk.length;
   let bytes = 0;
   for (let i = 0; i < chunk.length; i += 1) {
     const u = chunk.charCodeAt(i);

@@ -1,4 +1,5 @@
-import type { MouseEventHandler } from "react";
+import { useRef, type MouseEventHandler } from "react";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { Button } from "../../base/Primitives/Button.js";
 import "../../base/Primitives/key-hint.css";
 import { useSegFit, type SegFit } from "../../base/Primitives/Seg.js";
@@ -48,11 +49,26 @@ export interface AnswerSwitchProps {
  */
 export function AnswerSwitch({ label, answers, acts, propose, on = "soft", fit, fill }: AnswerSwitchProps) {
   const [track, fits] = useSegFit(fit, answers?.options);
+  /* When Propose a time or an act leaves, the keyboard lands on the pressed answer, else the first one. */
+  const root = useRef<HTMLDivElement | null>(null);
+  const keep = useReplacementFocus(
+    root,
+    'button.oh-seg-item[aria-pressed="true"]:not(:disabled)',
+    "button.oh-seg-item:not(:disabled)",
+  );
   /* The three answers alone are the group themselves; with more beside them the whole row is. */
   const alone = !!answers && !acts?.length && !propose;
   const group = { role: "group", "aria-label": label } as const;
   return (
-    <div className="oh-ans" {...(alone ? null : group)} data-on={on} data-fill={fill ? "" : undefined}>
+    <div
+      ref={root}
+      onFocus={keep.onFocus}
+      onBlur={keep.onBlur}
+      className="oh-ans"
+      {...(alone ? null : group)}
+      data-on={on}
+      data-fill={fill ? "" : undefined}
+    >
       {answers ? (
         <span ref={track} className="oh-seg" {...(alone ? group : null)} data-fit={fits}>
           {answers.options.map((option) => (

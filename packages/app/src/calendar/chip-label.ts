@@ -21,15 +21,15 @@ export const withState = (words: string, item: CalendarEventView, calendar: Text
   return withSaveFailure(tail ? `${words}, ${tail}` : words, item);
 };
 
-/** A failed save shows only an icon, which says nothing; its words join the name so the ear hears it. */
+/** A failed or marked save shows only an icon, which says nothing; its words join the name so the ear hears it. */
 export const withSaveFailure = <T extends string | undefined>(
   label: T,
   item: Pick<CalendarEventView, "title" | "status">,
 ): T | string => {
-  const failure = item.status?.failed ? item.status.text : "";
-  if (!failure) return label;
+  const detail = item.status?.failed || item.status?.mark ? item.status.text : "";
+  if (!detail) return label;
   const said = label ?? item.title;
-  return said.endsWith(failure) ? said : `${said}, ${failure}`;
+  return said.endsWith(detail) ? said : `${said}, ${detail}`;
 };
 
 export const allDayLabel = (item: CalendarEventView, view: Text, calendar: Text): string =>

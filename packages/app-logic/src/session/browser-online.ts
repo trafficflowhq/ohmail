@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { watchVisibleReturn } from "./document-hidden.js";
 
 /** The native network reading for a shell running in a WebView. */
 export const NetworkContext = createContext<{
@@ -39,9 +40,11 @@ export function browserOnlineNow(): boolean {
  */
 function subscribeOnlineSnapshot(changed: () => void): () => void {
   const dropNetwork = subscribeBrowserNetwork(changed);
+  const dropShown = watchVisibleReturn(changed);
   globalThis.addEventListener("pageshow", changed);
   return () => {
     globalThis.removeEventListener("pageshow", changed);
+    dropShown();
     dropNetwork();
   };
 }

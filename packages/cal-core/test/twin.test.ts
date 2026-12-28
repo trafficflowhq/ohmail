@@ -5,8 +5,7 @@
  * Windows zone name through both.
  *
  * Where they differ by design, the difference is named here and nowhere hidden:
- *  - the card's reader drops seconds; times are compared to the minute;
- *  - the card's reader resolves a clock time the clock skips an hour early (see the last test).
+ *  - the card's reader drops seconds; times are compared to the minute.
  */
 import { parseIcsEvent } from "@trafficflow/core/ics";
 import { describe, expect, it } from "vitest";
@@ -69,12 +68,12 @@ describe("the invitation card's reader and this one agree", () => {
     expect(resolved).toBeGreaterThan(250);
   });
 
-  it("differ on a clock time the clock skips, and this is the difference", () => {
+  it("agree on a clock time the clock skips and on one it shows twice", () => {
     // New York, 11 March 2007, 02:30: the clocks went from 02:00 to 03:00. RFC 5545 3.3.5 reads the time
-    // "using the UTC offset before the gap": 07:30 UTC. The card's reader lands an hour early.
+    // "using the UTC offset before the gap": 07:30 UTC, for both.
     const card = parseIcsEvent(oneEvent(["DTSTART;TZID=America/New_York:20070311T023000"]));
     expect(iso(resolveWall(wall(2007, 3, 11, 2, 30), "America/New_York", platform)!)).toBe("2007-03-11T07:30:00Z");
-    expect(iso(card!.start.epochMs!)).toBe("2007-03-11T06:30:00Z");
+    expect(iso(card!.start.epochMs!)).toBe("2007-03-11T07:30:00Z");
     // A time the clock shows twice is the first of the two for both.
     const twice = parseIcsEvent(oneEvent(["DTSTART;TZID=America/New_York:20071104T013000"]));
     expect(twice!.start.epochMs).toBe(resolveWall(wall(2007, 11, 4, 1, 30), "America/New_York", platform));

@@ -283,6 +283,7 @@ export function TimeGrid(props: TimeGridProps) {
         key="now"
         className="oh-tg-hr"
         data-now=""
+        aria-current="time"
         style={{ top: minuteTop(nowAt, firstHour, hourHeight) }}
       >
         {now.label}

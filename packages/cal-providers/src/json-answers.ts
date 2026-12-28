@@ -51,10 +51,11 @@ export const leftOut = (id: string, reason: LeftReason, series?: string | null):
 export type Json = Record<string, unknown>;
 export const isRecord = (v: unknown): v is Json => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** An answer's body as the one JSON object it should be, or `null`. UTF-8, a byte-order mark taken off. */
+/** An answer's body as the one JSON object it should be, or `null`. UTF-8; a prefix of JSON blanks and byte-order marks before the object goes, nothing else. */
 export function jsonOf(body: Uint8Array): Json | null {
   try {
-    const read: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(body).replace(/^[ \t\r\n\uFEFF]+/u, "");
+    const read: unknown = JSON.parse(text);
     return isRecord(read) ? read : null;
   } catch {
     // No JSON, or no UTF-8: the answer is not what was asked for, whatever it is.

@@ -54,10 +54,14 @@ function cardInView(
 ): HTMLElement | null {
   let showing: HTMLElement | null = null;
   for (const c of core.all(el)) {
+    /* A close must not anchor the closing card, before either anchor choice. */
+    if (exclude !== undefined && core.idOf(c) === exclude) continue;
     const r = cssRect(c);
     // A card below the scrollport is no successor: the visible tail is what the person sees.
-    if (r.top >= root.top - 0.5) return showing && r.top >= root.bottom ? showing : c;
-    if (core.idOf(c) === exclude) continue;
+    if (r.top >= root.top - 0.5) {
+      if (exclude !== undefined && r.top >= root.bottom) return showing;
+      return showing && r.top >= root.bottom ? showing : c;
+    }
     if (r.bottom > root.bottom) return c;
     if (r.bottom > root.top) showing = c;
   }

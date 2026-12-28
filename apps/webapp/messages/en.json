@@ -6899,7 +6899,8 @@
       "field": "Name",
       "save": "Save",
       "cancel": "Cancel",
-      "taken": "You already have a tag called {name}."
+      "taken": "You already have a tag called {name}.",
+      "tooLong": "Use 40 characters or fewer."
     },
     "delete": {
       "title": "Delete {name}.",

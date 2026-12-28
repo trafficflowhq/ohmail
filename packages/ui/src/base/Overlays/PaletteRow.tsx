@@ -1,5 +1,5 @@
 import { Icon } from "../../icons/Icon.js";
-import { KeyHint } from "../Primitives/KeyHint.js";
+import { KeyHint, activeShortcut } from "../Primitives/KeyHint.js";
 import "./menu.css";
 import type { PaletteCommand } from "./Palette.js";
 import "./palette.css";
@@ -14,7 +14,7 @@ export interface PaletteRowProps {
 
 /** One command of the palette: a menu's line that is an option of the list. The keys stay in the line you type on. */
 export function PaletteRow({ id, command, marked, onRun }: PaletteRowProps) {
-  const keys = command.keys?.join(" ") ?? "";
+  const keys = activeShortcut({ disabled: command.disabled, shortcut: command.keys?.join(" ") });
   return (
     <>
       <button

@@ -18,7 +18,7 @@ import {
 } from "@ohmail/app-logic/folder";
 import { useRailDisclosure } from "../mail-state/account-display.js";
 import { folderLeafOf, folderParentOf, folderUnreadCounts } from "@ohmail/app-logic/lists/folders";
-import { labelKey } from "@ohmail/app-logic/text";
+import { displayNameKey } from "@ohmail/app-logic/text";
 import type { StorageScope } from "@ohmail/app-logic/storage/scope";
 import { FolderFold, FolderShelf } from "@ohmail/ui/mail";
 import {
@@ -232,14 +232,14 @@ function shelfLabelOf(
   name: string | undefined,
   shelf: readonly FolderEntity[],
 ): string | undefined {
-  const leaf = labelKey(folderLeafOf(folder.name));
-  const twins = shelf.filter((f) => f !== folder && labelKey(folderLeafOf(f.name)) === leaf);
+  const leaf = displayNameKey(folderLeafOf(folder.name));
+  const twins = shelf.filter((f) => f !== folder && displayNameKey(folderLeafOf(f.name)) === leaf);
   if (twins.length === 0) return name;
   const parent = folderParentOf(folder.name);
-  const path = labelKey(folder.name);
+  const path = displayNameKey(folder.name);
   const mailbox =
     folder.mailbox.trim() !== "" &&
-    twins.some((g) => g.mailboxId !== folder.mailboxId && labelKey(g.name) === path)
+    twins.some((g) => g.mailboxId !== folder.mailboxId && displayNameKey(g.name) === path)
       ? folder.mailbox
       : undefined;
   return [

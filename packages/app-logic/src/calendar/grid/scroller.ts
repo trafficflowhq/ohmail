@@ -207,15 +207,12 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
   useLayoutEffect(() => {
     roomOf.current = null;
   });
-  useFixedHourRoom(ref, hourPx, !!fixedHourHeight, room, inView, roomOf, draw);
+  useFixedHourRoom(ref, hourPx, !!fixedHourHeight, room, inView, roomOf, input.focusMinute, draw);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null || input.focusMinute == null) return;
-    const top = (input.focusMinute * hourPx) / 60;
-    if (top < el.scrollTop || top + hourPx > el.scrollTop + gridRoom(el).view) {
-      el.scrollTop = Math.max(0, top - hourPx);
-    }
+    keepFocusInRoom(el, input.focusMinute, hourPx, gridRoom(el).view);
   }, [input.focusMinute, hourPx, hours.from]);
 
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
@@ -254,7 +251,8 @@ export function useHoursScroller(input: HoursScrollerInput): HoursScroller {
 
 /* With a fixed hour height nothing measures the sheet into the hours, so a growth without a scroll would leave the
    hours below counted as out of sight. Read the room the same way a scroll does: once after the placement, and on
-   every resize. Only bounds that differ move the hours and ask for a draw; the scroll itself is never written. */
+   every resize. Bounds that differ move the hours and ask for a draw; the scroll itself stands, except when a shorter
+   sheet would push the focused hour out of sight. */
 function useFixedHourRoom(
   el: RefObject<HTMLDivElement | null>,
   hourPx: number,
@@ -262,6 +260,7 @@ function useFixedHourRoom(
   room: unknown,
   inView: RefObject<{ from: number; to: number } | null>,
   roomOf: RefObject<{ height: number; view: number } | null>,
+  focusMinute: number | null | undefined,
   draw: Dispatch<SetStateAction<number>>,
 ): void {
   useLayoutEffect(() => {
@@ -270,6 +269,16 @@ function useFixedHourRoom(
     const measure = () => {
       const view = gridRoom(node).view;
       if (view <= 0) return;
+      const before = inView.current;
+      if (
+        focusMinute != null &&
+        before !== null &&
+        before.from <= focusMinute &&
+        focusMinute + 60 <= before.to &&
+        view < ((before.to - before.from) / 60) * hourPx
+      ) {
+        keepFocusInRoom(node, focusMinute, hourPx, view);
+      }
       const next = { from: (node.scrollTop / hourPx) * 60, to: ((node.scrollTop + view) / hourPx) * 60 };
       if (inView.current !== null && inView.current.from === next.from && inView.current.to === next.to)
         return;
@@ -282,5 +291,13 @@ function useFixedHourRoom(
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [el, hourPx, fixed, room, inView, roomOf, draw]);
+  }, [el, hourPx, fixed, room, inView, roomOf, focusMinute, draw]);
+}
+
+/** If the focused hour does not stand in the room, scroll it into sight one hour down from its top, as far as the room allows. */
+function keepFocusInRoom(el: HTMLDivElement, minute: number, hourPx: number, view: number): void {
+  const top = (minute * hourPx) / 60;
+  if (top < el.scrollTop || top + hourPx > el.scrollTop + view) {
+    el.scrollTop = Math.max(0, top - Math.max(0, Math.min(hourPx, view - hourPx)));
+  }
 }

@@ -1,5 +1,6 @@
 import type { Appearance, Signal } from "@ohmail/app/host";
 import type { Bridge } from "./bridge";
+import { dispatchAll } from "./cells";
 import type { DoorBridge } from "./door/bridge";
 
 const DARK = "(prefers-color-scheme: dark)";
@@ -20,7 +21,7 @@ export function systemAppearance(
   };
   const announce = () => {
     const previous = held;
-    if (read() !== previous) for (const changed of listeners) changed();
+    if (read() !== previous) dispatchAll(listeners);
   };
   bridge?.on((event) => {
     if (event.type !== "appearance" || (event.scheme !== "light" && event.scheme !== "dark")) return;

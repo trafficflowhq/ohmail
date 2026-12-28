@@ -7,6 +7,7 @@ import {
   type ZoneSource,
 } from "@ohmail/app-logic/calendar";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { contactAddressKey } from "@ohmail/app-logic/calendar/beside";
 
 export function findCalendarEvents(
   query: string,
@@ -32,6 +33,11 @@ export function findCalendarEvents(
     let shown = shownOf.get(text);
     if (shown === undefined) {
       shown = displayAddress(text);
+      // A stored readable domain gets its encoded spelling back, so a copied address still finds the event.
+      if (shown === text && text.includes("@")) {
+        const key = contactAddressKey(text);
+        if (key !== null && /[@.]xn--/.test(key) && key !== text.trim().toLowerCase()) shown = key;
+      }
       shownOf.set(text, shown);
     }
     if (shown !== text) out.push(shown);

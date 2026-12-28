@@ -1,4 +1,5 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
+import { useDescriptionWords } from "../DescriptionWords.js";
 import "./switch.css";
 
 export interface SwitchProps {
@@ -26,7 +27,8 @@ export function Switch({
   disabled,
   ref,
 }: SwitchProps) {
-  const control = (
+  const said = useDescriptionWords(describedBy == null ? description : undefined);
+  const button = (
     <button
       ref={ref}
       type="button"
@@ -35,13 +37,19 @@ export function Switch({
       aria-checked={on}
       aria-label={label}
       aria-description={description}
-      aria-describedby={describedBy}
+      aria-describedby={describedBy ?? said.attrs["aria-describedby"]}
       data-tip={description}
       disabled={disabled}
       onClick={() => onChange?.(!on)}
     >
       <i className="oh-switch-knob" />
     </button>
+  );
+  const control: ReactNode = (
+    <>
+      {button}
+      {said.words}
+    </>
   );
   if (!labelled) return control;
   return (

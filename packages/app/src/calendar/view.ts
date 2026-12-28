@@ -64,7 +64,7 @@ export interface CalendarViewProps {
   /** A panel (the Agenda, the Invitations) stands beside the view. */
   readonly panel: boolean;
   readonly cursor?: number | null;
-  /** The phone's time scroller picks the adjacent civil day. */
+  /** The phone's time scroller picks the adjacent civil day or, in a wide week, the adjacent visible span. */
   readonly stepDay?: (direction: -1 | 1) => void;
   /** Opens an event: the frame's named command. */
   readonly onDrag?: CalendarEventDrag;

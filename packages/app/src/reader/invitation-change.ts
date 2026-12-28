@@ -6,6 +6,7 @@ import {
   wallInstants,
   type CalendarEventRecord,
 } from "@ohmail/app-logic/calendar";
+import { labelKey } from "@ohmail/app-logic/text";
 import type { CalendarTime } from "@ohmail/wire";
 import { normalizedRule } from "../calendar/repeat.js";
 import type { InvitationLetterProps } from "./InvitationLetterCard.js";
@@ -69,15 +70,11 @@ export function unansweredChange(props: InvitationLetterProps, copy?: CalendarEv
   return scheduleChanged(props, copy);
 }
 
-// The same place may arrive with or without precomposed accents; one shape reads as equal.
-function placeText(place: string | null | undefined) {
-  return (place ?? "").trim().normalize("NFC");
-}
-
 export function invitationChanged(props: InvitationLetterProps, record?: CalendarEventRecord) {
   if (!record || record.sequence >= props.invitation.sequence) return false;
+  // The shared label key folds spacing and accent shape; case and letters still count.
   return (
     scheduleChanged(props, record) ||
-    ((props.copyable || props.place !== null) && placeText(record.place) !== placeText(props.place))
+    ((props.copyable || props.place !== null) && labelKey(record.place ?? "") !== labelKey(props.place ?? ""))
   );
 }

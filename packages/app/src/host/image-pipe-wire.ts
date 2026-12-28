@@ -32,7 +32,7 @@ const IMAGE_TYPES = new Set([
  */
 function dataUri(type: string, bytes: Uint8Array): string {
   let binary = "";
-  const CHUNK = 0x8000;
+  const CHUNK = 0x2000;
   for (let i = 0; i < bytes.length; i += CHUNK) {
     binary += Reflect.apply(String.fromCharCode, undefined, bytes.subarray(i, i + CHUNK));
   }

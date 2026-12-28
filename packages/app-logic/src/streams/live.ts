@@ -20,6 +20,7 @@ import type { EngineMessage, FeedView, MessageBody } from "@ohmail/wire";
 import { useEffect, useMemo, useState } from "react";
 import {
   feedPartition,
+  isLifted,
   type EntityReader,
   type FeedPartition,
   type OhmailEngine,
@@ -61,10 +62,13 @@ export function useGroundPartition(view: FeedView, keepOpen: string | null = nul
       held = { at: derived, views: new Map() };
       PARTITION_AT.set(presented, held);
     }
-    const key = keepOpen === null ? view : `${view} ${keepOpen}`;
+    /* Only an open lift changes membership, so a plain open reuses the partition kept without it. */
+    const open = keepOpen === null ? undefined : presented.get<EngineMessage>("message", keepOpen);
+    const lifted = open && isLifted(open) ? keepOpen : null;
+    const key = lifted === null ? view : `${view} ${lifted}`;
     const kept = held.views.get(key);
     if (kept !== undefined) return kept;
-    const partition = feedPartition(presented, view, keepOpen);
+    const partition = feedPartition(presented, view, lifted);
     held.views.set(key, partition);
     return partition;
   }, [presented, derived, view, keepOpen]);

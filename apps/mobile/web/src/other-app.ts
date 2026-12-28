@@ -7,6 +7,7 @@
 import type { Signal } from "@ohmail/app/host";
 import type { OtherAppState, ShellApp, ShellConfig, SwitchPlace } from "../../src/shell/bridge-kinds";
 import type { Bridge } from "./bridge";
+import { dispatchAll } from "./cells";
 
 export interface OtherAppDoor {
   /** The other product: the calendar from the mail's app, the mail from the calendar's. */
@@ -26,7 +27,7 @@ export function otherAppDoor(bridge: Bridge, config: Pick<ShellConfig, "app" | "
   const set = (next: OtherAppState) => {
     if (next === value) return;
     value = next;
-    for (const l of listeners) l();
+    dispatchAll(listeners);
   };
   bridge.on((e) => {
     if (e.type === "other") {

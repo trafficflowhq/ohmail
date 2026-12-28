@@ -114,6 +114,7 @@ export function shutEnginePageMenu(
   };
   // WebKitGTK takes the clipboard even for an empty Copy. The Edit item sends the same keystroke.
   // The letter focus watcher gets first chance in capture, including after focus returns to the page.
+  // On the view, not the document: the app's key registry hears the copy on the document first.
   const copy = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (event.key?.toLowerCase() !== "c") return;
@@ -133,12 +134,12 @@ export function shutEnginePageMenu(
     holdsSelection(now);
   };
   selection();
-  doc.addEventListener("keydown", copy);
+  doc.defaultView?.addEventListener("keydown", copy);
   doc.addEventListener("mousedown", pressed, true);
   doc.addEventListener("contextmenu", menu);
   doc.addEventListener("selectionchange", selection);
   return () => {
-    doc.removeEventListener("keydown", copy);
+    doc.defaultView?.removeEventListener("keydown", copy);
     doc.removeEventListener("mousedown", pressed, true);
     doc.removeEventListener("contextmenu", menu);
     doc.removeEventListener("selectionchange", selection);
