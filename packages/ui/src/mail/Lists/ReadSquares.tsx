@@ -243,7 +243,17 @@ function HeldTip({
  */
 function useSquarePlace(walks: boolean) {
   const stand = useRef<HTMLSpanElement | null>(null);
-  const keep = useReplacementFocus(stand, '[data-square][tabindex="0"]:not([data-off])');
+  const stop = '[data-square][tabindex="0"]:not([data-off])';
+  const keep = useReplacementFocus(stand, stop);
+  useLayoutEffect(() => {
+    /* A run that moves can leave the focused square hidden while it stays mounted; the stop takes the place. */
+    if (!walks) return;
+    const held = stand.current;
+    const active = held?.ownerDocument.activeElement;
+    if (!held || !active || !held.contains(active)) return;
+    if (!(active as Element).matches("[data-square][data-off]")) return;
+    held.querySelector<HTMLElement>(stop)?.focus({ preventScroll: true });
+  });
   if (!walks) return {};
   return {
     onFocus: (event: FocusEvent<HTMLSpanElement>) => {
