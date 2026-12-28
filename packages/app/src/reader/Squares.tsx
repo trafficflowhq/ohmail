@@ -221,8 +221,12 @@ export function Squares({
   if (!alone && entry === "alone") setEntry("entering");
   const current = walk.here >= 0 ? walk.here : n - 1;
   const currentId = messages[current]?.id;
+  // The stop stands on the letter it was placed on; the first change of that letter retires it.
   const focusedIndex =
-    keyboard?.here === currentId ? messages.findIndex((message) => message.id === keyboard.at) : -1;
+    keyboard && keyboard.here === currentId
+      ? messages.findIndex((message) => message.id === keyboard.at)
+      : -1;
+  if (keyboard && focusedIndex < 0) setKeyboard(null);
   const focus = focusedIndex >= 0 ? focusedIndex : undefined;
   const labels = useMemo(() => {
     const words = {

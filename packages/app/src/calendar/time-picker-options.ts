@@ -6,9 +6,10 @@ import type { Text } from "../text/index.js";
 export const TIME_PICKER_STEP = 15;
 const MINUTES = Array.from({ length: 1440 / TIME_PICKER_STEP }, (_, i) => i * TIME_PICKER_STEP);
 
-/** One query shape for parsing and filtering: no spaces, a dotted meridian folded in. */
+/** One query shape for parsing and filtering: full-width ASCII folded once, then no spaces and a dotted meridian folded in. */
 export function cleanTimeQuery(value: string): string {
   return value
+    .replace(/[\uFF01-\uFF5E]+/gu, (run) => run.normalize("NFKC"))
     .toLowerCase()
     .replace(/\s+/g, "")
     .replace(

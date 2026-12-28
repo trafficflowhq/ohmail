@@ -2,7 +2,7 @@ import type { MouseEventHandler, Ref } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "../Overlays/tip.js";
 import "./button.css";
-import { KeyHint } from "./KeyHint.js";
+import { activeShortcut, KeyHint } from "./KeyHint.js";
 
 interface ButtonLook {
   /** `ink`: the one capsule of a view. `two`: a second button. `quiet`: a word that acts. `inline`: an action in a status line. */
@@ -125,8 +125,10 @@ export function Button(props: ButtonProps) {
     "aria-description":
       props.title && !props.describedBy && props.title !== (label ?? children) ? props.title : undefined,
     "data-tip": props.tip ?? props.title ?? label,
-    "aria-keyshortcuts": shortcut,
-    "data-shortcut-hint": props.shortcutHint ?? (shortcut ? keyHint : undefined),
+    "aria-keyshortcuts": activeShortcut(props),
+    "data-shortcut-hint": props.disabled
+      ? undefined
+      : (props.shortcutHint ?? (shortcut ? keyHint : undefined)),
   };
   const inside = (
     <>

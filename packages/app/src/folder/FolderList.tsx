@@ -5,7 +5,7 @@
  * Empty, it says the folder holds nothing; gone from the mail server, it says so by name. Its field stands under the
  * way, saying the folder's name: the words narrow what the device holds at once and are asked of the whole folder.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { useFolderModel, type FolderMove } from "@ohmail/app-logic/folder";
 import { folderLeafOf } from "@ohmail/app-logic/lists/folders";
@@ -143,11 +143,23 @@ function FolderColumn({
 
 function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["older"] }) {
   const olderWords = useText("ohbox");
+  /* The control this press came from is replaced by the answer, taking the focused node with it: a press that
+     stood on the control moves the keyboard onto the list's scroller first, so it never falls to the page. */
+  const seat = useRef<HTMLElement>(null);
+  const setSeat = (el: HTMLElement | null) => {
+    seat.current = el;
+  };
+  const load = () => {
+    const node = seat.current;
+    if (node?.contains(node.ownerDocument.activeElement))
+      node.closest<HTMLElement>(".pl-scroll")?.focus({ preventScroll: true });
+    older?.loadMore();
+  };
   return (
     <>
       {older?.available && !older.pending ? (
         older.error !== null ? (
-          <RefusalLine way={{ label: olderWords("olderRetry"), onPress: older.loadMore }}>
+          <RefusalLine ref={setSeat} way={{ label: olderWords("olderRetry"), onPress: load }}>
             {olderWords("olderFailed", { reason: older.error })}
           </RefusalLine>
         ) : older.loading ? (
@@ -160,7 +172,7 @@ function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["olde
             {older.exhausted ? (
               <ListLine fine>{olderWords("olderEnd")}</ListLine>
             ) : (
-              <Button kind="quiet" onPress={older.loadMore}>
+              <Button ref={setSeat} kind="quiet" onPress={load}>
                 {olderWords("olderAction")}
               </Button>
             )}

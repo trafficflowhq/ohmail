@@ -552,7 +552,7 @@ describe("sync activity", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(async () => ring.answer());
     await answered();
-    expect(button.textContent).toBe("Couldn’t check");
+    expect(button.querySelector(".oh-railentry-name")?.textContent).toBe("Couldn’t check");
     expect(document.activeElement).toBe(button);
     fireEvent.click(button);
     expect(ring.requestPull).toHaveBeenCalledTimes(2);

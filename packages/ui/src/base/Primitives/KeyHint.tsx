@@ -11,6 +11,11 @@ export interface KeyHintProps {
   quiet?: boolean;
 }
 
+/** The key is only worth advertising while its control can still run: a disabled one carries no `aria-keyshortcuts`. */
+export function activeShortcut({ disabled, shortcut }: { disabled?: boolean; shortcut?: string }) {
+  return disabled ? undefined : shortcut;
+}
+
 /** The key that runs a verb, on its control. The kit draws the hint; the app's key registry listens. */
 export function KeyHint({ children, shown, unsaid, quiet }: KeyHintProps) {
   return (

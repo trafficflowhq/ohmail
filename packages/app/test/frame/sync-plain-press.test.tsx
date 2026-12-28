@@ -27,6 +27,8 @@ vi.mock("@ohmail/ui/base", () => ({
     </div>
   ),
   MenuItem: () => null,
+  isComposingKey: (event: { isComposing?: boolean; keyCode?: number }) =>
+    event.isComposing === true || event.keyCode === 229,
 }));
 
 function renderCard(run: () => void) {

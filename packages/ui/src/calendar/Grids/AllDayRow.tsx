@@ -31,17 +31,15 @@ export function AllDayRow({ label, days, targets, crease = 0, children }: AllDay
       data-cal-all-day-lane={targets ? "" : undefined}
       style={days === undefined ? undefined : ({ "--oh-tg-days": days } as CSSProperties)}
     >
-      {none
-        ? null
-        : targets?.map((day, index) => (
-            <span
-              key={day}
-              aria-hidden
-              data-cal-drop-day={day}
-              data-cal-drop-kind="all-day"
-              style={{ gridColumn: dayColumn(index, crease), gridRow: "1 / -1" }}
-            />
-          ))}
+      {targets?.map((day, index) => (
+        <span
+          key={day}
+          aria-hidden
+          data-cal-drop-day={day}
+          data-cal-drop-kind="all-day"
+          style={{ gridColumn: dayColumn(index, crease), gridRow: "1 / -1" }}
+        />
+      ))}
       {children}
     </div>
   );
