@@ -12,7 +12,11 @@ const tailOf = (piece: Piece, t: Text): string | null => {
   const stateOrLetter =
     spokenState(item.state, Boolean(item.letter), t) ??
     (item.letter && item.second === item.letter.text ? item.second : null);
-  const parts = [stateOrLetter, item.viewOnly ? t("edit.readOnlyCalendar") : null].filter(Boolean);
+  const parts = [
+    stateOrLetter,
+    item.state === "maybe" ? t("edit.maybe") : null,
+    item.viewOnly ? t("edit.readOnlyCalendar") : null,
+  ].filter(Boolean);
   return parts.length === 0 ? null : parts.join(", ");
 };
 

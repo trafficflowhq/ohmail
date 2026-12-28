@@ -28,6 +28,10 @@ import { ReturnLine } from "./ReturnLine.js";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/* The next whole hour after `fresh`, read back off the clock: a swallowed one is proposed as what it becomes. */
+const nextWholeHour = (fresh: Date, zone: string) =>
+  firstDayAtIn(fresh, `${pad((parseInt(clockTimeAt(fresh.getTime(), zone), 10) + 1) % 24)}:00`, zone).time;
+
 /** The stored or product hour as the field shows it. */
 function hhmm(stored: string | null | undefined): string {
   const { hour, minute } = resurfaceClock(stored);
@@ -142,12 +146,12 @@ export function ResurfaceMenu({
           const horizon = dayAtIn(id, at, zone);
           /* Only a moment still ahead is an answer. A lapsed hour keeps the picker open and proposes the next
              whole one; the floor is read from the clock again, and the person presses again. */
-          if (hour.clock === null || Date.parse(horizon.iso) > Date.now()) {
+          const fresh = new Date();
+          if (hour.clock === null || Date.parse(horizon.iso) > fresh.getTime()) {
             dated(horizon);
             return;
           }
-          const next = `${pad((parseInt(clockTimeAt(Date.now(), zone), 10) + 1) % 24)}:00`;
-          hour.set(next);
+          hour.set(nextWholeHour(fresh, zone));
         }}
         onBack={() => setStage("back")}
       />

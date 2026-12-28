@@ -131,10 +131,12 @@ export function takeSavedOhbox(scroller: HTMLDivElement): SavedOhbox | null {
     const showHeading = heading !== null && nodes[0] === list.querySelector(".oh-row");
     first ??= showHeading && heading instanceof HTMLElement ? heading : nodes[0];
     last = nodes.at(-1);
+    // A cut never ends the snapshot in half a paired character.
+    const cut = (text: string, limit: number) => text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
     const words = (row: HTMLElement, field: string) =>
-      row.querySelector(`.oh-row-${field}`)?.textContent?.trim().slice(0, 320) ?? "";
+      cut(row.querySelector(`.oh-row-${field}`)?.textContent?.trim() ?? "", 320);
     groups.push({
-      label: (list.getAttribute("aria-label") ?? "").slice(0, 100),
+      label: cut(list.getAttribute("aria-label") ?? "", 100),
       heading: showHeading,
       rows: nodes.map((row) => ({
         id: row.dataset.id!,

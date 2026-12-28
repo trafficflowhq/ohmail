@@ -1,5 +1,6 @@
-import type { CSSProperties, MouseEvent } from "react";
+import type { ComponentPropsWithoutRef, CSSProperties, MouseEvent } from "react";
 import { pressPicks, rowButtonKey, wasAimedAt } from "./row-clicks.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { Icon } from "../../icons/Icon.js";
 import type { RowProps } from "./Row.js";
 
@@ -27,12 +28,29 @@ const aimed = (
   once(event, held || (row && !wasAimedAt(event)) ? row : press);
 };
 
-/** The name and what the press covers. The tip is drawn for the eye and said to nobody; the keyboard hears it here instead. */
-const said = ({ label, tip }: { label: string; tip?: string }) => ({
-  "aria-label": label,
-  "aria-description": tip && tip !== label ? tip : undefined,
-  "data-tip": tip ?? label,
-});
+/** The name and what the press covers. The tip is drawn for the eye and said to every reader: as a description and as hidden words. */
+function VerbButton({
+  label,
+  tip,
+  children,
+  ...attrs
+}: { label: string; tip?: string } & ComponentPropsWithoutRef<"button">) {
+  const { attrs: said, words } = useDescriptionWords(tip && tip !== label ? tip : undefined);
+  return (
+    <button
+      type="button"
+      className="oh-control oh-row-verb"
+      aria-label={label}
+      data-tip={tip ?? label}
+      onKeyDown={rowButtonKey}
+      {...attrs}
+      {...said}
+    >
+      {children}
+      {words}
+    </button>
+  );
+}
 
 /** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */
 export function RowVerbs({
@@ -78,21 +96,19 @@ export function RowVerbs({
           {places?.length ? (
             <span className="oh-row-filing">
               {places.map((verb) => (
-                <button
+                <VerbButton
                   key={verb.id}
-                  type="button"
-                  className="oh-control oh-row-verb"
+                  label={verb.label}
+                  tip={verb.tip}
                   data-place-verb=""
                   data-hot={verb.hot ? "" : undefined}
-                  {...said(verb)}
                   data-shortcut-hint={verb.keyHint}
                   onClick={(event) =>
                     atEnd ? aimed(event, verb.onPress, { onOpen, selection }) : once(event, verb.onPress)
                   }
-                  onKeyDown={rowButtonKey}
                 >
                   <Icon name={verb.icon} size={16} />
-                </button>
+                </VerbButton>
               ))}
             </span>
           ) : null}
@@ -109,16 +125,14 @@ export function RowVerbs({
             </button>
           ))}
           {atEnd && turn ? (
-            <button
-              type="button"
-              className="oh-control oh-row-verb"
+            <VerbButton
+              label={turn.label}
+              tip={turn.tip}
               data-turn={turn.icon}
-              {...said(turn)}
               onClick={(event) => aimed(event, turn.onPress, { onOpen, selection })}
-              onKeyDown={rowButtonKey}
             >
               <Icon key={turn.icon} name={turn.icon} size={16} />
-            </button>
+            </VerbButton>
           ) : null}
           {own ? <OwnRoom own={own} /> : null}
         </span>

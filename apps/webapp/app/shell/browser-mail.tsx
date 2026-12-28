@@ -195,10 +195,11 @@ function clearClonedPicks(popup: Window, scope: string): void {
 function matchesWindow(popup: Window, target: SecondaryWindow, address: string): boolean {
   if (target.kind !== "mail" && target.kind !== "cal") return true;
   try {
-    if (target.route || (target.kind === "cal" && target.id)) return popup.location.href === address;
     const href = popup.location.href;
     // Still on about:blank: the window under this address has not navigated yet, so it is on its way.
     if (href === "about:blank") return true;
+    // The map lookup already requires exactly the requested destination.
+    if (target.route || (target.kind === "cal" && target.id)) return href === address;
     // A window that has moved to another page on the site, or to another account, is not the one this address asks for.
     if (href) {
       const [there, asked] = [new URL(href), new URL(address)];
