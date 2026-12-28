@@ -35,7 +35,7 @@ import en from "../../messages/en.json";
  * the Junk folder is read at the mount and not again by a walk, and the batch nobody presses for is bought once.
  *
  * AND WHAT EACH ANSWER OF THE HOST DECIDES: the model is made once for the frame and never again by a walk; a decision
- * pressed under one account is filed by that account's engine alone when the account changes inside its window; an
+ * pressed under one account waits on the disk and is filed by that account's engine alone once it is back; an
  * account that did not opt in buys nothing without a press; a host that says nobody sends an unsubscribe offers no
  * press; a suggestion wire with no server behind it draws, lists, prices and buys nothing.
  */
@@ -274,7 +274,7 @@ describe("the Screener's one model in the mail ground", () => {
 });
 
 describe("the account changes inside a decision's window", () => {
-  it("A to B: the decision is filed once, by A's engine, and B's engine is told nothing", async () => {
+  it("A to B: the decision waits on the disk and is filed once when A is back, and B's engine is told nothing", async () => {
     const a = await world();
     const b = await world();
     const hostA = hostOf(a.engine, "acct-1", "#/reads");
@@ -295,7 +295,20 @@ describe("the account changes inside a decision's window", () => {
     });
     await settle();
     expect(b.sent, "A's decision was sent through B's engine").toEqual([]);
+    const kept = () => Object.keys(localStorage).filter((key) => key.startsWith("ohmail.screener.intents."));
+    expect(a.sent, "A's decision went out while its account was away").toEqual([]);
+    expect(kept(), "A's decision is not on the disk").toEqual([expect.stringContaining(".acct-1.")]);
+    view.rerender(ui(hostA));
+    await settle();
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(COMMIT_MS + 1_000);
+      });
+      await settle();
+    }
+    expect(b.sent, "A's decision was sent through B's engine").toEqual([]);
     expect(a.sent, "A's decision was not filed once by A's engine").toEqual(["screener_decide"]);
+    expect(kept(), "a filed decision leaves the disk").toEqual([]);
   });
 
   it("A to B and back to A inside the window: filed once", async () => {

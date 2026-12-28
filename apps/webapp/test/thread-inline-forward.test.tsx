@@ -662,7 +662,9 @@ describe("the forward dock lists the original's files", () => {
     const files = host!.querySelector("[data-outgoing] .oh-files");
     const names = [...(files?.querySelectorAll(".oh-file-title") ?? [])].map((el) => el.textContent);
     expect(names).toEqual(["plan.pdf", "logo.png"]);
-    expect(files!.querySelector("button")).toBeNull();
+    // A kept file is the original's: it can be looked at and saved while the letter waits, and no more be taken off.
+    const offered = [...files!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"));
+    expect(offered.filter((name) => !/^(Preview|Download) /.test(name ?? ""))).toEqual([]);
     const copy = fwdEngine!.read().list<EngineMessage>("message").find((x) => x.id !== "m1");
     expect(copy, "no Sent copy").toBeDefined();
     await fwdEngine!.loadAttachments(copy!.id);

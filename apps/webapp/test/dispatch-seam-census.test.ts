@@ -69,7 +69,7 @@ const REPORTED = [
     steps: [
       /if \(act\.kind === "folder_op_dismiss" \? liveFolder\.op\?\.error === undefined : liveFolder\.op !== undefined\)/,
       /const verdict = await press\.dispatchPress\(act\)/,
-      /if \(verdict\.kind === "refused"\) report\(rail\("folderVerbFailed"\)\)/,
+      /if \(verdict\.kind === "refused"\) report\(words\.current\("folderVerbFailed"\)\)/,
     ],
   },
   {

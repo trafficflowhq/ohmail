@@ -56,7 +56,7 @@ describe("the row stamp is wired into every mail list", () => {
     const mounted = {
       HistoryView: ["history/HistoryList", "stamp={model.stamp}"],
       TagView: ["tags/TagsList", "stamp={model.stamp}"],
-      TriageView: ["piles/PilesList", "model.stamp(m.date)"],
+      TriageView: ["piles/PilesList", "model.stamp(instant)"],
     } as const;
     const wiring = view === "ReadsView" || view === "ReceiptsView"
       ? ["stream/StreamList", "whenTitle={stamp.full}"] as const
