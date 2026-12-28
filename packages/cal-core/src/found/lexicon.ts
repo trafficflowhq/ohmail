@@ -161,6 +161,13 @@ const DE_MONTHS = indexed(
 
 const set = (...words: string[]): ReadonlySet<string> => new Set(words);
 
+/** The same terms with the umlauts also written as ae, oe, ue ("faellt" beside "fällt"). */
+const spellings = (...words: readonly string[]): string[] =>
+  words.flatMap((w) => {
+    const alt = w.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue");
+    return alt === w ? [w] : [w, alt];
+  });
+
 /** A stem with the four endings the "next" family comes in, umlaut spelling and ae alike. */
 const inflect = (stem: string): string[] => ["en", "e", "er", "es"].map((e) => stem + e);
 
@@ -326,29 +333,33 @@ const DE: Lexicon = {
   counts: set("einer", "zwei", "drei", "vier"),
   past: set("letzten", "letzte", "letzter", "letztes", "gestern", "vorgestern", "seit"),
   hoursWords: set(
-    "sprechstunde",
-    "sprechstunden",
-    "sprechzeiten",
-    "bürozeiten",
-    "geschäftszeiten",
-    "telefonzeiten",
+    ...spellings(
+      "sprechstunde",
+      "sprechstunden",
+      "sprechzeiten",
+      "bürozeiten",
+      "geschäftszeiten",
+      "telefonzeiten",
+    ),
   ),
-  hoursEndings: ["öffnungszeiten", "öffnungszeit"],
+  hoursEndings: spellings("öffnungszeiten", "öffnungszeit"),
   hoursAfter: set(),
   hoursBefore: set(),
   was: set("war", "waren", "gewesen"),
   cancel: set(
-    "abgesagt",
-    "absagen",
-    "absage",
-    "annullierung",
-    "annulliert",
-    "entfällt",
-    "stornierung",
-    "storniert",
+    ...spellings(
+      "abgesagt",
+      "absagen",
+      "absage",
+      "annullierung",
+      "annulliert",
+      "entfällt",
+      "stornierung",
+      "storniert",
+    ),
   ),
   cancelNewDay: new Map(),
-  cancelVerbs: set("fällt", "fallen"),
+  cancelVerbs: set(...spellings("fällt", "fallen")),
   cancelParticle: "aus",
   dueCues: set(
     "fällig",

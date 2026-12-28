@@ -1711,7 +1711,7 @@ export function countPlainVanished(client: unknown): boolean {
 }
 
 const IMAP_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:[ \t]+([+-])(\d{2}):?(\d{2})|[ \t]?(?:UTC|GMT)|[ \t]?Z)\s*$/i;
+const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?[ \t]*(?:([+-])(\d{2}):?(\d{2})|UTC|GMT|Z)\s*$/i;
 
 /**
  * An RFC 3501 date-time (`dd-Mon-yyyy HH:MM:SS ±HHMM`) as an instant, read by hand. imapflow reads
@@ -1720,9 +1720,8 @@ const IMAP_DATE_TIME = /^\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})[ \t]+(\d{2}):(\d{2})
  * Some servers put a colon inside the zone offset (`±HH:MM`); one optional colon is allowed there.
  * Some servers add fractional seconds after the seconds; an optional fraction of up to nine digits
  * is allowed there and counts as milliseconds (digits past the third are cut).
- * Some servers name the zero zone in words instead of writing `+0000`: a space or tab before
- * `UTC` or `GMT`, or an optional space or tab before a trailing `Z`, case insensitive, all read
- * as +0000. A missing numeric zone stays unrecognized, as do other abbreviations.
+ * Some servers space the zone away from the clock: any run of spaces or tabs separates the clock
+ * from any zone, and a numeric offset, `UTC`, `GMT` or a trailing `Z` all read the same way.
  */
 export function imapDateTime(v: unknown): Date | null {
   if (v instanceof Date) return Number.isFinite(v.getTime()) ? v : null;
@@ -1736,7 +1735,7 @@ export function imapDateTime(v: unknown): Date | null {
   // A word zone (UTC, GMT, Z) carries no numeric offset: it reads as +0000.
   const zh = Number(m[9] ?? 0);
   const zm = Number(m[10] ?? 0);
-  if (month < 0 || day < 1 || hh > 23 || mm > 59 || ss > 60 || zm > 59) return null;
+  if (month < 0 || day < 1 || hh > 23 || mm > 59 || ss > 60 || zh > 23 || zm > 59) return null;
   const ms = Number((m[7] ?? "").slice(0, 3).padEnd(3, "0"));
   const local = Date.UTC(year, month, day, hh, mm, Math.min(ss, 59), ms);
   if (new Date(local).getUTCDate() !== day) return null; // 31-Feb is no date
@@ -1842,7 +1841,10 @@ export function answerFor(
     for (const [k, v] of Object.entries(m)) {
       if (v === undefined) continue;
       const mine = merged[k];
-      if (mine === undefined) merged[k] = v;
+      // An empty source reads "no bytes yet", unlike empty headers (a real value);
+      // it yields to a positive source, never to one already filled.
+      const fillsSource = k === "source" && query.source && Buffer.isBuffer(mine) && mine.length === 0;
+      if (mine === undefined || (fillsSource && sourceBytes(m).length > 0)) merged[k] = v;
       else if (mine instanceof Map && v instanceof Map) merged[k] = new Map([...v, ...mine]);
       else if (mine instanceof Set && v instanceof Set) merged[k] = new Set([...v, ...mine]);
     }

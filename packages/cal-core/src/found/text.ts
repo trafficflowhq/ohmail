@@ -20,12 +20,30 @@ export function spend(left: StepsLeft): void {
   if (left.steps < 0 || left.unpaid === true) throw new FoundStepsSpent();
 }
 
-const REPLY_PREFIXES = ["re:", "aw:", "fwd:", "fw:", "wg:", "antw:"];
+const REPLY_TOKENS = ["antw", "fwd", "re", "aw", "fw", "wg"];
+
+const isBlank = (c: number): boolean => c === 32 || c === 9;
 
 const replyPrefixOf = (subject: string): number => {
-  const head = subject.slice(0, 6).toLowerCase();
-  for (const prefix of REPLY_PREFIXES) if (head.startsWith(prefix)) return prefix.length;
-  return 0;
+  const head = subject.slice(0, 4).toLowerCase();
+  let cut = 0;
+  for (const token of REPLY_TOKENS)
+    if (head.startsWith(token)) {
+      cut = token.length;
+      break;
+    }
+  if (cut === 0) return 0;
+  let i = cut;
+  while (isBlank(subject.charCodeAt(i))) i += 1;
+  if (subject.charCodeAt(i) === 91) {
+    const open = i;
+    i += 1;
+    while (isDigit(subject.charCodeAt(i))) i += 1;
+    if (i === open + 1 || subject.charCodeAt(i) !== 93) return 0;
+    i += 1;
+    while (isBlank(subject.charCodeAt(i))) i += 1;
+  }
+  return subject.charCodeAt(i) === 58 ? i + 1 : 0;
 };
 
 /** Is this subject an earlier letter's, as a reply or a forward carries it? */

@@ -5,6 +5,7 @@
  * and nothing ran. A refusal is a press's own or a read's; an outcome is no alarm.
  */
 import { useCallback, useMemo, useState } from "react";
+import { hasVisibleName } from "../../text/idn.js";
 import type { Refusal } from "../connect/types.js";
 import type { PaneSaid } from "./organizer.js";
 
@@ -25,9 +26,9 @@ export interface Lines {
   clear(): void;
 }
 
-/** The server's sentence of a refusal, or the pane's own when none came. A sentence of only spaces is none. */
+/** The server's sentence of a refusal, or the pane's own when none came. A sentence that draws nothing is none. */
 export function lineOf(refusal: Refusal): PaneLine {
-  return refusal.message.trim() !== "" ? { server: refusal.message } : { said: { key: "probe_unknown" } };
+  return hasVisibleName(refusal.message) ? { server: refusal.message } : { said: { key: "probe_unknown" } };
 }
 
 export function useLines(): Lines {

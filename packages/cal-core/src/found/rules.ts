@@ -337,11 +337,13 @@ function endsSentence(w: Walk, i: number, t: Token, before: Token | undefined): 
   if (t.kind === "break") {
     let at = i + 1;
     const next = (): Token | undefined => {
-      // Star marks of a bold span step aside: "**15:30**" reads like "15:30".
-      let stars = 2;
+      // Emphasis marks step aside: "**15:30**" and "__15:30__" read like "15:30".
+      const first = look(r, at++);
+      if (first?.kind !== "mark" || (first.low !== "*" && first.low !== "_")) return first;
+      let marks = 2;
       let seen = look(r, at++);
-      while (seen?.kind === "mark" && seen.low === "*" && stars > 0) {
-        stars -= 1;
+      while (marks > 0 && seen?.kind === "mark" && seen.low === first.low) {
+        marks -= 1;
         seen = look(r, at++);
       }
       return seen;
