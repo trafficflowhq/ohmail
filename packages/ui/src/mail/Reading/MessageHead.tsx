@@ -105,7 +105,7 @@ function Sender({
 }: Pick<MessageHeadProps, "sender" | "unread" | "staticMetadata" | "selection">) {
   const address = sender.displayAddress ?? sender.address;
   const printed = sender.printed ?? sender.name;
-  const addressOnly = printed === sender.address;
+  const addressOnly = printed === sender.address || (printed === address && !address.includes(", "));
   const at = addressOnly ? address.lastIndexOf("@") : -1;
   const avatar = <Avatar name={sender.name} address={sender.address} unread={unread} />;
   const who = (

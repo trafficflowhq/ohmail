@@ -55,16 +55,31 @@ function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; 
   useEffect(() => {
     let live = true;
     const bounded = blob.slice(0, MAX_TEXT_CHARS * 4);
-    // Every text path follows its byte-order mark; UTF-32 before UTF-16, UTF-8 otherwise.
+    // Every text path follows its byte-order mark; UTF-32 before UTF-16. Unmarked plain
+    // text tries strict UTF-8, then windows-1252 for legacy notes; lists stay forgiving.
     const read = bounded.arrayBuffer().then((buffer) => {
       const bytes = new Uint8Array(buffer);
       const is32le = bytes[0] === 0xff && bytes[1] === 0xfe && bytes[2] === 0x00 && bytes[3] === 0x00;
       const is32be = bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0xfe && bytes[3] === 0xff;
       if (is32le || is32be) return decodeWideText(new DataView(buffer), !is32be);
-      let label = "utf-8";
-      if (!is32le && !is32be && bytes[0] === 0xff && bytes[1] === 0xfe) label = "utf-16le";
-      if (!is32le && !is32be && bytes[0] === 0xfe && bytes[1] === 0xff) label = "utf-16be";
-      return new TextDecoder(label).decode(buffer);
+      if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer);
+      if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(buffer);
+      const marked = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      if (!list && !marked) {
+        try {
+          // Stream true tolerates an incomplete final sequence when the byte cap cut it.
+          return new TextDecoder("utf-8", { fatal: true }).decode(buffer, {
+            stream: blob.size > bounded.size,
+          });
+        } catch {
+          try {
+            return new TextDecoder("windows-1252").decode(buffer);
+          } catch {
+            return new TextDecoder("utf-8").decode(buffer);
+          }
+        }
+      }
+      return new TextDecoder("utf-8").decode(buffer);
     });
     void read.then(
       (text) => {

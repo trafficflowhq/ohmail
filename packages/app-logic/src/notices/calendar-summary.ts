@@ -10,6 +10,9 @@ import { dayKeyAt } from "../calendar/spans/format.js";
 import { postCalendarSummaryOnce } from "./browser-channels.js";
 import type { HostNoticeEmitter, NoticeReads } from "./notice-reads.js";
 
+/** How long after its summary time a morning post may still land. */
+const AGENDA_WINDOW_MS = 120_000;
+
 export class CalendarSummary {
   nextAtMs: number | null = null;
   /** The day a post was claimed for; cleared again when the post says plainly no. */
@@ -42,7 +45,7 @@ export class CalendarSummary {
     )
       return;
     const time = choices.summaryAt ?? SUMMARY_AT_START;
-    const reference = nowMs - 120_000;
+    const reference = nowMs - AGENDA_WINDOW_MS;
     try {
       const due = calendar.summary(scope, reference, time);
       if (due === null) return;
@@ -70,6 +73,9 @@ export class CalendarSummary {
           JSON.stringify(held.summary?.(scope, reference, time)) === JSON.stringify(due)
         );
       };
+      // A tab woken past the window owes no agenda; the logical clock alone would still say yes.
+      const deadline = Date.now() + summary.atMs + AGENDA_WINDOW_MS - nowMs;
+      const within = () => Date.now() < deadline && current();
       const notice = summaryNotice(summary);
       const agenda = summary.agenda;
       let begun = false;
@@ -79,7 +85,7 @@ export class CalendarSummary {
         current,
         async () => {
           begun = true;
-          const taken = current() ? post(notice, current, { agenda, zone }) : false;
+          const taken = within() ? post(notice, within, { agenda, zone }) : false;
           const result = await taken;
           if (result === false && this.claim === claim) this.claim = null;
           return result === true;

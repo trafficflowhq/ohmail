@@ -338,7 +338,18 @@ export function makePlaceSuggester(cfg: PlaceSuggesterConfig, deps: PlaceSuggest
       if (pin === null || pin.length === 0) return held("down", HOLD_DOWN_MS, "not_private", log);
       const fetchAnswer = async () => {
         const res = await whileAsked(pinnedHttpRequest(url.href, { method: "GET", headers, pin, signal: ac.signal }), ac.signal);
-        const body = await whileAsked(jsonOf(res.stream, res.headers["content-length"]), ac.signal);
+        let body: unknown;
+        // Only the three statuses judged reads a body; the rest destroy the stream unread, so a broken
+        // error body costs no retry. A 400 or 503 without readable text keeps its hold, judged as unknown.
+        if (res.status === 200 || res.status === 400 || res.status === 503) {
+          const read = whileAsked(jsonOf(res.stream, res.headers["content-length"]), ac.signal);
+          body = await read.catch((error: unknown) => {
+            if (res.status === 200 || ac.signal.aborted) throw error;
+            return undefined;
+          });
+        } else {
+          res.stream.destroy();
+        }
         return { status: res.status, retryAfter: res.headers["retry-after"], body };
       };
       let answer = await fetchAnswer().catch((error: unknown) => {

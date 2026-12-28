@@ -215,7 +215,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
   const openChange = unansweredChange(props, copy);
   const saved = !!record && !openChange && followsSavedCopy(invitation, record);
   const start = saved ? record.start : (props.start ?? record?.start);
-  const end = saved ? record.end : (props.end ?? record?.end);
+  const end = saved ? record.end : (props.end ?? (props.start ? undefined : record?.end));
   const current =
     !!record &&
     !openChange &&
