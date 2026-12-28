@@ -4,6 +4,7 @@ import type { PanelVerb } from "@ohmail/ui/mail";
 import { useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
+import { useResultText } from "../text/use-result-text.js";
 import type { CalendarEventFace } from "./faces.js";
 import { useMailPatterns } from "./patterns.js";
 
@@ -19,6 +20,7 @@ export function useWriteRecovery(
   const calendar = useText("calendar");
   const t = useText("invitations");
   const e = useText("event");
+  const words = useResultText(e);
   const report = useReport();
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,7 @@ export function useWriteRecovery(
           setBusy(true);
           void port
             .letGo?.(key)
-            .catch(() => report(e("refusal.unknown")))
+            .catch(() => report(words.current("refusal.unknown")))
             .finally(() => {
               sending.current = false;
               setBusy(false);
@@ -92,19 +94,17 @@ export function useWriteRecovery(
     sending.current = true;
     setBusy(true);
     try {
-      const heard = await pressAndHear(
-        port,
-        dismiss
-          ? { kind: "calendar_write_dismiss", writeId }
-          : {
-              kind: "calendar_write_retry",
-              writeId,
-              ...(resendReply && { resendReply: true as const }),
-            },
-      );
-      if (heard.say) report(e(heard.say));
+      const action = dismiss
+        ? ({ kind: "calendar_write_dismiss", writeId } as const)
+        : ({
+            kind: "calendar_write_retry" as const,
+            writeId,
+            ...(resendReply && { resendReply: true as const }),
+          } as const);
+      const heard = await pressAndHear(port, action);
+      if (heard.say) report(words.current(heard.say));
     } catch {
-      report(e("refusal.unknown"));
+      report(words.current("refusal.unknown"));
     } finally {
       sending.current = false;
       setBusy(false);

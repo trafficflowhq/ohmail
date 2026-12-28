@@ -118,8 +118,14 @@ interface Fill {
   ccAddresses?: ParsedAddressHeaders["cc"];
 }
 
-function asStringArray(v: unknown): string[] | null {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : null;
+function asStringArray(v: unknown, store: "sqlite" | "pg"): string[] | null {
+  // The device store answers `-> 'from'` as a JSON string; the server answers jsonb directly.
+  // A pg scalar is a scalar, never an array in disguise.
+  let value = v;
+  if (store === "sqlite" && typeof value === "string") {
+    try { value = JSON.parse(value) as unknown; } catch { return null; }
+  }
+  return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : null;
 }
 
 /**
@@ -207,9 +213,9 @@ export async function runSenderNameBackfill(
         fromName: raw.fromName,
         toEmpty: raw.toEmpty,
         ccEmpty: raw.ccEmpty,
-        hFrom: asStringArray(raw.hFrom),
-        hTo: asStringArray(raw.hTo),
-        hCc: asStringArray(raw.hCc),
+        hFrom: asStringArray(raw.hFrom, d.name),
+        hTo: asStringArray(raw.hTo, d.name),
+        hCc: asStringArray(raw.hCc, d.name),
       };
       let parsed;
       try {

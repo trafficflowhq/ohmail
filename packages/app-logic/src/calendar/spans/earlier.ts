@@ -54,7 +54,14 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
   const request = useRef(0);
   /** True while a load started by a press is still in flight; a second press then asks for nothing. */
   const inFlight = useRef(false);
-  // Only the direction, the edge and the view's first day reset busy and failed; a new callback identity does not.
+  // The span a press would read now, as plain days: scrolling within it keeps the load, busy and the failure in place.
+  const span =
+    earlier === null || (!later && viewFirst >= earlier)
+      ? null
+      : pressSpan(earlier, viewFirst, later ? 1 : -1);
+  const from = span?.from;
+  const to = span?.to;
+  // Only the direction, the edge and the span's two days reset busy and failed; a new callback identity does not.
   useEffect(() => {
     setBusy(false);
     setFailed(false);
@@ -62,14 +69,14 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
       request.current += 1;
       inFlight.current = false;
     };
-  }, [later, earlier, viewFirst]);
+  }, [later, earlier, from, to]);
   const press = useCallback(() => {
-    if (earlier === null || load === "none" || inFlight.current) return;
+    if (from === undefined || to === undefined || load === "none" || inFlight.current) return;
     inFlight.current = true;
     const mine = ++request.current;
     setBusy(true);
     setFailed(false);
-    load(pressSpan(earlier, viewFirst, later ? 1 : -1)).then(
+    load({ from, to }).then(
       (ok) => {
         if (mine !== request.current) return;
         inFlight.current = false;
@@ -83,7 +90,7 @@ export function useEarlier(edge: HeldEdge, viewFirst: DayId, later = false): Ear
         setFailed(true);
       },
     );
-  }, [earlier, load, viewFirst, later]);
+  }, [from, to, load]);
   if (earlier === null || (!later && viewFirst >= earlier)) return { kind: "none" };
   return { kind: "edge", from: earlier, press: load === "none" ? null : press, busy, failed };
 }

@@ -33,17 +33,15 @@ export function cell<T>(initial: T): Signal<T> & { set(next: T): void } {
 
 /** Back's handlers: `took()` asks them newest first, and the first to answer true took it. */
 export function backHandlers(): BackSignal & { took(): boolean } {
-  const backs: (() => boolean)[] = [];
+  const backs = new Set<() => boolean>();
   return {
     subscribe(handle) {
       // A fresh wrapper per subscription: the same function subscribed twice removes only its own registration.
       const wrapper = () => handle();
-      backs.push(wrapper);
-      return () => {
-        const at = backs.lastIndexOf(wrapper);
-        if (at >= 0) backs.splice(at, 1);
-      };
+      backs.add(wrapper);
+      return () => void backs.delete(wrapper);
     },
-    took: () => [...backs].reverse().some((handle) => handle()),
+    // A reversed snapshot per gesture: a handler that leaves inside the gesture is skipped, one that joins late waits for the next.
+    took: () => [...backs].reverse().some((handle) => backs.has(handle) && handle()),
   };
 }

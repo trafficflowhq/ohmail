@@ -29,6 +29,9 @@ export interface LaterWord {
 
 const folded = (address: string | null | undefined): string => address?.trim().toLowerCase() ?? "";
 
+/** A key of a single day: pure digits, the milliseconds of a moment or of a day's midnight. */
+const DAY_KEY = /^-?\d+$/;
+
 /** The organizer's own letters alone: a cancellation anybody could write would strike a meeting that stands. */
 function trusted({ letter, invitation }: Pick<Said, "letter" | "invitation">): boolean {
   return (
@@ -104,11 +107,11 @@ function latestOf(mine: readonly Said[]): Said | null {
 function ofThisPerson(
   record: CalendarEventRecord,
   mailboxId: string | null,
-  byUid: ReadonlyMap<string, readonly Said[]>,
+  candidates: readonly Said[],
 ): Said[] {
   if (record.myAnswer === null || record.myAnswer === "declined") return [];
   const organizerKey = folded(record.organizer?.address);
-  return (byUid.get(record.uid) ?? []).filter(
+  return candidates.filter(
     ({ letter, invitation, organizerKey: said }) =>
       organizerKey === said &&
       // The server's own check: where the connection names a mailbox, its letters are the person's; where none is
@@ -149,8 +152,11 @@ export type LaterWords = (
 export function laterWordsOf(letters: readonly Letter[], zones: ZoneSource): LaterWords {
   const byCopy = new Map<string, Said[]>();
   const byUid = new Map<string, Said[]>();
-  const put = (into: Map<string, Said[]>, key: string, said: Said) =>
-    into.set(key, [...(into.get(key) ?? []), said]);
+  const put = (into: Map<string, Said[]>, key: string, said: Said) => {
+    const bucket = into.get(key);
+    if (bucket) bucket.push(said);
+    else into.set(key, [said]);
+  };
   for (const letter of letters) {
     const { invitation } = letter;
     if (!invitation || !trusted({ letter, invitation })) continue;
@@ -160,11 +166,27 @@ export function laterWordsOf(letters: readonly Letter[], zones: ZoneSource): Lat
   }
   if (byUid.size === 0) return () => null;
 
+  // A year of shift letters under one meeting id: where every letter names a single day by digits,
+  // each day gets its own bucket, so asking about one day reads no letter of another. One letter
+  // for the whole series keeps its letters together; a wall key is not indexed either.
+  const byDay = new Map<string, Map<string, Said[]>>();
+  for (const [uid, all] of byUid) {
+    if (all.length < 2) continue;
+    if (!all.every(({ invitation }) => DAY_KEY.test(invitation.recurrenceId))) continue;
+    const days = new Map<string, Said[]>();
+    for (const said of all) put(days, said.invitation.recurrenceId, said);
+    byDay.set(uid, days);
+  }
+
   return (record, key, mailboxId) => {
     if (record.status === "cancelled") return null;
     const copy = byCopy.get(record.id);
     // A provider's copy is the invitation itself; a copy made from the letter has a name of its own.
-    const mine = copy ?? ofThisDay(record, key, zones, ofThisPerson(record, mailboxId, byUid));
+    const days = copy ? undefined : byDay.get(record.uid);
+    const lookup = key ?? record.recurrenceId;
+    const candidates =
+      days && DAY_KEY.test(lookup) ? (days.get(lookup) ?? []) : (byUid.get(record.uid) ?? []);
+    const mine = copy ?? ofThisDay(record, key, zones, ofThisPerson(record, mailboxId, candidates));
     if (mine.length === 0) return null;
     // The newest revision among all the letters, answered ones too: only then is it asked whether it
     // still has to be said, so an older cancellation cannot win over a newer invitation.

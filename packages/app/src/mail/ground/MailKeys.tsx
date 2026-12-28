@@ -74,6 +74,7 @@ function searchKey(
     group: "navigate",
     place: "lists",
     label: list ? t("searchList") : t("search"),
+    focusesListField: list,
     inInput: chord === "mod+/",
     run: (event: KeyboardEvent) => {
       /* A held key reselects the question once: a repeat must not move the caret back. */

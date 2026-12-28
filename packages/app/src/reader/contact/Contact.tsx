@@ -5,7 +5,7 @@
  * engine: no wire, no read, no picture of a person. The reader may also hand it the screening controls.
  */
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { displayAddressee, displayAddress } from "@ohmail/app-logic/text/idn";
 import { formatRecipientLine } from "@ohmail/app-logic/writing/compose-from";
 import { MenuItem } from "@ohmail/ui/base";
 import { ContactCard, type ContactCardProps } from "@ohmail/ui/mail";
@@ -101,7 +101,7 @@ export function ContactDetails({
         };
   // A nameless row falls back to its address, so the heading and label must read it decoded too.
   const shownAddress = displayAddress(person.address);
-  const shownName = person.name === person.address ? shownAddress : person.name;
+  const shownName = displayAddressee(person.name, person.address);
   return (
     <ContactCard
       open

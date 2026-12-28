@@ -1499,7 +1499,7 @@ function ConnectionValue({ feed, value }: { feed: ReturnType<typeof createFeed<H
 
 function DesktopStartList({ startup }: { startup: OhboxStartup }) {
   const t = useTranslations("ohbox");
-  return startup.launch.saved && <SavedOhboxList saved={startup.launch.saved} title={t("title")} startup={startup} />;
+  return startup.launch.saved && <SavedOhboxList saved={startup.launch.saved} title={t("title")} readWords={{ read: t("row.read"), unread: t("row.unread") }} startup={startup} />;
 }
 
 function ScopeShown({ scope, cloud, disclosureOwner, into }: {

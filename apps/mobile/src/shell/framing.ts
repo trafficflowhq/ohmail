@@ -43,6 +43,11 @@ export class Joiner {
 
   constructor(private readonly epoch: string, private readonly onDropped: () => void = () => {}) {}
 
+  /** Forgets what was gathered for one id: that request ended, and its pieces will never be joined. */
+  forget(id: number): void {
+    this.gathering.delete(id);
+  }
+
   /** A parsed frame in; the whole text out when a head completes it, else null. */
   take(frame: { kind?: unknown; id?: unknown; epoch?: unknown; seq?: unknown; chunk?: unknown; count?: unknown }): string | null {
     if (frame.epoch !== this.epoch || typeof frame.id !== "number") return this.drop(null);

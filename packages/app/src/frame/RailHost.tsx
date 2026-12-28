@@ -68,6 +68,10 @@ function useShortcut(control: () => Element | null, shortcut: string | undefined
   });
 }
 
+/** A binding's chord said to a screen reader, or none where the key rests in a list's own field. */
+const boundShortcut = (binding: ReturnType<typeof useBinding>, mod: string) =>
+  binding && !binding.focusesListField ? ariaShortcut(binding.chord, mod) : undefined;
+
 /** A registered place's entry: its words are in its own namespace, its count is its own. */
 function PlaceRailEntry({
   place,
@@ -100,7 +104,7 @@ function PlaceRailEntry({
   const mod = useModGlyph();
   const bound = useBinding(rail.keyHint ?? "");
   const keyHint = disabled || rail.keyHint?.includes(" ") ? undefined : rail.keyHint;
-  const shortcut = keyHint && bound ? ariaShortcut(bound.chord, mod) : undefined;
+  const shortcut = keyHint ? boundShortcut(bound, mod) : undefined;
   /* A letter dragged toward the rail lights the entry where its registration takes it (`rail.drop`). The box carries
      the place's id and what it takes: where a dragged row's gesture finds its target. */
   const drop = useRailDropState(rail.drop === undefined ? null : { kind: "pile", action: rail.drop });
@@ -353,7 +357,7 @@ export function DockRail({
   const boundSearch = useBinding("/");
   const boundWrite = useBinding("c");
   const mod = useModGlyph();
-  const searchKey = search?.shortcut ?? (boundSearch && ariaShortcut(boundSearch.chord, mod)) ?? undefined;
+  const searchKey = search?.shortcut ?? boundShortcut(boundSearch, mod);
   const writeKey = model?.write?.shortcut ?? (boundWrite && ariaShortcut(boundWrite.chord, mod)) ?? undefined;
   useShortcut(() => box.current?.querySelector(".oh-dock-write") ?? null, writeKey);
   useShortcut(() => box.current?.querySelector("[data-search]") ?? null, searchKey);

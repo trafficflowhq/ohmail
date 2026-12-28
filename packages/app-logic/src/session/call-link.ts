@@ -49,7 +49,9 @@ export function pressCall(anchor: Element): boolean {
 
 /** Whether `url` is the number just pressed, once: the shell opens no other `tel:` address. */
 export function takeCall(url: string): boolean {
-  const same = pressed !== null && url.replace(/\s|%20/g, "") === pressed.replace(/\s|%20/g, "");
+  // The browser may hand the address back with its scheme lowercased or capitalised; only that first word folds.
+  const callKey = (address: string): string => address.replace(/^tel:/i, "tel:").replace(/\s|%20/g, "");
+  const same = pressed !== null && callKey(url) === callKey(pressed);
   pressed = null;
   return same;
 }

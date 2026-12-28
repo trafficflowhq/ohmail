@@ -17,6 +17,8 @@ export interface TodayListRow {
   title: string;
   /** It is on now. */
   now?: boolean;
+  /** An ongoing meeting: when it started, so two of them can be told apart. */
+  startDescription?: string;
   /** Coming up only: what it waits for, where it is from. */
   tag?: { text: string; hot?: boolean };
   /** Opens the event's day. */
@@ -100,8 +102,11 @@ export function TodayList({ kind, label, heading, rows, more, actions }: TodayLi
         </h4>
       ) : null}
       {rows.map((row, i) => {
-        /* In Today the tag is unseen; say its words to a screen reader instead. */
-        const tag = kind === "today" ? row.tag?.text : undefined;
+        /* In Today the tag and the start are unseen; say their words to a screen reader instead. */
+        const tag =
+          kind === "today"
+            ? [row.startDescription, row.tag?.text].filter(Boolean).join(" · ") || undefined
+            : undefined;
         const tagId = tag ? `${id}-tag-${i}` : undefined;
         return (
           <button

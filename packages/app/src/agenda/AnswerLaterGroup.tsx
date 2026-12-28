@@ -25,7 +25,9 @@ function AnswerLaterRows({ zone }: { zone: string }) {
   });
   return letters.length ? (
     <section aria-label={t("answerLater")}>
-      <GroupHeading count={count ? t("count", { count }) : undefined}>{t("answerLater")}</GroupHeading>
+      <GroupHeading count={count ? t("count", { count: letters.length }) : undefined}>
+        {t("answerLater")}
+      </GroupHeading>
       <div className="cal-ag-rows" role="list">
         {letters.map((message) => {
           const name = displayAddressee(message.from.name?.trim(), message.from.address);

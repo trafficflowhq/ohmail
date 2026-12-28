@@ -43,6 +43,7 @@ import { matchesFacet } from "./facets.js";
 import { filtersFromLink, narrowingFromLink } from "./link.js";
 import { narrowingMatch } from "./narrowing.js";
 import { useSearchOpen } from "./live-open.js";
+import { useSearchCollation } from "./place-inventory.js";
 import { useSearchList } from "./search-list.js";
 import type { SearchListInput, SearchListModel } from "./types.js";
 
@@ -77,18 +78,20 @@ function useSenderDirectory(engine: OhmailEngine) {
   return useMemo(() => ({ local, archive }), [local, archive]);
 }
 
-function useSearchTags(engine: OhmailEngine, enabled: boolean | undefined) {
+/** Exported for direct testing. */
+export function useSearchTags(engine: OhmailEngine, enabled: boolean | undefined) {
   const reader = engine.read();
   const tagStamp = reader.stampOf("tag");
+  const compare = useSearchCollation();
   return useMemo(
     () =>
       enabled
         ? atStamp(
             tagStamp,
-            [...reader.list<TagDTO>("tag")].sort((a, b) => a.name.localeCompare(b.name)),
+            [...reader.list<TagDTO>("tag")].sort((a, b) => compare(a.name, b.name)),
           )
         : undefined,
-    [enabled, reader, tagStamp],
+    [enabled, reader, tagStamp, compare],
   );
 }
 
