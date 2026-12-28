@@ -26,13 +26,18 @@ export function liveBodyLoaded(raw: unknown): LiveBodyOutcome {
   return { kind: "loaded", text: r.text, html: typeof r.html === "string" ? r.html : null };
 }
 
-/** A refused read by its status: gone (404/410), too large (413), throttled (429), server unreachable. */
-export function liveBodyRefused(status: number): LiveBodyOutcome {
+/** The API's codes for a mail server that was reached and said no. */
+const SERVER_ANSWERED: ReadonlySet<unknown> = new Set(["mail_server_busy", "mail_server_login_refused"]);
+
+/** A refused read by its status (and, for 424, the code the API names): gone, too large, throttled, unreachable. */
+export function liveBodyRefused(status: number, code?: unknown): LiveBodyOutcome {
   const reason: LiveBodyRefusal = status === 404 || status === 410 ? "gone"
     : status === 413 ? "too_large"
       : status === 429 ? "busy"
-        : status === 424 || status === 503 || status === 504 || status === 0 ? "unreachable"
-          : "failed";
+        : status === 424
+          ? SERVER_ANSWERED.has(code) ? "failed" : "unreachable"
+          : status === 503 || status === 504 || status === 0 ? "unreachable"
+            : "failed";
   return { kind: "refused", reason };
 }
 
@@ -45,7 +50,18 @@ export function liveBodyVia(fetcher: (path: string) => Promise<Response>): LiveB
     } catch {
       return liveBodyRefused(0);
     }
-    if (!res.ok) return liveBodyRefused(res.status);
+    if (!res.ok) {
+      if (res.status !== 424) return liveBodyRefused(res.status);
+      // The API names its refusals with a code on 424; read it, never its text.
+      let code: unknown;
+      try {
+        const body = (await res.json()) as { error?: { code?: unknown } } | null;
+        code = body?.error?.code;
+      } catch {
+        code = undefined;
+      }
+      return liveBodyRefused(res.status, code);
+    }
     try {
       return liveBodyLoaded(await res.json());
     } catch {

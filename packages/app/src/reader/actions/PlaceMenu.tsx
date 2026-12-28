@@ -28,7 +28,15 @@ function shortAddress(address: string, most: number): string {
   const at = address.lastIndexOf("@");
   if (at < 1 || Array.from(address).length <= most) return address;
   const domain = address.slice(at);
-  const local = Array.from(address.slice(0, at));
+  const localText = address.slice(0, at);
+  /* Whole graphemes when Intl.Segmenter exists, so a combining mark stays with its letter. */
+  const local =
+    typeof Intl.Segmenter === "function"
+      ? Array.from(
+          new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(localText),
+          ({ segment }) => segment,
+        )
+      : Array.from(localText);
   const count = Math.max(1, most - Array.from(domain).length - 1);
   return local.length <= count ? address : `${local.slice(0, count).join("")}…${domain}`;
 }

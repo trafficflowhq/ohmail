@@ -1,8 +1,11 @@
 import type { MessageHeadProps } from "./MessageHead.js";
 import { useDescriptionWords } from "../../base/DescriptionWords.js";
 
+/** Drops only the comma right before a final clock, so a title that repeats the name reads equal to it. */
+const spoken = (text: string) => text.replace(/,(?= \d{2}:\d{2}$)/, "");
+
 export function HeadStamp({ stamp, staticMetadata }: Pick<MessageHeadProps, "stamp" | "staticMetadata">) {
-  const said = useDescriptionWords(stamp.title);
+  const said = useDescriptionWords(spoken(stamp.title) === spoken(stamp.when) ? undefined : stamp.title);
   const when = (
     <time className="oh-messagehead-when" dateTime={stamp.at}>
       {stamp.when}

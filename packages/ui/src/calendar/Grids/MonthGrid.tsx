@@ -1,5 +1,6 @@
-import { Fragment, type CSSProperties, type ReactNode, type Ref, type UIEventHandler } from "react";
+import { Fragment, useRef, type CSSProperties, type ReactNode, type Ref, type UIEventHandler } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { cx } from "../tone.js";
 import { WeekNumber } from "./WeekNumber.js";
 import "./grid-sheet.css";
@@ -68,6 +69,16 @@ export interface MonthGridProps {
 
 function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
   const { onDayPress, onCellPress, onMorePress, onWeekPress, onDateMenu } = props;
+  const weekRef = useRef<HTMLDivElement>(null);
+  const overflowDay = useRef<string | null>(null);
+  const replacement = useReplacementFocus(weekRef, (host) => {
+    const day = overflowDay.current;
+    if (day === null) return undefined;
+    for (const button of host.querySelectorAll<HTMLElement>(".oh-mo-date")) {
+      if (button.dataset.dayId === day) return button;
+    }
+    return undefined;
+  });
   const dateMenu = (d: MonthGridDay) =>
     onDateMenu
       ? {
@@ -77,6 +88,7 @@ function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
       : undefined;
   return (
     <div
+      ref={weekRef}
       className="oh-mo-week"
       style={week.at === undefined ? undefined : ({ "--oh-mo-at": week.at } as CSSProperties)}
     >
@@ -124,6 +136,7 @@ function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
           <button
             type="button"
             className="oh-control oh-mo-date"
+            data-day-id={d.id}
             aria-label={d.label}
             aria-current={d.today ? "date" : undefined}
             {...dateMenu(d)}
@@ -148,6 +161,11 @@ function Week({ week, props }: { week: MonthGridWeek; props: MonthGridProps }) {
               style={{ gridColumn: i + 1 }}
               aria-label={d.more.label}
               onClick={onMorePress ? () => onMorePress(d.id) : undefined}
+              onFocus={(e) => {
+                overflowDay.current = d.id;
+                replacement.onFocus(e);
+              }}
+              onBlur={replacement.onBlur}
             >
               {d.more.text}
             </button>

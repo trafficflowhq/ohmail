@@ -56,7 +56,7 @@ export const liveBodyOverApi: LiveBodyWire = async (messageId) => {
   try {
     return liveBodyLoaded(await api<unknown>(liveBodyPath(messageId)));
   } catch (err) {
-    return liveBodyRefused(err instanceof ApiError ? err.status : 0);
+    return err instanceof ApiError ? liveBodyRefused(err.status, err.code) : liveBodyRefused(0);
   }
 };
 

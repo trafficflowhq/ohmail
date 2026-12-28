@@ -80,7 +80,7 @@ export function ActionList({ plan }: PaneProps) {
         ),
       )}
       {find.tail}
-      {!find.filtering && model.empty ? <Empty label={t("empty")} /> : null}
+      {!find.filtering && model.empty ? <Empty label={t("empty")} announceLabel /> : null}
       {contact.card}
     </ListColumn>
   );
