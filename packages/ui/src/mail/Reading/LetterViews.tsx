@@ -1,8 +1,10 @@
-import { useId, useRef } from "react";
+import { useCallback, useId, useRef } from "react";
 import { Button, type IconName } from "../../base/index.js";
 import { DescriptionWords } from "../../base/DescriptionWords.js";
 import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import "./letter-views.css";
+
+const SCROLLER = "[data-reading-scroll]";
 
 /** One way to see the letter: Show images, Adapt to dark, Show as text. */
 export interface LetterView {
@@ -27,10 +29,21 @@ export function LetterViews({ label, views }: LetterViewsProps) {
   const root = useRef<HTMLDivElement | null>(null);
   const prefix = useId();
   const replacement = useReplacementFocus(root, ".oh-letterviews-way:not([data-touch-only]) button");
+  // When the whole group goes away, the keyboard must not fall to the body: the scroller takes the place.
+  const attach = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    root.current = node;
+    return () => {
+      if (node.contains(node.ownerDocument.activeElement)) {
+        node.closest<HTMLElement>(SCROLLER)?.focus({ preventScroll: true });
+      }
+      root.current = null;
+    };
+  }, []);
   if (!views.length) return null;
   return (
     <div
-      ref={root}
+      ref={attach}
       className="oh-letterviews"
       role="group"
       aria-label={label}

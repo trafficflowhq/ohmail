@@ -50,6 +50,10 @@ export interface Filings {
   leave(folder: string, through: string): void;
 }
 
+/** A refusal that may pass by itself: no answer (0), a server's own fault, too slow or too many. */
+const passing = (status: number): boolean =>
+  status === 0 || status >= 500 || status === 408 || status === 429;
+
 /** One opened row's filings: read again when its own figures move; no clock of its own, the facts' poll is it. */
 export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMailState: () => void): Filings {
   const wire = calls;
@@ -59,6 +63,8 @@ export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMail
   const alive = useRef(false);
   /** Rises with every load; only the newest load may publish its answer. */
   const latest = useRef(0);
+  /** The last published read failed for now (no answer, or a busy server); the next poll of the row retries it. */
+  const retryOnPoll = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -67,12 +73,15 @@ export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMail
     };
   }, []);
   const load = useCallback(async (): Promise<void> => {
+    retryOnPoll.current = false;
     if (wire === NONE) return;
     const ticket = ++latest.current;
     const answer = await wire.read(m.id);
     const groups = answer.ok ? filingGroupsOf(answer.value, m.id) : null;
-    if (alive.current && ticket === latest.current)
+    if (alive.current && ticket === latest.current) {
+      retryOnPoll.current = !answer.ok && passing(answer.refusal.status);
       setRead(groups === null ? { k: "unread" } : { k: "read", groups });
+    }
   }, [m.id, wire]);
   const f = m.filing;
   useEffect(() => {
@@ -92,6 +101,9 @@ export function useFilings(calls: FilingCalls | None, m: MailboxRow, refreshMail
     f?.oldestPendingAt,
     m.pendingMoves,
   ]);
+  useEffect(() => {
+    if (f?.asOf !== undefined && retryOnPoll.current) void load();
+  }, [f?.asOf, load]);
 
   const pressed = (act: () => Promise<FilingsNote>): void => {
     setBusy(true);

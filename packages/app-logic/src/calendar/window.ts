@@ -86,6 +86,20 @@ export function windowOf(query: SpanQuery): { startMs: number; endMs: number } {
   };
 }
 
+/** The same attendee copy: same hide mark, and the same organizer address apart from spelling (capitals, mailto:). */
+const sameCopy = (a: CalendarEventRecord, b: CalendarEventRecord): boolean => {
+  const address = (source: CalendarEventRecord): string | undefined => {
+    const raw = source.organizer?.address;
+    return raw === undefined
+      ? undefined
+      : raw
+          .trim()
+          .toLowerCase()
+          .replace(/^mailto:/, "");
+  };
+  return a.hideAttendee === b.hideAttendee && address(a) === address(b);
+};
+
 /** Explicit Hide belongs to one attendee copy, including its replaced occurrence. */
 export function explicitlyHidden(
   record: CalendarEventRecord,
@@ -101,8 +115,7 @@ export function explicitlyHidden(
     (!!series &&
       series.calendarId === record.calendarId &&
       series.uid === record.uid &&
-      series.hideAttendee === record.hideAttendee &&
-      series.organizer?.address === record.organizer?.address &&
+      sameCopy(series, record) &&
       hiddenAt(series))
   );
 }
@@ -230,8 +243,7 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
       !record.thisAndFuture &&
       record.myAnswer !== null &&
       record.status !== "cancelled" &&
-      record.hideAttendee === series.hideAttendee &&
-      record.organizer?.address === series.organizer?.address;
+      sameCopy(record, series);
     const answerWrites = generated ? writes : sameAttendee ? byRecord.get(series) : undefined;
     const changed =
       series && writes.waiting === null && record.status !== "cancelled"

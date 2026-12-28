@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { Button } from "../../base/index.js";
 import "./scrollbars.css";
 import "./sheet.css";
@@ -73,6 +73,25 @@ interface ReadingProps {
 }
 
 export type SheetProps = PaperProps | ReadingProps;
+
+/**
+ * An unmodified sideways arrow pressed inside a horizontally scrollable part of the letter (a wide
+ * table, a code block, or a link within one) belongs to that scroller, not to the frame: stop it here
+ * so the frame's arrow bindings — which would close or walk away — never see the press. That holds at
+ * the scroller's edge too: a held arrow must not leave the letter the moment the table ends.
+ */
+function sidewaysScrollOfTarget(event: KeyboardEvent<HTMLDivElement>): boolean {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return false;
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
+  const view = event.currentTarget.ownerDocument.defaultView;
+  if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return false;
+  for (let at: Element | null = event.target; at && at !== event.currentTarget; at = at.parentElement) {
+    if (at.scrollWidth <= at.clientWidth) continue;
+    const overflowX = view?.getComputedStyle(at).overflowX;
+    if (overflowX === "auto" || overflowX === "scroll") return true;
+  }
+  return false;
+}
 
 /**
  * The box a reading column's sheets scroll in, found under `root` (the column itself, or anything around it):
@@ -154,6 +173,9 @@ export function Sheet(props: SheetProps) {
           aria-label={scrollLabel}
           data-manual-anchor={props.manualScrollAnchor ? "" : undefined}
           tabIndex={-1}
+          onKeyDown={(event) => {
+            if (sidewaysScrollOfTarget(event)) event.stopPropagation();
+          }}
         >
           {head}
           <div className="oh-sheet-run">{children}</div>

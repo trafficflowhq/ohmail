@@ -328,11 +328,22 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
   }
   const dav = detailed.filter((row) => row.provider === "caldav" && !hosted.has(row.id) &&
     (row.organizer !== null || row.myAnswer !== null || invitees.has(row.id)));
-  const originals = dav.length === 0 ? [] : await db.select({
-    id: calEvents.id, original: calendarOriginalOf(),
-  }).from(calEvents)
-    .where(and(eq(calEvents.accountId, accountId), inArray(calEvents.id, dav.map(({ id }) => id))));
-  const textById = new Map(originals.map(({ id, original }) => [id, original] as const));
+  const sourcesById = new Map(sources.map((item) => [item.id, item] as const));
+  // A stored master already carries its object text; only rows without a stored source are read.
+  const textById = new Map<string, string | null>();
+  const missing: string[] = [];
+  for (const { id } of dav) {
+    const source = sourcesById.get(id);
+    if (source === undefined) missing.push(id);
+    else textById.set(id, source.original);
+  }
+  if (missing.length > 0) {
+    const originals = await db.select({
+      id: calEvents.id, original: calendarOriginalOf(),
+    }).from(calEvents)
+      .where(and(eq(calEvents.accountId, accountId), inArray(calEvents.id, missing)));
+    for (const { id, original } of originals) textById.set(id, original);
+  }
   // The same stored object can back many rows (a shared calendar); read it once for the organizer.
   const organizerByText = new Map<string, string | null>();
   const organizerOf = (text: string): string | null => {
@@ -342,7 +353,6 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     organizerByText.set(text, value);
     return value;
   };
-  const sourcesById = new Map(sources.map((item) => [item.id, item] as const));
   const records = new Map<string, CalendarEventRecord>();
   const own = detailed.some((r) => r.organizer !== null)
     || dav.length > 0 ? await readOwnAddresses(db, accountId) : new Set<string>();

@@ -41,9 +41,10 @@ export interface ExchangeInvitationEvent {
 export interface ExchangeInvitations {
   /**
    * The event an Outlook Web App link's item id names in the connection's own calendar. `null`: the
-   * id names something that is no event of a kind the card shows (one day of a series, a record
-   * that cannot be read). An id that is not of an Exchange id's shape is refused as `not_found`
-   * before anything is asked.
+   * id names something that is no event of a kind the card shows (one day of a series, a removed
+   * item). A record that cannot be read is refused as `unreadable`, so a later try can still find
+   * the card. An id that is not of an Exchange id's shape is refused as `not_found` before anything
+   * is asked.
    */
   eventOfItem(
     c: Connection,
@@ -140,6 +141,7 @@ export function makeExchangeInvitations(deps: MicrosoftDeps): ExchangeInvitation
       const answer = await asked(signedIn.token, `${base.href}/me/events/${segment}`, null, signal);
       if (!answer.ok) return refuse(answer.reason, answer.retryAfterMs);
       const one = recordOf(answer.json, deps.zones, deps.clock.now());
+      if (one.kind === "left" && one.left.reason === "unreadable") return refuse("unreadable");
       if (one.kind !== "item" || one.item.kind !== "upsert") return { ok: true, value: null };
       const status = isRecord(answer.json.responseStatus) ? answer.json.responseStatus.response : undefined;
       const key = typeof status === "string" ? status.toLowerCase() : "";

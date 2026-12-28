@@ -31,12 +31,16 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
   const report = useReport();
   const t = useText("calsettings");
   const words = useResultText(t);
-  const pending = useRef(false);
+  const pending = useRef(new Set<string>());
   const checking = useRef(new Set<string>());
-  const [busy, setBusy] = useState(false);
+  /** The run that asked each connection last: a later answer speaks for it. */
+  const latest = useRef(new Map<string, symbol>());
+  const [inflight, setInflight] = useState<ReadonlySet<string>>(() => new Set());
   const check = setup === NONE ? NONE : setup.check;
   const connections =
     mirror?.connections.filter((c) => c.status !== "reconnect" && c.status !== "removing") ?? [];
+  /** A connection in flight only matters while it is still on screen. */
+  const overlaps = (ids: ReadonlySet<string>) => connections.some(({ id }) => ids.has(id));
   // A refusal that lands after the connection left the mirror says nothing about the rest.
   useLayoutEffect(() => {
     checking.current = check === NONE ? new Set<string>() : new Set(connections.map(({ id }) => id));
@@ -47,19 +51,31 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
   const value =
     check !== NONE && connections.length
       ? {
-          busy,
+          busy: overlaps(inflight),
           run: () => {
-            if (pending.current) return;
-            pending.current = true;
-            setBusy(true);
-            void Promise.allSettled(connections.map(({ id }) => check(id))).then((results) => {
-              pending.current = false;
-              setBusy(false);
+            if (overlaps(pending.current)) return;
+            const turn = Symbol();
+            for (const { id } of connections) {
+              pending.current.add(id);
+              latest.current.set(id, turn);
+            }
+            setInflight(new Set(pending.current));
+            void Promise.allSettled(
+              connections.map(async ({ id }) => {
+                try {
+                  await check(id);
+                } finally {
+                  pending.current.delete(id);
+                  setInflight(new Set(pending.current));
+                }
+              }),
+            ).then((results) => {
               if (
                 results.some(
                   (result, index) =>
                     result.status === "rejected" &&
                     checkNeedsWord(result.reason) &&
+                    latest.current.get(connections[index]!.id) === turn &&
                     checking.current.has(connections[index]!.id),
                 )
               )

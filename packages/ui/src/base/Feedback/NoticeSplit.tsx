@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useRef } from "react";
 import { Icon } from "../../icons/Icon.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
+import { useReplacementFocus } from "../use-replacement-focus.js";
 import type { NoticeProps } from "./Notice.js";
 import "./notice-split.css";
 
@@ -17,11 +18,10 @@ export function NoticeSplit({ place, title, icon, progressPercent, acts }: Notic
   /* The press goes when a hold begins or the download starts. The keys that stood on it stay in the notice: on the
      quiet answer, or on the notice itself. */
   const card = useRef<HTMLDivElement | null>(null);
-  const keysHere = useRef(false);
-  useLayoutEffect(() => {
-    if (!keysHere.current || card.current?.contains(document.activeElement)) return;
-    (card.current?.querySelector<HTMLElement>("button") ?? card.current)?.focus();
-  });
+  const take = useReplacementFocus(
+    card,
+    (host) => host.querySelector<HTMLElement>("button:not(:disabled):not([aria-disabled=true])") ?? host,
+  );
   return (
     <div
       ref={card}
@@ -30,8 +30,8 @@ export function NoticeSplit({ place, title, icon, progressPercent, acts }: Notic
       aria-labelledby={held ? undefined : titleId}
       data-place={place}
       tabIndex={-1}
-      onFocus={() => (keysHere.current = true)}
-      onBlur={() => (keysHere.current = false)}
+      onFocus={take.onFocus}
+      onBlur={take.onBlur}
     >
       <span className="oh-split-say">
         <b className="oh-split-title" id={titleId} aria-hidden={held}>

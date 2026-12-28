@@ -2,6 +2,7 @@ import { useId, type MouseEventHandler } from "react";
 import { Button } from "../../base/Primitives/Button.js";
 import { EndDot } from "../../base/Primitives/EndDot.js";
 import { DescriptionWords } from "../../base/DescriptionWords.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import { WeekNumber, type WeekNumberProps } from "../Grids/WeekNumber.js";
@@ -91,6 +92,8 @@ export function MiniMonth({
   busyDots,
 }: MiniMonthProps) {
   const { grid, before, after, stopId, hold, keys } = useDayKeys(days, size, takesKeys, onDayPress);
+  /* A month arrow the browser turns off must hand the keys to the day that holds them, not lose them. */
+  const arrow = useReplacementFocus(grid, 'button[tabindex="0"]:not(:disabled)', undefined, true);
   const rest = (id: string) => {
     hold(id);
     onDayRest?.(id);
@@ -112,7 +115,7 @@ export function MiniMonth({
       data-busy-dots={busyDots ? "" : undefined}
       data-weekdays={columns === 5 ? "" : undefined}
     >
-      {head ? miniMonthHead(head, before, after) : null}
+      {head ? miniMonthHead(head, before, after, arrow) : null}
       <div className="oh-mini-grid">
         {/* The grid, its weeks and its cells are said, and laid out by the grid around them. */}
         <div
@@ -239,9 +242,10 @@ function miniMonthHead(
   head: MiniMonthHead,
   before: ReturnType<typeof useDayKeys>["before"],
   after: ReturnType<typeof useDayKeys>["after"],
+  keep: ReturnType<typeof useReplacementFocus>,
 ) {
   return (
-    <div className="oh-mini-head">
+    <div className="oh-mini-head" {...keep}>
       {head.open ? (
         <button
           type="button"

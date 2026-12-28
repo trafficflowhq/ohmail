@@ -19,7 +19,8 @@ import {
 import { seedReviewOf, type SeedCandidate, type SeedReviewRead } from "./answers.js";
 import { boundedCall, CallTimedOut } from "./use-writes.js";
 import { displayAddress } from "../../text/idn.js";
-import { displayNameKey, labelKey } from "../../text/label-key.js";
+import { labelKey } from "../../text/label-key.js";
+import { nameSearchKey } from "../../text/name-search-key.js";
 
 export interface SeedConfirmOptions {
   idempotencyKey?: string;
@@ -221,7 +222,7 @@ export function useSeedReview({
     const q = filter.trim().toLowerCase();
     if (!q) return review.candidates;
     const nq = labelKey(q);
-    const nameNq = displayNameKey(q);
+    const nameNq = nameSearchKey(q);
     const includesQuery = (value: string, needle: string, key: (s: string) => string): boolean => {
       const v = value.toLowerCase();
       if (v.includes(q)) return true;
@@ -230,7 +231,7 @@ export function useSeedReview({
     return review.candidates.filter(
       (c) =>
         c.address.includes(q) ||
-        includesQuery(c.name ?? "", nameNq, displayNameKey) ||
+        includesQuery(c.name ?? "", nameNq, nameSearchKey) ||
         includesQuery(displayAddress(c.address), nq, labelKey),
     );
   }, [review, filter]);

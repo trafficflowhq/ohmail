@@ -39,14 +39,21 @@ export function useAnchorRelease(
     const handover = (event: Event): void => {
       if (!releasesReaderPosition(event)) return;
       if (event.type === "keydown") {
-        const key = (event as KeyboardEvent).key;
+        const { key, target } = event as KeyboardEvent;
         // An ordinary Tab always lets the open go; other keys count only when they scroll the column
         // itself — a typing target or a pane beside it leaves the open held.
         if (key === "Tab") {
           release();
           return;
         }
-        if (!SCROLL_KEYS.has(key) || isTypingTarget(event.target)) return;
+        if (!SCROLL_KEYS.has(key) || isTypingTarget(target)) return;
+        // Space on a button or summary belongs to the control, not to the column's scroll.
+        if (
+          (key === " " || key === "Spacebar") &&
+          target instanceof win.Element &&
+          target.matches("button,summary")
+        )
+          return;
       }
       const own = !scroller || event.composedPath().includes(scroller);
       if (own || !(event.target instanceof win.Element)) release();

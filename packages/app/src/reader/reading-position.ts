@@ -36,7 +36,8 @@ export function useFilterPosition(scroller: HTMLElement | null, top: number | un
       stop(event);
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
-    if (scroller.lastElementChild) observer?.observe(scroller.lastElementChild);
+    // The heading and the letter run are direct children: the heading can grow after the pane settled.
+    for (const child of scroller.children) observer?.observe(child);
     // The pane itself may grow: a saved offset that clamped before can fit again.
     observer?.observe(scroller);
     for (const event of gestures) scroller.addEventListener(event, stop, { passive: true });

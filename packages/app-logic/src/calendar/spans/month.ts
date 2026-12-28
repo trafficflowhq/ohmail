@@ -183,6 +183,8 @@ function weekOfItems<T>(
       }
     }
   }
+  // The displacement is settled once, before any run moves: clearing must not change later tests.
+  const displaced = displacedBy(placedRuns, (q) => q === lifted, reservation);
   for (const r of placedRuns) {
     let row = r === lifted && reservation !== null ? reservation.row : r.row;
     if (
@@ -193,11 +195,8 @@ function weekOfItems<T>(
       r.z >= reservation.a
     )
       continue;
-    let hidden = false;
-    for (let k = r.a; k <= r.z; k++) if (row >= room[k]!) hidden = true;
-    if (hidden) continue;
-    if (r.a === r.z && r !== lifted && displacedBy(placedRuns, (q) => q === lifted, reservation))
-      row = clearUp(row, r.a, reservation, shownSlots[r.a]!);
+    if (r.a === r.z && r !== lifted && displaced) row = clearUp(row, r.a, reservation, shownSlots[r.a]!);
+    if (row >= roomLow(r.a, r.z)) continue;
     for (let k = r.a; k <= r.z; k++) {
       shown[k]!++;
       shownSlots[k]![row] = true;

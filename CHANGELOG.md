@@ -21,6 +21,60 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.43] — 2026-12-28
+
+### Conversation repair can finish in large mailboxes
+
+When an older reply and its parent appeared in separate conversations, repair could stall while checking recent mail again. It now reuses the reply links it has already found.
+
+### Focus, status lines and motion in the calendar and the letter keep to what you do
+
+The date picker, the PDF preview and the mailbox chooser keep the keyboard where you need it, a key already used
+inside a meeting does not move it, and a held Enter does not add one.
+
+Status lines in the meeting editor are read out while it is open, an empty search waits until older mail is
+indexed, and closing a meeting respects reduced motion.
+
+### Letters open again after the connection is back, and meetings are read from more files and letters
+
+A letter opened while the connection was gone is asked for again, closing a letter works when the browser
+refuses a mark in its history, and a search with only filters starts at once.
+
+Calendar files with written-out dates keep the start of their events, a meeting's letter opens after it moved
+to Archive, and a cut or wrongly built letter is recovered or says that it is damaged.
+
+### Repeating meetings, guests' answers and Outlook invitations are followed as they are meant
+
+A contact's letters stay when you switch back to All while mail is still being imported, and folders that wait
+are read again after a short outage.
+
+A meeting on the fourth or the last weekday of a month keeps its meaning, a guest is counted with the last
+answer only, and an Outlook invitation is looked up again after an outage.
+
+### The keyboard and the reading place stay put, and names read the same everywhere
+
+Closing a search preview, a retry, a warning that changes and a wide table no longer move the keyboard or close
+the letter, and a conversation opens again at the line where you left it.
+
+International addresses, names with accents and pasted commands are found and shown in the readable form, and
+Ohbox opens faster in large mailboxes.
+
+### The keyboard stays where it was when something goes away, and names tell equal things apart
+
+When a button is switched off, a view goes away or an update starts, the keyboard stays in the dialog or the
+letter. An Enter with another key held no longer finishes a name you are still typing.
+
+Calendars and folders whose names only look the same are told apart, unread totals wait until they are known,
+and empty piles say so.
+
+### Typing with an input method keeps your place, and more calendar files show their meeting
+
+While an input method is still writing, a search keeps its words, a letter stays unread and the list stays
+where it was. The keyboard returns to the list, the search field or the people filter after a change.
+
+The widget counts only invitations you can answer there, and folded or padded calendar
+files show their meeting.
+
 ## [2.2.42] — 2026-12-28
 
 ### Instructions keep their numbers, quotations are said, and the calendar's lists tell equal entries apart
@@ -26560,7 +26614,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.42...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.43...HEAD
+[2.2.43]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.43
 [2.2.42]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.42
 [2.2.41]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.41
 [2.2.40]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.40

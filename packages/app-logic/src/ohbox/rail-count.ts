@@ -21,13 +21,15 @@ export function useOhboxUnread(storeSettled: boolean): number | null {
   const { state } = useMailState();
   /* The row being read keeps its conversation in New: the held id is a key of the memo itself. */
   const openHeld = engine.openRowHeld();
-  const counted = useMemo(() => {
+  /* The gate ignores the count it is handed; it answers settled-and-nothing-outstanding. */
+  const mayCount =
+    countWhen({ settled: state.settled && storeSettled, count: 0, pending: state.owed }, true) === true;
+  return useMemo(() => {
+    if (!mayCount) return null;
+    /* Read at the mirror's stamp: made again when the mirror moves under one reader. */
+    void derived;
     const view = ohboxView(presented, openHeld);
     const rows = resurfacedThreads(presented);
-    const shown = view.resurfaced.length + view.newForYou.length + view.previouslySeen.length;
-    /* Read at the mirror's stamp: made again when the mirror moves under one reader. */
-    return { at: derived, unread: ohboxUnreadIds(rows, view).length, shown };
-  }, [presented, derived, openHeld]);
-  const input = { settled: state.settled && storeSettled, count: counted.shown, pending: state.owed };
-  return countWhen(input, counted.unread) ?? null;
+    return ohboxUnreadIds(rows, view).length;
+  }, [presented, derived, openHeld, mayCount]);
 }

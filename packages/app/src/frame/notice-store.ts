@@ -51,7 +51,7 @@ function face(notices: readonly FrameNotice[]): string {
       n.compact,
       n.icon,
       n.progressPercent === null ? "indeterminate" : (n.progressPercent ?? "none"),
-      n.acts?.map(({ label, busy, disabled, kind }) => [label, busy, disabled, kind]),
+      n.acts?.map(({ label, actionId, busy, disabled, kind }) => [label, actionId, busy, disabled, kind]),
       n.more,
       Boolean(n.onPresented),
     ]),

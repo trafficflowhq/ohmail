@@ -206,13 +206,15 @@ export async function exchangeInvitationPass(input: ExchangeInvitationInput): Pr
       if (answer.reason === "timeout" && input.signal.aborted) break;
       if (answer.reason === "not_found") settle(memory, at);
       else failedOnce(memory, at);
-      // A wait Graph asked for past the next ordinary look holds the connection off that long too.
-      if (answer.reason === "throttled" && answer.retryAfterMs !== null && answer.retryAfterMs > 0)
+      // A wait the server asked for holds the connection off that long, and nothing more is asked this turn.
+      if (answer.retryAfterMs !== null && answer.retryAfterMs > 0) {
         remember(
           memory.exchangeNextAt,
           key.id,
           Math.max(nowMs + EXCHANGE_SCAN_EVERY_MS, input.now() + answer.retryAfterMs),
         );
+        break;
+      }
       // Graph asked to be left alone, or the sign-in no longer opens: nothing more is asked this turn.
       if (
         answer.reason === "throttled" ||

@@ -7,6 +7,7 @@ import { eventTimeOf, namesOccurrence, storedTimeOf, type ZoneSource } from "@oh
 import type { CalendarEventRecord, CalendarTime, EngineMessage, MessageInvitationDTO } from "@ohmail/wire";
 import { placeOfFolder } from "../../reader/head-model.js";
 import { displayAddressee } from "../../text/idn.js";
+import { keyOf as addressKey } from "../beside/today.js";
 import { daySpanOf } from "../spans/days.js";
 import { compareInvitations, invitationMoment, type TimedRow } from "./model.js";
 
@@ -153,7 +154,7 @@ export function letterInvitations(input: LetterInvitationsInput): TimedRow[] {
       title: letter.subject,
       day: when.first,
       organizer: displayAddressee(
-        folded(letter.from.address) === folded(invitation.organizer) ? letter.from.name : null,
+        addressKey(letter.from.address) === addressKey(invitation.organizer) ? letter.from.name : null,
         invitation.organizer,
       ),
       calendarId: "",

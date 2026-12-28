@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { Button } from "../Primitives/Button.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
@@ -30,13 +30,22 @@ export function RefusalLine({ children, icon, way, start, alert, ref }: RefusalL
   const sentence = useId();
   /* The button's description is this line's own words, unless the label already says them. */
   const described = way !== undefined && way.label !== children ? sentence : undefined;
+  /* The sentence the button's focus already carried to a reader; the status must not repeat it. */
+  const [early, setEarly] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setEarly(undefined);
+  }, [children, alert]);
   return (
     <p
       ref={ref}
       className="oh-text oh-refusal"
       role={alert ? "alert" : "status"}
+      aria-live={early !== undefined && early === children && !alert ? "off" : undefined}
       tabIndex={alert ? -1 : undefined}
       data-start={start ? "" : undefined}
+      onFocus={(event) => {
+        if (held && described && event.target instanceof HTMLButtonElement) setEarly(children);
+      }}
     >
       <Icon name={icon ?? "warn"} size={18} />
       <span id={described} className="oh-refusal-say" aria-hidden={held || undefined}>

@@ -303,7 +303,8 @@ function frameTextAt(
       }
     }
     const bottom = element?.getBoundingClientRect().bottom;
-    y = bottom !== undefined && bottom > y ? bottom + 1 : y + 6;
+    // Jump past the element only while the next probe still fits inside the visible interval.
+    y = bottom !== undefined && bottom > y && bottom + 1 < end ? bottom + 1 : y + 6;
   }
   return null;
 }

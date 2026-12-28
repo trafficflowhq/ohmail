@@ -51,6 +51,27 @@ function subscriptionOf(
   return connections?.some((item) => item.id === connectionId && item.provider === "ics") ?? false;
 }
 
+/** The account row's action button: it speaks the account's own name, and its tip keeps the way. */
+function accountAction(
+  name: string,
+  tip: string,
+  disconnecting: boolean,
+  onOpen: (anchor: HTMLButtonElement) => void,
+) {
+  return (
+    <Button
+      kind="quiet"
+      size="s"
+      icon="more"
+      label={name}
+      tip={tip}
+      opens="menu"
+      expanded={disconnecting}
+      onPress={(event) => onOpen(event.currentTarget)}
+    />
+  );
+}
+
 export function useRailCalendars() {
   const ts = useText("calsettings");
   const words = useResultText(ts);
@@ -85,21 +106,18 @@ export function useRailCalendars() {
     id: connection.id,
     name: ts(`way.${way}`),
     action:
-      remove && connection.provider !== "ics" ? (
-        <Button
-          kind="quiet"
-          size="s"
-          icon="more"
-          label={ts(`way.${way}`)}
-          opens="menu"
-          expanded={disconnect?.id === connection.id}
-          onPress={(event) => {
-            closeMenu();
-            accountAnchor.current = event.currentTarget;
-            setDisconnect({ id: connection.id, name: ts(`way.${way}`), confirm: false });
-          }}
-        />
-      ) : undefined,
+      remove && connection.provider !== "ics"
+        ? accountAction(
+            connectionName(connection, ts),
+            ts(`way.${way}`),
+            disconnect?.id === connection.id,
+            (anchor) => {
+              closeMenu();
+              accountAnchor.current = anchor;
+              setDisconnect({ id: connection.id, name: ts(`way.${way}`), confirm: false });
+            },
+          )
+        : undefined,
     calendars: calendars.map((item): RailCalendar => {
       const owner = owners.get(item.id);
       const spoken = owner ? `${item.name} · ${owner}` : item.name;

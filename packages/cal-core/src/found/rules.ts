@@ -348,7 +348,14 @@ function endsSentence(w: Walk, i: number, t: Token, before: Token | undefined): 
       }
       return seen;
     };
-    const label = next();
+    // One label can take two words: "Start Time: 15:30". Only the fixed pair "start time".
+    let label = next();
+    if (label?.kind === "word" && label.low === "start") {
+      const held = at;
+      const pair = next();
+      if (pair?.kind === "word" && pair.low === "time") label = pair;
+      else at = held;
+    }
     if (!(label?.kind === "word" && lex.timeLabels.has(label.low) && isStop(next(), ":"))) return true;
     const value = next();
     return !(value?.kind === "num" || (value?.kind === "word" && NOON_WORDS.has(value.low)));

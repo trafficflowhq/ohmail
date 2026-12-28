@@ -50,13 +50,16 @@ export function useOccurrencesAhead(days: number): Around | null {
       .entries<CalendarRecord | null>("calendar")
       .map((e) => e.entity)
       .filter((c): c is CalendarRecord => c !== null);
-    return occurrencesIn({
+    const last = addDays(day, days);
+    const shown = occurrencesIn({
       events: port.events(),
       calendars,
-      query: { from: dayOfIso(day)!, to: dayOfIso(addDays(day, days))! },
+      query: { from: dayOfIso(day)!, to: dayOfIso(last)! },
       zone,
       zones,
     }).shown;
+    /* The expansion's zone margin can reach a start past the last day; drop those, and keep earlier ones. */
+    return shown.some((o) => o.day > last) ? shown.filter((o) => o.day <= last) : shown;
   }, [host.engine, port, version, zone, zones, day, days]);
   const minute = at?.minutes ?? null;
   return useMemo(

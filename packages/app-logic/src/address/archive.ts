@@ -299,10 +299,13 @@ function useArchivePass(
   const put = useCallback(
     (next: { address: string; direction: AddressDirection; outcome: AddressArchive }): void => {
       signal.set(next.outcome);
-      // Only completed answers are held; a mid-import one would be handed back still saying
-      // "importing" after the letters have landed. Every live outcome is published either way.
-      if (next.address === cache.address && next.outcome.state === "ready" && !next.outcome.importing)
-        cache.answers.set(next.direction, next.outcome);
+      // A mid-import answer clears everything held: the import indicator covers the whole
+      // account, so an earlier completed direction predates this import. Completed answers
+      // are held; every live outcome is published either way.
+      if (next.address === cache.address && next.outcome.state === "ready") {
+        if (next.outcome.importing) cache.answers.clear();
+        else cache.answers.set(next.direction, next.outcome);
+      }
       setPass({ ...next, engine: cache.engine });
     },
     [signal, cache],

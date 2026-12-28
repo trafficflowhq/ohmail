@@ -85,6 +85,7 @@ export function useCalendarConnectionNotice(
         acts: [
           {
             label: t("accounts.openCalendars"),
+            actionId: "accounts.openCalendars",
             onPress: () =>
               commands.go({
                 place: "calsettings",
@@ -94,6 +95,7 @@ export function useCalendarConnectionNotice(
           },
           {
             label: tf("notice.hide"),
+            actionId: "notice.hide",
             kind: "quiet",
             onPress: () =>
               preview ? kept.set(shown.id, true) : setHidden((was) => new Set(was).add(shown.id)),

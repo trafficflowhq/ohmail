@@ -24,7 +24,9 @@ export function SearchEmpty({
   lines: readonly SaidLine[];
 }) {
   const t = useText("search");
-  const title = !model.indexing && (model.settledEmpty || model.nothingMatched) ? t("nothingMatched") : null;
+  /* Zero percent is still progress: no settled title while either index reads. */
+  const indexing = model.indexing || model.storeIndexing != null;
+  const title = !indexing && (model.settledEmpty || model.nothingMatched) ? t("nothingMatched") : null;
   const junk = beside.junk;
   /* The pass that does not exist: nothing here ever searched the provider's Junk folder. */
   const junkSaid =

@@ -1,6 +1,6 @@
 /**
  * What is built from this package holds its own source, the calendar core, the address gate with its
- * pinned request, and the markup parser with what that parser declares. Nothing else: not the mail
+ * pinned request, the pure retry policy, and the markup parser with what that parser declares. Nothing else: not the mail
  * core's barrel, not the invitation reader, no store.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -18,6 +18,8 @@ const MAY_HOLD = [
   "packages/cal-providers/src/",
   "packages/cal-core/src/",
   "packages/core/src/net/",
+  // Pure and without imports: how long a server asked to wait (`listedRetryMs`).
+  "packages/core/src/drain-policy.ts",
   "node_modules/htmlparser2/",
   "node_modules/entities/",
   "node_modules/domhandler/",

@@ -604,15 +604,29 @@ export function neutraliseCss(
   return copied === 0 ? css : out + css.slice(copied);
 }
 
-const HIDDEN_STYLE = /(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?:;|$)/i;
+const DISPLAY = /(?:^|;)[ \t\r\n\f]*display[ \t\r\n\f]*:([^;]*)/gi;
+/** The values a browser takes; anything else it drops, and the setting before it holds. Only the plain kinds combine. */
+const DISPLAY_VALUE =
+  /^(contents|none|inline-(?:block|table|flex|grid)|table-(?:row-group|header-group|footer-group|row|cell|column-group|column|caption)|-webkit-(?:inline-)?(?:box|flex)|initial|inherit|unset|revert|revert-layer|(?:block|inline|run-in|flow|flow-root|table|flex|grid|ruby|math|list-item)(?: (?:block|inline|run-in|flow|flow-root|table|flex|grid|ruby|math|list-item)){0,2}) ?(! ?important)?$/i;
 
 /**
  * Whether an element's OWN style attribute hides it (`display:none`, any case, `!important` or
  * not): no descendant can draw again, and every preheader convention carries it. Core's
- * `htmlWords` skips the same elements; the parity suite holds the two equal.
+ * `htmlWords` skips the same elements; the parity suite holds the two equal. A later visible
+ * declaration brings the paragraph back: the LAST recognized `display` decides, and an important
+ * one outranks the plain declarations after it.
  */
 export function hiddenByOwnStyle(style: string | null | undefined): boolean {
-  return style != null && HIDDEN_STYLE.test(style);
+  if (style == null) return false;
+  let value = "";
+  let important = false;
+  for (const set of style.matchAll(DISPLAY)) {
+    const said = DISPLAY_VALUE.exec(set[1]!.replace(/[ \t\r\n\f]+/g, " ").replace(/^ | $/g, ""));
+    if (!said || (important && !said[2])) continue;
+    value = said[1]!.toLowerCase();
+    important = said[2] !== undefined;
+  }
+  return value === "none";
 }
 
 /** A token of preheader filler: only U+034F and format characters (ZWNJ, ZWSP, soft hyphen…). */

@@ -60,20 +60,26 @@ export function searchConversationKey(m: Pick<FoldMember, "id" | "threadId">, he
  * caller's order; rows come out in first-seen order, and ranking them is the caller's.
  */
 export function resurfacedFolds<M extends FoldMember>(members: readonly M[]): ResurfacedFold<M>[] {
+  const isPinned = (m: M): boolean => m.state === "resurfaced" || m.state === "bubbled_up";
+  // One key set first: a mirror with no pin stops here, never grouping every conversation only
+  // to discard the groups. Unplaced pins are in the set too — their place does not matter.
+  const pinKeys = new Set<string>();
+  for (const m of members) if (isPinned(m)) pinKeys.add(conversationKey(m));
+  if (pinKeys.size === 0) return [];
   const byKey = new Map<string, M[]>();
   for (const m of members) {
     // A held message is no member: a header another sender wrote threads it, its place does not.
     // The person's own pin places it wherever it sits.
-    if (!m.placed && m.state !== "resurfaced" && m.state !== "bubbled_up") continue;
+    if (!m.placed && !isPinned(m)) continue;
     const key = conversationKey(m);
+    if (!pinKeys.has(key)) continue;
     const held = byKey.get(key);
     if (held) held.push(m);
     else byKey.set(key, [m]);
   }
   const out: ResurfacedFold<M>[] = [];
   for (const [key, group] of byKey) {
-    const pinned = group.filter((m) => m.state === "resurfaced" || m.state === "bubbled_up");
-    if (pinned.length === 0) continue;
+    const pinned = group.filter(isPinned);
     const hasResurfaced = pinned.some((m) => m.state === "resurfaced");
     let sinceMs: number | null = null;
     for (const m of pinned) if (m.setAtMs !== null && (sinceMs === null || m.setAtMs > sinceMs)) sinceMs = m.setAtMs;

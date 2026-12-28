@@ -1170,9 +1170,12 @@ export function showInboundQuiet(m: {
   unreachableSince?: string | null;
   inboundQuietSince?: string | null;
   inboundQuietDismissedAt?: string | null;
+  fetching?: MailboxFacts["fetching"];
 }, now: number): boolean {
   if (!m.inboundQuietSince) return false;
   if (m.status !== "connected" || m.syncBlockedSince) return false;
+  /* Checks behind: the advice would rest on facts the server has not refreshed. */
+  if (m.fetching?.behind === true) return false;
   if (hasMailboxFailure(m)) return false;
   const checked = mailboxCheckedAt(m);
   if (checked === null) return false;

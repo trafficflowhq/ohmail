@@ -69,16 +69,16 @@ export function QuickLook(props: QuickLookProps) {
       side.current = null;
     }
   };
-  // When a file change takes the arrow away, the keys would fall to the page; give them the dialog once.
+  // When a file change or the last page takes the arrow away, the keys would fall to the page; give them the dialog once.
   useLayoutEffect(() => {
     if (!open) {
       side.current = null;
       return;
     }
     const holder = side.current;
-    if (!holder || holder.isConnected) return;
+    if (!holder || (holder.isConnected && !holder.matches(":disabled"))) return;
     const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected) return;
+    if (active && active !== document.body && active !== holder && active.isConnected) return;
     const dialog = stage.current?.closest('[role="dialog"]');
     if (!(dialog instanceof HTMLElement)) return;
     dialog.focus({ preventScroll: true });

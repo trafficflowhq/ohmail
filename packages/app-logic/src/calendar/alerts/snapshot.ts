@@ -36,11 +36,11 @@ import {
   type SnapshotSummary,
   type SummaryEvent,
 } from "@ohmail/client-engine";
-import type { CalendarEventRecord } from "@ohmail/wire";
+import type { CalendarConnectionRecord, CalendarEventRecord } from "@ohmail/wire";
 import { nowIn } from "../grid/days.js";
 import { dayNumberOf, daySpanOf } from "../spans/days.js";
 import { occurrencesIn } from "../window.js";
-import { invitedByOthers, shownAnswerOf } from "../invitations/model.js";
+import { invitedByOthers, repliesUnsupported, shownAnswerOf } from "../invitations/model.js";
 import { hueOf } from "../offers.js";
 import { verifiedCallLink } from "../call-link.js";
 import { alertsAhead, noticeClockOf, startMsOf, type AheadInput } from "./ahead.js";
@@ -60,6 +60,8 @@ export interface SnapshotInput extends AheadInput {
   readonly summaryTitles?: boolean;
   /** The account's own addresses: an event one of them organizes is no invitation to answer. */
   readonly ownAddresses: readonly string[];
+  /** The account's connections by id: a CalDAV one that cannot answer guests keeps its invitations uncounted. */
+  readonly connections?: ReadonlyMap<string, CalendarConnectionRecord>;
 }
 
 /** A day as a notice names it: the weekday counted from Sunday as 0. */
@@ -160,7 +162,10 @@ function makeSnapshot(input: SnapshotInput, recordZone: string): CalendarSnapsho
         startMs,
         endMs: endMs !== null && endMs >= startMs ? endMs : null,
         allDay: span.allDay,
-        toAnswer: invitedByOthers(record, own, o.calendar) && shownAnswerOf(record) === "none",
+        toAnswer:
+          invitedByOthers(record, own, o.calendar) &&
+          shownAnswerOf(record) === "none" &&
+          !repliesUnsupported(o.calendar, input.connections?.get(o.calendar.connectionId)),
         ...(widget ? { widget } : {}),
       },
     });

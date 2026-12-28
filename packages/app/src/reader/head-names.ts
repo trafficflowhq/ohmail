@@ -6,5 +6,5 @@ import { displayAddress } from "@ohmail/app-logic/text/idn";
 export const whole = (p: { name: string | null; address: string }): string => {
   const name = correspondentName(p);
   const readable = displayAddress(p.address);
-  return !name || name === readable ? readable : `${name} ${readable}`;
+  return !name || displayAddress(name) === readable ? readable : `${name} ${readable}`;
 };
