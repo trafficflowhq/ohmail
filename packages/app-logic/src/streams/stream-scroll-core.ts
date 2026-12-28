@@ -229,7 +229,7 @@ export class StreamScrollCore {
     }
     const cards = this.all(el);
     if (cards.length === 0) return;
-    const rootRect = this.inputs.seam?.readView?.(el) ?? cssRect(el);
+    const rootRect = this.readPort(el);
     if (rootRect.bottom <= rootRect.top) return; // detached or unlaid-out: keep what we know
     if (this.pendingShift() !== 0) return; // a frame the anchoring loop has not corrected yet
     const screen = this.screenOf(cards, rootRect);
@@ -299,12 +299,12 @@ export class StreamScrollCore {
     if (!el) return;
     // A jump to an end or a judged scroll in flight: the cursor waits for the screen it rests on.
     if (this.seamLanding() || this.judging()) return;
-    const port = cssRect(el);
-    if (port.height <= 0) return; // the window has no layout yet: the cursor waits for the first measurement
+    const port = this.readPort(el);
+    if (port.bottom <= port.top) return; // no readable view yet: the cursor waits for the first measurement
     const cards = this.all(el);
     if (!cards.length) return;
     if (this.jumpInFlight(el)) return; // a jump in flight emits nothing
-    if (this.heldStands(el)) return;
+    if (this.heldStands(el, port)) return;
     let current: HTMLElement | null = null;
     // The end pin counts only once the pile is really scrolled (scrollTop above zero); at rest a pile
     // that fits takes the reading-line walk, whose first card is current. Only overlapping cards count.
@@ -346,14 +346,15 @@ export class StreamScrollCore {
     this.jump = null; // landed, expired, or the card left the stream mid-flight
     return false;
   }
+  private readPort = (el: HTMLElement): { top: number; bottom: number } =>
+    this.inputs.seam?.readView?.(el) ?? cssRect(el);
   /** The held cursor stands while its first lines are on screen or it covers the reading line. */
-  private heldStands(el: HTMLElement): boolean {
+  private heldStands(el: HTMLElement, port: { top: number; bottom: number }): boolean {
     const held = this.held;
     if (!held) return false;
     const pIdx = this.inputs.pileIndexOf;
     const hc = this.one(el, held);
     const inPile = pIdx ? pIdx(held) >= 0 : hc != null;
-    const port = cssRect(el);
     const box = hc ? cssRect(hc) : null;
     const head =
       box != null &&
@@ -361,10 +362,10 @@ export class StreamScrollCore {
       box.top + Math.min(box.height, HELD_FIRST_LINES_PX) <= port.bottom + 0.5;
     const line =
       box != null && box.top - port.top <= READING_LINE_PX && box.bottom - port.top > READING_LINE_PX;
-    if (inPile && (port.height <= 0 || (box != null && overlapsViewport(port, box) && (head || line)))) {
+    if (inPile && box != null && overlapsViewport(port, box) && (head || line)) {
       this.quiet = false; // the hold took the visit's reset reading
       // A successful held reading settles a pending owed measurement, as an ordinary spy reading would.
-      if (port.height > 0 && box != null && box.height > 0) this.owed = false;
+      this.owed = false;
       if (this.cur !== held) {
         this.cur = held;
         this.inputs.onCurrentChange(held);

@@ -31,7 +31,9 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
       "input:not([readonly]), textarea:not([readonly]), [contenteditable=true]",
     );
     const remaining = Math.max(0, native - Math.max(0, height - layout));
-    if (!editing && native === 0) height = layout;
+    // A focused field can gain unobscured room; a same-width shrink must wait for the keys.
+    const roomy = editing && layout > height && cover === 0 && (viewport?.scale ?? 1) === 1;
+    if (native === 0 && (!editing || roomy)) height = layout;
     if ((viewport?.scale ?? 1) !== 1 || (!native && !(editing && cover > MIN_KEYBOARD))) {
       clear();
       return;

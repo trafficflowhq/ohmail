@@ -5,9 +5,10 @@
  * sends any of them: an older server ignores what it does not know and would answer every letter under a person's
  * name. An older-mail link carries its own absolute cutoff on every host.
  */
-import { useMemo, useState } from "react";
-import type { ServerSearchFilters } from "@ohmail/client-engine";
+import { useEffect, useMemo, useState } from "react";
+import { platformZone, type ServerSearchFilters } from "@ohmail/client-engine";
 import { dayBounds } from "./dates.js";
+import { watchClockRestore } from "../session/day-clock.js";
 import { storeFiltersOf, type Pressed } from "./facets.js";
 import { parseOperators, withoutOperator } from "./operators.js";
 import type { SearchBy } from "./supplies.js";
@@ -89,15 +90,25 @@ export function useQuestion(
   initial: () => SearchNarrowing = () => NO_NARROWING,
 ): Question {
   const [own, setNarrowing] = useState(initial);
-  const narrowing = useMemo(
-    () =>
-      searchBy === "people"
-        ? own
-        : own.before === undefined
-          ? NO_NARROWING
-          : { ...NO_NARROWING, before: own.before },
-    [searchBy, own],
-  );
+  /* A device travelling abroad keeps its chosen civil days, but the day bounds must be read in the new zone:
+     watch the wake (focus, unhide, thawed page) and move the zone only when it truly changed. */
+  const [zone, setZone] = useState(platformZone);
+  useEffect(() => {
+    if (searchBy !== "people" || own.date === null) return undefined;
+    const refresh = () => {
+      const now = platformZone();
+      setZone((prev) => (now === prev ? prev : now));
+    };
+    refresh();
+    return watchClockRestore(refresh);
+  }, [searchBy, own.date]);
+  const narrowing = useMemo(() => {
+    if (searchBy !== "people") {
+      return own.before === undefined ? NO_NARROWING : { ...NO_NARROWING, before: own.before };
+    }
+    /* A wake in another zone: a fresh copy makes the lists and the wire filters read the day bounds again. */
+    return own.date === null || zone === null ? own : { ...own };
+  }, [searchBy, own, zone]);
   const storeFilters = useMemo((): ServerSearchFilters | undefined => {
     const both = { ...storeFiltersOf(pressed), ...filtersOf(narrowing, searchBy) };
     return Object.keys(both).length === 0 ? undefined : both;

@@ -155,7 +155,9 @@ export function StreamList({ plan, route, keysHere }: PaneProps) {
   /* An empty stream's list says so, as the reference draws it; its reading column says All read. */
   const quick = quickTerms(useQuickState(model.place).words).length > 0;
   const empty =
-    model.mayState && model.items.length === 0 && !quick ? <Empty label={t("stream.empty")} /> : null;
+    model.mayState && model.items.length === 0 && !quick ? (
+      <Empty label={t("stream.empty")} announceLabel />
+    ) : null;
   /* On a phone the place is the stream itself, under its head. */
   if (plan.device === "phone")
     return empty === null ? (

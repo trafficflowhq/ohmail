@@ -176,9 +176,16 @@ function railHidden(): boolean {
 let railSummon: (() => void) | null = null;
 /** The one retry pending from {@link focusRailWhenOpen}, so a cancelled walk can be silenced. */
 let summonWalk: ReturnType<typeof setTimeout> | null = null;
+/** The capture guard on the drawer's own input, lifted by the same cleanup as the timer. */
+let summonGuard: ((event: Event) => void) | null = null;
 function cancelSummonWalk(): void {
   if (summonWalk !== null) clearTimeout(summonWalk);
   summonWalk = null;
+  if (summonGuard !== null) {
+    globalThis.removeEventListener("pointerdown", summonGuard, true);
+    globalThis.removeEventListener("keydown", summonGuard, true);
+    summonGuard = null;
+  }
 }
 export function setRailSummon(fn: (() => void) | null): void {
   if (fn === null) cancelSummonWalk();
@@ -311,10 +318,22 @@ function tryFocus(el: HTMLElement | null | undefined, reveal = false): boolean {
  */
 function focusRailWhenOpen(tries = 12): void {
   cancelSummonWalk();
+  // Input inside the open drawer (a pointer or a Tab, Shift+Tab alike) ends the walk: the
+  // person has a place there now, and the walk must not take it back.
+  const guard = (event: Event): void => {
+    const target = event.target;
+    // The key that opened the drawer may still be held: its repeats are no step of the person's.
+    if ("repeat" in event && event.repeat === true) return;
+    if (target instanceof Element && target.closest(RAIL_UP())) cancelSummonWalk();
+  };
+  summonGuard = guard;
+  globalThis.addEventListener("pointerdown", guard, true);
+  globalThis.addEventListener("keydown", guard, true);
   const attempt = (): void => {
     summonWalk = null;
     const open = queryVisible<HTMLElement>(RAIL_UP());
     if (open) {
+      cancelSummonWalk();
       if (tryFocus(open.querySelector<HTMLElement>(RAIL_CURRENT()), true)) return;
       const buttons = open.querySelectorAll<HTMLElement>("button:not([disabled])");
       for (let index = 0; index < buttons.length; index++) {
@@ -323,6 +342,7 @@ function focusRailWhenOpen(tries = 12): void {
       return;
     }
     if (tries-- > 0) summonWalk = setTimeout(attempt, 16);
+    else cancelSummonWalk();
   };
   summonWalk = setTimeout(attempt, 16);
 }

@@ -47,13 +47,13 @@ function decodeWideText(view: DataView, little: boolean): string {
   return offset < view.byteLength ? out + "\uFFFD" : out;
 }
 
-/** Unmarked text only as UTF-16 when its first byte pairs are plain letters, tab or breaks. */
+/** Unmarked text only as UTF-16 when its first byte pairs are printable Latin-1 letters, tab or breaks. */
 function unmarkedTextEncoding(bytes: Uint8Array): string {
   const wide = (little: boolean) => {
     for (let index = 0; index < 8; index += 1) {
       const high = little ? bytes[index * 2 + 1] : bytes[index * 2];
       const low = little ? bytes[index * 2] : bytes[index * 2 + 1];
-      if (high !== 0 || (low !== 9 && low !== 13 && low !== 10 && (low < 32 || low > 126))) return false;
+      if (high !== 0 || !/[\t\r\n\x20-\x7e\xa0-\xff]/.test(String.fromCharCode(low))) return false;
     }
     return true;
   };

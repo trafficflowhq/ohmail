@@ -1,5 +1,6 @@
 import { addressBook, matchAddresses, type EntityReader } from "@ohmail/client-engine";
 import { displayNameKey } from "../text/label-key.js";
+import { nameSearchKey } from "../text/name-search-key.js";
 
 /** Offer people from the same local address book as the mail composer. */
 export function calendarInviteeSuggestions(
@@ -26,9 +27,10 @@ function suggest(people: ReturnType<typeof addressBook>, typed: string, mode: "p
     // Quick add needs the person the typed word names exactly, however the
     // partial matches rank; a blank or unmatched word offers nobody.
     if (!query) return [];
-    // A stored name may spell an accent as a separate mark, so key both sides.
-    const wanted = displayNameKey(query).toLowerCase();
-    const match = people.find(({ name }) => displayNameKey(name).split(/\s+/)[0]?.toLowerCase() === wanted);
+    // The spelling as typed first (an accent may be stored as a mark of its own), then the search's own folding.
+    const as = (key: (word: string) => string) =>
+      people.find(({ name }) => key(name).split(/\s+/)[0] === key(query));
+    const match = as((word) => displayNameKey(word).toLowerCase()) ?? as(nameSearchKey);
     return match ? [match] : [];
   }
   if (!query) return people.slice(0, 6);

@@ -79,6 +79,12 @@ export function compareTagOrder(a: TagDTO, b: TagDTO): number {
   return tagCreatedAt(a) - tagCreatedAt(b) || a.id.localeCompare(b.id);
 }
 
+/** A letter's label ids with repeats removed, first occurrence order kept — the engine reads labels as a set. */
+export function distinctLabelIds(m: EngineMessage): readonly string[] {
+  const ids = labelIdsOf(m);
+  return ids.length < 2 ? ids : [...new Set(ids)];
+}
+
 export function useTagsList(input: TagsInput): TagsModel {
   const { tags, tagId, settled, owed } = input;
   const filtering = useFiltering("tags");
@@ -99,7 +105,7 @@ export function useTagsList(input: TagsInput): TagsModel {
     const of = new Map<string, EngineMessage[]>();
     /* `sorted` above is already newest first; filtering keeps that order, so no second sort is needed. */
     for (const m of messages) {
-      for (const id of labelIdsOf(m)) {
+      for (const id of distinctLabelIds(m)) {
         const rows = of.get(id) ?? [];
         rows.push(m);
         of.set(id, rows);
@@ -131,7 +137,7 @@ export function useTagsList(input: TagsInput): TagsModel {
   });
   const tagsById = useMemo(() => new Map(tags.map((x) => [x.id, x])), [tags]);
   const tagsOf = useStableCallback((m: EngineMessage) =>
-    labelIdsOf(m)
+    distinctLabelIds(m)
       .map((id) => tagsById.get(id))
       .filter((x): x is TagDTO => x !== undefined),
   );

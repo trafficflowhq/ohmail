@@ -27,6 +27,8 @@ const firstLinesIn = (item: StreamItemBox, top: number, foot: number): boolean =
   item.height > 0 && item.top >= top - 4 && firstLinesBottom(item, STREAM_FIRST_LINES_PX) <= foot;
 /** The whole scrollport, where a panel may cover part of the readable view. */
 const physicalOf = (l: StreamLook): number => l.physicalHeight ?? l.viewHeight;
+/** A positive readable height: with no view open there is nothing to read from. */
+const hasView = (l: StreamLook): boolean => l.viewHeight > 0;
 /** The look stands at the end the stream is going to. */
 const atTheEnd = (l: StreamLook, up: boolean): boolean =>
   up
@@ -293,7 +295,7 @@ function streamObservation(
     still(l, _by) {
       band.sample(l);
       rememberShown(l, shownIds, shownPreviews);
-      if (l.viewHeight <= 0 || l.scrollHeight - physicalOf(l) > STREAM_END_SLACK_PX) return [];
+      if (!hasView(l) || l.scrollHeight - physicalOf(l) > STREAM_END_SLACK_PX) return [];
       visit.driven = true;
       visit.textDriven = true;
       visit.bandDriven = true;
@@ -307,7 +309,7 @@ function streamObservation(
       return reads.write(past);
     },
     band(l) {
-      if (!visit.bandDriven || l.viewHeight <= 0) return [];
+      if (!visit.bandDriven || !hasView(l)) return [];
       rememberShown(l, shownIds, shownPreviews);
       /* A card only the band saw needs a ready body or measured lines to read; a blank one owes nothing. */
       return reads.write(
@@ -320,6 +322,7 @@ function streamObservation(
       rememberShown(l, shownIds, shownPreviews);
     },
     rest(l, restingId, openId) {
+      if (!hasView(l)) return [];
       rememberShown(l, shownIds, shownPreviews);
       const target = visit.enteredLetter ?? restingId ?? (visit.handRest ? restingAt(l) : null);
       if (!visit.driven || target === null) return [];

@@ -1,6 +1,7 @@
 {
   "readerInvitation": {
     "invitation": "Einladung",
+    "repeatExceptions": "{rule} · Es gibt Zusatztermine oder Ausnahmen.",
     "changed": "Geändert",
     "cancelled": "Abgesagt",
     "from": "Von {organizer}",

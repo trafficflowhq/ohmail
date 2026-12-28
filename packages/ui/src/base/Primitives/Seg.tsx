@@ -64,6 +64,11 @@ function redundantDescription(option: SegOption<string>): string | undefined {
   return ariaLabel === `${label} · ${title}` ? undefined : title;
 }
 
+/** The choice that is on, still pressable. */
+const PRESSED = 'button[aria-pressed="true"]:not(:disabled)';
+/** Any pressable choice, the fallback when the pressed one is gone. */
+const ENABLED = "button:not(:disabled)";
+
 /** A few choices on one track. A choice takes effect at once. Not for moving between places. */
 export function Seg<V extends string>({
   label,
@@ -76,17 +81,27 @@ export function Seg<V extends string>({
   quiet = false,
 }: SegProps<V>) {
   const [track, fits] = useSegFit(fit, options);
-  const relay = useReplacementFocus(
-    track,
-    'button[aria-pressed="true"]:not(:disabled)',
-    "button:not(:disabled)",
-  );
+  const relay = useReplacementFocus(track, disabled ? (host) => host : PRESSED, ENABLED, true);
+  // The choice last held focus, so the place returns to it when the group is pressable again.
+  const chosen = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (disabled) return;
+    const host = track.current;
+    if (!host || host.ownerDocument.activeElement !== host) return;
+    const from = chosen.current;
+    const landed =
+      (from?.parentElement === host ? from : null) ??
+      host.querySelector<HTMLButtonElement>(PRESSED) ??
+      host.querySelector<HTMLButtonElement>(ENABLED);
+    landed?.focus({ preventScroll: true });
+  }, [disabled, track]);
   return (
     <span
       ref={track}
       className="oh-seg"
       role="group"
       aria-label={label}
+      tabIndex={-1}
       onFocus={relay.onFocus}
       onBlur={relay.onBlur}
       aria-busy={busy || undefined}
@@ -104,6 +119,9 @@ export function Seg<V extends string>({
           data-tip={option.title}
           aria-pressed={option.value === value}
           disabled={disabled}
+          onFocus={(event) => {
+            chosen.current = event.currentTarget;
+          }}
           onClick={() => !busy && onChange?.(option.value)}
         >
           {option.label}

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { Children, useId, type ReactNode } from "react";
 import "./menu.css";
 
 export interface MenuGroupProps {
@@ -14,8 +14,9 @@ export interface MenuGroupProps {
  */
 export function MenuGroup({ title, children }: MenuGroupProps) {
   const name = useId();
+  const populated = Children.count(children) > 0;
   return (
-    <div role="group" aria-labelledby={name}>
+    <div role={populated ? "group" : undefined} aria-labelledby={populated ? name : undefined}>
       <h4 id={name} className="oh-text oh-menu-title">
         {title}
       </h4>

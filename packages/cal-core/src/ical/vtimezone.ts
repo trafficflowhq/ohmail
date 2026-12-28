@@ -27,10 +27,11 @@ function firstFilled(c: Component, name: string): Property | null {
   return c.properties.find((p) => sameName(p.name, name) && p.value.trim() !== "") ?? null;
 }
 
-/** One offset line of a block, as seconds east of UTC: a sign with hours only (`+02`) reads as those hours with `00` minutes, a whole signed clock with an optional `:SS` (some servers spell it with colons) is normalized to the compact form, every other spelling goes to the shared parser. */
+/** One offset line of a block, as seconds east of UTC: a whole colon clock (sign, one or two hour digits, minutes, optional `:SS`) is assembled to the compact form with the hour padded, a sign with hours only (`+02`) gains `00` minutes, and every other spelling goes to the shared parser, which also checks the bounds. */
 function fileOffsetOf(line: Property | null): number | null {
   const value = (line?.value ?? "").trim();
-  const normalized = /^([+-]\d{2})$/.test(value) ? `${value}00` : value.replace(/^([+-]\d{2}):(\d{2})(?::(\d{2}))?$/, "$1$2$3");
+  const clock = /^([+-])(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  const normalized = clock !== null ? `${clock[1]}${clock[2]!.padStart(2, "0")}${clock[3]}${clock[4] ?? ""}` : value.replace(/^([+-]\d{2})$/, (whole) => `${whole}00`);
   return parseUtcOffset(normalized);
 }
 

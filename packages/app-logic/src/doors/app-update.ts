@@ -137,8 +137,11 @@ export function rememberAsk(
   return kept;
 }
 
-/** The memory this device holds. Anything unreadable reads as empty, which only speaks. */
-export function readAskMemory(): AskMemory {
+/** The memory a refused write would have stored, kept in memory so the restraint survives this run. */
+let askFallback: AskMemory | null = null;
+
+/** The memory the jar itself holds. Anything unreadable reads as empty, which only speaks. */
+function parseStoredAskMemory(): AskMemory {
   try {
     const raw = window.localStorage.getItem(ASK_MEMORY_KEY);
     if (raw === null) return {};
@@ -155,9 +158,16 @@ export function readAskMemory(): AskMemory {
   }
 }
 
-/** Store the memory. A jar that refuses holds the restraint for this run only, and says so. */
+/** The memory this device holds: the jar's own, plus anything the jar refused to keep. */
+export function readAskMemory(): AskMemory {
+  // What was refused is the newer word on its names, also over a stored moment a wrong clock put ahead.
+  return { ...parseStoredAskMemory(), ...askFallback };
+}
+
+/** Store the memory. A jar that refuses keeps the restraint in memory for this run only, and says so. */
 export function writeAskMemory(memory: AskMemory): void {
-  durableSet(ASK_MEMORY_KEY, JSON.stringify(memory), "update.asked");
+  const landed = durableSet(ASK_MEMORY_KEY, JSON.stringify(memory), "update.asked");
+  askFallback = landed === "stored" ? null : { ...memory };
 }
 
 /**
@@ -369,4 +379,5 @@ export function resetUpdateStoreForTests(): void {
   running.reset();
   putAway.clear();
   beforeRestart.clear();
+  askFallback = null;
 }

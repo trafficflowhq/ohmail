@@ -37,23 +37,19 @@ export function useCalendarMenu() {
       onKeyDown: (press: KeyboardEvent<E>) => {
         const opener = press.currentTarget;
         if (press.target === opener) menu.clipboard.chipKey(event.id, press.nativeEvent);
-        if (
-          press.target !== opener ||
-          !available(press) ||
-          press.repeat ||
-          press.altKey ||
-          press.ctrlKey ||
-          press.metaKey
-        )
+        if (press.target !== opener || !available(press)) return;
+        contextTrigger((at) => menu.open({ ...target, at, opener })).onKeyDown(press);
+        if (press.defaultPrevented) {
+          press.stopPropagation();
           return;
+        }
+        if (press.repeat || press.altKey || press.ctrlKey || press.metaKey) return;
         if (!press.shiftKey && (press.key === "Delete" || press.key === "Backspace")) {
           press.preventDefault();
           press.stopPropagation();
           menu.open({ ...target, at: opener, opener, remove: true });
           return;
         }
-        contextTrigger((at) => menu.open({ ...target, at, opener })).onKeyDown(press);
-        if (press.defaultPrevented) press.stopPropagation();
       },
     };
   }

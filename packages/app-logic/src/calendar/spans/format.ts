@@ -2,6 +2,7 @@
  * Days, months and clock times in the reader's language. A day is a civil date: it is written through
  * the platform's formatter at UTC midnight of that date, so no zone can move it to another day.
  */
+import { clockOf } from "../grid/words.js";
 import { dayNumberOf, monthOfDay, readerZones, type DayId, type MonthId } from "./days.js";
 
 const made = new Map<string, Intl.DateTimeFormat>();
@@ -62,10 +63,15 @@ export function weekdayNames(locale: string, weekStart: number, width: "short" |
 }
 
 /** Minutes after midnight on the clock: "09:00". */
-export const clockTime = (minute: number, locale: string): string =>
-  formatter(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+export const clockTime = (minute: number, locale: string): string => {
+  // The grid's own clock writes the minutes without building a date, for both languages it knows.
+  if ((locale === "en" || locale === "de") && Number.isInteger(minute) && minute >= 0 && minute <= 1440) {
+    return clockOf(minute % 1440);
+  }
+  return formatter(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
     new Date(Date.UTC(2024, 0, 1, Math.floor(minute / 60) % 24, minute % 60)),
   );
+};
 
 /** A zone written as a bare offset is never handed to the platform: the offset is applied through UTC. */
 function formatAt(atMs: number, zone: string, locale: string, options: Intl.DateTimeFormatOptions): string {

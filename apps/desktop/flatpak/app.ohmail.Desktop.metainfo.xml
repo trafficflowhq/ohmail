@@ -78,6 +78,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.46" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Calendar search opens the day you picked, held keys open once, and problems are said once</li>
+          <li>Replies find their conversation in very large mailboxes</li>
+          <li>Meetings in letters are found and timed right, and a conversation counts the same people everywhere</li>
+          <li>News stays unread until you read it, and menus, drawer and drag end when your hand has moved on</li>
+          <li>Newsletters from the old alphabets are readable, and News stays where you put it</li>
+          <li>Search picks the address you typed, a stay fills every night, and News keeps your place</li>
+          <li>The keyboard stays where you left it, and menus, gestures and shortcuts end when you leave them</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.45" date="2026-12-28">
       <description>
         <ul>
@@ -122,17 +135,6 @@
           <li>Older and foreign letters are read with their dates and accents, and receipts wait until they were seen</li>
           <li>The keyboard and the reading place come back where you were, and streets are found in both spellings</li>
           <li>The keyboard reaches every choice and stays on it, and dialogs say what they are about</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.41" date="2026-12-28">
-      <description>
-        <ul>
-          <li>Conversations name everyone who wrote, and the keyboard and Back return to the right place</li>
-          <li>Dialogs, recipients and the calendar react to what is really there</li>
-          <li>Files are found by their full name, meetings say how long they last, and the keyboard keeps its place</li>
-          <li>Links, forwarded letters and reminders are read as they were meant, and keys act on what you see</li>
-          <li>Search starts sooner on this computer</li>
         </ul>
       </description>
     </release>

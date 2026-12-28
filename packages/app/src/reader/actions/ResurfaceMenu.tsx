@@ -50,7 +50,7 @@ const tabKeys: NonNullable<ComponentProps<typeof Menu>["onKey"]> = (event) => {
 /* A dated choice with an unread time books nothing: the menu stays, and focus comes back to the time for the fix. */
 const refuseDated = (hour: Hour) => {
   hour.leave();
-  hour.inputRef?.current?.focus();
+  hour.inputRef?.current?.focus({ preventScroll: true });
 };
 
 interface ResurfaceMenuProps {

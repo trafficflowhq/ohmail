@@ -132,12 +132,17 @@ export function noteContextPress(event: {
   button: number;
   ctrlKey: boolean;
   currentTarget: EventTarget | null;
+  target?: EventTarget | null;
 }): void {
   const surface = event.currentTarget;
   if (!(surface instanceof Element)) return;
   const contextClick = event.button === 2 || (event.button === 0 && event.ctrlKey);
+  const under = event.target;
+  // What matters is the word under the pointer, not the whole surface: a press on the sender with
+  // the subject selected elsewhere is not the person's selection.
+  const spot = under instanceof Element && surface.contains(under) ? under : surface;
   const selection = contextClick ? surface.ownerDocument.getSelection() : null;
-  pressNotes.set(surface, !!selection && !selectionUnder(surface, selection));
+  pressNotes.set(surface, !!selection && !selectionUnder(spot, selection));
 }
 
 /** Drop the note a surface's press left, where the click was answered without it. */
@@ -153,8 +158,10 @@ export function ownSelectionOnPress(event: PressEvent): boolean {
   forgetContextPress(event.currentTarget);
   const target = event.target;
   if (!(target instanceof Element) || !selectionUnder(target)) return false;
+  const selection = target.ownerDocument.getSelection();
+  if (!selection || selection.rangeCount > 1) return true;
   if (!picked) return true;
-  target.ownerDocument.getSelection()?.removeAllRanges();
+  selection.removeAllRanges();
   return false;
 }
 

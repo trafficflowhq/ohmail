@@ -166,7 +166,11 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
     } else if (smooth) {
       held = 0;
       // Moved away from the flight's end: somebody else scrolled (a scrollbar), and it is theirs.
-      if (near && Math.abs(f.flying - el.scrollTop) > gap + ANCHOR_TOLERANCE_PX) return cancel();
+      if (
+        (near || Math.abs(aim - f.flying) <= ANCHOR_TOLERANCE_PX) &&
+        Math.abs(f.flying - el.scrollTop) > gap + ANCHOR_TOLERANCE_PX
+      )
+        return cancel();
       still = el.scrollTop === last ? still + 1 : 0;
       // The card moved under the flight: fly on to where it is now; at rest, put it there.
       if (Math.abs(aim - f.flying) > ANCHOR_TOLERANCE_PX) {

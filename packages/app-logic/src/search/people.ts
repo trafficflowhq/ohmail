@@ -37,6 +37,10 @@ function rankOf(
   const { q, infix } = query;
   const address = p.address.toLowerCase();
   if (address === t) return EXACT_ADDRESS;
+  // The book stores the punycode form; the search shows the readable one, so match it as a second spelling.
+  const readable = address.includes("xn--") ? displayAddress(p.address).toLowerCase() : null;
+  // Letter for letter here: folded, two Greek domains that differ in their last letter alone would be one.
+  if (readable !== null && readable.normalize("NFC") === t.normalize("NFC")) return EXACT_ADDRESS;
   const name = p.name.toLowerCase();
   const folded = foldName(p.name);
   if (name.startsWith(t) || folded.startsWith(q)) return 0;
@@ -44,9 +48,8 @@ function rankOf(
   const domain = address.slice(address.lastIndexOf("@") + 1);
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
   if (infix && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;
-  // The book stores the punycode form; the search shows the readable one, so match it as a second spelling.
-  if (!address.includes("xn--")) return null;
-  const shown = foldName(displayAddress(p.address));
+  if (readable === null) return null;
+  const shown = foldName(readable);
   if (shown === q) return EXACT_ADDRESS;
   const shownDomain = shown.slice(shown.lastIndexOf("@") + 1);
   if (shown.startsWith(q) || shownDomain.startsWith(q)) return 2;

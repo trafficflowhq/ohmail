@@ -1,6 +1,7 @@
 import type { MouseEventHandler, Ref } from "react";
 import { useRef } from "react";
 import { useReplacementFocus } from "../../base/use-replacement-focus.js";
+import { preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { KeyHint } from "../../base/Primitives/KeyHint.js";
 import "../../base/Primitives/seg.css";
 import { Icon } from "../../icons/Icon.js";
@@ -60,6 +61,7 @@ export function ViewSwitch<V extends string>({
           aria-haspopup="menu"
           aria-expanded={menuOpen ?? false}
           onClick={onOpen}
+          onKeyDown={preventRepeatedEnter}
         >
           <span>{current ? current.label : label}</span>
           <Icon name="down" size={16} className="oh-vs-way" />
