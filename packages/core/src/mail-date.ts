@@ -18,7 +18,19 @@ const ZONES: Record<string, number> = {
   hst: -600, akst: -540, akdt: -480, adt: -180, nst: -210, ndt: -150, brt: -180, art: -180,
 };
 const FORM =
-  /^(?:[a-z]+,?\s*)?(\d{1,2})[\s-]+([a-z]{3,9})\.?[\s-]+(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d+))?\s*(?:([a-z]{1,5})?\s*(?:([+-])(\d{2}):?(\d{2})(?:\s+([a-z]{1,5}))?)?)$/i;
+  /^(?:[a-z]+,?\s*)?(\d{1,2})[\s-]+([a-zä]{3,9})\.?[\s-]+(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d+))?\s*(?:([a-z]{1,5})?\s*(?:([+-])(\d{2}):?(\d{2})(?:\s+([a-z]{1,5}))?)?)$/i;
+// German spellings read in the last-fallback pass; the sept short form joins the first retry as before.
+const MONTH_ALIASES = new Map<string, string>([
+  ["sept", "Sep"],
+  ["mär", "Mar"],
+  ["märz", "Mar"],
+  ["mrz", "Mar"],
+  ["mai", "May"],
+  ["okt", "Oct"],
+  ["oktober", "Oct"],
+  ["dez", "Dec"],
+  ["dezember", "Dec"],
+]);
 /** No real Date header is longer; a longer one goes straight to the runtime. */
 const MAX_READ = 300;
 
@@ -31,11 +43,11 @@ export function mailDate(v: unknown): Date | null {
   const retry = retryClock(v); // a time split by a comment before the runtime can half-read it
   if (retry !== null) return retry;
   const t = new Date(v).getTime();
-  return Number.isFinite(t) ? twoDigitYear(new Date(t)) : null;
+  return Number.isFinite(t) ? twoDigitYear(new Date(t)) : retryClock(v, true);
 }
 
-/** A second pass for times split by a comment across the weekday comma or the clock colon, or between the digits of an offset that a zone name follows; the long ninth-month spelling reads as Sep. */
-function retryClock(v: string): Date | null {
+/** A second pass for times split by a comment across the weekday comma or the clock colon, or between the digits of an offset that a zone name follows; the long ninth-month spelling reads as Sep, and with aliases the German month spellings. */
+function retryClock(v: string, aliases = false): Date | null {
   if (v.length > MAX_READ) return null;
   const s = uncomment(v);
   if (s === null) return null;
@@ -47,7 +59,8 @@ function retryClock(v: string): Date | null {
       .replace(/([+-])\s*(\d{2})\s*:?\s*(\d{2})(?=\s*[a-z]{1,5}$|$)/i, "$1$2$3"),
   );
   if (m === null) return null;
-  if (m[2]!.toLowerCase() === "sept") m[2] = "Sep";
+  const key = m[2]!.toLowerCase();
+  m[2] = (aliases || key === "sept" ? MONTH_ALIASES.get(key) : undefined) ?? m[2];
   const read = fromParts(m);
   return read instanceof Date ? read : null;
 }

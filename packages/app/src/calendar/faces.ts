@@ -11,6 +11,7 @@ import {
 } from "@ohmail/app-logic/calendar";
 import { contactAddressKey } from "@ohmail/app-logic/calendar/beside";
 import { repliesUnsupported } from "@ohmail/app-logic/calendar/invitations";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import type { Status } from "./save-status.js";
 import { canEditRecord, canProposeRecord, sharedCalDav } from "./editable-event.js";
 import type { CalendarEventView } from "./view.js";
@@ -120,13 +121,13 @@ function guestPeople(o: ShownOccurrence) {
   const people: string[] = [];
   const searchAddresses: string[] = [];
   const add = ({ name, address }: { name?: string | null; address: string }, repeatOfHost?: boolean) => {
-    const token = name?.trim() ? name : address;
+    const token = displayAddressee(name, address);
     if (!repeatOfHost) {
       people.push(token);
     } else if (token !== people[0]) {
       searchAddresses.push(token);
     }
-    if (name?.trim()) searchAddresses.push(address);
+    if (token !== address) searchAddresses.push(address);
   };
   const hostKey = o.record.organizer ? contactAddressKey(o.record.organizer.address) : null;
   if (o.record.organizer) add(o.record.organizer);

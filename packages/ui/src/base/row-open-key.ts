@@ -7,6 +7,9 @@ export function rowOpenKey(event: KeyboardEvent<HTMLElement>): boolean {
     event.defaultPrevented ||
     event.target !== event.currentTarget ||
     isComposingKey(event.nativeEvent) ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
     (event.key !== "Enter" && (event.key !== " " || event.shiftKey))
   )
     return false;
@@ -16,6 +19,6 @@ export function rowOpenKey(event: KeyboardEvent<HTMLElement>): boolean {
 
 /** A find line's Enter belongs to the line only when no modifier is held; the browser keeps the rest. */
 export function folderFindEnter(event: KeyboardEvent<HTMLInputElement>): boolean {
-  if (event.key !== "Enter" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+  if (event.key !== "Enter" || event.shiftKey) return false;
   return rowOpenKey(event);
 }

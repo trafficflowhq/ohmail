@@ -50,7 +50,13 @@ export function LinkMenu() {
       {letter ? (
         <>
           {letterHoldsSelection(letter) ? (
-            <MenuItem icon="copy" onPress={then(() => void copyLetterSelection(letter))}>
+            <MenuItem
+              icon="copy"
+              onPress={then(() => {
+                // A letter copy that took stands in for a pending link write: its late refusal stays quiet.
+                if (copyLetterSelection(letter)) holder.current = null;
+              })}
+            >
               {DOOR_COPY.letterMenuCopy}
             </MenuItem>
           ) : null}

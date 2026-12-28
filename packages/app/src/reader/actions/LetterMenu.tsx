@@ -5,7 +5,7 @@
  * is read and is not the account's own. Opened over a letter's own frame (the desktop asks for it where the engine's
  * menu would have opened, `engine-menu.ts`), it also copies the letter's selected text and selects the whole letter.
  */
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, type MouseEvent } from "react";
 import type { MenuTarget } from "../../frame/ContextMenu.js";
 import type { EngineMessage } from "@ohmail/wire";
 import {
@@ -25,6 +25,7 @@ import {
   selectWholeLetter,
 } from "@ohmail/letter-body/letter-focus";
 import { useMessageWindow, useWindowHost } from "../../frame/windows.js";
+import { useWindowMenu } from "../../frame/use-window-menu.js";
 import { useFrame } from "../../frame/commands.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { useText } from "../../text/index.js";
@@ -132,7 +133,9 @@ export function useReaderWindow(message: EngineMessage | null) {
   const host = useWindowHost();
   const words = useText("compose");
   const windowItem = useMessageWindow(message?.id);
-  const [menu, setMenu] = useState<(MenuTarget & { letter: HTMLIFrameElement | null }) | null>(null);
+  const [menu, setMenu] = useWindowMenu<MenuTarget & { letter: HTMLIFrameElement | null }>(
+    Boolean(windowItem && message),
+  );
   const subject = message?.subject;
   useEffect(() => {
     if (host?.current?.kind === "reader" && subject !== undefined) {

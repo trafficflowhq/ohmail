@@ -3,11 +3,11 @@
  * the question's person. With `from:` or `to:` being typed, the people it names on that side. Nothing stands here
  * once a person is set, for an address typed whole (it is already the search), or where the host keeps no book.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { peopleFor, type SearchListModel, type TypedOperator } from "@ohmail/app-logic/search";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { Button } from "@ohmail/ui/base";
+import { Button, useReplacementFocus } from "@ohmail/ui/base";
 import { GroupHeading, Row, Rows } from "@ohmail/ui/mail";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
@@ -70,6 +70,9 @@ function PeopleRows({
 }) {
   const t = useText("search");
   const [all, setAll] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  /* A refresh that drops the All button must not leave the focus on the body: the first person left takes it. */
+  const replacement = useReplacementFocus(root, '[role="listitem"] [role="button"]');
   const few = resting || side !== null ? FEW : FEW_WITH_WORDS;
   // A typed match the overview never counted stays silent; the book's count is no directional total.
   const amountText = (from: number, to: number): string | undefined => {
@@ -81,7 +84,7 @@ function PeopleRows({
   const shown = all ? who : who.slice(0, few);
   const heading = side === "from" ? t("facetFrom") : side === "to" ? t("to") : t("people");
   return (
-    <div className="sr-people">
+    <div className="sr-people" ref={root} onFocus={replacement.onFocus} onBlur={replacement.onBlur}>
       <GroupHeading
         count={String(who.length)}
         aside={

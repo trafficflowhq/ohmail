@@ -1,6 +1,7 @@
-import { useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { calendarInviteeSuggestions } from "@ohmail/app-logic/calendar";
+import { calendarInviteeLookup } from "@ohmail/app-logic/calendar";
+import { atStamp } from "@ohmail/app-logic/engine";
 import { parseRecipients } from "@ohmail/app-logic/writing/compose";
 import type { CalendarInvitee } from "@ohmail/wire";
 import { Avatar, Field, Menu, MenuItem } from "@ohmail/ui/base";
@@ -236,13 +237,19 @@ function InviteePicker({
   const t = useText("calendar");
   const [typed, type] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const exclude = [...own, ...guests.map((guest) => guest.address)].map((address) =>
-    address.trim().toLowerCase(),
+  const reader = host.engine.read();
+  const exclude = useMemo(
+    () => [...own, ...guests.map((guest) => guest.address)].map((address) => address.trim().toLowerCase()),
+    [own, guests],
   );
   const parsed = parseRecipients(typed);
   const typedOne =
     parsed.addresses.length === 1 && parsed.invalid.length === 0 ? parsed.addresses[0] : undefined;
-  const found = calendarInviteeSuggestions(host.engine.read(), typedOne?.address ?? typed, exclude);
+  // The book rebuilds when a stamp moves or the minute turns; all three rise or hold, so their sum
+  // marks any change, and atStamp carries the key into the memo the way the tag list does.
+  const key = reader.stampOf("message") + reader.stampOf("draft") + Math.floor(Date.now() / 60000);
+  const lookup = useMemo(() => atStamp(key, calendarInviteeLookup(reader, exclude)), [reader, exclude, key]);
+  const found = lookup(typedOne?.address ?? typed);
   const address = typedOne?.address.toLowerCase();
   const known = address ? found.find((person) => person.address.toLowerCase() === address) : undefined;
   const offered = address && !exclude.includes(address) && !known ? typedOne : undefined;

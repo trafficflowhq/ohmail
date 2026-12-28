@@ -63,6 +63,12 @@ function PullBeats({ center }: { center: number }) {
   );
 }
 
+/** Fold a held room into the scroll position as its transform closes, so the rows stay where they stand. */
+function absorbHold(el: HTMLElement | null) {
+  if (!el?.isConnected || el.scrollTop <= 0) return;
+  el.scrollTop = Math.max(0, el.scrollTop - PULL_HOLD);
+}
+
 /**
  * The room a pull opens at the list's top, with the kit's waiting mark in it: under the finger the mark grows to the
  * point where letting go pulls; let go there, the room holds and the mark runs until the pull is over. A list scrolled
@@ -89,12 +95,15 @@ function PullRoom({
     const snap = wasHeld.current && !held && el.scrollTop > 0;
     el.style.setProperty("--pull-offset", offset === 0 ? "none" : `0 ${offset}px`);
     el.toggleAttribute("data-pull-direct", finger || snap);
-    if (snap) el.scrollTop = Math.max(0, el.scrollTop - PULL_HOLD);
+    if (snap) absorbHold(el);
     wasHeld.current = held;
   }, [finger, offset, held, scroller]);
   useEffect(() => {
     const el = scroller.current;
     return () => {
+      /* The room's element leaves while a hold is open (the shape changes): fold its offset in, as closing does. */
+      if (wasHeld.current) absorbHold(el);
+      wasHeld.current = false;
       el?.style.removeProperty("--pull-offset");
       el?.removeAttribute("data-pull-direct");
     };
