@@ -66,8 +66,8 @@ export function parseOperators(text: string): TypedText {
       i++;
     }
     const token = text.slice(at, i);
-    /* A token inside a phrase, or the one that opens it, stays words, whatever it looks like. */
-    const op = startsQuoted ? null : operatorOf(token, at);
+    /* A token inside a phrase, one that opens a phrase left unclosed, or the one that opens it stays words. */
+    const op = startsQuoted || quoted ? null : operatorOf(token, at);
     if (op === null) words.push(token);
     else if (i >= text.length) open = op;
     else if (op.value !== "") done.push(op);

@@ -56,7 +56,6 @@ export class NoticeCaller {
   private nativeAlertsSet = false;
   private calendarTurn = 0;
   private readonly summary: CalendarSummary;
-
   constructor(
     private readonly emitter: HostNoticeEmitter,
     private readonly reads: NoticeReads,
@@ -64,7 +63,6 @@ export class NoticeCaller {
     this.summary = new CalendarSummary(emitter, reads);
     this.invitations = new InvitationHistory(emitter, reads);
   }
-
   /** One settle of the copy `reader` shows for the account `scope`, at `nowMs`. */
   settle(scope: string, reader: EntityReader, nowMs: number = Date.now()): void {
     if (scope !== this.scope) {
@@ -123,7 +121,9 @@ export class NoticeCaller {
       const subject = message ? cleanNoticeText(message.subject) : null;
       const allowed = this.deliveryGuard(notice, scope, before);
       const current = () =>
-        allowed() && (notice.kind !== "ohbox" || arrived.some((id) => !!this.before?.unreadIds.has(id)));
+        allowed() &&
+        (notice.kind !== "screener" || (this.before?.screenerWaiting ?? 0) > 0) &&
+        (notice.kind !== "ohbox" || arrived.some((id) => !!this.before?.unreadIds.has(id)));
       const taken = this.invitations.post(scope, notice, nowMs, endOf, () =>
         sender && subject
           ? this.emitter.post(

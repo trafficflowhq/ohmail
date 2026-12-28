@@ -203,11 +203,15 @@ export function useDevicePaint(
   const similarRaw = result?.similar ?? NO_HITS;
   const similarOn = showSimilar(exactRaw.length) && similarRaw.length > 0;
   const reuse = sort === "date_desc" && result?.newestFirstItems === exactRaw;
-  // Only the mailbox order needs the ranks; a date order reads no mailbox list at all.
-  const ranks = useMemo(() => (sort === "mailbox" ? result?.mailboxRanks?.() : undefined), [result, sort]);
+  // Only the mailbox order needs the ranks; a date order reads no mailbox list at all. With the archive's page the
+  // rows are not drawn here, so no sort — and no read behind one — happens.
+  const ranks = useMemo(
+    () => (storeReady || sort !== "mailbox" ? undefined : result?.mailboxRanks?.()),
+    [result, sort, storeReady],
+  );
   const merged = useMemo(
-    () => (reuse ? exactRaw : orderHits(exactRaw, sort, ranks)),
-    [exactRaw, sort, reuse, ranks],
+    () => (storeReady ? NO_HITS : reuse ? exactRaw : orderHits(exactRaw, sort, ranks)),
+    [exactRaw, sort, reuse, storeReady, ranks],
   );
   const mergedSimilar = useMemo(
     () => (!similarOn || storeReady ? NO_HITS : orderHits(similarRaw, sort, ranks)),
