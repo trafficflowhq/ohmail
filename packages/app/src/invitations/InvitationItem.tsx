@@ -56,17 +56,20 @@ export function InvitationItem(p: InvitationItemProps) {
     !row.cancelled && !row.viewOnly && p.open ? (
       <AnswerChoices answer={row.answer} onAnswer={p.onAnswer} />
     ) : undefined;
-  const after =
+  const status =
     row.replyUnconfirmed || unverified
       ? e("replyUnconfirmed")
       : row.waiting !== null
         ? e(`waiting.${row.waiting}`)
-        : row.cancelled
-          ? t("cancelled")
-          : row.organizer;
-  const second = `${when} · ${after}`;
+        : null;
+  const second = `${when} · ${status ?? (row.cancelled ? t("cancelled") : row.organizer)}`;
   const tagText = given && (!p.open || row.viewOnly) ? t(`answer.${given}`) : null;
-  const label = calendarName ? [row.title, tagText, second, calendarName].filter(Boolean).join(" · ") : null;
+  /* A cancelled row keeps the struck-through meaning in its name: cancellation and state stand as separate words. */
+  const spoken = row.cancelled && status !== null ? [when, t("cancelled"), status] : null;
+  const label =
+    calendarName || spoken !== null
+      ? [row.title, tagText, spoken ? spoken.join(" · ") : second, calendarName].filter(Boolean).join(" · ")
+      : null;
   return (
     <>
       <HeldRow

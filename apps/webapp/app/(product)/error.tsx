@@ -8,6 +8,7 @@ import { reportRenderError } from "../error-report";
 import { readOwner } from "@ohmail/app-logic/storage/owner-cookie";
 import { signOutAndSettle } from "../sign-out";
 import { signOutTrouble } from "../sign-out-trouble";
+import { ReferenceCopy } from "../reference-copy";
 import { ProductStyles } from "./providers";
 
 /**
@@ -25,7 +26,6 @@ export default function ProductError({ error }: { error: Error & { digest?: stri
   const [signedIn, setSignedIn] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => { reportRenderError(error.digest); }, [error.digest]);
   /* In an effect and not in the render: the cookie is invisible to the server, and reading it
@@ -71,20 +71,13 @@ export default function ProductError({ error }: { error: Error & { digest?: stri
           <p className="page-fail-fact">
             <span>{t("reference")}</span>{" "}
             <code>{error.digest}</code>{" "}
-            <button
-              type="button"
+            <ReferenceCopy
+              key={error.digest}
+              digest={error.digest}
               className="page-fail-copy"
-              onClick={() => {
-                // Refused outright in an insecure context and deniable at any time. It must not
-                // throw, and it need not succeed: the reference is selectable text either way.
-                void navigator.clipboard?.writeText(error.digest!).then(
-                  () => setCopied(true),
-                  () => setCopied(false),
-                );
-              }}
-            >
-              {copied ? t("copied") : t("copy")}
-            </button>
+              copyLabel={t("copy")}
+              copiedLabel={t("copied")}
+            />
           </p>
         ) : null}
       </div>

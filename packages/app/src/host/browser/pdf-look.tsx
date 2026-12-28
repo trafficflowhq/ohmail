@@ -36,6 +36,7 @@ export const usePdfLook: PdfLook = (blob) => {
     const { port1, port2 } = new MessageChannel();
     const fail = () => {
       if (pipe.current !== current) return;
+      pipe.current = null;
       closePipe(current);
       setAnswer({ from: instance, reply: "failed" });
     };
@@ -64,6 +65,7 @@ export const usePdfLook: PdfLook = (blob) => {
         setAnswer({ from: instance, reply: { page: data.page, total: data.total } });
       }
     };
+    port1.onmessageerror = fail;
     // A sandboxed frame has no target origin. The connection is sent to this window only.
     target.postMessage("pdf-preview", "*", [port2]);
   };

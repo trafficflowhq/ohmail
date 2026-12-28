@@ -1,3 +1,4 @@
+import { useOpenLayer } from "@ohmail/ui/base";
 import type { HeldEdge, RangeActs, RangeInput } from "@ohmail/app-logic/calendar";
 import { AgendaView } from "../agenda/index.js";
 import { useFrame } from "../frame/commands.js";
@@ -27,9 +28,16 @@ export function CalendarPanels({
   compact?: CalendarPanelProps["compact"];
   onAgendaRow: (id: string, day: string) => void;
 }) {
-  const entry = useFrame().host.features.calendar;
+  const frame = useFrame();
+  const entry = frame.host.features.calendar;
   const Invitations = entry === NONE ? NONE : entry.panels.invitations;
-  if (route.words.panel === "invitations" && Invitations !== NONE) {
+  const guestPanel = route.words.panel === "invitations" && Invitations !== NONE;
+  /* The empty panel stands over the week: on a phone Back closes it before the host leaves the place. */
+  useOpenLayer(
+    guestPanel && frame.host.signals.back !== NONE && plan.device === "phone" && route.open === null,
+    onClose,
+  );
+  if (guestPanel) {
     const panel = (
       <Invitations route={route} plan={plan} keysHere={false} onClose={onClose} compact={compact} />
     );

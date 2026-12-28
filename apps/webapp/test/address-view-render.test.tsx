@@ -508,7 +508,8 @@ describe("the empty state and the name", () => {
     await mountAddress(engine, "nobody@nowhere.test");
     expect(host!.querySelector(".oh-listhead h1")!.textContent).toBe("nobody@nowhere.test");
     expect(host!.querySelector(".oh-listhead-meta")).toBeNull();
-    expect(host!.querySelector(".oh-empty-label")!.textContent).toBe("Nothing from or to nobody@nowhere.test");
+    // No archive answers here: the sentence claims the mail on this device only.
+    expect(host!.querySelector(".oh-empty-label")!.textContent).toBe("No match was found in the mail on this device");
     expect(text()).not.toContain("0 recent");
   });
 });

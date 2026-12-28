@@ -58,8 +58,7 @@ export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen 
   const take = useReplacementFocus(
     root,
     "button:not(:disabled):not([aria-disabled=true])",
-    // A running download keeps its place on the card itself when no button remains.
-    first?.progressPercent !== undefined ? ".oh-split[tabindex], .oh-notice-meter[tabindex]" : undefined,
+    ".oh-split[tabindex], .oh-notice-meter[tabindex], .oh-notice[tabindex]",
   );
   if (!first) return null;
   return (

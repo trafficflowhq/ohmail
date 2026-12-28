@@ -363,6 +363,9 @@ export {
   type SessionBodyDoor, type SessionBodyDoorOptions, type SessionBodyHeld,
 } from "./session-body.js";
 
+// The one snippet decoder — the same one `bodyOf` reads with, so every preview reads entities alike.
+export { decodeHTMLStrict as decodeMailSnippet } from "entities/decode";
+
 // Apply core (the convergence oracle) + stores.
 export { applyToRecords, flattenResponse, maxSeqOf, recordKey, type MirrorRecord } from "./apply.js";
 export {

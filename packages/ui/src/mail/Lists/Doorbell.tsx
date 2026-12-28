@@ -20,6 +20,8 @@ export interface DoorbellProps {
   ringing?: boolean;
   /** It opens a panel over the view, and whether that stands open. Left out: it leads to a place. */
   expanded?: boolean;
+  /** What press opens for readers: only set when it opens a dialog (the phone's invitations). */
+  opens?: "dialog";
   onPress?: () => void;
 }
 
@@ -35,6 +37,7 @@ export function Doorbell({
   keyShown,
   ringing,
   expanded,
+  opens,
   onPress,
 }: DoorbellProps) {
   return (
@@ -48,6 +51,7 @@ export function Doorbell({
       data-ringing={ringing ? "" : undefined}
       aria-label={label}
       aria-expanded={expanded}
+      aria-haspopup={opens}
       onClick={onPress}
     >
       {icon ? <Icon name={icon} size={16} /> : null}

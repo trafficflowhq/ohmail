@@ -100,6 +100,7 @@ export function CalendarFrameHead(props: CalendarFrameHeadProps) {
           step={step}
           agenda={agenda}
           invitations={invitations}
+          invitationsPopup={head.invitationsPopup}
           openSettings={() => commands.go({ place: "calsettings" })}
           onOpen={setMenu}
           onClose={close}
@@ -177,6 +178,8 @@ function useCalendarHead({
   const search = () => commands.go(calendarSearchRoute({ ...route, sub: carried }));
   const agenda = () => (phone || place === "agenda" ? select("agenda") : agendaPanel.toggle());
   const invitations = () => commands.go(invitationsRoute(route));
+  /* On the phone the invitations open as a dialog; wider screens lead to a panel, told by no attribute. */
+  const invitationsPopup = phone ? ("dialog" as const) : undefined;
   const waiting = useInvitations(port)?.groups.waiting ?? 0;
   const views = VIEWS.map((value, index) => ({
     value,
@@ -226,6 +229,7 @@ function useCalendarHead({
     agenda,
     invitations,
     waiting,
+    invitationsPopup,
     views,
     toggleMenu,
     close,
@@ -260,6 +264,7 @@ function calendarHeadBar(
     agenda,
     invitations,
     waiting,
+    invitationsPopup,
     views,
     toggleMenu,
     close,
@@ -338,6 +343,7 @@ function calendarHeadBar(
               word={t("toAnswer")}
               label={t("waiting", { count: waiting })}
               expanded={route.words.panel === "invitations"}
+              opens={invitationsPopup}
               onPress={invitations}
             />
           ) : undefined}
