@@ -270,7 +270,13 @@ function base64Decode(str: string): Buffer {
   return Buffer.from(str, "base64");
 }
 
-/** libbase64 1.3.1's streaming `Decoder` over the chunks mailsplit hands it, verbatim. */
+/**
+ * libbase64 1.3.1's streaming `Decoder` over the chunks mailsplit hands it, verbatim — except one
+ * clean single payload (only base64 characters, `=` and CR/LF, padding only at the end, with no
+ * base64 character after it) is handed to Node's own decoder, which skips CR/LF and stops at the
+ * padding, answering the same bytes in one pass. Data after the padding, other punctuation and
+ * multiple chunks still walk the copy below.
+ */
 function base64DecodeChunks(chunks: readonly Buffer[]): Buffer {
   const out: Buffer[] = [];
   let curLine = "";
@@ -278,6 +284,10 @@ function base64DecodeChunks(chunks: readonly Buffer[]): Buffer {
     if (chunk.length === 0) continue;
     let b64 = curLine + chunk.toString("ascii");
     curLine = "";
+    if (chunks.length === 1 && !/[^a-zA-Z0-9+/=\r\n]/.test(b64)) {
+      const at = b64.indexOf("=");
+      if (at < 0 || !/[a-zA-Z0-9+/]/.test(b64.slice(at))) return Buffer.from(b64, "base64");
+    }
     if (/[^a-zA-Z0-9+/=]/.test(b64)) b64 = b64.replace(/[^a-zA-Z0-9+/=]/g, "");
     let padded = "";
     const lastPad = b64.lastIndexOf("=");
