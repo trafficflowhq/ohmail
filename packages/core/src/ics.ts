@@ -957,10 +957,11 @@ export function canonicalRecurrenceId(line: ContentLine): string | null {
 export function parseIcsEvent(text: string): IcsEventPreview | null {
   if (typeof text !== "string" || text.length === 0 || text.length > ICS_PARSE_MAX_CHARS) return null;
   const normalized = crOnlyToLf(text);
-  if (!/BEGIN:VCALENDAR/i.test(normalized)) return null;
 
-  // Unfold (CRLF + WSP, tolerating bare LF), then split into lines.
-  const lines = unfoldIcs(normalized).split(/\r?\n/);
+  // Unfold once (CRLF + WSP, tolerating bare LF): the opener itself may be folded or padded.
+  const unfolded = unfoldIcs(normalized);
+  if (!/BEGIN:VCALENDAR/i.test(unfolded) && !/^BEGIN[ \t]*:[ \t]*VCALENDAR[ \t]*$/im.test(unfolded)) return null;
+  const lines = unfolded.split(/\r?\n/);
 
   let method: IcsMethod | null = null;
   let inEvent = false;

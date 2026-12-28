@@ -53,7 +53,9 @@ export function useStepEntry(
       if (!focusFirst(stage, ".oh-page-acts button:enabled:only-child")) stage.focus({ preventScroll: true });
       return;
     }
-    if (focusFirst(stage, STEP_ENTRY)) return;
+    /* On the mailbox question, the mailboxes come first in document order, ahead of the leaving verb. */
+    const entry = step === "choose" ? `.oh-page-material button:enabled, ${STEP_ENTRY}` : STEP_ENTRY;
+    if (focusFirst(stage, entry)) return;
     const material = stage.querySelector<HTMLElement>(".oh-page-material");
     if (material !== null && focusFirst(material, FIRST_CONTROL)) return;
     /* Recheck the entry while the form or stage holds focus so Continue gets it when the holder check answers. */

@@ -1,5 +1,5 @@
 import type { MouseEventHandler, ReactNode, Ref } from "react";
-import { Avatar, Button, Slot, Switch, type SuggestionField } from "../../base/index.js";
+import { Avatar, Button, Slot, Switch, useSaidOnArrival, type SuggestionField } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { CalendarSquare } from "../Grids/CalendarSquare.js";
 import type { CalendarTone } from "../tone.js";
@@ -188,6 +188,17 @@ function descriptionOf(value: string, label: string): string | undefined {
   return value && value !== label ? value : undefined;
 }
 
+/** One status line: its words are drawn at once but kept from a screen reader for two frames, so a reader
+ * already on the page hears them as a change. */
+function StatusNote({ text }: { text: string }) {
+  const held = useSaidOnArrival(true);
+  return (
+    <span className="oh-evform-status" role="status">
+      <span aria-hidden={held || undefined}>{text}</span>
+    </span>
+  );
+}
+
 function item(it: EventFormItem, key: number): ReactNode {
   switch (it.kind) {
     case "slot":
@@ -239,11 +250,7 @@ function item(it: EventFormItem, key: number): ReactNode {
         </PlaceButton>
       );
     case "status":
-      return (
-        <span key={key} className="oh-evform-status" role="status">
-          {it.text}
-        </span>
-      );
+      return <StatusNote key={key} text={it.text} />;
     case "word":
       return (
         <span key={key} className="oh-evform-word">

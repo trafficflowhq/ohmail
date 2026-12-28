@@ -36,11 +36,13 @@ export function normalizedRule(value: string | null, comparePositions = false) {
     .join(";");
 }
 
-export function repeatPresets(day: string): (string | null)[] {
+function presetsFor(day: string, preferNumbered: boolean): (string | null)[] {
   const date = dayOfIso(day)!;
   const weekday = WEEK[weekdayOfDay(date)]!;
   const last = addDays(day, 7).slice(0, 7) !== day.slice(0, 7);
-  const ordinal = last ? -1 : Math.ceil(date.day / 7);
+  const week = Math.ceil(date.day / 7);
+  /* A fifth week is always the last one: no rule counts to five. */
+  const ordinal = last && !(preferNumbered && week < 5) ? -1 : week;
   return [
     null,
     "FREQ=DAILY",
@@ -53,6 +55,10 @@ export function repeatPresets(day: string): (string | null)[] {
   ];
 }
 
+export function repeatPresets(day: string): (string | null)[] {
+  return presetsFor(day, false);
+}
+
 /**
  * The repeat of an event that moves from one day to another before it is saved: "every year on 22 December" becomes
  * "every year on 13 January", and keeps its end or count. A repeat a person put together from several days stays.
@@ -63,8 +69,11 @@ export function repeatOnDay(value: string | null | undefined, from: string, to: 
   // Match the pattern alone: any stride follows the ordinary weekly or monthly preset, and the stride returns after.
   // Position comparison keeps a weekday the same when the month number changes; week start rides back from the rule.
   const plain = normalizedRule(formatRRule({ ...rule, interval: 1, count: null, until: null }), true);
-  const at = repeatPresets(from).findIndex((preset) => normalizedRule(preset, true) === plain);
-  const next = at < 0 ? null : repeatPresets(to)[at];
+  // A rule that names a fourth weekday means that week, not the last one, so the numbered form serves both dates.
+  const shaped = normalizeRepeatPosition(rule);
+  const preferNumbered = shaped.byDay.length === 1 && shaped.byDay[0]!.ordinal === 4;
+  const at = presetsFor(from, preferNumbered).findIndex((preset) => normalizedRule(preset, true) === plain);
+  const next = at < 0 ? null : presetsFor(to, preferNumbered)[at];
   const moved = next ? parseRRule(next) : null;
   return moved
     ? formatRRule({

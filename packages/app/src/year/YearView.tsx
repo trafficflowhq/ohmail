@@ -20,6 +20,7 @@ import {
   type ViewEvent,
 } from "@ohmail/app-logic/calendar";
 import { HeldNotice } from "../calendar/HeldNotice.js";
+import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useLocale, useText } from "../text/index.js";
 import "./year.css";
 
@@ -57,19 +58,12 @@ export function YearView({ input, acts, edge }: YearViewProps) {
       }),
     [year, input.weekStart, input.today, input.zone, input.zones, input.events],
   );
-  const letters = weekdayNames(locale, input.weekStart, "narrow");
-  const thisYear = yearOf(input.today);
-  const tones = new Map(input.events.map((event) => [event.id, event.tone]));
-  return (
-    <div className="cal-yr" data-device={input.device}>
-      <HeldNotice
-        edge={edge}
-        first={`${yearOf(input.anchor)}-01-01`}
-        last={`${yearOf(input.anchor)}-12-31`}
-        today={input.today}
-        className="cal-yr-note"
-      />
-      <ZoneNotice events={input.events} />
+  const view = useStableCallback(acts.view);
+  const grid = useMemo(() => {
+    const letters = weekdayNames(locale, input.weekStart, "narrow");
+    const thisYear = yearOf(input.today);
+    const tones = new Map(input.events.map((event) => [event.id, event.tone]));
+    return (
       <div className="cal-yr-grid">
         {data.months.map((m) => {
           const name = monthName(m.month, locale);
@@ -85,7 +79,7 @@ export function YearView({ input, acts, edge }: YearViewProps) {
                   type="button"
                   className="oh-control cal-yr-name"
                   aria-label={t("monthLabel", { month: `${name} ${m.month.slice(0, 4)}` })}
-                  onClick={() => acts.view("month", `${m.month}-01`)}
+                  onClick={() => view("month", `${m.month}-01`)}
                 >
                   <EndDot kind={m.hot ? "hot" : "ink"}>{name}</EndDot>
                 </button>
@@ -112,13 +106,39 @@ export function YearView({ input, acts, edge }: YearViewProps) {
                       }))
                     : undefined
                 }
-                onDayPress={(id) => acts.view(input.device === "phone" ? "month" : "day", id)}
-                onWeekPress={(row) => acts.view("week", m.rows[row]!.first)}
+                onDayPress={(id) => view(input.device === "phone" ? "month" : "day", id)}
+                onWeekPress={(row) => view("week", m.rows[row]!.first)}
               />
             </section>
           );
         })}
       </div>
+    );
+  }, [
+    data,
+    locale,
+    t,
+    st,
+    input.events,
+    input.today,
+    input.anchor,
+    input.device,
+    input.weekNumbers,
+    input.weekStart,
+    pickedMonth,
+    view,
+  ]);
+  return (
+    <div className="cal-yr" data-device={input.device}>
+      <HeldNotice
+        edge={edge}
+        first={`${yearOf(input.anchor)}-01-01`}
+        last={`${yearOf(input.anchor)}-12-31`}
+        today={input.today}
+        className="cal-yr-note"
+      />
+      <ZoneNotice events={input.events} />
+      {grid}
     </div>
   );
 }

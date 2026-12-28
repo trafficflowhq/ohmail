@@ -494,8 +494,13 @@ describe("sync activity", () => {
   });
 
   it.each([
-    ["en", "Pull new mail", "Sync activity", "A mailbox could not sync."],
-    ["de", "Neue Mails abrufen", "Synchronisierung", "Ein Postfach konnte nicht synchronisiert werden."],
+    ["en", "Pull new mail", "Sync activity", "Sign-in · A mailbox could not sync."],
+    [
+      "de",
+      "Neue Mails abrufen",
+      "Synchronisierung",
+      "Anmeldung · Ein Postfach konnte nicht synchronisiert werden.",
+    ],
   ] as const)(
     "describes the closed sync control until recovery in %s",
     async (locale, name, title, description) => {

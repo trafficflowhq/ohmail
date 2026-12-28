@@ -4,8 +4,8 @@
  * kept by nobody: the hook memoises on its inputs alone.
  */
 import { useMemo } from "react";
-import { shiftWall, wall, wallInstants, type PlainDate, type ZoneSource } from "@ohmail/cal-core";
-import { allDayLane, type AllDayLane } from "./all-day.js";
+import { dayNumber, shiftWall, wall, wallInstants, type PlainDate, type ZoneSource } from "@ohmail/cal-core";
+import { allDayLane, daysCovered, type AllDayLane } from "./all-day.js";
 import { isoOfDay, nowIn, sameDay } from "./days.js";
 import { freeStretches, outOfSight, type FreeStretch } from "./edges.js";
 import { laneLimits, lanesOf, type Laned, type LaneLimits } from "./lanes.js";
@@ -91,8 +91,15 @@ function freeByDay(
   zone: string,
   zones: ZoneSource,
 ): FreeStretch[][] {
-  return placeDays([...events, ...(hiddenBusy ?? [])], days, zone, zones, "second").timed.map((segments, i) =>
-    freeStretches(segments, (s) => realMinutes(days[i]!, s, zone, zones)),
+  const away = (hiddenBusy ?? [])
+    .map(daysCovered)
+    .filter((span): span is { from: number; to: number } => span !== null);
+  return placeDays([...events, ...(hiddenBusy ?? [])], days, zone, zones, "second").timed.map(
+    (segments, i) => {
+      const on = dayNumber(days[i]!);
+      if (away.some((span) => on >= span.from && on <= span.to)) return [];
+      return freeStretches(segments, (s) => realMinutes(days[i]!, s, zone, zones));
+    },
   );
 }
 

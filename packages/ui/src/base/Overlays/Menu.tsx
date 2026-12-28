@@ -142,6 +142,18 @@ function returnPoint(target: Element | null, explicit: boolean): Element | null 
     : target;
 }
 
+function keepListFocus(box: HTMLDivElement, held: RefObject<HTMLElement | null>, props: MenuProps): void {
+  const item = held.current;
+  if (!item) return;
+  const dialog = props.kind === "card" || props.kind === "ask" || props.kind === "picker";
+  if (!dialog) return repairMenuFocus(box, item, props.onClose);
+  if (props.kind !== "picker" || box.contains(item)) return;
+  held.current = null;
+  const field = props.initialFocus?.current;
+  if (field && box.contains(field) && box.ownerDocument.activeElement === box.ownerDocument.body)
+    field.focus({ preventScroll: true });
+}
+
 /**
  * A short list that comes out of the thing you pressed. The arrows, Home and End move; Enter runs;
  * Esc (wherever the keys are, the topmost first), Tab and a press beside it close it, and the keys go back
@@ -193,8 +205,7 @@ export function Menu(props: MenuProps) {
   // CSS can hide the focused item and the browser can blur it before the next render.
   useLayoutEffect(() => {
     if (!open) lastItem.current = null;
-    else if (!dialog && box.current && lastItem.current)
-      repairMenuFocus(box.current, lastItem.current, onClose);
+    else if (box.current && lastItem.current) keepListFocus(box.current, lastItem, props);
   });
   if (!open) return null;
 

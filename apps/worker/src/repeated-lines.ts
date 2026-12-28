@@ -8,7 +8,9 @@ const over = (value: unknown): boolean => typeof value === "number" && value >= 
 /** The lines a mailbox writes on every visit, new mail or not, and what makes one of them news. */
 const EVERY_VISIT: Readonly<Record<string, (fields: LogFields) => boolean>> = {
   mailbox_visit: (f) => f.woken === true || over(f.visitMs),
-  imap_sync_turn: (f) => typeof f.distinctCreates === "number" && f.distinctCreates > 0,
+  imap_sync_turn: (f) =>
+    (typeof f.distinctCreates === "number" && f.distinctCreates > 0) ||
+    [f.selectMs, f.metadataMs, f.mimeMs, f.commitMs].some(over),
   cycle_phases: (f) => over(f.rotationMs) || over(f.tailMs),
   backfill_progress: () => false,
   lease_permit_granted: () => false,

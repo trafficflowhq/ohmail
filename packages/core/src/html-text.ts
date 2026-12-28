@@ -387,9 +387,9 @@ export const HTML_WORDS_READ_MAX = 262_144;
 /** The words {@link htmlWords} returns, in characters. */
 export const HTML_WORDS_MAX = 65_536;
 const DISPLAY = /(?:^|;)[ \t\r\n\f]*display[ \t\r\n\f]*:([^;]*)/gi;
-/** The values a browser takes; anything else it drops, and the setting before it holds. */
+/** The values a browser takes; anything else it drops, and the setting before it holds. Only the plain kinds combine. */
 const DISPLAY_VALUE =
-  /^((?:block|inline|run-in|flow|flow-root|table|flex|grid|ruby|math|list-item|contents|none|inline-(?:block|table|flex|grid)|table-(?:row-group|header-group|footer-group|row|cell|column-group|column|caption)|-webkit-(?:inline-)?(?:box|flex)|initial|inherit|unset|revert|revert-layer)(?: (?:block|inline|flow|flow-root|table|flex|grid|ruby|math|list-item)){0,2}) ?(! ?important)?$/i;
+  /^(contents|none|inline-(?:block|table|flex|grid)|table-(?:row-group|header-group|footer-group|row|cell|column-group|column|caption)|-webkit-(?:inline-)?(?:box|flex)|initial|inherit|unset|revert|revert-layer|(?:block|inline|run-in|flow|flow-root|table|flex|grid|ruby|math|list-item)(?: (?:block|inline|run-in|flow|flow-root|table|flex|grid|ruby|math|list-item)){0,2}) ?(! ?important)?$/i;
 
 /** Whether a style hides its element: the last `display` it sets decides, and an important one before the others. */
 function hiddenStyle(style: string | undefined): boolean {

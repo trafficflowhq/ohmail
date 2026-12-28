@@ -1,6 +1,6 @@
 import type { KeyboardEvent, MouseEventHandler, ReactNode, Ref } from "react";
 import { Button } from "../../base/index.js";
-import { isComposingKey } from "../../base/Overlays/composing-key.js";
+import { consumeFirstPress, isComposingKey } from "../../base/Overlays/composing-key.js";
 import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import "./quick-add.css";
 
@@ -67,8 +67,7 @@ export function QuickAdd({ label, tone, line, close, onAdd, children, still, bus
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
     const on = event.target as HTMLElement;
     if (on.tagName !== "INPUT") return;
-    event.preventDefault();
-    onAdd?.();
+    if (consumeFirstPress(event)) onAdd?.();
   };
   return (
     <div className="oh-qa-wrap" data-quick-add="">

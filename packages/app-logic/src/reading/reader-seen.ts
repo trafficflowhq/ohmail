@@ -11,7 +11,7 @@ import { SCROLL_KEYS } from "../keys/index.js";
 import { verticalReadingWheel } from "../keys/scroll-keys.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { pageModal } from "../session/modal-gate.js";
-import { stampLive } from "../session/programmatic-scroll.js";
+import { releasesReaderPosition, stampLive } from "../session/programmatic-scroll.js";
 import type { ThreadWalkChannel } from "./thread-walk-channel.js";
 
 /**
@@ -437,7 +437,8 @@ export function createThreadReadDom(o: ThreadReadDomOptions): ThreadReadDom {
   const onKeyFree = (e: KeyboardEvent): void => {
     // Only a key this adapter saw begin: the key that made the landing renders it mid-dispatch.
     if (e.defaultPrevented) { if (began.has(e)) endRest(); }
-    else if (SCROLL_KEYS.has(e.key) && !editable(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // The input method may still own a composing key, as when opening or restoring a letter.
+    else if (releasesReaderPosition(e) && SCROLL_KEYS.has(e.key) && !editable(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // An Element target owns the key only when the path reaches this scroller; window and document keys stay eligible.
       if (!(e.target instanceof Element) || e.composedPath().includes(scroller)) lastEvidence = now();
     }

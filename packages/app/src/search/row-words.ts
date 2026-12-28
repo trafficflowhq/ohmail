@@ -22,11 +22,14 @@ export interface MarkedSubject {
  * Combining marks count as word letters: the accent after "cafe" belongs to that word, not to the gap after it.
  */
 function wholeWordAt(lower: string, term: string): number {
-  if (!/^[\p{L}\p{N}]/u.test(term) || !/[\p{L}\p{N}]$/u.test(term)) return -1;
+  if (!/[\p{L}\p{N}]$/u.test(term)) return -1;
+  /* A typed leading slash is its own left boundary, as in compoundHits; otherwise a letter or number must lead. */
+  const slash = term.startsWith("/");
+  if (!slash && !/^[\p{L}\p{N}]/u.test(term)) return -1;
   for (let i = lower.indexOf(term); i >= 0; i = lower.indexOf(term, i + 1)) {
     const j = i + term.length;
     if (
-      !/[\p{L}\p{N}\p{M}]$/u.test(lower.slice(Math.max(0, i - 2), i)) &&
+      (slash || !/[\p{L}\p{N}\p{M}]$/u.test(lower.slice(Math.max(0, i - 2), i))) &&
       !/^[\p{L}\p{N}\p{M}]/u.test(lower.slice(j, j + 2))
     ) {
       return i;

@@ -30,7 +30,7 @@ function CalendarNoticeEvent({ route, port }: { route: Route; port: CalendarPort
   if (!where || !opened) {
     return (
       <RefusalLine way={{ label: t("closeEvent"), onPress: () => commands.event(null) }}>
-        {t("unreadable")}
+        {where && found ? t("noticeEventUnavailable") : t("unreadable")}
       </RefusalLine>
     );
   }

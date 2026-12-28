@@ -347,8 +347,10 @@ export function makeReader(deps: MicrosoftDeps): CalendarReader {
     if (!Array.isArray(records)) return refuse("unreadable");
     if (records.length > MAX_PAGE_LIMIT) return refuse("too_large");
     const [next, last] = [answer.json["@odata.nextLink"], answer.json["@odata.deltaLink"]];
-    if (present(next) === present(last)) return refuse("unreadable");
-    const more = present(next);
+    // A link that is blank or no more than spaces counts as no link, whatever the slot holds.
+    const real = (v: unknown): boolean => present(v) && (typeof v !== "string" || v.trim() !== "");
+    const more = real(next);
+    if (more === real(last)) return refuse("unreadable");
     const link = more ? nextOf(next, url) : nextOf(last, null);
     return typeof link === "string"
       ? { records: textBody ? records.map(previewWhereTooLong) : records, more, link }

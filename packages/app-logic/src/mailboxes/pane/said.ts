@@ -126,14 +126,13 @@ export function rowStateOf(m: MailboxRow, ctx: RowContext): RowState {
       ...(title ? { title } : {}),
     };
   }
-  if (ctx.importingSole) return { kind: "wait", text: ctx.say({ key: "syncRunning" }) };
+  if (ctx.importingSole || firstReadRunning(m))
+    return { kind: "wait", text: ctx.say({ key: "syncRunning" }) };
   const checkedAt = mailboxCheckedAt(m);
   if (!checkedAt) {
     const when = m.createdAt ? ctx.stamps.ago(m.createdAt, ctx.now).rel : ctx.stamps.justNow;
     return { kind: "wait", text: ctx.say({ key: "syncFirstPending", values: { when } }) };
   }
-  /* A pass that ended is not a mailbox that is read: until the first reading is over, it is still under way. */
-  if (firstReadRunning(m)) return { kind: "wait", text: ctx.say({ key: "syncRunning" }) };
   const stamp = ctx.stamps.ago(checkedAt, ctx.now);
   return {
     kind: "ok",

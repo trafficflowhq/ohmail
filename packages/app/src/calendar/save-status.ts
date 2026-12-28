@@ -8,6 +8,13 @@ type Timing = { since: number; key?: string; until?: number };
 export type Mark = "device" | "server" | "warn";
 export type Status = { text: string; failed: boolean; mark?: Mark; confirmed?: boolean };
 
+/** The retry a copy may promise: a server retry whose time is still ahead of the wall clock. */
+function retryAhead(stage: CalendarStage, wallNow: number): number | null {
+  if (stage.at !== "server" || stage.wait !== "retry" || !stage.nextAt) return null;
+  const again = Date.parse(stage.nextAt);
+  return Number.isFinite(again) && again > wallNow ? again : null;
+}
+
 /** Time the whole change, including the handoff to the server. A missing mark is never a confirmation. */
 export function useSaveTimes(events: readonly EventWithWrites[], enabled: boolean) {
   const prior = useRef(new Map<string, Timing>());
@@ -16,6 +23,7 @@ export function useSaveTimes(events: readonly EventWithWrites[], enabled: boolea
     void revision;
     // Monotonic: a wall-clock correction must not freeze or skip the wait.
     const now = performance.now();
+    const wallNow = Date.now();
     const next = new Map<string, Timing>();
     let wake = Infinity;
     function observe(id: string, stage?: CalendarStage) {
@@ -35,6 +43,8 @@ export function useSaveTimes(events: readonly EventWithWrites[], enabled: boolea
       const since = same ? old.since : now;
       next.set(id, { since, key });
       if (now < since + 2000) wake = Math.min(wake, since + 2000);
+      const retry = retryAhead(stage, wallNow);
+      if (retry !== null) wake = Math.min(wake, now + Math.min(retry - wallNow, 2147483647));
     }
     if (enabled)
       for (const item of events) {
@@ -89,14 +99,14 @@ export function saveStatus(
           : name;
   if (stage.at === "provider")
     return { text: t("providerSaved", { provider }), failed: false, confirmed: true };
-  const again = stage.wait === "retry" && stage.nextAt ? Date.parse(stage.nextAt) : NaN;
+  const retry = retryAhead(stage, Date.now());
   const text =
     stage.wait === "checking"
       ? t("replyUnconfirmed")
-      : Number.isFinite(again)
+      : retry !== null
         ? t("serverRetry", {
             provider,
-            time: clockTimeAt(again, zone),
+            time: clockTimeAt(retry, zone),
           })
         : t("serverWaiting", { provider });
   return { mark: "server", failed: false, text };

@@ -195,6 +195,36 @@ const DE_HALVES: ReadonlyMap<string, HalfWord> = new Map<string, HalfWord>([
   ["abend", "pm"],
 ]);
 
+/** The number words both lexicons count weeks with; counted, they shift a weekday off. */
+const EN_NUMBERS: readonly string[] = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+];
+const DE_NUMBERS: readonly string[] = [
+  "eins",
+  "zwei",
+  "drei",
+  "vier",
+  "fünf",
+  "sechs",
+  "sieben",
+  "acht",
+  "neun",
+  "zehn",
+  "elf",
+  "zwölf",
+];
+
 const EN: Lexicon = {
   language: "en",
   weekdays: EN_WEEKDAYS,
@@ -206,7 +236,7 @@ const EN: Lexicon = {
   next: set("next"),
   afterNext: set(),
   week: set("week", "weeks"),
-  counts: set("a", "one", "two", "three", "four"),
+  counts: set("a", ...EN_NUMBERS),
   past: set("last", "yesterday", "since", "ago"),
   hoursWords: set(),
   hoursEndings: [],
@@ -248,20 +278,7 @@ const EN: Lexicon = {
   deliveryCues: set("delivery", "delivered", "deliver", "parcel", "package", "shipment", "courier"),
   timeBefore: set("at"),
   timeWords: set("half", "quarter"),
-  numberWords: set(
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-  ),
+  numberWords: set(...EN_NUMBERS),
   halves: new Map<string, HalfWord>([
     ...EN_HALVES,
     ...EN_EVENING_DAYS.map(([w]): [string, HalfWord] => [w, "night"]),
@@ -330,7 +347,7 @@ const DE: Lexicon = {
   next: set(...inflect("nächst"), ...inflect("naechst")),
   afterNext: set(...inflect("übernächst"), ...inflect("uebernaechst")),
   week: set("woche", "wochen"),
-  counts: set("einer", "zwei", "drei", "vier"),
+  counts: set("einer", ...DE_NUMBERS),
   past: set("letzten", "letzte", "letzter", "letztes", "gestern", "vorgestern", "seit"),
   hoursWords: set(
     ...spellings(
@@ -407,20 +424,7 @@ const DE: Lexicon = {
   ),
   timeBefore: set("um", "gegen"),
   timeWords: set("halb", "viertel"),
-  numberWords: set(
-    "eins",
-    "zwei",
-    "drei",
-    "vier",
-    "fünf",
-    "sechs",
-    "sieben",
-    "acht",
-    "neun",
-    "zehn",
-    "elf",
-    "zwölf",
-  ),
+  numberWords: set(...DE_NUMBERS),
   halves: DE_HALVES,
   halfLinks: set("am", "des"),
   greetings: set("guten"),
