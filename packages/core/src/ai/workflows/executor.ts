@@ -9,7 +9,7 @@ import {
   workflows as workflowsTbl,
   workflowRuns,
   fenceErased,
-  fencedAccountWrite, modelConsentGate, ModelConsentWithdrawn, readManagedModelConsent, reverseCharge,
+  fencedAccountWrite, modelConsentGate, ModelConsentWithdrawn, readManagedModelConsent, readOwnAddresses, reverseCharge,
   type AccessPort, type RefundObligationPort, type Tx,
 } from "@trafficflow/db";
 /**
@@ -26,6 +26,7 @@ import type { SpendPort } from "@trafficflow/db";
 import { makeDrizzleRepo, type DrizzleRepo } from "../../adapters/drizzle-repo.js";
 import type { NativeLocator } from "../../ports.js";
 import type { DraftPort, DraftInput, DraftResult } from "../draft.js";
+import { draftWithoutEcho } from "../../draft-echo.js";
 import { ModelDeclinedError } from "../../model-declined.js";
 import { plainTextToOutboundBody } from "../../outbound-text.js";
 // Each workflow step commits in its own transaction and advances a durable cursor.
@@ -205,11 +206,17 @@ async function buildDraftInput(
         ))
         .orderBy(asc(messages.date)).limit(20)
     : [];
+  // The model sees no more of a letter than its preview, so that is all it could give back.
+  const own = await readOwnAddresses(tx, accountId);
+  const letterOf = <T extends { from: string; fromName: string | null; snippet: string }>(letter: T) => {
+    const { from, fromName, snippet } = letter;
+    return { ...letter, stored: { from, fromName, text: snippet, own: own.has(from.toLowerCase()) } };
+  };
   return {
-    incoming: { subject: target.subject, from: target.fromAddress, fromName: target.fromName, snippet: target.snippet },
+    incoming: letterOf({ subject: target.subject, from: target.fromAddress, fromName: target.fromName, snippet: target.snippet }),
     context: {
       kbEntries: kb.map((e) => ({ title: e.title, content: e.content })),
-      threadMessages: siblings,
+      threadMessages: siblings.map(letterOf).map((letter) => ({ ...letter, writtenByOwner: letter.stored.own })),
     },
   };
 }
@@ -306,18 +313,17 @@ const draftReplyTool: Tool = {
     let result: DraftResult;
     try {
       await consent.beforeDispatch();
-      result = await ctx.drafter.draft(input, { beforeDispatch: consent.beforeDispatch });
+      result = await draftWithoutEcho(input, (question) => ctx.drafter.draft(question, { beforeDispatch: consent.beforeDispatch }));
     } catch (err) {
       // `refund: true` only for an attempt THIS call charged; otherwise the claim goes back and
-      // the charge stands, which is what keeps a free retry free.
-      if (ctx.credits && chargedAttempt !== null && err instanceof ModelConsentWithdrawn) {
+      // the charge stands, which is what keeps a free retry free. The debt is written before the
+      // refund is tried, so one that cannot go through now is still owed.
+      if (ctx.credits && chargedAttempt !== null) {
         await reverseCharge(ctx.credits, ctx.consentRefunds, {
           accountId: ctx.accountId, action: "workflow", attemptKey, attempt: chargedAttempt, reason: "drafter_failed", meta,
         }, () => undefined);
       } else if (ctx.credits) {
-        await ctx.credits.release(ctx.accountId, chargedAttempt === null
-          ? { action: "workflow", attemptKey, refund: false, meta }
-          : { action: "workflow", attemptKey, refund: true, attempt: chargedAttempt, meta });
+        await ctx.credits.release(ctx.accountId, { action: "workflow", attemptKey, refund: false, meta });
       }
       // A decline is the run's own reason, said by name rather than as an unexplained `error`.
       if (err instanceof ModelConsentWithdrawn) throw new WorkflowStepError("ai_unavailable");

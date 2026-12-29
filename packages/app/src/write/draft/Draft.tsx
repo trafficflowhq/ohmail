@@ -19,6 +19,7 @@ import { useOptionalReport } from "../../frame/commands.js";
 import { useText, type Text } from "../../text/index.js";
 import { useWriteBeside, useWriting } from "../above.js";
 import type { WriteOwnText } from "../ports.js";
+import { draftSource } from "../text/own-words.js";
 
 type Shown = "yours" | "draft";
 
@@ -108,9 +109,7 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
   const priced = beside.metered && noCredits !== true;
   const cost = priced ? t("draft.cost", { cost: control.cost }) : undefined;
   /* A draft on screen as it landed is drafted again from what it was made of; an edited one is the person's text. */
-  const untouched = texts !== null && texts.shown === "draft" && w.replyBody.text === texts.draft.text;
-  const made = untouched ? texts.yours : w.replyBody;
-  const madeOf = made.text;
+  const { made, words: madeOf, landed: untouched } = draftSource(texts, w.replyBody);
   const fromText = control.fromText;
   const ownWords = fromText !== "none" && madeOf.trim() !== "";
   const label = drafting
@@ -234,9 +233,8 @@ export function useLetterDraftOffer(): DraftOffer | null {
       draftVersions,
     });
   });
-  const untouched = texts !== null && texts.shown === "draft" && body.text === texts.draft.text;
-  const made = untouched ? texts.yours : body;
-  const words = made.text.trim() !== "";
+  const { made, words: written, landed: untouched } = draftSource(texts, body);
+  const words = written.trim() !== "";
   const letter = control.letter;
   const priced = beside.metered && noCredits !== true;
   if (compose.forwardOf) return null;
@@ -258,7 +256,7 @@ export function useLetterDraftOffer(): DraftOffer | null {
       return;
     }
     setAsked(false);
-    letter({ text: made.text, mailboxId: w.composeFrom.mailboxId, subject: compose.subject }, made);
+    letter({ text: written, mailboxId: w.composeFrom.mailboxId, subject: compose.subject }, made);
   };
   const notice =
     here && control.notice !== null
