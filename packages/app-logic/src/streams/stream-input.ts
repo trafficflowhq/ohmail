@@ -10,6 +10,17 @@ function jumpsToAnEnd(e: KeyboardEvent): boolean {
   const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
   return e.key === "End" || e.key === "Home" || ((e.metaKey || e.ctrlKey) && arrow);
 }
+/** The key came from a field or from inside a writing surface: its controls own the key, not a stream. */
+export function streamWritingTarget(target: EventTarget | null): boolean {
+  return (
+    isTypingTarget(target) ||
+    Boolean(
+      (target as Element | null)?.closest?.(
+        `[${KEY_WRITING}], input, textarea, select, [contenteditable]:not([contenteditable="false"])`,
+      ),
+    )
+  );
+}
 /**
  * What one key event asks of a stream: an end jump, a page hand, or nothing.
  * Nothing also for an input method's key (composing, its key code), a typing or writing
@@ -19,13 +30,7 @@ function jumpsToAnEnd(e: KeyboardEvent): boolean {
  */
 export function streamKeyIntent(e: KeyboardEvent): "end" | "page" | null {
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey) return null;
-  if (
-    isTypingTarget(e.target) ||
-    (e.target as Element | null)?.closest?.(
-      `[${KEY_WRITING}], input, textarea, select, [contenteditable]:not([contenteditable="false"])`,
-    )
-  )
-    return null;
+  if (streamWritingTarget(e.target)) return null;
   if (e.key === " " && (e.target as Element | null)?.closest?.("button, details > summary")) return null;
   if (jumpsToAnEnd(e)) return "end";
   if (!HAND_KEYS.has(e.key)) return null;

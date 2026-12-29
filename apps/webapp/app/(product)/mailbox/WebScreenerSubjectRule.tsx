@@ -172,7 +172,7 @@ export function useWebSubjectRule(
       onConfirm={confirm}
     />
   ) : null;
-  return { available: seed !== null, begin, sheet, ownsEngine };
+  return { available: seed !== null, begin, sheet, ownsEngine, ownAddresses };
 }
 
 export function WebScreenerSubjectRule({
@@ -181,11 +181,11 @@ export function WebScreenerSubjectRule({
   const engine = useEngine();
   const scope = useScopeHere();
   const t = useTranslations("screening");
-  const { available, begin, sheet, ownsEngine } = useWebSubjectRule(
+  const { available, begin, sheet, ownsEngine, ownAddresses } = useWebSubjectRule(
     { messageId, senderAddress, eligible, open, onOpen, onClose, onBack }, "held",
   );
   const screening = (cardOpen || auditOpen) && ownsEngine()
-    ? senderScreening(engine.read(), messageId)
+    ? senderScreening(engine.read(), messageId, undefined, undefined, undefined, { ownAddresses })
     : null;
   const audited = screening?.scopes[domainScope ? "domain" : "sender"].messages
     .filter((message) => message.accountId === scope);

@@ -2,7 +2,8 @@ import { useId } from "react";
 import { Button, mailContextTrigger, type Point } from "../../base/index.js";
 import "./file-not-arrived.css";
 import "./file-tile.css";
-import { keepTheKeys, WarnRow } from "./WarnRow.js";
+import { keepTheKeys } from "../../base/Feedback/RefusalLine.js";
+import { WarnRow } from "./WarnRow.js";
 
 interface Tile {
   /** What it is, as a few letters: "PDF", "MOV". */

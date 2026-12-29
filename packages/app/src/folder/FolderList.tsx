@@ -7,7 +7,7 @@
  */
 import { useRef, useState, type ReactNode } from "react";
 import type { EngineMessage } from "@ohmail/wire";
-import { useFolderModel, type FolderMove } from "@ohmail/app-logic/folder";
+import { useFolderModel, type FolderMove, type FolderToMoveInto } from "@ohmail/app-logic/folder";
 import { folderLeafOf } from "@ohmail/app-logic/lists/folders";
 import { useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { Button, Empty, RefusalLine } from "@ohmail/ui/base";
@@ -246,6 +246,20 @@ function FolderHead({
   );
 }
 
+/** The ask's offers, built once: letters of one mailbox and one path read the folders once; mixed sources keep
+ * the walk, offering only what every source lists, disabled where any one says so. */
+function offerFolders(move: FolderMove, letters: readonly EngineMessage[]): readonly FolderToMoveInto[] {
+  const first = letters[0];
+  if (first === undefined) return [];
+  if (letters.every(({ mailboxId, folder }) => mailboxId === first.mailboxId && folder === first.folder))
+    return move.into(first);
+  const choices = letters.map((letter) => new Map(move.into(letter).map((to) => [to.folder.id, to])));
+  return [...(choices[0]?.values() ?? [])].flatMap((to) => {
+    if (choices.some((row) => !row.has(to.folder.id))) return [];
+    return [{ ...to, disabled: choices.some((row) => row.get(to.folder.id)?.disabled === true) }];
+  });
+}
+
 /** Move, at the row's menu: the folders of the letter's own mailbox it may go to; one press sends one move. */
 function FolderMoveAsk({
   move,
@@ -264,11 +278,7 @@ function FolderMoveAsk({
 }) {
   const t = useText("folder");
   const { host } = useFrame();
-  const choices = letters.map((letter) => new Map(move.into(letter).map((to) => [to.folder.id, to])));
-  const offered = [...(choices[0]?.values() ?? [])].flatMap((to) => {
-    if (choices.some((row) => !row.has(to.folder.id))) return [];
-    return [{ ...to, disabled: choices.some((row) => row.get(to.folder.id)?.disabled === true) }];
-  });
+  const offered = offerFolders(move, letters);
   return (
     <MovePicker
       open

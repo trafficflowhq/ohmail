@@ -26,6 +26,7 @@ import {
   viewOnlyOf,
   calendarRefusalSentence,
 } from "@ohmail/app-logic/calendar";
+import { faultToShow } from "@ohmail/app-logic/calendar/setup";
 
 export function CalendarActivity({ header = false }: { header?: boolean }) {
   return useMailPatterns() ? <ConnectedActivity header={header} /> : null;
@@ -58,7 +59,7 @@ function ConnectedActivity({ header }: { header: boolean }) {
     const issue =
       c.status === "reconnect" || c.errorCode === "token_gone" || c.errorCode === "consent_needed"
         ? t("waitingSignIn")
-        : c.status === "failing" || c.errorCode || deadline <= now
+        : c.status === "failing" || faultToShow(c.errorCode ?? null) !== null || deadline <= now
           ? t("serverUnavailable")
           : undefined;
     return {

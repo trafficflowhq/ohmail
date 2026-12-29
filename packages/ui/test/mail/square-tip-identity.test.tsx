@@ -12,7 +12,8 @@ import { ReadSquares } from "../../src/mail/index.js";
 
 const held = vi.hoisted(() => ({ anchor: null as HTMLElement | null }));
 
-vi.mock("../../src/mail/Lists/square-tip.js", () => ({
+vi.mock("../../src/mail/Lists/square-tip.js", async (original) => ({
+  ...(await original<typeof import("../../src/mail/Lists/square-tip.js")>()),
   useSquareTip: () => ({
     anchor: held.anchor,
     enter: () => {},

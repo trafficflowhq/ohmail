@@ -10,6 +10,8 @@ export interface MovePickerProps {
   onClose: () => void;
   anchor?: MenuProps["anchor"];
   avoidReport?: MenuProps["avoidReport"];
+  /** Opened by key: the first place takes the keys even where a finger would leave them. */
+  initialFocusOnTouch?: MenuProps["initialFocusOnTouch"];
   /** Open upwards; end at the anchor's right edge. As the menu takes them. */
   up?: boolean;
   right?: boolean;
@@ -133,6 +135,7 @@ export function MovePicker(props: MovePickerProps) {
       onClose={onClose}
       anchor={anchor}
       avoidReport={props.avoidReport}
+      initialFocusOnTouch={props.initialFocusOnTouch}
       up={props.up}
       right={props.right}
       label={label}

@@ -75,7 +75,7 @@ export function AddressList({ plan }: PaneProps) {
           spoken={(m) => (m.unread ? t("row.unread") : t("row.read"))}
         />
       ) : null}
-      {model.empty ? <Empty label={addressEmpty(model, t, search, true)} /> : null}
+      {model.empty ? <Empty announceLabel label={addressEmpty(model, t, search, true)} /> : null}
       {model.loading ? <Empty label={t("loading")} /> : null}
       <ArchiveScope model={model} t={t} />
     </ListColumn>

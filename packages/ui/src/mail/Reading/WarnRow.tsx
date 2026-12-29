@@ -1,21 +1,8 @@
-import type { Ref } from "react";
 import { useId } from "react";
 import { Button } from "../../base/index.js";
+import { keepTheKeys } from "../../base/Feedback/RefusalLine.js";
 import { Icon } from "../../icons/Icon.js";
 import "./warn-row.css";
-
-/**
- * When the way on goes away while it still holds the keys (a refusal becoming a loading line), the keys land on
- * the reading scroller: the letter keeps the keyboard. Where the keys have moved on, nothing is touched.
- */
-export const keepTheKeys: Ref<HTMLButtonElement> = (button) => {
-  if (!button) return;
-  return () => {
-    if (button === button.ownerDocument.activeElement) {
-      button.closest<HTMLElement>("[data-reading-scroll]")?.focus({ preventScroll: true });
-    }
-  };
-};
 
 export interface WarnRowProps {
   /** What went wrong, as one whole sentence. */

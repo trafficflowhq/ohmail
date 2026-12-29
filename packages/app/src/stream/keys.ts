@@ -7,10 +7,9 @@
  * stream opens it once that frame is painted. A step before then walks on from the row shown; only the last opens.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { isTypingTarget } from "@ohmail/app-logic/keys";
 import { modalIsOpen, pageModal } from "@ohmail/app-logic/session/modal-gate";
 import type { StagedCursor } from "@ohmail/app-logic/ohbox";
-import type { StreamModel } from "@ohmail/app-logic/streams";
+import { streamWritingTarget, type StreamModel } from "@ohmail/app-logic/streams";
 import { walkKey } from "../ohbox/staging.js";
 
 /**
@@ -41,7 +40,7 @@ export function useStreamKeys(
     const win = root?.ownerDocument.defaultView;
     if (!on || !win) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.defaultPrevented || isTypingTarget(e.target)) return;
+      if (e.defaultPrevented || streamWritingTarget(e.target)) return;
       // A dialog over the stream owns the key: read the gate at every step, not at render.
       if (modalIsOpen() || pageModal(win.document)) return;
       // One shared reading: composing keys and modified ones are not steps, so nothing of the stream acts.
