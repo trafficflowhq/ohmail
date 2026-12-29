@@ -516,4 +516,44 @@
     width: 16px;
     height: 16px;
   }
+
+  /* A phone at a text size above the usual one (`--ui-zoom` on the root): the room shrinks with the size and every
+     button keeps its pixels, so the bar would run off the screen. The gaps and the bar's inner padding give way first,
+     then the buttons' width, down to a finger's target and never below. */
+  :root[data-device="phone"][style*="--ui-zoom"]:not([style*="--ui-zoom: 0"], [style*="--ui-zoom:0"])
+    .oh-actionpanel-bar {
+    --oh-actionpanel-in: 0;
+    --oh-actionpanel-between: 0;
+    --oh-actionpanel-apart: 0;
+    --oh-actionpanel-after-ink: 0;
+    --oh-actionpanel-after-soft: 0;
+  }
+
+  /* The one capsule of the view stands as bare as every other button once its word has gone. */
+  :root[data-device="phone"][style*="--ui-zoom"]:not([style*="--ui-zoom: 0"], [style*="--ui-zoom:0"])
+    .oh-actionpanel-verb[data-short][data-kind] {
+    width: var(--oh-actionpanel-bare);
+    padding: 0;
+  }
+
+  /* A sign with its caret: circle and caret come down together so the button stays at its target. */
+  :root[data-device="phone"][style*="--ui-zoom"]:not([style*="--ui-zoom: 0"], [style*="--ui-zoom:0"])
+    .oh-actionpanel-verb[data-circle][data-short] {
+    gap: 0;
+    padding: 0;
+  }
+
+  :root[data-device="phone"][style*="--ui-zoom"]:not([style*="--ui-zoom: 0"], [style*="--ui-zoom:0"])
+    .oh-actionpanel-verb[data-circle][data-short]
+    .oh-actionpanel-circle {
+    width: 32px;
+    height: 32px;
+  }
+
+  :root[data-device="phone"][style*="--ui-zoom"]:not([style*="--ui-zoom: 0"], [style*="--ui-zoom:0"])
+    .oh-actionpanel-caret
+    > .oh-icon {
+    width: 12px;
+    height: 12px;
+  }
 }
