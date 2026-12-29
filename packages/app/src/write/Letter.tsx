@@ -25,6 +25,7 @@ import { modalIsOpen } from "@ohmail/app-logic/session/modal-gate";
 import { useFiles } from "./files/Files.js";
 import { useForwarded } from "./files/Forwarded.js";
 import { letterCap } from "@ohmail/app-logic/write/files";
+import { useLastLetters } from "./send/last-letters.js";
 import { letterDiscardHeld, letterGoing, Verbs, type SendSaid } from "./verbs/Verbs.js";
 import { Later } from "./verbs/Later.js";
 import { composeStamp, useComposeFromLine, useSenderQuestion, withStamp } from "./head/From.js";
@@ -58,6 +59,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const { files, forwarded, notKept } = useLetterFiles(locked);
   const focusFirst = keysHere && plan.pointer !== "coarse";
   const { sheet, first } = useComposeFocus(focusFirst, w.compose, t, plan.device === "phone");
+  useLastLetters(sheet);
   const detach = useDetachCompose(w, keysHere, files.model.attaching.length > 0, sheet);
   const fromLine = useComposeFromLine(w, locked);
   const sender = useSenderQuestion(w, locked);

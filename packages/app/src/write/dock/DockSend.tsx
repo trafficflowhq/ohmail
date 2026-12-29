@@ -42,6 +42,7 @@ export function DockSend({
       <Button
         kind="ink"
         icon="send"
+        sends={says ? "refused" : true}
         disabled={going || (!gate.mayGo && !says)}
         busy={reply.send.phase === "sending"}
         onPress={onSend}

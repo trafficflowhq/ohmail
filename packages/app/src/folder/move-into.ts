@@ -82,15 +82,16 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
 export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
   const offer = useFolderMoveOffer();
   const t = useText("folder");
-  const [find, setFind] = useState<{ mailboxId: string; value: string } | null>(null);
+  const [find, setFind] = useState<{ letters: string; value: string } | null>(null);
   /* The folders and whether a find line exists depend only on the selection: compute them before any return.
-     A typed find belongs to the folders of its mailbox: a selection in another mailbox starts with an empty find,
-     and so does one too short for the find line to show. */
+     Words typed in the find line belong to the letters they were typed for: another selection, or the menu opened
+     again for empty letters, starts with an empty line, and so does a selection too short for the line to show. */
   const all = offer === null ? [] : offer.into(ids);
   const many = all.length > FIND_AT;
   const scope = many && ids.length > 0 ? all[0]!.folder.mailboxId : null;
-  if (find !== null && find.mailboxId !== scope) setFind(null);
-  const typed = find !== null && find.mailboxId === scope ? find.value : "";
+  const typedFor = [...ids].sort().join(",");
+  if (find !== null && find.letters !== typedFor) setFind(null);
+  const typed = find !== null && find.letters === typedFor ? find.value : "";
   if (offer === null) return undefined;
   if (all.length === 0) return undefined;
   const looked = many ? typed.trim().toLowerCase() : "";
@@ -108,7 +109,7 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
           placeholder: t("rail.find"),
           value: typed,
           onChange: (value: string) => {
-            if (scope !== null) setFind({ mailboxId: scope, value });
+            if (scope !== null) setFind({ letters: typedFor, value });
           },
           none: t("rail.none"),
         }
