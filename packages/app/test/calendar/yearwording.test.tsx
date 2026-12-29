@@ -10,7 +10,15 @@ import { useFacesLater } from "../../src/calendar/where.js";
 
 vi.mock("@ohmail/app-logic/calendar", async (importOriginal) => {
   const real = await importOriginal<typeof import("@ohmail/app-logic/calendar")>();
-  const stub = { shown: [{ calendar: { id: "c" } }], hiddenBusy: [], capped: false, stoppedBy: [] };
+  const day = { kind: "date", year: 2026, month: 3, day: 2 };
+  const one = {
+    calendar: { id: "c" },
+    record: { id: "e" },
+    key: "k",
+    day: "2026-03-02",
+    occurrence: { start: day, end: { ...day, day: 3 } },
+  };
+  const stub = { shown: [one], hiddenBusy: [], capped: false, stoppedBy: [] };
   return {
     ...real,
     occurrencesIn: vi.fn(() => stub as unknown as ReturnType<typeof real.occurrencesIn>),
@@ -40,6 +48,8 @@ const zones = intlZones();
 const ZURICH = "Europe/Zurich";
 const SPAN = { first: "2026-01-01", last: "2026-12-31" };
 const TODAY = "2026-11-16";
+/** The year is worked out month by month. */
+const MONTHS = 12;
 
 const port = {
   held: () => ({ window: { daysBack: 30, daysAhead: 365, maxRows: 500 }, loaded: [] }),
@@ -75,24 +85,24 @@ it("remakes the faces from new words on one expansion", () => {
   const { result, rerender } = mount();
   expect(work).not.toHaveBeenCalled();
   const first = result.current();
-  expect(work).toHaveBeenCalledTimes(1);
+  expect(work).toHaveBeenCalledTimes(MONTHS);
   expect(first?.events[0]?.title).toBe("Not saved");
   current = { ...current, faceWords: { notSaved: "Nicht gespeichert" } } as unknown as Sources;
   rerender();
   const again = result.current();
   expect(again?.events[0]?.title).toBe("Nicht gespeichert");
-  expect(work).toHaveBeenCalledTimes(1);
+  expect(work).toHaveBeenCalledTimes(MONTHS);
 });
 
 it("expands again when the events change, and keeps that answer", () => {
   const { result, rerender } = mount();
   expect(result.current()).toBeTruthy();
-  expect(work).toHaveBeenCalledTimes(1);
+  expect(work).toHaveBeenCalledTimes(MONTHS);
   current = { ...current, events: [...current.events] };
   rerender();
   expect(result.current()).toBeTruthy();
-  expect(work).toHaveBeenCalledTimes(2);
+  expect(work).toHaveBeenCalledTimes(2 * MONTHS);
   const twice = result.current();
   expect(result.current()).toBe(twice);
-  expect(work).toHaveBeenCalledTimes(2);
+  expect(work).toHaveBeenCalledTimes(2 * MONTHS);
 });

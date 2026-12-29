@@ -222,8 +222,8 @@ const CLASSIFIED: Record<string, Row> = {
     why: "an invitation's answer carries the outgoing chain `send-service.ts` wrote from the parent WE hold, or none when an id is no plain token; it groups nothing",
   },
   "packages/services/src/drafting-service.ts": {
-    terms: ["messageIdHeader"], classes: ["threading-corroborated"],
-    why: "the draft's thread context consults the auto-reply record and requires a copy in the account's Sent folder",
+    terms: ["ccAddresses", "messageIdHeader", "toAddresses"], classes: ["threading-corroborated"],
+    why: "the draft's thread context consults the auto-reply record and requires a copy in the account's Sent folder; To and Cc only tell, for such a copy, whether a person wrote it",
   },
   "packages/services/src/away-responder-pass.ts": {
     terms: ["inReplyTo", "messageIdHeader", "references"], classes: ["display"],
