@@ -162,7 +162,8 @@ export function forgetNewNoticeChoices(scope: string | null | undefined): LocalS
 export async function postCalendarSummaryOnce(
   scope: string,
   day: string,
-  current: () => boolean,
+  /** The account is still the one here: the day is written for nobody else, whatever its agenda became meanwhile. */
+  here: () => boolean,
   post: () => boolean | Promise<boolean> | void,
   lock?: (key: string, run: () => Promise<void>) => Promise<void>,
 ) {
@@ -177,7 +178,7 @@ export async function postCalendarSummaryOnce(
   const run = async () => {
     const { summaryDay } = held();
     if (typeof summaryDay === "string" && summaryDay >= day) return;
-    if ((await post()) === true && current()) {
+    if ((await post()) === true && here()) {
       // The post may have suspended past a later day's write; the record read again has the last say.
       const latest = held();
       if (typeof latest.summaryDay === "string" && latest.summaryDay >= day) return;

@@ -8,8 +8,8 @@
 export class ModelDeclinedError extends Error {
   override readonly name = "ModelDeclinedError";
   constructor(
-    /** Anthropic's own `stop_reason`, or `empty`: a finished answer that holds no words. */
-    readonly stopReason: "refusal" | "max_tokens" | "empty",
+    /** Anthropic's own `stop_reason`, `empty`: a finished answer that holds no words, or `echo`: a received letter given back. */
+    readonly stopReason: "refusal" | "max_tokens" | "empty" | "echo",
     /** `stop_details.category` for a refusal (`cyber`, `general_harms`, …), else `null`. */
     readonly refusalCategory: string | null,
   ) {
@@ -17,7 +17,9 @@ export class ModelDeclinedError extends Error {
       ? `the model declined this request${refusalCategory ? ` (${refusalCategory})` : ""}`
       : stopReason === "empty"
         ? "the model's answer holds no text"
-        : "the model's answer was cut off at max_tokens");
+        : stopReason === "echo"
+          ? "the model gave a received letter back instead of an answer"
+          : "the model's answer was cut off at max_tokens");
   }
 }
 

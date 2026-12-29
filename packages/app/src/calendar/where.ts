@@ -13,7 +13,6 @@ import {
   isoOfDay,
   monthOfDay,
   nowIn,
-  occurrencesIn,
   shownAnswerOf,
   spanOfView,
   shiftMonth,
@@ -28,6 +27,7 @@ import {
   type SpanView,
   type ZoneSource,
 } from "@ohmail/app-logic/calendar";
+import { spanMonths } from "./span-months.js";
 import { NONE } from "../host/index.js";
 import { hoursInView } from "../calsettings/hours.js";
 import { useCalendarDevice } from "../calsettings/device.js";
@@ -263,8 +263,8 @@ export function useSources(port: CalendarPort | typeof NONE) {
 }
 
 /**
- * A span's occurrences as faces, worked out from the mirror on this version and kept by nobody: again whenever the
- * records or the span move. No span, nothing worked out. `useFacesLater` works them out when they are first asked for.
+ * A span's occurrences as faces, worked out from the mirror on this version, the months it stands on kept while it
+ * moves (`spanMonths`): again whenever the records move. No span, nothing worked out. `useFacesLater` works them out when they are first asked for.
  */
 export function useFacesLater(
   port: CalendarPort | typeof NONE,
@@ -280,14 +280,10 @@ export function useFacesLater(
   const last = span?.last ?? null;
   const { events, calendars } = sources;
   const expand = useMemo(() => {
-    /* The span and the port scope the cache too: a moved span or a new port works the occurrences out again. */
-    void first;
-    void last;
+    /* A new port works the occurrences out again; a moved span keeps the months it still stands on. */
     void port;
-    let made: ReturnType<typeof occurrencesIn> | null = null;
-    return (query: Parameters<typeof occurrencesIn>[0]["query"]): ReturnType<typeof occurrencesIn> =>
-      (made ??= occurrencesIn({ events, calendars, query, zone, zones }));
-  }, [events, calendars, first, last, zone, zones, port]);
+    return spanMonths({ events, calendars, zone, zones });
+  }, [events, calendars, zone, zones, port]);
   return useMemo(() => {
     /* The zone reaches the occurrences through the lazy expand; kept here so a zone change rebuilds the faces. */
     void zone;

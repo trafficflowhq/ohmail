@@ -315,4 +315,9 @@ export interface DraftFromTextBody extends DraftReplyBody {
   mailboxId?: string;
   inReplyToMessageId?: string;
   subject?: string;
+  /**
+   * Said by an app that sends the person's words alone where a line of them looks like the one above a quoted letter:
+   * nothing is taken out of `text`. Older apps sent the quote along and do not say it.
+   */
+  ownWordsOnly?: boolean;
 }

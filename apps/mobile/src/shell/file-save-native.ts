@@ -55,6 +55,37 @@ export function nativeFileSave(http: FileHold, native: ShellNative | null): File
   };
 }
 
+/** How old a leftover folder must be before it counts as abandoned: ten minutes. A younger one may still be under a viewer. */
+const SHOWN_KEPT_MS = 10 * 60 * 1000;
+
+/** The sweep runs once per start: the flag keeps the shell's repeated renders from asking again. */
+let shownSwept = false;
+
+/**
+ * Removes the folders a force-quit app or a phone restart left in the cache's `shown` folder, with what is in them.
+ * Only a folder older than ten minutes goes: a younger one may still be under a viewer. A folder the system gives no
+ * time for counts as old. One that cannot be read or removed is skipped in silence and the rest are still removed;
+ * nothing outside `shown` is touched, and a missing folder is no fault.
+ */
+export function clearStaleShownFolders(): void {
+  try {
+    const shown = new Directory(Paths.cache, "shown");
+    if (!shown.exists) return;
+    const now = Date.now();
+    for (const entry of shown.list()) {
+      try {
+        const stamp = entry.info().modificationTime;
+        if (typeof stamp === "number" && now - stamp < SHOWN_KEPT_MS) continue;
+        entry.delete();
+      } catch {
+        // One folder that cannot be read or removed is left; the rest are still removed.
+      }
+    }
+  } catch {
+    // The cache or the `shown` folder is not there yet: nothing to remove.
+  }
+}
+
 /**
  * The look's native half (`file-show.ts`): the cached copy under its plain name in a random folder inside the cache's
  * `shown` folder (the one folder Android's file provider grants a viewer, `ohmail_shell_files.xml`), the system's
@@ -63,6 +94,11 @@ export function nativeFileSave(http: FileHold, native: ShellNative | null): File
 export function nativeFileShow(http: FileHold, native: ShellNative | null): FileShowDeps | null {
   const show = native?.showDocument;
   if (!native || typeof show !== "function") return null;
+  /* The folders a killed app left behind: swept once, after this frame, so the start is not held up. */
+  if (!shownSwept) {
+    shownSwept = true;
+    setTimeout(clearStaleShownFolders, 0);
+  }
   return {
     http,
     cache: async (bytes, name) => {

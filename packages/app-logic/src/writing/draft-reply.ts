@@ -247,7 +247,9 @@ export function useDraftReply(opts: {
   const pressText = useCallback((id: string, text: string, typed: RichValue, fullConversation = false, retryKey?: string) => {
     if (textWire === "none" || io.current.busy) return false;
     setMessageId(id);
-    const body = { text, inReplyToMessageId: id, proposalOnly: true, ...(fullConversation ? { fullConversation: true } : {}) };
+    // A server takes the quote of an older app out below a line "name · time". A line like it here is the person's.
+    const alone = text.includes(" · ") ? { ownWordsOnly: true } : {};
+    const body = { text, inReplyToMessageId: id, proposalOnly: true, ...(fullConversation ? { fullConversation: true } : {}), ...alone };
     return spend(id, JSON.stringify(body), (key, progress) => textWire(body, key, progress), typed, "reply", { words: body }, retryKey);
   }, [spend, textWire]);
 

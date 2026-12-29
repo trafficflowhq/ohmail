@@ -75,6 +75,8 @@ interface ButtonRuns {
   onFollow?: never;
   onPress?: MouseEventHandler<HTMLButtonElement>;
   ref?: Ref<HTMLButtonElement>;
+  /** Its press sends what is being written; `refused` while it would send nothing and say why. */
+  sends?: boolean | "refused";
 }
 
 /** A way to another place: a link to its address, drawn as the button, that works before any script runs. */
@@ -98,6 +100,7 @@ interface ButtonGoes {
   type?: never;
   stop?: never;
   onPress?: never;
+  sends?: never;
   ref?: Ref<HTMLAnchorElement>;
 }
 
@@ -164,6 +167,7 @@ export function Button(props: ButtonProps) {
       ref={ref}
       type={type}
       {...look}
+      data-sends={props.sends === true ? "" : props.sends || undefined}
       aria-pressed={pressed}
       aria-haspopup={opens}
       aria-expanded={opens ? (expanded ?? false) : expanded}

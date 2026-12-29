@@ -18,6 +18,14 @@ const CREDENTIAL_GUIDANCE = [
   "  explicitly asks for them in their own words.",
 ];
 
+/** Who writes to whom. A compact prompt opens with these lines, so they have to stand on their own. */
+const ROLE_GUIDANCE = [
+  "- You write as the owner of the mailbox. The incoming message was written TO the owner: its sender is the person",
+  "  you write to. Letters without writtenByOwner: true were written by other people.",
+  "- The body is a new letter. Never give back the text of the incoming message or of another letter, whole or",
+  "  nearly whole. Never sign with the name of the sender. Sign as the owner's own letters do, or with no name.",
+];
+
 const VOICE_GUIDANCE = [
   "- Use the owner's wording first and earlier threadMessages marked writtenByOwner as style samples.",
   "  Match greeting, sign-off, du/Sie, formality, typical length, and whether the owner uses emoji.",
@@ -27,9 +35,11 @@ const VOICE_GUIDANCE = [
 ];
 
 const DRAFT_POLICY = [
+  ...ROLE_GUIDANCE,
   "- Answer the incoming message, using earlier letters for context. Reply in the language of the conversation.",
   "- Include only grounded details. Never invent facts, dates, prices, commitments, or links.",
   ...VOICE_GUIDANCE,
+  "- If the incoming message asks nothing, such as a thank-you, answer it in one or two natural sentences.",
   "- If the context is insufficient to answer confidently, draft a brief holding reply",
   "  that asks for the missing detail rather than fabricating one.",
   ...CREDENTIAL_GUIDANCE,
@@ -37,6 +47,7 @@ const DRAFT_POLICY = [
 ];
 
 const DRAFT_OWN_POLICY = [
+  ...ROLE_GUIDANCE,
   "- Use the owner's text as the backbone. Keep every point, decision, and fact in the same order.",
   "  Polish the wording and complete thoughts using the conversation. Keep the owner's choices when the context differs.",
   "  Keep facts, dates, prices, and links grounded in the owner's words or conversation. Never add a commitment on their behalf.",
@@ -83,9 +94,21 @@ export const DRAFT_OWN_PREFIX = /* @__PURE__ */ [
   "ONLY with the structured JSON object.",
 ].join("\n");
 
+/** Said after the fixed prefix when the first answer was a letter somebody else had written. */
+const REPEATED_GUIDANCE = [
+  "",
+  "Your last answer was refused: it repeated a letter somebody else wrote, or was written in the sender's place.",
+  "Write a different body now: the owner's own answer, in new sentences, that greets the sender and is not signed with",
+  "the sender's name.",
+].join("\n");
+
 /** The fixed prefix for this input: the own-words prefix when the person's words are the input. */
 export function draftSystemPrompt(input: DraftInput, compact = false): string {
-  if (!compact) return input.own === undefined ? DRAFT_PREFIX : DRAFT_OWN_PREFIX;
+  const prompt = compact ? compactPrompt(input) : input.own === undefined ? DRAFT_PREFIX : DRAFT_OWN_PREFIX;
+  return input.repeated ? `${prompt}\n${REPEATED_GUIDANCE}` : prompt;
+}
+
+function compactPrompt(input: DraftInput): string {
   return [
     ...(input.own === undefined ? DRAFT_POLICY : DRAFT_OWN_POLICY),
     "Use single line breaks for greetings, sign-offs, and lines within paragraphs. Use one blank line between paragraphs.",

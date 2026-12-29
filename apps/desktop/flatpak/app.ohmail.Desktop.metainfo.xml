@@ -78,6 +78,18 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.50" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Small things that keep quiet</li>
+          <li>An AI draft answers the letter and never repeats it</li>
+          <li>Every button in reach at a large text size</li>
+          <li>Send never leaves the last letters behind</li>
+          <li>The month scrolls lighter in a full calendar, and Move starts with an empty find line</li>
+          <li>Small fixes in letters and the calendar</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.49" date="2026-12-29">
       <description>
         <ul>
@@ -139,17 +151,6 @@
           <li>Newsletters from the old alphabets are readable, and News stays where you put it</li>
           <li>Search picks the address you typed, a stay fills every night, and News keeps your place</li>
           <li>The keyboard stays where you left it, and menus, gestures and shortcuts end when you leave them</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.45" date="2026-12-28">
-      <description>
-        <ul>
-          <li>Mail from senders you let in leaves the spam folder</li>
-          <li>Dates, meetings and saved rows say more to a screen reader, and a refused move says why</li>
-          <li>Large answers reach the phone again after a break, and held keys mark only the letter they meant</li>
-          <li>Names, places and letters are shown as they were written, and reminders keep their time on a journey</li>
-          <li>The calendar keeps your hour, your place and your focus when its width or its content changes</li>
         </ul>
       </description>
     </release>

@@ -21,6 +21,39 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.50] — 2026-12-29
+
+### Small things that keep quiet
+
+The morning agenda rings once, also when a meeting is renamed at that moment. With the disk full, an open ohmail window keeps the files it needs.
+
+### An AI draft answers the letter and never repeats it
+
+An AI draft could come back as the letter you had received, with its sender's name under it. The conversation quoted under your reply no longer counts as your own words, and "Draft again" never starts from the last draft. A draft that repeats a received letter, or is signed as its sender, is written once more; if that is no better, you are told, nothing is put in your reply and it costs nothing.
+
+### Every button in reach at a large text size
+
+With a large text size on the phone, the bar under a letter fits the screen again and More stays in reach. In the calendar, the hours move steadily while you drag a time near the edge, and stop at once with Escape.
+
+### Send never leaves the last letters behind
+
+Pressing Send right after typing, while the app was still busy with your words, could send the message without its last letters, above all in the desktop apps. Send now takes everything you typed.
+
+### The month scrolls lighter in a full calendar, and Move starts with an empty find line
+
+Scrolling the calendar works out only the month that comes into view, not everything it shows, so a calendar with many
+events follows the finger.
+
+The find line of the Move menu belongs to the letters it was typed for: for the next letter it is empty again.
+
+### Small fixes in letters and the calendar
+
+- A Yes to an invitation reaches your calendar also when you answer before its file has loaded.
+- An answer to your invitation is titled Reply, no longer Untitled.
+- On the desktop, a key typed just before a click no longer acts on what the click opened.
+- A meeting named in a letter is still offered for your calendar when the letter only says that a fee is waived.
+- Without a connection, Reply on a phone now says why nothing opens and offers to try again.
+
 ## [2.2.49] — 2026-12-29
 
 ### A forward no longer moves what you read
@@ -26965,7 +26998,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.49...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.50...HEAD
+[2.2.50]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.50
 [2.2.49]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.49
 [2.2.48]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.48
 [2.2.47]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.47
