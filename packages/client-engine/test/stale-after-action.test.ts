@@ -230,6 +230,8 @@ describe("a confirmed verb's row is not shown in its old place by a copy that pr
     await engine.start();
     await engine.mutate(resurfaceNextWeek);
     expect(inOhbox(engine)).toBe("out");
+    // The press's own drain runs behind its answer: it ends here, so that every drain below is one of its own.
+    await new Promise((r) => setTimeout(r, 20));
     for (let i = 1; i < SHADOW_DRAIN_BOUND; i++) {
       await engine.syncOnce();
       expect(inOhbox(engine), `drain ${i}`).toBe("out");
