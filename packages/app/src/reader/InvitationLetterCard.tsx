@@ -87,6 +87,30 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
     record && !view.personal && view.current && provider.invitation(record.id) ? record : null;
   const answer = confirmed ?? (providerCopy ? view.answer : view.letterAnswer);
   const { canFile, maySave, failed, waiting, save } = useInvitationFiling(props, answer, port, view, live);
+  const [owed, setOwed] = useState<{ letter: string; answer: InvitationAnswer } | null>(null);
+  /* The letter's file or the list of calendars can still be on its way, so a sent answer may not be saveable yet. */
+  const arriving =
+    props.filePending === true || (port !== NONE && !view.target && !(view.calendars ?? []).length);
+  /* One answer of this letter is kept, and only until another answer, another letter or the calendar speaks over it. */
+  const kept =
+    !providerCopy &&
+    !view.cancelled &&
+    view.replacedBy === null &&
+    !view.alreadyOnCalendar &&
+    !view.copy &&
+    owed !== null &&
+    owed.letter === props.message.id
+      ? owed
+      : null;
+  /* Where there is no calendar to wait for, connecting one is offered beside the answer, as before. */
+  const holding = (kept !== null && props.filePending === true && !!view.target) || waiting;
+  useEffect(() => {
+    /* What is kept is saved with what the card knows now, once, when it can be filed at all. */
+    const due = kept;
+    if (!due || !canFile) return;
+    setOwed(null);
+    void save(due.answer);
+  }, [kept, canFile, save]);
   const mayAdd = !providerCopy && answer !== null && !waiting && maySave;
   const { open, connect } = useLetterWays(props, view, {
     answer,
@@ -115,6 +139,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
       }
       if (live.current) setConfirmed(value);
       if (canFile) await save(value);
+      else if (arriving && live.current) setOwed({ letter: props.message.id, answer: value });
     } catch (error) {
       const word = live.current && refusedAnswer(error, view);
       if (word) setReplyNotice({ said: text(word), at: invitation.answeredAt ?? null });
@@ -123,7 +148,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
     }
   };
   const unavailableKey =
-    providerCopy || alreadyOnCalendar || connect ? null : unavailableCalendar(props, canFile);
+    providerCopy || alreadyOnCalendar || connect || holding ? null : unavailableCalendar(props, canFile);
   const unavailable = unavailableKey && text(unavailableKey);
   const existingCopy = !!view.copy && !view.copy.uid.startsWith("pending:");
   const couldNotFile = !providerCopy && !canFile && answer !== null && (!existingCopy || confirmed !== null);
@@ -157,6 +182,7 @@ function useLetterActions(props: LetterCardProps, view: LetterView) {
     connect,
     notice,
     waiting,
+    holding,
     unavailable: !connect && reason && !shown ? null : unavailable,
     addLabel: text(existingCopy ? "retryUpdate" : "add"),
   };
@@ -171,7 +197,7 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
   const title = eventOnly?.title || props.title;
   const place = props.place ?? eventOnly?.place ?? null;
   const actions = useLetterActions(props, view);
-  const { open, remove, gone, answer, waiting } = actions;
+  const { open, remove, gone, answer, holding } = actions;
   const calendarText = useText("calendar");
   const answers = (compact = false) => (
     <>
@@ -191,7 +217,7 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     title,
     when: view.when ?? "",
     compactWhen: view.compactWhen,
-    compactNote: actions.notice ?? actions.unavailable ?? (waiting ? text("calendarPending") : undefined),
+    compactNote: actions.notice ?? actions.unavailable ?? (holding ? text("calendarPending") : undefined),
     was: previous ?? undefined,
     lines: [
       ...(view.repeats ? [view.repeats] : []),
@@ -211,7 +237,7 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     ],
     around: conflicts,
     answers: answers(),
-    goes: waiting ? (
+    goes: holding ? (
       text("calendarPending")
     ) : !gone && current && calendar && !view.copy?.uid.startsWith("pending:") ? (
       <EndDot kind="ink" wrapLastWord>
