@@ -5,7 +5,7 @@
  * `/add`, the mailbox it names) and the ground's facts, which its registration's `ground` stands: on the mail ground
  * that is the stage's own seat (`Seat.ts`), named by the mail's stages. It holds no value of a shell.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { OnboardingDoor, OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
 import type { FirstRunGround, FirstRunVerbs } from "@ohmail/app-logic/mailboxes/first-run/ground";
 import { useSeedOfferHere } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
@@ -24,7 +24,7 @@ import { Ai, Provider } from "./Ai.js";
 import { Consent } from "./Consent.js";
 import { Decide } from "./Decide.js";
 import { Elsewhere } from "./Elsewhere.js";
-import { takeSetupEscape, useStepEntry } from "./focus.js";
+import { takeSetupEscape, takeStageEscape, useStepEntry } from "./focus.js";
 import { MailboxStep } from "./MailboxStep.js";
 import { Choose, Vanished, Welcome } from "./Opening.js";
 import { Confirms, type StepProps } from "./parts.js";
@@ -74,6 +74,23 @@ function FirstRunBody({ route, slots }: PaneProps & { slots: FirstRunSlots }): R
   const root = useRef<HTMLDivElement | null>(null);
   /* A failed read takes the keys onto its one answer, so one Escape is "Not now" and not a miss on the body. */
   useStepEntry(root, reviewing && review?.phase.at === "unavailable" ? "review" : null);
+  /* THE PAGE HEARS ESCAPE, BUT THE KEYS CAN REST ON THE STAGE AROUND IT: there the same Escape is the page's, once
+     per press. A press the page's own handler already took is skipped; words in the field go first, as from the page.
+     Only a ready review listens: a held read, a refusal and a confirmation in progress keep what they do today. */
+  useEffect(() => {
+    if (!reviewing || review === null || review.phase.at !== "ready") return;
+    const stage = root.current?.closest<HTMLElement>(".fr-stage") ?? null;
+    if (stage === null) return;
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      const target = event.target instanceof Node ? event.target : null;
+      if (target === null || (target !== stage && !stage.contains(target))) return;
+      if (!takeStageEscape(event)) return;
+      if (review.filter !== "") review.setFilter("");
+      else offer.later();
+    };
+    stage.ownerDocument.addEventListener("keydown", onKey);
+    return () => stage.ownerDocument.removeEventListener("keydown", onKey);
+  });
   if (reviewing)
     return (
       <div ref={root} className="mbx-run" data-onboarding="" tabIndex={-1}>

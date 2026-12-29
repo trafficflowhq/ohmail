@@ -19,6 +19,18 @@ export function takeSetupEscape(event: KeyboardEvent<HTMLElement>): boolean {
   return !event.repeat;
 }
 
+/**
+ * The same hold as `takeSetupEscape`, for the plain event the stage element itself receives. A composing character's
+ * Escape belongs to the input method, a held repeat must not act, and a key some handler already took is never taken
+ * again. True means: this is the one press to act on.
+ */
+export function takeStageEscape(event: globalThis.KeyboardEvent): boolean {
+  if (event.key !== "Escape" || event.defaultPrevented) return false;
+  if (isComposingKey(event)) return false;
+  event.preventDefault();
+  return !event.repeat;
+}
+
 /** Where ↵ belongs as a step opens. */
 const STEP_ENTRY =
   'input:not([type="hidden"]):enabled, [role="radiogroup"]:not([data-kind="switch"]) > [role="radio"][aria-checked="true"]:not(:disabled), button[type="submit"]:enabled';
