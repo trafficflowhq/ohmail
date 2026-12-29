@@ -69,7 +69,7 @@ const FIXTURES: { [K in TemplateName]: TemplateDataMap[K] } = {
   operator_digest: {
     environment: "production",
     digest: {
-      since: "2026-08-20T09:05:00.000Z",
+      since: "2026-08-20T09:05:00.000Z", at: "2026-08-21T09:05:00.000Z",
       more: 2,
       lines: [
         {

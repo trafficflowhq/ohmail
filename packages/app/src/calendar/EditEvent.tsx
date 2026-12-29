@@ -26,7 +26,7 @@ import { calendarOffers, type EditableEvent } from "./editable-event.js";
 import { useMoveChooser, type CalendarChooser, type EventCalendarMove } from "./DraftCalendarMenu.js";
 import type { CalendarEventFace } from "./faces.js";
 import { useEditDraft, type EditRecovery } from "./kept-event-edit.js";
-import { calendarComposing } from "./event-card-keys.js";
+import { calendarCommandBlocked } from "./event-card-keys.js";
 
 interface Props {
   readonly port: CalendarPort;
@@ -369,7 +369,7 @@ function editorKeys(
   cancelEdit: () => void,
   submit: () => void,
 ) {
-  if (event.defaultPrevented || calendarComposing(event.nativeEvent)) return;
+  if (event.defaultPrevented || calendarCommandBlocked(event.repeat, event.nativeEvent)) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();

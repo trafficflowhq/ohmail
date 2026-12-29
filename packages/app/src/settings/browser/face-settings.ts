@@ -1,7 +1,7 @@
 "use client";
 
 import { useAccountDisplay } from "../../mail-state/account-display.js";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useReducer, useRef, useState } from "react";
 import { newFaceEdits, type ApplyFaceAllDevices, type FaceEdits } from "../general/boot-face.js";
 import type { GeneralModel } from "../general/index.js";
 import { useTheme, type FaceName } from "@ohmail/ui/theme";
@@ -20,6 +20,21 @@ function useLatestWords(words: () => string): () => string {
     latest.current = words;
   }, [words]);
   return () => latest.current();
+}
+
+/** The shared pointer is not state, so a redraw carries its landing to the pane. */
+function useLandingRedraw(pending: Promise<void> | null, redraw: () => void): void {
+  useLayoutEffect(() => {
+    if (pending === null) return;
+    let mounted = true;
+    const done = () => {
+      if (mounted) redraw();
+    };
+    pending.then(done, done);
+    return () => {
+      mounted = false;
+    };
+  }, [pending, redraw]);
 }
 
 export function useFaceSettings(
@@ -41,12 +56,13 @@ export function useFaceSettings(
     monoFollows,
     layoutEnabled,
   } = useTheme();
-  /** Local, so a rejection can be reported without any shared flag owning the message. */
-  const [saving, setSaving] = useState(false);
   const failWords = useLatestWords(failed);
   const [localEdits] = useState(newFaceEdits);
   const edits = shared ?? localEdits;
-
+  const pending = edits.pending;
+  const saving = pending !== null;
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useLandingRedraw(pending, redraw);
   /* "Applies on all your devices" may only be claimed when the account really governs this
      device: the stored account face matches AND no device pin outranks it. */
   const accountGoverns = accountFace === face && facePreference === null;
@@ -69,7 +85,6 @@ export function useFaceSettings(
     edits.chosen = submitted;
     adoptAccountFace(submitted);
     setFace(null);
-    setSaving(true);
     const write = async (): Promise<void> => {
       if (edits.pending === null || !stillOwns()) return;
       try {
@@ -88,12 +103,12 @@ export function useFaceSettings(
         if (edits.pending === work) {
           edits.pending = null;
           edits.chosen = null;
-          setSaving(false);
         }
       }
     };
     const work: Promise<void> = (prior ?? Promise.resolve()).then(write);
     edits.pending = work;
+    redraw();
   };
 
   return {

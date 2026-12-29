@@ -105,16 +105,18 @@ export function outrankOf(rule: RuleDTO, rules: readonly RuleDTO[]): Outrank | n
   const domain = domainOfAddress(ruleMatchKey(rule.match));
   if (!domain) return null;
   const mine = canonicalDestination(rule.destination);
-  const covering = rules
-    .filter(
-      (r) =>
-        r.enabled &&
-        r.kind === "domain" &&
-        ruleMatchKey(r.match) === domain &&
-        canonicalDestination(r.destination) !== mine &&
-        // An inert rule admits nobody, so it cannot be the reason this rule loses.
-        sharedProviderInert(r) === null,
-    )
+  const eligible = rules.filter(
+    (r) =>
+      r.enabled &&
+      r.kind === "domain" &&
+      ruleMatchKey(r.match) === domain &&
+      // An inert rule admits nobody, so it cannot be the reason this rule loses.
+      sharedProviderInert(r) === null,
+  );
+  if (eligible.length === 0) return null;
+  // Pick the twins' winner first: a losing twin filing elsewhere is not why this rule loses.
+  const covering = actingRules(eligible)
+    .shown.filter((r) => canonicalDestination(r.destination) !== mine)
     .sort((a, b) => compareTwins(ordered(a), ordered(b)));
   const top = covering[0];
   if (!top) return null;

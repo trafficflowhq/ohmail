@@ -43,12 +43,17 @@ export function useScreenedRow(
             ],
           },
           left: letter
-            ? readSide(letter.unread, reader, (to) => {
-                void press?.mutateAndReport(
-                  { kind: "mark_seen", messageIds: sender.held.map((m) => m.id), unread: to === "unread" },
-                  null,
-                );
-              })
+            ? readSide(
+                // The group's state: any held letter still unread, not only the newest one's.
+                letter.unread || sender.held.some((m) => m.id !== id && m.unread === true),
+                reader,
+                (to) => {
+                  void press?.mutateAndReport(
+                    { kind: "mark_seen", messageIds: sender.held.map((m) => m.id), unread: to === "unread" },
+                    null,
+                  );
+                },
+              )
             : undefined,
         }
       : {},

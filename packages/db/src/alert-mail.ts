@@ -4,7 +4,7 @@ import {
   type Alert, type AlertDeliveryResult, type AlertSink, type PostJson,
 } from "./alerts.js";
 import {
-  DIGEST_INTERVAL_MS, MAIL_COOLDOWN_MS, isLoneRowlessPage, type AlertDigest,
+  DIGEST_INTERVAL_MS, DIGEST_STANDING_DAILY_MS, MAIL_COOLDOWN_MS, isLoneRowlessPage, type AlertDigest,
 } from "./alert-mail-policy.js";
 
 /**
@@ -66,9 +66,29 @@ export const ALERT_MAIL_SCHEDULE =
   `${hours(MAIL_COOLDOWN_MS)} unless its severity rises. Nothing is mailed when an alert ` +
   "clears, and lesser alerts wait for the daily summary.";
 
+const days = (ms: number): number => Math.round(ms / 86_400_000);
+
 const DIGEST_MAIL_SCHEDULE =
-  `Sent at most once every ${hours(DIGEST_INTERVAL_MS)}, listing every incident that opened, stood ` +
-  "or cleared since the last summary. Nothing is sent when there is nothing to list.";
+  `Sent at most once every ${hours(DIGEST_INTERVAL_MS)}, when an incident opened, stands or cleared. One that only ` +
+  `stands is repeated once a week after ${days(DIGEST_STANDING_DAILY_MS)} days; a critical one every day.`;
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+  "November", "December"] as const;
+
+/** A time as a person writes it. The mail goes to an operator whose zone nobody knows, so it names its own. */
+function saidTime(iso: string): string {
+  const d = new Date(iso);
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} UTC`;
+}
+
+/** How long, in the one unit that says it: minutes, hours or days. */
+function saidSpan(fromIso: string, toIso: string): string {
+  const minutes = Math.max(1, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 60_000));
+  const [n, unit] = minutes < 90 ? [minutes, "minute"]
+    : minutes < 48 * 60 ? [Math.round(minutes / 60), "hour"] : [Math.round(minutes / 1440), "day"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
 
 const escHtml = (v: string): string => v
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -84,11 +104,13 @@ function consoleLink(raw: string | null | undefined): string | null {
   } catch { return null; }
 }
 
-/** Plain text and a minimal html from the same blocks: no remote resource, every value escaped. */
+/**
+ * Plain text and a minimal html from the same blocks: no remote resource, every value escaped. The body does not
+ * say the subject again: every mail program stands it right above.
+ */
 function mailOf(subject: string, blocks: ReadonlyArray<{ strong?: string; body: string }>,
   link: string | null, footer: string): AlertMail {
   const text = [
-    subject, "",
     ...blocks.flatMap((b) => [b.strong ? `${b.strong}\n  ${b.body}` : b.body, ""]),
     ...(link ? [`Admin console: ${link}`, ""] : []),
     "—", footer, "",
@@ -100,7 +122,6 @@ function mailOf(subject: string, blocks: ReadonlyArray<{ strong?: string; body: 
     `<title>${escHtml(subject)}</title>`, "</head>",
     '<body style="margin:0;padding:24px 16px;background:#ffffff;color:#1e1a16;' +
       "font:15px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;\">",
-    `<h1 style="margin:0 0 16px;font-size:18px;">${escHtml(subject)}</h1>`,
     ...blocks.map((b) => b.strong
       ? `${P}<strong>${escHtml(b.strong)}</strong><br><span>${escHtml(b.body)}</span></p>`
       : `${P}${escHtml(b.body)}</p>`),
@@ -132,12 +153,14 @@ export function renderDigestMail(
   return mailOf(
     `[${environment}] ohmail: daily alert summary — ${n} incident${n === 1 ? "" : "s"}`,
     [
-      { body: `Incidents since ${digest.since}.` },
+      { body: `What stood or changed since ${saidTime(digest.since)}.` },
       ...digest.lines.map((l) => ({
-        body: `[${l.severity}] ${l.title ?? l.kind} — ${l.key} — opened ${l.openedAt}` +
-          (l.resolvedAt ? ` — resolved ${l.resolvedAt}` : ""),
+        strong: `${l.severity === "critical" ? "Critical" : "Warning"}: ${l.title ?? l.kind.replaceAll("_", " ")}`,
+        body: l.resolvedAt
+          ? `Cleared ${saidTime(l.resolvedAt)}, after ${saidSpan(l.openedAt, l.resolvedAt)}.`
+          : `Open for ${saidSpan(l.openedAt, digest.at)}, since ${saidTime(l.openedAt)}.`,
       })),
-      ...(digest.more > 0 ? [{ body: `${digest.more} more — open the console.` }] : []),
+      ...(digest.more > 0 ? [{ body: `${digest.more} more: see the console.` }] : []),
     ],
     consoleLink(consoleUrl), DIGEST_MAIL_SCHEDULE,
   );

@@ -10,7 +10,7 @@ import { KeyHint } from "../../base/index.js";
 import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { tagDot } from "../../base/Primitives/hue.js";
 import { isContextMenuKey } from "../../base/Overlays/menu-place.js";
-import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
+import { consumeFirstPress, preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { animate, motionShape } from "../../motion/motion.js";
@@ -182,9 +182,10 @@ export function RailEntry(props: RailEntryProps) {
       onClick={onPress}
       onContextMenu={menu}
       onKeyDown={
-        onMenu
+        folds || onMenu
           ? (event) => {
-              if (event.defaultPrevented || !isContextMenuKey(event)) return;
+              if (folds) preventRepeatedEnter(event);
+              if (!onMenu || event.defaultPrevented || !isContextMenuKey(event)) return;
               if (!consumeFirstPress(event)) return;
               const rect = cssRect(event.currentTarget);
               onMenu({ x: rect.left, y: rect.bottom }, event.currentTarget);

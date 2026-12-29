@@ -170,7 +170,15 @@ function callLinkOf(url: string | null): string | null {
   return protocol === "https:" && username === "" && password === "" ? url : null;
 }
 
-/** The meeting link as written: the event's own URL where that is a usable link, else Google's conference property, else the first usable standard conference one, else a URL line recovered by the walk. */
+/** The property names that may carry a meeting link, in the order their links win. */
+const LINK_PROPERTY_NAMES: readonly string[] = [
+  "X-GOOGLE-CONFERENCE",
+  "CONFERENCE",
+  "URL",
+  "X-MICROSOFT-SKYPETEAMSMEETINGURL",
+];
+
+/** The meeting link as written: the event's own URL where that is a usable link, else the first usable one among Google's conference property, the standard conference one, a URL line recovered by the walk, and Microsoft's Teams meeting URL, in that order. */
 function callLinkOfEvent(e: CalEvent): string | null {
   const own = callLinkOf(e.url);
   if (own !== null) return own;
@@ -178,13 +186,17 @@ function callLinkOfEvent(e: CalEvent): string | null {
   const first: Map<string, string> = new Map();
   for (const p of e.component.properties) {
     const name = p.name.toUpperCase();
-    if (name !== "URL" && name !== "CONFERENCE" && name !== "X-GOOGLE-CONFERENCE") continue;
+    if (!LINK_PROPERTY_NAMES.includes(name)) continue;
     if (first.has(name)) continue;
     const value = p.value.trim();
     const link = name === "URL" && value === e.url ? own : callLinkOf(value); // the URL above already tried
     if (link !== null) first.set(name, link);
   }
-  return first.get("X-GOOGLE-CONFERENCE") ?? first.get("CONFERENCE") ?? first.get("URL") ?? null;
+  for (const name of LINK_PROPERTY_NAMES) {
+    const link = first.get(name);
+    if (link !== undefined) return link;
+  }
+  return null;
 }
 
 /** Invitees by mail address only, each once, in the order written; an address past the store's bound is not kept. */

@@ -102,8 +102,15 @@ export function useArchiveHit(openId: string): EngineMessage | null {
   return hit?.id === openId ? hit : null;
 }
 
-/** A list knows which letter survives routing the current sender, including grouped rows. */
-export type StepPastSender = (letter: EngineMessage, open: (id: string | null) => void) => void;
+/**
+ * A list knows which letter survives routing the current sender, including grouped rows. The scope "letter" takes
+ * the row right below the letter that moved; without it the sender is walked past.
+ */
+export type StepPastSender = (
+  letter: EngineMessage,
+  open: (id: string | null) => void,
+  scope?: "letter" | "sender",
+) => void;
 export const StepPastSenderContext = createContext<StepPastSender | null>(null);
 
 export function nextOtherSender(rows: readonly EngineMessage[], index: number, sender: string) {

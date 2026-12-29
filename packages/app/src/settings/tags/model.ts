@@ -2,6 +2,8 @@
  * Tags' model: the account's tags as the mirror holds them, the colours the server accepts, and the four engine
  * verbs. The shell builds it; a tag's colour name is turned into its hue there, so the pane draws numbers only.
  */
+import { displayNameKey } from "@ohmail/app-logic/text";
+
 export interface TagsModelTag {
   readonly id: string;
   readonly name: string;
@@ -31,7 +33,8 @@ export interface TagsModel {
 
 /**
  * The name a new tag may take, or why not. Empty is nothing to make; a name the account already holds, in any case,
- * is refused before the write, because the server's unique index is on the lower-cased name and would answer 409.
+ * is refused before the write: names that read alike — same accents folded, same invisible breaks dropped — are
+ * one name, just as judgeTagName sees them.
  */
 export function newTagName(
   tags: readonly Pick<TagsModelTag, "name">[],
@@ -39,7 +42,8 @@ export function newTagName(
 ): { name: string; taken: boolean } | null {
   const name = draft.trim().replace(/\s+/g, " ");
   if (name === "") return null;
-  return { name, taken: tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase()) };
+  const key = displayNameKey(name.toLowerCase());
+  return { name, taken: tags.some((tag) => displayNameKey(tag.name.toLowerCase()) === key) };
 }
 
 /** A rename saves only a name that is there and is not the one it has: a Save that does nothing would say it acted. */

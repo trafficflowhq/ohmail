@@ -540,13 +540,14 @@ export class AttachmentsService {
     await this.assertMessage(ctx, messageId);
     const rows = await ctx.db.select().from(attachments)
       .where(and(eq(attachments.accountId, ctx.accountId), eq(attachments.messageId, messageId)));
-    // scoped-by: assertMessage above checks this message id against the signed-in account.
-    const [body] = await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
+    // Older rows may predate the inline-cid backfill. A body reference is authoritative
+    // for this read, so those pictures are withheld from the attachment strip at once.
+    // Read the body only when a row could still be a picture the html names.
+    const [body] = !rows.some((row) => !row.inline && row.contentId) ? [] : await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
+      // scoped-by: assertMessage above checks this message id against the signed-in account.
       .where(eq(messageBodies.messageId, messageId)).limit(1);
     return inLetterOrder(rows).map((row) => toDTO({
       ...row,
-      // Older rows may predate the inline-cid backfill. A body reference is authoritative
-      // for this read, so those pictures are withheld from the attachment strip at once.
       inline: row.inline || referencesCid(body?.html ?? null, row.contentId),
     }));
   }

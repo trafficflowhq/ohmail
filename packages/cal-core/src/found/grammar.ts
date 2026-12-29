@@ -602,6 +602,14 @@ interface Settled {
   readonly shiftable?: boolean;
 }
 
+/** Which hours a half of the day lifts into the afternoon, both ends kept; `null` lifts none. */
+const SHIFT_RANGE: Readonly<Record<HalfWord, readonly [number, number] | null>> = {
+  am: null,
+  pm: [1, 11],
+  night: [6, 11],
+  noon: [1, 3],
+};
+
 /**
  * A face with the half of the day a word beside it names. A marker on the face wins; then the word:
  * the evening moves an hour up to 11 to the afternoon, the night an hour from 6 to 11, the morning
@@ -610,7 +618,8 @@ interface Settled {
 function settled(c: FormContext, f: Face, half: HalfWord | null): Settled {
   if (f.half === "am" || f.half === "pm") return { at: onClock(f), cap: false, either: false };
   if (half !== null) {
-    const up = half !== "am" && f.hour >= (half === "night" ? 6 : 1) && f.hour <= 11;
+    const range = SHIFT_RANGE[half];
+    const up = range !== null && f.hour >= range[0] && f.hour <= range[1];
     const hour = up ? f.hour + 12 : half === "am" && f.hour === 12 ? 0 : f.hour;
     return { at: { hour, minute: f.minute }, cap: false, either: false };
   }

@@ -373,7 +373,7 @@ describe("8 — the daily digest", () => {
     const d = renderDigestInput([{
       key: "k", kind: "sends_stuck", severity: "critical", title: "t",
       openedAt: NOW, resolvedAt: null, detail: "must not travel",
-    } as never], NOW);
+    } as never], NOW, NOW);
     expect(Object.keys(d.lines[0]!).sort()).toEqual(["key", "kind", "openedAt", "resolvedAt", "severity", "title"]);
   });
 });

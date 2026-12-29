@@ -65,7 +65,14 @@ export function InvitationItem(p: InvitationItemProps) {
   const second = `${when} · ${status ?? (row.cancelled ? t("cancelled") : row.organizer)}`;
   const tagText = given && (!p.open || row.viewOnly) ? t(`answer.${given}`) : null;
   /* A cancelled row keeps the struck-through meaning in its name: cancellation and state stand as separate words. */
-  const spoken = row.cancelled && status !== null ? [when, t("cancelled"), status] : null;
+  const spoken =
+    status === null
+      ? null
+      : row.cancelled
+        ? [when, t("cancelled"), status]
+        : organizer !== ""
+          ? [when, organizer, status]
+          : null;
   const label =
     calendarName || spoken !== null
       ? [row.title, tagText, spoken ? spoken.join(" · ") : second, calendarName].filter(Boolean).join(" · ")

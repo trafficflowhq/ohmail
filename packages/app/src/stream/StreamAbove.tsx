@@ -3,15 +3,7 @@
  */
 import { StepPastSenderContext, nextOtherSender, type StepPastSender } from "@ohmail/app-logic/reading";
 import { QuickCapture } from "../place-list/quick-return.js";
-import {
-  createContext,
-  useRef,
-  useCallback,
-  useContext,
-  useSyncExternalStore,
-  useLayoutEffect,
-  type ReactNode,
-} from "react";
+import { createContext, useRef, useCallback, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { useStagedCursor, type StagedCursor } from "@ohmail/app-logic/ohbox";
 import { StreamModelContext, useStream, type StreamInput, type StreamModel } from "@ohmail/app-logic/streams";
 import { useFrame } from "../frame/commands.js";
@@ -47,24 +39,22 @@ export function StreamState({ model, children }: { model: StreamModel; children:
   const reader = host.features.reader;
   const useInlineReply = reader === NONE ? noReply : (reader.useInlineReply ?? noReply);
   const reply = useInlineReply(model.items);
-  const pastSender: StepPastSender = (letter, open) => {
-    const next = nextOtherSender(
-      model.items,
-      model.items.findIndex((m) => m.id === letter.id),
-      letter.from.address,
-    );
+  const pastSender: StepPastSender = (letter, open, scope) => {
+    const index = model.items.findIndex((m) => m.id === letter.id);
+    /* One letter moved: the row right below it follows, even from the same sender; a rule change walks past. */
+    const next =
+      scope === "letter"
+        ? index >= 0
+          ? model.items[index + 1]
+          : undefined
+        : nextOtherSender(model.items, index, letter.from.address);
     if (next) model.open(next.id);
     else open(null);
   };
   /* The page the stream stands in: its staging waits for this page's frames, and hears its keys. */
   const scroller = model.scroller;
   const page = useCallback(() => scroller?.ownerDocument ?? null, [scroller]);
-  const staged = useStagedCursor(useCursorStaging(page));
-  /* The staged row leaves the list before the paint that would open it: drop it, so nothing opens the missing item. */
-  useLayoutEffect(() => {
-    const at = staged.read();
-    if (at !== null && !model.items.some((m) => m.id === at)) staged.drop();
-  }, [staged, model.items]);
+  const staged = useStagedCursor(useCursorStaging(page), model.items);
   useStagedKeys(staged, page);
   return (
     <StreamModelContext.Provider value={model}>

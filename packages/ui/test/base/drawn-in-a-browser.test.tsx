@@ -2384,11 +2384,12 @@ describe("a section of Settings in its list, to a screen reader", () => {
       const at: Drawn = { entry: "mail", face, device };
       const buttons = (await spoken(menu("General"), at)).filter((n) => n.role === "button");
       expect(buttons.map((b) => b.name)).toEqual(["General", "Mailboxes"]);
-      // The dot between value and detail is drawn in paper with a pointer only, and said where it is drawn.
+      // The dot between value and detail is drawn in paper with a pointer only, and said where it is drawn. The number
+      // at the end of line one is said first.
       const dot = face === "paper" && device === "desktop" ? " · " : " ";
       expect(buttons.map((b) => b.description.replace(/\s+/g, " ").trim())).toEqual([
         `Light${dot}English`,
-        `1 full${dot}lichtgrat.example`,
+        `2 1 full${dot}lichtgrat.example`,
       ]);
       expect(await current("General", at)).toEqual(["page", null]);
       expect(await current(null, at)).toEqual([null, null]);

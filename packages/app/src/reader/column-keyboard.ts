@@ -22,10 +22,13 @@ export function useKeyboardStays(
     () => () => {
       const mine = scrollerOf(root.current);
       const active = mine?.ownerDocument.activeElement ?? null;
-      /* Squares in the bar or the gutter stand outside the scroller but still belong to this column. */
-      const squares =
-        active !== null && root.current?.contains(active) && active.closest(".oh-readsquares") !== null;
-      keyboard.current = mine !== null && (mine.contains(active) || Boolean(squares));
+      /* The bar, the gutter and the foot stand outside the scroller but belong to this column's sheet. */
+      const sheet = mine?.closest('.oh-sheet[data-kind="reading"]') ?? null;
+      const fixed =
+        active !== null &&
+        sheet?.contains(active) &&
+        active.closest(".oh-sheet-top, .oh-sheet-gutter, .oh-sheet-foot") !== null;
+      keyboard.current = mine !== null && (mine.contains(active) || Boolean(fixed));
     },
     [root, keyboard],
   );

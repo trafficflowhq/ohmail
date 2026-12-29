@@ -14,14 +14,14 @@ import { headStamp, readerZone } from "@ohmail/app-logic/reader";
 import { junkKey, junkLabelOf, type JunkView } from "@ohmail/app-logic/screener";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { placeLabel } from "@ohmail/app-logic/text/format";
-import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { displayAddress, displayAddressee } from "@ohmail/app-logic/text/idn";
 import { Empty } from "@ohmail/ui/base";
 import { GroupHeading, ListLine } from "@ohmail/ui/mail";
 import { useLocale, useText, type Text } from "../../text/index.js";
 import type { ScreenerJunk, ScreenerJunkItem } from "../ports.js";
 
 /** Who wrote it: the name, else the address as a person reads it. */
-export const junkWho = (i: ScreenerJunkItem): string => i.from.name?.trim() || displayAddress(i.from.address);
+export const junkWho = (i: ScreenerJunkItem): string => displayAddressee(i.from.name?.trim(), i.from.address);
 
 /** The stamp of a Junk letter: its own date, read where the person is. */
 export function useJunkStamp(): (i: ScreenerJunkItem) => { when: string; short: string } {
@@ -88,16 +88,24 @@ function SearchLines({ junk, localCount }: { junk: ScreenerJunk; localCount: num
       {search.phase === "local" && localCount === 0 ? (
         <ListLine>{t("junkSearchLocalNone", { q })}</ListLine>
       ) : null}
+      {/* One shared key: ListLine must survive the phase change to transfer focus when busy replaces its button. */}
       {search.phase === "local" ? (
-        <ListLine act={{ label: t("junkSearchServer"), quiet: true, onPress: search.searchServer }} />
+        <ListLine
+          key="server-search"
+          act={{ label: t("junkSearchServer"), quiet: true, onPress: search.searchServer }}
+        />
       ) : null}
-      {search.phase === "searching" ? <ListLine busy>{t("junkSearching", { q })}</ListLine> : null}
+      {search.phase === "searching" ? (
+        <ListLine key="server-search" busy>
+          {t("junkSearching", { q })}
+        </ListLine>
+      ) : null}
       {search.phase === "done" &&
       !search.nextCursor &&
       search.hits.length === 0 &&
       localCount === 0 &&
       search.mailboxes.every((m) => m.window !== "unreachable" && m.window !== "pending") ? (
-        <ListLine>{t("junkSearchNone", { q })}</ListLine>
+        <ListLine said>{t("junkSearchNone", { q })}</ListLine>
       ) : null}
       {search.phase === "done" && !search.nextCursor && search.truncated ? (
         <ListLine>{t("junkSearchTruncated")}</ListLine>
@@ -114,10 +122,17 @@ function SearchLines({ junk, localCount }: { junk: ScreenerJunk; localCount: num
             ))
         : null}
       {search.phase === "done" && search.nextCursor ? (
-        <ListLine act={{ label: t("junkSearchContinue"), quiet: true, onPress: search.searchServer }} />
+        <ListLine
+          key="server-search"
+          act={{ label: t("junkSearchContinue"), quiet: true, onPress: search.searchServer }}
+        />
       ) : null}
       {search.phase === "failed" ? (
-        <ListLine warn act={{ label: t("junkSearchRetry"), onPress: search.searchServer }}>
+        <ListLine
+          key="server-search"
+          warn
+          act={{ label: t("junkSearchRetry"), onPress: search.searchServer }}
+        >
           {t("junkSearchFailed")}
         </ListLine>
       ) : null}

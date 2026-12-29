@@ -1,10 +1,21 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useSaidOnArrival } from "@ohmail/ui/base";
 import type { PdfLook } from "../../reader/look/FilePreview.js";
 import { useText } from "../../text/index.js";
 
 type Instance = { blob: Blob | undefined; key: number };
 type Reply = { page: number; total: number };
 type Pipe = { instance: Instance; port: MessagePort; timer: ReturnType<typeof setTimeout>; target: number };
+
+// A fresh status region arrives with its words; readers skip it unless they change after it stands.
+function PreviewStatus({ children }: { children: string }) {
+  const held = useSaidOnArrival(true);
+  return (
+    <p role="status">
+      <span aria-hidden={held || undefined}>{children}</span>
+    </p>
+  );
+}
 
 function closePipe(pipe: Pipe) {
   clearTimeout(pipe.timer);
@@ -84,10 +95,10 @@ export const usePdfLook: PdfLook = (blob) => {
     },
     content:
       reply === "failed" ? (
-        <p role="status">{t("pdfErrorTitle")}</p>
+        <PreviewStatus>{t("pdfErrorTitle")}</PreviewStatus>
       ) : (
         <>
-          {reply === null ? <p role="status">{t("rendering")}</p> : null}
+          {reply === null ? <PreviewStatus>{t("rendering")}</PreviewStatus> : null}
           <iframe
             key={instance.key}
             src="/pdf-preview.html"

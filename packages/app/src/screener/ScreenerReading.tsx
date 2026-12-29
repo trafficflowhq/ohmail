@@ -46,7 +46,7 @@ export function ScreenerReading({ route }: PaneProps) {
     /* The Junk row the list has open; with none (being read, not read, empty) the list says why. */
     const key = above.selected("junk");
     const item = key === null ? undefined : junk.visible.find((i) => junkKey(i) === key);
-    return item === undefined ? null : <JunkLetter junk={junk} item={item} />;
+    return item === undefined ? null : <JunkLetter key={key} junk={junk} item={item} />;
   }
   if (view !== null && view.failedOpen !== null && !view.full)
     return <Failed view={view} letter={view.failedOpen} />;

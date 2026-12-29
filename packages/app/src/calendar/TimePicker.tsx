@@ -22,16 +22,15 @@ function matches(minutes: number, query: string, label: string): boolean {
   const text = cleanTimeQuery(query);
   if (!text) return true;
   if (/[ap]m?$/.test(text) || /^\d{3,4}$/.test(text)) return minutes === parseTimeInput(text);
-  const twoDigits = /^\d{2}$/.test(text) && parseTimeInput(text) !== null;
-  const colon = /^(\d{1,2}):(\d{0,2})$/.exec(twoDigits ? `${text}:` : text);
+  const colon = /^(\d{1,2}):(\d{0,2})$/.exec(text);
   if (colon) return clockValue(minutes).startsWith(`${colon[1]!.padStart(2, "0")}:${colon[2]!}`);
-  const shown = label.toLowerCase().replace(/\s+/g, "");
-  if (shown.includes(text)) return true;
-  const digits = text.replace(/[^0-9]/g, "");
-  if (!digits) return false;
-  const hour = Math.floor(minutes / 60);
-  const compact = `${hour}${String(minutes % 60).padStart(2, "0")}`;
-  return compact.startsWith(digits) || String(hour).includes(digits);
+  if (/^\d{1,2}$/.test(text)) {
+    const [hour, rest] = clockValue(minutes).split(":") as [string, string];
+    // Two digits past the last hour are an hour and the first digit of its minutes: 93 on the way to 930.
+    if (Number(text) > 23) return `${Number(hour)}${rest}`.startsWith(text);
+    return hour.startsWith(text) || String(Number(hour)).startsWith(text);
+  }
+  return label.toLowerCase().replace(/\s+/g, "").includes(text);
 }
 
 /** The times to pick from, under the field they are typed in, which keeps the keys. */

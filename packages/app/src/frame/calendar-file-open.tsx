@@ -61,6 +61,8 @@ export function useCalendarFileOpen(
   );
   const open = useCallback(
     (text: string) => {
+      // Clear the earlier choices first, so a file that cannot open cannot leave them behind.
+      setEvents(null);
       if (text.length > ICS_PARSE_MAX_CHARS) {
         slot.report(calendarText("file.tooLarge"));
         return;
@@ -78,11 +80,7 @@ export function useCalendarFileOpen(
         return;
       }
       if (parsed.length > 1) setEvents(parsed);
-      else {
-        // A single event opens the editor directly; an old chooser must not stay up.
-        setEvents(null);
-        openEvent(parsed[0]!);
-      }
+      else openEvent(parsed[0]!);
     },
     [calendarPort, calendarText, commands, engine, openEvent, slot],
   );

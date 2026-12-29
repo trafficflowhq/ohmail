@@ -55,11 +55,18 @@ export function heldBySpanSql(span: CalendarSpanMs, e: RangeColumns = calEvents)
   )!;
 }
 
+/** One check for a series' master: no recurrence id of its own, and either a rule or added dates. */
+function repeatingMasterSql(e: {
+  recurrenceId: AnyPgColumn<{ data: string }>; repeatRule: AnyPgColumn; addedDates: AnyPgColumn;
+}): SQL {
+  const dated = sql`(jsonb_typeof(${e.addedDates}) = 'array' and ${e.addedDates} <> '[]'::jsonb)`;
+  return and(eq(e.recurrenceId, ""), or(isNotNull(e.repeatRule), dated)!)!;
+}
 function calendarSpanQueries(db: Db, span: CalendarSpanMs) {
   // Create the Postgres alias only when a calendar snapshot queries it.
   const exception = alias(calEvents, "held_exception");
   const exceptionInSpan = and(
-    eq(calEvents.recurrenceId, ""), isNotNull(calEvents.repeatRule),
+    repeatingMasterSql(calEvents),
     eq(exception.accountId, calEvents.accountId), eq(exception.calendarId, calEvents.calendarId),
     eq(exception.uid, calEvents.uid), ne(exception.recurrenceId, ""), heldBySpanSql(span, exception),
   );
@@ -86,7 +93,7 @@ function nearestRows(db: Db, accountId: string, span: CalendarSpanMs, rankAt: nu
   return db.select({ id: calEvents.id }).from(calEvents)
     .leftJoin(master, and(
       eq(master.accountId, calEvents.accountId), eq(master.calendarId, calEvents.calendarId),
-      eq(master.uid, calEvents.uid), eq(master.recurrenceId, ""), isNotNull(master.repeatRule), ne(calEvents.recurrenceId, ""),
+      eq(master.uid, calEvents.uid), repeatingMasterSql(master), ne(calEvents.recurrenceId, ""),
     ))
     .where(and(eq(calEvents.accountId, accountId), heldRows))
     .orderBy(distance, sql`coalesce(${master.id}, ${calEvents.id})`, sql`${master.id} is not null`, asc(calEvents.id))

@@ -3,6 +3,8 @@ import { recipientIndex, whoOf } from "@ohmail/app-logic/ohbox/people";
 import { correspondentName } from "@ohmail/app-logic/text/format";
 import type { OhboxRow } from "@ohmail/client-engine";
 import type { OhboxBeside } from "./beside.js";
+import { rowList } from "../text/row-list.js";
+export { rowList };
 /**
  * WHAT A ROW SAYS, from its letters: who it speaks for, their circles, and what a screen reader hears. Pure: the
  * names come through the shell's words, the voices from the model.
@@ -15,19 +17,6 @@ import type { RowPerson } from "@ohmail/ui/mail";
  * other, and from three the lead and a small circle counting everybody after it ("+2"). `names` is everybody whole for the circles' name, `you`
  * standing for the account's own ("3 people: Giulia Rossi, Ben Arnold and you"); null where there is one person.
  */
-/* One list format a language, made on first use: a row's draw made one a row before. A host without the constructor
-   gets a plain join, and the fallback output is never cached. */
-const LISTS = new Map<string, Intl.ListFormat>();
-export function rowList(locale: string, parts: string[]): string {
-  if (parts.length < 2) return parts[0] ?? "";
-  if (typeof Intl.ListFormat !== "function") return parts.join(", ");
-  let list = LISTS.get(locale);
-  if (list === undefined) {
-    list = new Intl.ListFormat(locale, { type: "conjunction" });
-    LISTS.set(locale, list);
-  }
-  return list.format(parts);
-}
 
 export function peopleOf(
   all: readonly { letter: EngineMessage; you: boolean }[],

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Gloss } from "@ohmail/ui/body-parts";
 import { Button, Dialog, Menu, MenuItem, RadioLines, Slot } from "@ohmail/ui/base";
 import { SettingArea, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
@@ -35,10 +35,12 @@ export function AwayPane({
   model,
   rules,
   discardEdit,
+  endOpen = false,
 }: {
   readonly model: AwayModel;
   readonly rules: AwayRules;
   readonly discardEdit?: () => void;
+  readonly endOpen?: boolean;
 }) {
   const t = useText("away");
   const own = useText(AWAY_NAMESPACE);
@@ -71,6 +73,7 @@ export function AwayPane({
         ) : undefined,
       }
     : undefined;
+  const pick = (event: ReactMouseEvent<HTMLButtonElement>) => model.pickEnd(event.currentTarget);
 
   return (
     <SettingsSheet wants={wants} keepActions={!!discardEdit}>
@@ -119,7 +122,7 @@ export function AwayPane({
         ) : null}
         <SettingNote id={pilesNoteId}>{t("pilesNote")}</SettingNote>
         <SettingLine label={t("untilLabel")} narrow="under">
-          <Slot nameValue label={t("untilPick")} onPress={(event) => model.pickEnd(event.currentTarget)}>
+          <Slot nameValue label={t("untilPick")} popup="dialog" expanded={endOpen} onPress={pick}>
             {model.endsSaid.draft ?? t("untilNone")}
           </Slot>
           {draft.endsAt === null ? null : (

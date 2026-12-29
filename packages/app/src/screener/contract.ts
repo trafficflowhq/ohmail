@@ -34,6 +34,11 @@ export function segmentOf(sub: string | null): ScreenerSegment {
   return sub === "screened" || sub === "spam" ? sub : "waiting";
 }
 
+/** How many rows the Waiting section holds: waiting, decided and failed-at-the-gate letters together. */
+export function waitingRowCount(model: ScreenerState): number {
+  return (model.waiting?.length ?? 0) + (model.decided?.length ?? 0) + (model.failedAtGate?.length ?? 0);
+}
+
 /** The place an invitation held in the Screener stands in: one letter of the Waiting section. */
 export interface HeldInvitationProps {
   readonly messageId: string;

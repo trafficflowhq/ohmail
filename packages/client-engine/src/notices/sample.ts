@@ -5,7 +5,8 @@
  */
 import type { EngineDraft, EngineMessage } from "@ohmail/wire";
 import { ohboxUnreadIds } from "../ohbox-rows.js";
-import { ohboxView, resurfacedThreads, screenerSegments } from "../selectors.js";
+import { ohboxView, resurfacedThreads, screenerSegments, type ScreenerSegments } from "../selectors.js";
+import { senderKey } from "../own-address.js";
 import type { EntityReader } from "../store.js";
 import type { CalendarSample, NoticeDevices, NoticeSample, SendStanding } from "./gate.js";
 
@@ -19,20 +20,55 @@ function standingOf(draft: Pick<EngineDraft, "status" | "sendError">): SendStand
 const POSING_SETTLES_MS = 2 * 60_000;
 
 /**
+ * A waiting sender's key as a fingerprint: hex of FNV-1a over the folded key. The sample holds it
+ * only to tell one settle's senders from the next's, and hex holds no letter's words, so no address
+ * ever sits in the sample the census reads.
+ */
+function fingerprintOf(key: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16);
+}
+
+/**
  * The waiting senders a notice counts: not yet one whose letters pose as a company and all came just now,
  * which ohmail may file to Spam a moment later. One still waiting after that is a new sender like any
  * other: `nextAt` says when the next one counts. By when the mailbox recorded the letter, which nothing
- * changes later, so a sender counted once stays counted.
+ * changes later, so a sender counted once stays counted. `keys` names the senders counted, for a
+ * settle that swaps one waiting sender for another to still see the new one; `null`: the queue is
+ * only a page of the whole, so the names are no whole answer. Held here, never sent or stored.
  */
-function announced(reader: EntityReader, nowMs: number): { waiting: number; nextAt: number | null } {
+function announced(reader: EntityReader, nowMs: number): {
+  waiting: number; nextAt: number | null; keys: ReadonlySet<string> | null; source: ScreenerSegments["source"];
+} {
   const s = screenerSegments(reader);
-  const settling = s.waiting.filter((row) => row.checked?.reason === "impersonation")
-    .map((row) => POSING_SETTLES_MS + Math.min(...row.held.map((held) => {
-      const at = Date.parse(reader.get<EngineMessage>("message", held.id)?.arrivedAt ?? "");
-      return Number.isNaN(at) ? 0 : at;
-    })))
-    .filter((at) => at > nowMs);
-  return { waiting: s.waitingTotal - settling.length, nextAt: settling.length === 0 ? null : Math.min(...settling) };
+  const keys = new Set<string>();
+  let deferred = 0;
+  let nextAt: number | null = null;
+  for (const row of s.waiting) {
+    if (row.checked?.reason === "impersonation") {
+      const settlesAt = POSING_SETTLES_MS + Math.min(...row.held.map((held) => {
+        const at = Date.parse(reader.get<EngineMessage>("message", held.id)?.arrivedAt ?? "");
+        return Number.isNaN(at) ? 0 : at;
+      }));
+      if (settlesAt > nowMs) {
+        deferred += 1;
+        nextAt = nextAt === null ? settlesAt : Math.min(nextAt, settlesAt);
+        continue;
+      }
+    }
+    keys.add(fingerprintOf(senderKey(row.from.address)));
+  }
+  const waiting = s.waitingTotal - deferred;
+  return {
+    waiting,
+    nextAt,
+    keys: s.waitingCursor !== null || keys.size !== waiting ? null : keys,
+    source: s.source,
+  };
 }
 
 /** A whole number from nothing upwards, as a count is: no string, no fraction, nothing negative. */
@@ -71,6 +107,9 @@ export function noticeSampleOf(
   reader: EntityReader, devices: NoticeDevices | null = null, calendar: CalendarSample | null = null, nowMs: number = Date.now(),
 ): NoticeSample & {
   readonly unreadIds: ReadonlySet<string>; readonly ohboxIds: ReadonlySet<string>; readonly nextWaitingAtMs: number | null;
+  /** The senders now counted as waiting, by key; `null` where the queue is only a page of it. */
+  readonly waitingKeys: ReadonlySet<string> | null;
+  readonly waitingSource: ScreenerSegments["source"];
 } {
   const sends = new Map<string, SendStanding>();
   for (const draft of reader.list<EngineDraft>("draft")) {
@@ -90,6 +129,8 @@ export function noticeSampleOf(
     ohboxIds,
     screenerWaiting: screener.waiting,
     nextWaitingAtMs: screener.nextAt,
+    waitingKeys: screener.keys,
+    waitingSource: screener.source,
     sends,
     devices,
     calendar,

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { EndDot, useReplacementFocus } from "../../base/index.js";
+import { reachable } from "../../base/Overlays/overlay-focus.js";
 import { cssRect } from "../../base/ui-zoom.js";
 import "./list-head.css";
 
@@ -97,6 +98,8 @@ export function ListHead({
   sections,
 }: ListHeadProps) {
   const line = useRef<HTMLParagraphElement>(null);
+  /* The tools' own host: the last action clearing takes a bell away under a keyboard reader. */
+  const tools = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = line.current;
     if (!el) return;
@@ -114,6 +117,10 @@ export function ListHead({
         "button[data-part]:not([hidden]), button[data-more]:not([hidden])",
       ) ?? host,
   );
+  /* A tool that clears while it holds the focus: the keys land on the next enabled button beside it, none if none is left. */
+  const toolReplacement = useReplacementFocus(tools, (host) =>
+    reachable(host).find((el) => el.matches("button:not([aria-disabled=true])")),
+  );
 
   return (
     <header className="oh-listhead" data-way={way ? "" : undefined} data-sections={sections ? "" : undefined}>
@@ -127,7 +134,11 @@ export function ListHead({
       </Heading>
       {sections ? <div className="oh-listhead-sections">{sections}</div> : null}
       {!sections || count || aside ? (
-        <div className={asideClassName ? `oh-listhead-aside ${asideClassName}` : "oh-listhead-aside"}>
+        <div
+          ref={tools}
+          className={asideClassName ? `oh-listhead-aside ${asideClassName}` : "oh-listhead-aside"}
+          {...toolReplacement}
+        >
           {count ? <span className="oh-listhead-count">{count}</span> : null}
           {aside}
         </div>

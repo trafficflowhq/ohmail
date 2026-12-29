@@ -66,7 +66,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
   const held = useHold(input, all);
   const undo = useSuspended(input, held);
   const landing = useAfterVerbLanding(input, all, navRows, undo.suspend, held.setLandedOn);
-  const staged = useStagedCursor(input.cursorStaging);
+  const staged = useStagedCursor(input.cursorStaging, shown);
   useRevealSelection({
     staged,
     input,

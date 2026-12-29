@@ -25,6 +25,13 @@ export function useRowHold(
     releaseAction.current = null;
     action?.();
   };
+  const trackDrag = (e: PointerEvent<HTMLElement>) => {
+    const h = holdRef.current;
+    if (h && h.pointer === e.pointerId && Math.hypot(e.clientX - h.x, e.clientY - h.y) >= DRAG_SLOP_PX) {
+      releaseAction.current = null;
+      cancelHold();
+    }
+  };
   useEffect(
     () => () => {
       cancelHold();
@@ -59,13 +66,7 @@ export function useRowHold(
         }, LONG_PRESS_MS),
       };
     },
-    onPointerMoveCapture: (e: PointerEvent<HTMLElement>) => {
-      const h = holdRef.current;
-      if (h && h.pointer === e.pointerId && Math.hypot(e.clientX - h.x, e.clientY - h.y) >= DRAG_SLOP_PX) {
-        releaseAction.current = null;
-        cancelHold();
-      }
-    },
+    onPointerMoveCapture: trackDrag,
     onClickCapture: (e: MouseEvent<HTMLElement>) => {
       // A click with no detail is not a pointer click; keep it away from the hold's suppression.
       if (e.detail === 0) return;
@@ -75,7 +76,9 @@ export function useRowHold(
       e.stopPropagation();
       fireReleased();
     },
-    onPointerUpCapture: () => {
+    onPointerUpCapture: (e?: PointerEvent<HTMLElement>) => {
+      // The final move can arrive only with the release; it still counts as a drag.
+      if (e) trackDrag(e);
       cancelHold();
       const action = releaseAction.current;
       // Keep the menu's veil off the release click. Some browsers omit that click altogether.

@@ -957,6 +957,16 @@ export function canonicalRecurrenceId(line: ContentLine): string | null {
  * describes an override, not the invitation.
  */
 export function parseIcsEvent(text: string): IcsEventPreview | null {
+  return readIcsEvent(text, null);
+}
+
+function normalizeIcsMethod(value: string): IcsMethod | null {
+  const m = value.trim().toUpperCase();
+  return m === "REQUEST" || m === "REPLY" || m === "COUNTER" || m === "CANCEL" || m === "PUBLISH" ? m : null;
+}
+
+/** The event walk, with the method a calendar-level scan already found, or null without one. */
+function readIcsEvent(text: string, initialMethod: IcsMethod | null): IcsEventPreview | null {
   if (typeof text !== "string" || text.length === 0 || text.length > ICS_PARSE_MAX_CHARS) return null;
   const normalized = crOnlyToLf(text);
 
@@ -965,7 +975,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
   if (!/BEGIN:VCALENDAR/i.test(unfolded) && !/^BEGIN[ \t]*:[ \t]*VCALENDAR[ \t]*$/im.test(unfolded)) return null;
   const lines = unfolded.split(/\r?\n/);
 
-  let method: IcsMethod | null = null;
+  let method: IcsMethod | null = initialMethod;
   let inEvent = false;
   let eventDone = false;
   let depthInsideOther = 0; // components nested inside the VEVENT (VALARM) — skipped whole
@@ -1018,10 +1028,7 @@ export function parseIcsEvent(text: string): IcsEventPreview | null {
     if (!inEvent) {
       // VCALENDAR level. METHOD lives here (RFC 5546); the walk above keeps VTIMEZONE lines out
       // by never being `inEvent` for them.
-      if (line.name === "METHOD" && method === null) {
-        const m = line.value.trim().toUpperCase();
-        if (m === "REQUEST" || m === "REPLY" || m === "COUNTER" || m === "CANCEL" || m === "PUBLISH") method = m;
-      }
+      if (line.name === "METHOD" && method === null) method = normalizeIcsMethod(line.value);
       continue;
     }
     if (depthInsideOther > 0) continue; // inside a VALARM etc.
@@ -1201,7 +1208,10 @@ export function parseIcsEvents(text: string): IcsEventPreview[] {
 function eventsOfMarkerLines(normalized: string): IcsEventPreview[] {
   const lines = normalized.split(/\r\n|\n/);
   const blocks: string[] = [];
+  const methods: { method: IcsMethod | null }[] = [];
   let open: number | null = null;
+  let holder: { method: IcsMethod | null } | null = null; // the enclosing VCALENDAR, held by reference
+  let depthOutside = 0; // components nested outside an open event (VTIMEZONE etc.)
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? "";
     if (/^[ \t]/.test(line)) continue; // a folded continuation: part of the previous line
@@ -1211,11 +1221,24 @@ function eventsOfMarkerLines(normalized: string): IcsEventPreview[] {
     } else if (/^END:VEVENT[ \t]*$/i.test(line)) {
       if (open === null) return []; // an end with no begin: unmatched
       blocks.push(`BEGIN:VCALENDAR\n${lines.slice(open, index + 1).join("\n")}\nEND:VCALENDAR`);
+      methods.push(holder ?? { method: null }); // a bare block keeps no method
       open = null;
+    } else if (open === null) {
+      const prop = parseContentLine(line);
+      if (!prop) continue;
+      if (prop.name === "BEGIN") {
+        depthOutside += 1;
+        if (depthOutside === 1) holder = { method: null }; // a fresh calendar brings a fresh method
+      } else if (prop.name === "END") {
+        if (depthOutside > 0) depthOutside -= 1;
+        if (depthOutside === 0) holder = null; // released at the calendar's end
+      } else if (prop.name === "METHOD" && depthOutside === 1 && holder !== null && holder.method === null) {
+        holder.method = normalizeIcsMethod(prop.value); // the first recognized method of this calendar stands
+      }
     }
   }
   if (open !== null || blocks.length === 0) return [];
-  const events = blocks.map((block) => parseIcsEvent(block));
+  const events = blocks.map((block, index) => readIcsEvent(block, methods[index]?.method ?? null));
   return events.every((event): event is IcsEventPreview => event !== null) ? events : [];
 }
 

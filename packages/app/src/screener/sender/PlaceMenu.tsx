@@ -4,7 +4,8 @@
  * after them. A press is the view's `decide`, the one way a decision leaves.
  */
 import type { ScreenerSenderDTO } from "@ohmail/wire";
-import type { RefObject } from "react";
+import { chordMatches } from "@ohmail/app-logic/keys";
+import type { KeyboardEvent, RefObject } from "react";
 import {
   DECISION_CHORD,
   DECISION_ORDER,
@@ -46,6 +47,15 @@ export function PlaceMenu({
   const claim = open && waiting ? model.unsubClaimOf(sender, scope) : "none";
   const unsubscribeNote =
     claim === "none" ? "" : t(claim === "sends" ? "place.plusUnsub" : "place.plusUnsubMaybe");
+  const openCard = card && waiting && plan.pointer !== "coarse" ? () => view.show("card") : undefined;
+  const cardKey = openCard
+    ? (event: KeyboardEvent<HTMLDivElement>) => {
+        if (!openCard || event.defaultPrevented || !chordMatches("s", event.nativeEvent)) return false;
+        event.preventDefault();
+        if (!event.repeat) openCard();
+        return true;
+      }
+    : undefined;
   return (
     <Menu
       initialFocusOnTouch
@@ -59,6 +69,7 @@ export function PlaceMenu({
       kind={card ? "context" : undefined}
       fit={card ? "beside" : undefined}
       title={card ? undefined : whoOf(sender)}
+      onKey={cardKey}
     >
       {waiting && words.badge === "aiHoldChip" ? <MenuNote>{t("aiReviewLine")}</MenuNote> : null}
       {DECISION_ORDER.filter((dest) => dest !== view.segment).map((dest) => {
@@ -87,8 +98,8 @@ export function PlaceMenu({
           </MenuItem>
         );
       })}
-      {card && waiting && plan.pointer !== "coarse" ? (
-        <MenuItem keyHint="s" onPress={() => view.show("card")}>
+      {openCard ? (
+        <MenuItem keyHint="s" shortcut="s" opens="dialog" onPress={openCard}>
           {screening("action")}
         </MenuItem>
       ) : null}

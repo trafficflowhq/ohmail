@@ -17,25 +17,29 @@ export interface MarkedSubject {
 }
 
 /**
- * Where the whole word stands: a term whose ends are letters or numbers stands alone between non-word ends.
- * Interior punctuation (report.pdf, ab-plan) does not disqualify it; the ends are tested separately, anchored.
+ * One walk over the term's occurrences, for terms whose ends are letters or numbers: the first literal position, the
+ * first start at a left boundary (no right boundary needed), and the first whole occurrence between non-word ends.
+ * Interior punctuation (report.pdf, ab-plan) does not disqualify; the ends are tested separately, anchored.
  * Combining marks count as word letters: the accent after "cafe" belongs to that word, not to the gap after it.
  */
-function wholeWordAt(lower: string, term: string): number {
-  if (!/[\p{L}\p{N}]$/u.test(term)) return -1;
-  /* A typed leading slash is its own left boundary, as in compoundHits; otherwise a letter or number must lead. */
+function occurrenceAt(lower: string, term: string): { literal: number; bound: number; whole: number } {
+  /* A typed leading slash is its own left boundary, as in compoundHits; otherwise a letter or number must lead and
+     end the term for boundary positions to be judged. A term without word ends has a first literal position only. */
   const slash = term.startsWith("/");
-  if (!slash && !/^[\p{L}\p{N}]/u.test(term)) return -1;
-  for (let i = lower.indexOf(term); i >= 0; i = lower.indexOf(term, i + 1)) {
-    const j = i + term.length;
-    if (
-      (slash || !/[\p{L}\p{N}\p{M}]$/u.test(lower.slice(Math.max(0, i - 2), i))) &&
-      !/^[\p{L}\p{N}\p{M}]/u.test(lower.slice(j, j + 2))
-    ) {
-      return i;
-    }
+  if (!/[\p{L}\p{N}]$/u.test(term) || (!slash && !/^[\p{L}\p{N}]/u.test(term))) {
+    return { literal: lower.indexOf(term), bound: -1, whole: -1 };
   }
-  return -1;
+  let literal = -1;
+  let bound = -1;
+  let whole = -1;
+  for (let i = lower.indexOf(term); i >= 0; i = lower.indexOf(term, i + 1)) {
+    if (literal < 0) literal = i;
+    const j = i + term.length;
+    const left = slash || !/[\p{L}\p{N}\p{M}]$/u.test(lower.slice(Math.max(0, i - 2), i));
+    if (left && bound < 0) bound = i;
+    if (left && !/^[\p{L}\p{N}\p{M}]/u.test(lower.slice(j, j + 2)) && whole < 0) whole = i;
+  }
+  return { literal, bound, whole };
 }
 
 /** The literal cut: where a term stands in this spelling of the subject, as offsets. Null where none appears. */
@@ -44,24 +48,36 @@ function literalCut(
   matches: Pick<SearchHit, "matches">["matches"],
 ): { start: number; end: number } | null {
   const lower = subject.toLowerCase();
-  let at = -1;
-  let termLength = 0;
+  let wholeAt = -1;
+  let wholeLength = 0;
+  /* Fallback, as before: the first term that appears in the subject at all — and where that same term also stands at
+     a left boundary, its boundary start is the mark, not the run inside a longer word. */
+  let firstAt = -1;
+  let firstBound = -1;
+  let firstLength = 0;
   for (const { term } of matches) {
     if (term === "") continue;
     const lowered = term.toLowerCase();
-    const start = lower.indexOf(lowered);
-    if (start < 0) continue;
-    if (at < 0) {
-      /* Fallback: the first term that appears in the subject at all, whole or not. */
-      at = start;
-      termLength = lowered.length;
-    }
-    const whole = wholeWordAt(lower, lowered);
-    if (whole >= 0) {
-      at = whole;
-      termLength = lowered.length;
+    const occ = occurrenceAt(lower, lowered);
+    if (occ.whole >= 0) {
+      wholeAt = occ.whole;
+      wholeLength = lowered.length;
       break;
     }
+    if (firstAt < 0 && occ.literal >= 0) {
+      firstAt = occ.literal;
+      firstBound = occ.bound;
+      firstLength = lowered.length;
+    }
+  }
+  let at = -1;
+  let termLength = 0;
+  if (wholeAt >= 0) {
+    at = wholeAt;
+    termLength = wholeLength;
+  } else if (firstAt >= 0) {
+    at = firstBound >= 0 ? firstBound : firstAt;
+    termLength = firstLength;
   }
   if (at < 0) return null;
   const limit = at + termLength;

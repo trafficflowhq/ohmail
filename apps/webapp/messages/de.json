@@ -6773,7 +6773,7 @@
       },
       "behind": {
         "title": "Wird nachgeholt",
-        "asOf": "Abgleich seit {time, date, ::HHmm}"
+        "asOf": "Abgleich seit {time}"
       },
       "serviceUpdating": {
         "title": "ohmail wird aktualisiert",

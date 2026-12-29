@@ -8,7 +8,7 @@ import {
   monthOfDay,
   weekStartOf,
   addDays,
-  daySpanOf,
+  numberedSpanOf,
   firstOfMonth,
   type DayId,
   type MonthId,
@@ -257,13 +257,12 @@ export function layItems<T extends Placed>(
       continue;
     }
     const placed = start === item.start ? item : { start, end: item.end === item.start ? start : item.end };
-    const s = daySpanOf(placed, zone, zones);
+    const s = numberedSpanOf(placed, zone, zones);
     if (s === null) {
       unplaced++;
       continue;
     }
-    const first = dayNumberOf(s.first)!;
-    const last = dayNumberOf(s.last)!;
+    const { first, last } = s;
     const moment =
       start.kind === "floating"
         ? instantOfFloating(start, zone, zones)

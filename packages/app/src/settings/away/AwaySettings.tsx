@@ -92,6 +92,7 @@ function AwayConfiguration({ phone = false }: { phone?: boolean }) {
       <AwayPane
         model={model}
         rules={AWAY_RULES}
+        endOpen={Boolean(anchor)}
         discardEdit={phone || plan.device === "phone" ? drop : undefined}
       />
       {anchor ? (

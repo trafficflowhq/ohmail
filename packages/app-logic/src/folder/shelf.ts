@@ -160,16 +160,23 @@ function matchingPaths<T extends { folder: FolderEntity }>(rows: readonly T[], l
 }
 
 /**
- * Matching rows in two groups: the ones whose own name starts with the typed one first, the rest in their order. The
- * start reads the leaf as it stands or composed, so a typed and a stored umlaut of different spellings still meet.
- * The cleaned leaf starting with the cleaned query also counts as a start.
+ * Matching rows in three ranks: the whole path equal to the typed one first, then the ones whose own name starts with
+ * the typed one, then the rest, each rank in its order. The start reads the leaf as it stands or composed, so a typed
+ * and a stored umlaut of different spellings still meet. The cleaned leaf starting with the cleaned query also counts
+ * as a start.
  */
 function prefixFirst<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {
   const typed = looked.normalize("NFC");
   const cleaned = compareKey(looked);
+  const exact: T[] = [];
   const prefix: T[] = [];
   const rest: T[] = [];
   for (const row of rows) {
+    const whole = row.folder.name.toLowerCase().normalize("NFC");
+    if (whole === typed) {
+      exact.push(row);
+      continue;
+    }
     const leaf = folderLeafOf(row.folder.name).toLowerCase();
     const starts =
       leaf.startsWith(looked) ||
@@ -177,7 +184,7 @@ function prefixFirst<T extends { folder: FolderEntity }>(rows: readonly T[], loo
       (cleaned !== "" && compareKey(leaf).startsWith(cleaned));
     (starts ? prefix : rest).push(row);
   }
-  return [...prefix, ...rest];
+  return [...exact, ...prefix, ...rest];
 }
 
 export function matchingFolders<T extends { folder: FolderEntity }>(rows: readonly T[], looked: string): T[] {

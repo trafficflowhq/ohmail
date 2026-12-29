@@ -136,6 +136,18 @@ function guestPeople(o: ShownOccurrence) {
   return { people, searchAddresses };
 }
 
+/** Faces built together share guest names by record: one lookup per recurring meeting. */
+export type GuestMap = Map<ShownOccurrence["record"], ReturnType<typeof guestPeople>>;
+
+function guestsOf(o: ShownOccurrence, guests?: GuestMap) {
+  let found = guests?.get(o.record);
+  if (found === undefined && guests !== undefined) {
+    found = guestPeople(o);
+    guests.set(o.record, found);
+  }
+  return found ?? guestPeople(o);
+}
+
 export function faceOf(
   o: ShownOccurrence,
   connections: ReadonlyMap<string, CalendarConnectionRecord>,
@@ -143,6 +155,7 @@ export function faceOf(
   tone: CalendarEventView["tone"],
   own: readonly string[] | null,
   proposals: boolean,
+  guests?: GuestMap,
 ): CalendarEventFace {
   const event = (o.series ?? o.record).id;
   // A single override keeps its stored key even when this device reads its zone differently.
@@ -220,7 +233,7 @@ export function faceOf(
   const failedCreate = pendingShape && refusal !== null ? refusal : null;
   const letter = words.later?.(o);
   const status = statusOf(o, words, id, !!refusal, replyUnconfirmed || checkingReply || replyUnverified);
-  const { people, searchAddresses } = guestPeople(o);
+  const { people, searchAddresses } = guestsOf(o, guests);
   return {
     ...time,
     ...(o.record.busy === false && { busy: false }),

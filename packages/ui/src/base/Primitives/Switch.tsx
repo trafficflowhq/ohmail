@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { useDescriptionWords } from "../DescriptionWords.js";
+import { preventRepeatedEnter } from "../Overlays/composing-key.js";
 import "./switch.css";
 
 export interface SwitchProps {
@@ -41,6 +42,7 @@ export function Switch({
       data-tip={description}
       disabled={disabled}
       onClick={() => onChange?.(!on)}
+      onKeyDown={preventRepeatedEnter}
     >
       <i className="oh-switch-knob" />
     </button>

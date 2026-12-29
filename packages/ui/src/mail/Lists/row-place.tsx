@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useId, type MouseEvent } from "react";
 import { rowButtonKey } from "./row-clicks.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cssRect } from "../../base/ui-zoom.js";
@@ -143,6 +143,9 @@ function fitChoices(options: HTMLSpanElement | null) {
  */
 export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean }) {
   const { word, accept, choose } = place;
+  /* Where the status is not the button's own name, the name hears it as its description. */
+  const descriptionId = useId();
+  const statusId = word && word !== choose?.label ? descriptionId : undefined;
   if (!accept && !choose) {
     return (
       <span className="oh-row-place" data-room={room ? "" : undefined} aria-hidden={room ? true : undefined}>
@@ -205,12 +208,17 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           className="oh-control oh-row-place-word"
           data-kind={word ? "none" : "sign"}
           aria-label={choose?.label}
+          aria-describedby={statusId}
           data-tip={choose?.label}
           {...menu}
           onClick={open}
           onKeyDown={rowButtonKey}
         >
-          {word ? <span className="oh-row-place-status">{word}</span> : null}
+          {word ? (
+            <span className="oh-row-place-status" id={statusId}>
+              {word}
+            </span>
+          ) : null}
           <i className="oh-row-place-arrow" aria-hidden="true" />
         </button>
       )}

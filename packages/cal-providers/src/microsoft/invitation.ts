@@ -125,8 +125,9 @@ export function makeExchangeInvitations(deps: MicrosoftDeps): ExchangeInvitation
     const target = isRecord(mine) ? mine.targetId : undefined;
     if (typeof target === "string")
       return ITEM_ID.test(target) ? { ok: true, id: target } : refuse("unreadable");
-    // A row with an explicit error says the id names nothing; a row without one is an incomplete answer.
-    return isRecord(mine) && isRecord(mine.errorDetails) ? refuse("not_found") : refuse("unreadable");
+    // A row whose error carries a string code says the id names nothing; an error without one is an incomplete answer.
+    const error = isRecord(mine) && isRecord(mine.errorDetails) ? mine.errorDetails.code : undefined;
+    return typeof error === "string" && error.trim() !== "" ? refuse("not_found") : refuse("unreadable");
   }
 
   return {

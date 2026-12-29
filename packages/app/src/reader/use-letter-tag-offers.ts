@@ -6,10 +6,13 @@ import { useText } from "../text/index.js";
 
 export function useLetterTagOffers(
   tags: readonly Pick<TagDTO, "id" | "name">[],
-  opened: EngineMessage | null,
+  letter: EngineMessage | null,
   toggle: ListVerbs["toggleTag"] | undefined,
+  pickedCount = 0,
 ): void {
   const t = useText("palette");
+  /* A single-letter toggle cannot stand in for a selection: while letters are picked, the command is off. */
+  const opened = pickedCount === 0 ? letter : null;
   const { enabled } = useTagsPreference();
   usePaletteOffers(
     "mail",

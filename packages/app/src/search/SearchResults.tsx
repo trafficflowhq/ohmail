@@ -66,7 +66,7 @@ export function SearchResults({
       >
         <SearchHitRow
           hit={hit}
-          position={i + 1}
+          position={rank ?? i + 1}
           beside={beside}
           cursor={i === model.cursor}
           open={open}

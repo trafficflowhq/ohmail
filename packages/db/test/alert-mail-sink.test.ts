@@ -423,7 +423,7 @@ describe("the pager never refuses itself", () => {
     const post = capturing(200);
     const sink = resendAlertSink(CFG, post)!;
     const digest = {
-      since: "2026-09-24T13:20:00.000Z", more: 0,
+      since: "2026-09-24T13:20:00.000Z", at: "2026-09-25T13:20:00.000Z", more: 0,
       lines: [{
         key: "sync_lag:critical", kind: "sync_lag", severity: "critical", title: "2 mailboxes behind",
         openedAt: "2026-09-25T09:03:00.000Z", resolvedAt: "2026-09-25T13:20:00.000Z",

@@ -363,12 +363,12 @@ export function CalendarMenu({
         <>
           {children}
           {colour ? (
-            <MenuItem icon="tags" onPress={colour}>
+            <MenuItem icon="tags" opens="menu" onPress={colour}>
               {t("accounts.colour")}
             </MenuItem>
           ) : null}
           {rename ? (
-            <MenuItem icon="write" onPress={rename}>
+            <MenuItem icon="write" opens="dialog" onPress={rename}>
               {t("accounts.rename")}
             </MenuItem>
           ) : null}

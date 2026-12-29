@@ -55,8 +55,8 @@ export function WrittenSwitch(props: {
         info={props.info}
         toggle={{ on: props.on, onChange: (next) => write.run(() => props.set(next)) }}
         off={write.pending || props.held === true}
+        description={props.note ?? undefined}
       />
-      {props.note ? <SettingNote>{props.note}</SettingNote> : null}
       {write.failed ? <SettingNote warn>{props.failed}</SettingNote> : null}
     </>
   );

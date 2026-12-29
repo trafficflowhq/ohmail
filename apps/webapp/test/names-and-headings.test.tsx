@@ -143,13 +143,14 @@ describe("a control's name is its words (R21-08)", () => {
     expect(byName.Resurface).toBe("b");
     expect(byName.Reply).toBe("r");
     expect(byName.Forward).toBe("Shift+F");
-    /* The rail's Compose (the studio's Write) and Search print no keycap at rest, and state their keys all the same, as 1.0's did. */
+    /* The rail's Write prints no keycap at rest and states its key all the same. Search claims none here: beside a
+       list with a filter of its own, the slash goes to that field. */
     const inRail = (want: string) =>
       [...root.querySelectorAll<HTMLElement>("nav button, nav a")].find((b) => nameOf(b) === want);
     expect(inRail("Write"), "the rail has no control named Write").toBeTruthy();
     expect(inRail("Write")!.getAttribute("aria-keyshortcuts")).toBe("c");
     expect(inRail("Search"), "the rail has no control named Search").toBeTruthy();
-    expect(inRail("Search")!.getAttribute("aria-keyshortcuts")).toBe("/");
+    expect(inRail("Search")!.getAttribute("aria-keyshortcuts")).toBeNull();
   });
 
   it("a keycap that is a control's only text stays its name (control)", async () => {

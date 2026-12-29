@@ -50,7 +50,14 @@ export function snippetOfText(raw: string, html?: string | null): string {
   if (!words.trim() && source === text && html && html !== text) {
     words = htmlWords(html);
   }
-  return previewWords(words).slice(0, MESSAGE_PREVIEW_LIMIT);
+  const cleaned = previewWords(words);
+  if (cleaned.length <= MESSAGE_PREVIEW_LIMIT) return cleaned;
+  let cut = cleaned.slice(0, MESSAGE_PREVIEW_LIMIT);
+  // A cut inside a surrogate pair would show a replacement glyph: end with one ellipsis instead.
+  if (/[\uD800-\uDBFF]$/.test(cut) && /[\uDC00-\uDFFF]/.test(cleaned[MESSAGE_PREVIEW_LIMIT])) {
+    cut = cut.slice(0, -1) + "…";
+  }
+  return cut;
 }
 
 /* A row of one symbol (asterisks, dashes, equals signs drawn as a separator in a plain-text letter) is no word: the

@@ -140,7 +140,10 @@ const feedEncoding = (body: Uint8Array): "utf-16le" | "utf-16be" | null => {
   return first;
 };
 
-function readBody(body: Uint8Array): string {
+/** The two western labels a feed may declare for itself; only these two are ever honoured. */
+const LEGACY_CHARSET = /;\s*charset\s*=\s*(?:"(?:windows-1252|iso-8859-1)"|windows-1252|iso-8859-1)\s*(?=;|$)/i;
+
+function readBody(body: Uint8Array, contentType: string | null): string {
   const marked = feedEncoding(body);
   if (marked !== null) {
     // The decoder strips the mark itself; a throw falls through to the plain byte path.
@@ -164,11 +167,17 @@ function readBody(body: Uint8Array): string {
     }
     written[write++] = body[i]!;
   }
-  if (!found) return plain;
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(written.subarray(0, write));
+    return new TextDecoder("utf-8", { fatal: true }).decode(found ? written.subarray(0, write) : body);
   } catch {
-    return plain;
+    // The file names a legacy western encoding itself: read its bytes as that, never a guess.
+    if (marked !== null || (body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf)) return plain;
+    if (LEGACY_CHARSET.exec(contentType ?? "") === null) return plain;
+    try {
+      return new TextDecoder("windows-1252").decode(body);
+    } catch {
+      return plain;
+    }
   }
 }
 
@@ -212,7 +221,7 @@ export function makeIcsReader(deps: AdapterDeps, limits: IcsLimits): CalendarRea
     }
     const hash = hashOf(answer.body);
     if (since !== null && since.hash === hash) return { kind: "same", state: { from, etag, lastModified, hash, refreshMs: since.refreshMs } };
-    return { kind: "text", text: readBody(answer.body), state: { from, etag, lastModified, hash } };
+    return { kind: "text", text: readBody(answer.body, answer.header("content-type")), state: { from, etag, lastModified, hash } };
   }
 
   /** The text as the calendars it holds. What it is called on the way decides nothing: a text with no calendar in it is no calendar. */

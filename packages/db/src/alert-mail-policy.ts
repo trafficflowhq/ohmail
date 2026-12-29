@@ -117,6 +117,23 @@ export const DIGEST_POLICY_KEY = "mail:digest";
 /** How often the digest may go, counted from the last digest a mail sink accepted. */
 export const DIGEST_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
+/** An incident that only stands is listed every day this long; after it, once a week, unless it is critical. */
+export const DIGEST_STANDING_DAILY_MS = 3 * DIGEST_INTERVAL_MS;
+export const DIGEST_STANDING_REPEAT_MS = 7 * DIGEST_INTERVAL_MS;
+
+/**
+ * Has the reader nothing new to learn from this window? Every row was in the last digest already, still stands, is
+ * not critical and has stood past its daily time. Anything that opened or cleared since then speaks at once.
+ */
+export function digestOnlyRepeats(rows: readonly DigestRow[], last: Date, now: Date): boolean {
+  if (now.getTime() - last.getTime() >= DIGEST_STANDING_REPEAT_MS) return false;
+  return rows.every((r) => {
+    const opened = new Date(r.openedAt as string).getTime();
+    return (r.resolvedAt === null || r.resolvedAt === undefined) && r.severity !== "critical" &&
+      opened <= last.getTime() && now.getTime() - opened > DIGEST_STANDING_DAILY_MS;
+  });
+}
+
 /**
  * The window one page shares. Per kind, with the entitlements arm on its own row so both of its
  * paths (`/v1/access`, `/v1/spend`) and both drivers' keys are one window.
@@ -145,6 +162,8 @@ export interface DigestLine {
 export interface AlertDigest {
   /** The start of the window: the last accepted digest, or a day before this one. */
   since: string;
+  /** When this digest was put together: how long an incident has stood is counted from here. */
+  at: string;
   lines: DigestLine[];
   /** Rows past {@link DIGEST_MAX_LINES}, said as a count. */
   more: number;
@@ -162,7 +181,7 @@ export interface DigestRow {
 const iso = (d: unknown): string => new Date(d as string).toISOString();
 
 /** Rows arrive in the digest's order (open, critical, newest first); this caps and counts. */
-export function renderDigestInput(rows: readonly DigestRow[], since: Date): AlertDigest {
+export function renderDigestInput(rows: readonly DigestRow[], since: Date, at: Date): AlertDigest {
   const lines: DigestLine[] = rows.slice(0, DIGEST_MAX_LINES).map((r) => ({
     key: r.key,
     kind: r.kind,
@@ -171,7 +190,7 @@ export function renderDigestInput(rows: readonly DigestRow[], since: Date): Aler
     openedAt: iso(r.openedAt),
     resolvedAt: r.resolvedAt === null || r.resolvedAt === undefined ? null : iso(r.resolvedAt),
   }));
-  return { since: since.toISOString(), lines, more: Math.max(0, rows.length - DIGEST_MAX_LINES) };
+  return { since: since.toISOString(), at: at.toISOString(), lines, more: Math.max(0, rows.length - DIGEST_MAX_LINES) };
 }
 
 /** The severity rank a policy row's `notified_signature` stores as `peak|<n>`. */

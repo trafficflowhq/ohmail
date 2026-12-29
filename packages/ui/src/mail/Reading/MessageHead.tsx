@@ -272,8 +272,10 @@ export function MessageHead({
   );
 }
 
-function separator({ fieldLabel }: HeadPerson) {
-  return fieldLabel ? `, ${fieldLabel} ` : ", ";
+function separator({ fieldLabel, spokenField, textOnly }: HeadPerson) {
+  const field = fieldLabel ? `, ${fieldLabel} ` : ", ";
+  const repeats = !!fieldLabel && !textOnly && (spokenField ?? fieldLabel) === fieldLabel;
+  return <span {...{ className: "oh-messagehead-sep", "aria-hidden": repeats || undefined }}>{field}</span>;
 }
 
 function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details?: HeadDetails }) {
@@ -355,7 +357,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
               <span>{group.word} </span>
               {people.map((person, at) => (
                 <Fragment key={JSON.stringify([at, person.title ?? person.name])}>
-                  {at ? <span className="oh-messagehead-sep">{separator(person)}</span> : null}
+                  {at ? separator(person) : null}
                   <MessageHeadPerson person={person} />
                 </Fragment>
               ))}

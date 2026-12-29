@@ -23,16 +23,24 @@ export function knownZones(): readonly string[] {
 export const zoneName = (zone: string) => zone.replaceAll("_", " ");
 
 /** Cities written two ways; the zone list carries one spelling, people search with the other. */
-const citySpellings: Record<string, string> = {
-  kiev: "kyiv",
-  kyiv: "kiev",
-  katmandu: "kathmandu",
-  kathmandu: "katmandu",
-  kolkata: "calcutta",
-  calcutta: "kolkata",
-  yangon: "rangoon",
-  rangoon: "yangon",
-};
+const citySpellingPairs = [
+  ["kiev", "kyiv"],
+  ["katmandu", "kathmandu"],
+  ["kolkata", "calcutta"],
+  ["yangon", "rangoon"],
+  ["ho chi minh", "saigon"],
+  ["nuuk", "godthab"],
+] as const;
+
+/** Both directions of every pair, so either spelling finds the other. */
+const citySpellings: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>();
+  for (const [first, second] of citySpellingPairs) {
+    map.set(first, second);
+    map.set(second, first);
+  }
+  return map;
+})();
 
 /** The cities of the zone list that German writes in its own way. */
 const germanCities: Readonly<Record<string, string>> = {
@@ -93,7 +101,7 @@ export function zoneForCity(city: string): string | undefined {
   const word = (split === -1 ? typed : typed.slice(split + 1)).replace(/[.'\u2019]/gu, "");
   // German names name the city alone, so the lookup applies to the part after the slash.
   const bareCity = germanLookup.get(word) ?? word;
-  for (const spelling of [bareCity, citySpellings[bareCity]]) {
+  for (const spelling of [bareCity, citySpellings.get(bareCity)]) {
     if (!spelling) continue;
     const match = zones.find(
       (zone) =>

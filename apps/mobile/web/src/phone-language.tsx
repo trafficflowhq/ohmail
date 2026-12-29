@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { PageCatalogue } from "./page-catalogue";
-import { TextProvider, type Locale } from "@ohmail/app/text";
+import { TextProvider, useLocale, useTextLookup, useTimeZone, type Locale } from "@ohmail/app/text";
+import { setFormatWords, type FormatWords } from "@ohmail/app-logic/text";
 import type { GeneralSettingsProps } from "@ohmail/app/settings/browser";
 
 type Choice = "en" | "de" | null;
@@ -47,9 +48,35 @@ export function PhoneLanguage({ door, catalogue, timeZone, children }: {
   }, [locale]);
   return (
     <Language.Provider value={languages}>
-      <TextProvider locale={locale} messages={messages} timeZone={timeZone}>{children}</TextProvider>
+      <TextProvider locale={locale} messages={messages} timeZone={timeZone}>
+        <PhoneFormat>{children}</PhoneFormat>
+      </TextProvider>
     </Language.Provider>
   );
+}
+
+/** Hands the rows' words register the phone language and zone before the first render reads them. */
+function PhoneFormat({ children }: { readonly children: ReactNode }) {
+  const locale = useLocale();
+  const timeZone = useTimeZone();
+  const lookup = useTextLookup();
+  const words = useMemo<FormatWords>(
+    () => ({
+      locale: () => locale,
+      zone: () => timeZone,
+      translatorOf: (namespace) => {
+        const t = lookup(namespace);
+        return (key, values) => (t.has(key) ? t(key, values) : "");
+      },
+    }),
+    [locale, timeZone, lookup],
+  );
+  setFormatWords(words);
+  useLayoutEffect(() => {
+    setFormatWords(words);
+    return () => setFormatWords(null);
+  }, [words]);
+  return <>{children}</>;
 }
 
 export const usePhoneLanguage = () => useContext(Language);

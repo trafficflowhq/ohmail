@@ -176,6 +176,15 @@
   :root[data-face="mono"][data-touch="0"] .oh-message {
     padding-top: var(--oh-message-top);
   }
+
+  /* Print: a letter whose subject stands only in the column's head keeps it here, where the print hides that head. */
+  @media print {
+    .oh-message[data-print-subject]::before {
+      display: block;
+      content: attr(data-print-subject);
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 [data-stream-item] .oh-message {

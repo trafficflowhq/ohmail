@@ -16,19 +16,7 @@ import { CARD_DELETE_KEY, isCardDeleteKey, type PanelMenu } from "../keys.js";
 import { ResurfaceMenu } from "./ResurfaceMenu.js";
 import type { ActionWords, OpenPanel, PanelRoom, Placed } from "./panel-verbs.js";
 import type { Verbs } from "./use-verbs.js";
-
-function openScreening(root: HTMLElement | null, fallback?: () => void): void {
-  const opener = root?.querySelector<HTMLButtonElement>('button[data-id="screening"]:not([hidden])');
-  if (opener) opener.click();
-  else fallback?.();
-}
-
-const isPicker = (id: string): boolean => id === "resurface" || id === "tag" || id === "move";
-function menuAnchor(root: HTMLElement | null, which: PanelMenu): HTMLElement | null {
-  const target = isPicker(which) || which === "place" ? which : null;
-  const own = target ? root?.querySelector<HTMLElement>(`[data-id="${target}"]:not([hidden])`) : null;
-  return own ?? root?.querySelector<HTMLElement>("[data-more]") ?? null;
-}
+import { isPicker, menuAnchor, openScreening, orderActions } from "./panel-menu-parts.js";
 
 /** The reader panel's open menu and the control it opened from. */
 export function useActionMenu(
@@ -37,7 +25,8 @@ export function useActionMenu(
   onScreenKey?: () => void,
 ) {
   const [menu, setMenu] = useState<OpenPanel>(null);
-  const [armed, setArmed] = useState(false);
+  /* The keyboard opened this menu: place and move take the keys into the menu, the rest leave them. */
+  const [opener, setOpener] = useState<"place" | "move" | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
   /* Where the keys stood when t pressed from a list row; the tag picker gives them back there. */
   const keysFrom = useRef<HTMLElement | null>(null);
@@ -54,7 +43,7 @@ export function useActionMenu(
   };
   const toggle = (which: Exclude<OpenPanel, null>) => (at: HTMLElement) => {
     keysFrom.current = null;
-    setArmed(false);
+    setOpener(null);
     anchor.current = at;
     setMenu((open) => (open === which ? null : which));
   };
@@ -69,13 +58,14 @@ export function useActionMenu(
       const at = stop.current?.ownerDocument?.activeElement;
       keysFrom.current = at instanceof HTMLElement && at.closest("[data-listing]") ? at : null;
     }
-    setArmed(which === "place");
+    setOpener(which === "place" || which === "move" ? which : null);
     anchor.current = menuAnchor(stop.current, which);
     setMenu((open) => (open === which ? null : which));
   };
   return {
     stop,
-    armed,
+    armed: opener === "place",
+    moveByKey: opener === "move",
     anchor,
     keysFrom,
     menu,
@@ -127,6 +117,8 @@ export function useReaderMore(
 
 interface ActionMenusProps {
   armed: boolean;
+  /** The move menu was opened by key: its first place takes the keys on a tablet too. */
+  moveByKey?: boolean;
   phone: boolean;
   words: ActionWords;
   anchor: RefObject<HTMLElement | null>;
@@ -149,6 +141,7 @@ interface ActionMenusProps {
 
 export function ActionMenus({
   armed,
+  moveByKey,
   phone,
   anchor,
   keysFrom,
@@ -175,10 +168,7 @@ export function ActionMenus({
   const deleteItem = useRef<HTMLButtonElement>(null);
   const draft = separate ? null : verbs.draft;
   const folders = useConversationMovePicker(menu === "move" ? verbs.moving : null, close);
-  const actions =
-    place && phone
-      ? [...behind.filter((v) => v.id === "read"), ...behind.filter((v) => v.id !== "read")]
-      : [...behind.filter((verb) => verb.id !== "read"), ...behind.filter((verb) => verb.id === "read")];
+  const actions = orderActions(behind, Boolean(place), phone);
   return (
     <>
       {place ? (
@@ -207,6 +197,7 @@ export function ActionMenus({
         open={menu === "move"}
         onClose={close}
         anchor={anchor}
+        initialFocusOnTouch={moveByKey}
         label={words.move}
         title={words.move}
         places={verbs.moves.map((id) => ({ id, label: tp(id) }))}

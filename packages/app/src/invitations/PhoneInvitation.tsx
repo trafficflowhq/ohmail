@@ -216,12 +216,15 @@ export function PhoneInvitation({
               {groups[key].map((item) => {
                 // Rows with one name are told apart by who invited.
                 const who = list ? item.organizer.trim() : "";
+                const strike = item.cancelled ? ` · ${t("cancelled")}` : "";
                 return (
                   <MenuItem
                     key={item.recordId}
                     checked={item === row}
                     label={
-                      list ? `${item.title} · ${whenOf(item.when, item.day, today, locale, t)}` : undefined
+                      list
+                        ? `${item.title} · ${whenOf(item.when, item.day, today, locale, t)}${strike}`
+                        : undefined
                     }
                     spokenDescription={who && who !== item.title.trim() ? who : undefined}
                     onPress={() => {

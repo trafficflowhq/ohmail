@@ -95,10 +95,10 @@ export abstract class EngineWindowed extends EngineReads {
     const rows = this.store.entries<EngineMessage>("message");
     if (rows.length <= policy.minRows) return pruned(false);
 
-    // Newest first. `date` is the mail's own time and the order every pile renders in; a row
-    // without one (or with an unparseable one) sorts oldest, but is still protected by the
-    // minRows floor and by the pin set — it is never singled out.
-    const sorted = [...rows].sort((a, b) => messageTime(b.entity) - messageTime(a.entity));
+    // Newest first, one ranking per row: the mail's own `date` decides, an unparseable one ranks
+    // oldest. Equal times keep input order.
+    const ranked = rows.map((row) => ({ row, time: messageTime(row.entity) }));
+    ranked.sort((a, b) => b.time - a.time);
     // The WIDER of the policy's own `days` and the account's screening cutline — see
     // {@link OhmailEngine.setCutline} for why a mirror narrower than its cutline answers a
     // question the server answers differently.
@@ -110,9 +110,9 @@ export abstract class EngineWindowed extends EngineReads {
     const ceiling = policy.maxRows ?? Number.POSITIVE_INFINITY;
 
     const victims: Array<{ type: string; id: string }> = [];
-    for (let i = policy.minRows; i < sorted.length; i++) {
-      const row = sorted[i]!;
-      if (i < ceiling && messageTime(row.entity) >= cutoff) continue;
+    for (let i = policy.minRows; i < ranked.length; i++) {
+      const { row, time } = ranked[i]!;
+      if (i < ceiling && time >= cutoff) continue;
       if (pinned.has(row.id)) continue;
       // THE ONE-PAGE GRACE. Nothing that arrived in the page just applied is evictable until a
       // later page has landed, so a pinning row that is one page behind its message still finds

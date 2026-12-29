@@ -63,7 +63,7 @@ function retryClock(v: string, aliases = false): Date | null {
   if (m === null) return null;
   const key = m[2]!.toLowerCase();
   m[2] = (aliases || key === "sept" ? MONTH_ALIASES.get(key) : undefined) ?? m[2];
-  const read = fromParts(m);
+  const read = fromParts(m, aliases);
   return read instanceof Date ? read : null;
 }
 
@@ -108,15 +108,17 @@ function twoDigitYear(d: Date): Date | null {
   return out;
 }
 
-function fromParts(m: RegExpExecArray): Date | null | "impossible" {
+function fromParts(m: RegExpExecArray, lastPass = false): Date | null | "impossible" {
   const name = m[2]!.toLowerCase();
   const month = MONTHS.findIndex((full) => full === name || full.slice(0, 3) === name);
   if (month < 0) return null;
   const word = m[8]?.toLowerCase();
   // No zone, a clock word or an unknown name: left to the runtime, as before.
   if (word === "am" || word === "pm" || (m[9] === undefined && (word === undefined || ZONES[word] === undefined))) return null;
-  // A zone word after the offset is read only when it stands alone and names a known zone; else the runtime.
-  if (m[12] !== undefined && (word !== undefined || ZONES[m[12]!.toLowerCase()] === undefined)) return null;
+  // A zone word after the offset is read only when the word before names no zone, or on the last pass is a
+  // redundant GMT or UTC, and the trailing word names a known zone; else the runtime.
+  const prefixOK = word === undefined || (lastPass && (word === "gmt" || word === "utc"));
+  if (m[12] !== undefined && (!prefixOK || ZONES[m[12]!.toLowerCase()] === undefined)) return null;
   // Years 0-99 of any width are two-digit years, as Node reads them; a 3-digit one is 1900 + it (RFC 5322 §4.3).
   let year = Number(m[3]);
   if (year < 100) year += year < 50 ? 2000 : 1900;

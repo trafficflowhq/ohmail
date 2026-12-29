@@ -10,7 +10,6 @@ import {
   orderedSearchDates,
   peopleFor,
   shortCivilDateStamp,
-  type SearchDates,
   type SearchListModel,
   type SearchPerson,
 } from "@ohmail/app-logic/search";
@@ -120,17 +119,19 @@ export function SearchRefine({ model }: { model: SearchListModel }) {
         : to
           ? t("dateUntil", { to })
           : t("dateWord");
+  const word = window !== null ? t(DATE_WORDS[window]) : span;
   return (
     <>
       <Button kind="two" size="s" pressed={model.unread} onPress={() => model.setUnread(!model.unread)}>
         {t("facetUnread")}
       </Button>
-      <DateMenu
-        set={model.date}
-        word={window !== null ? t(DATE_WORDS[window]) : span}
-        pick={model.setDate}
-        today={day}
-      />
+      {model.date !== null ? (
+        <Button kind="two" size="s" mark="x" pressed onPress={() => model.setDate(null)}>
+          {word}
+        </Button>
+      ) : (
+        <DateMenu word={word} pick={model.setDate} today={day} />
+      )}
     </>
   );
 }
@@ -286,12 +287,10 @@ function PeopleMenu({
 }
 
 function DateMenu({
-  set,
   word,
   pick,
   today,
 }: {
-  set: SearchDates | null;
   word: string;
   pick: SearchListModel["setDate"];
   today: Date | typeof NONE;
@@ -314,12 +313,6 @@ function DateMenu({
     pick(orderedSearchDates(from, to));
     close();
   };
-  if (set !== null)
-    return (
-      <Button kind="two" size="s" mark="x" pressed onPress={() => pick(null)}>
-        {word}
-      </Button>
-    );
   return (
     <>
       <Button

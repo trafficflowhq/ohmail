@@ -750,13 +750,17 @@ export class HttpAdapter implements EngineAdapter {
 
   /**
    * AN ANSWER BROKEN OFF AFTER ITS FIRST BYTES IS THE WIRE'S FAILURE, as a request that never got through is: reading a
-   * body raises the runtime's own error, which names no refusal and no way on.
+   * body raises the runtime's own error, which names no refusal and no way on. `json` adds the decoder's own `SyntaxError`
+   * — a stream that ends inside the JSON, clean or not, is the same broken-off answer; without it a byte read keeps its
+   * exact handling.
    */
-  private async read<T>(body: Promise<T>): Promise<T> {
+  private async read<T>(body: Promise<T>, json = false): Promise<T> {
     try {
       return await body;
     } catch (err) {
-      if (err instanceof MutationRejectedError || !wireFailed((err as Error | null)?.name ?? null)) throw err;
+      if (err instanceof MutationRejectedError) throw err;
+      const named = (err as Error | null)?.name ?? null;
+      if (!json && !wireFailed(named)) throw err;
       throw new MutationRejectedError(`the answer broke off: ${String(err)}`, { code: "network", retryable: true });
     }
   }
@@ -2050,7 +2054,7 @@ export class HttpAdapter implements EngineAdapter {
     return this.withDeadline(ATTACHMENT_LIST_TIMEOUT_MS, async (signal) => {
       const res = await this.call("GET /messages/:id/attachments", { params: { id: messageId }, signal, urgent: true });
       if (!res.ok) throw await this.rejectionOf(res, "read");
-      const wire = await this.read(this.readUntrusted<"GET /messages/:id/attachments">(res));
+      const wire = await this.read(this.readUntrusted<"GET /messages/:id/attachments">(res), true);
       if (!Array.isArray(wire.items)) return [];
       return wire.items.map((raw): AttachmentWire => {
         const r = raw as Partial<AttachmentWire>;

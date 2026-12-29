@@ -122,6 +122,20 @@ export function bodyTermOf(rule: RuleDTO): string {
 }
 
 /**
+ * One line naming what the rule covers: the caller's prefix (a scope sentence, an address), then
+ * EVERY term the rule carries, subject first. A rule may hold both terms; an unnamed conjunct is a
+ * row indistinguishable from a broader rule, so both are spelled out.
+ */
+export function ruleConditionNote(rule: RuleDTO, t: RuleWords, prefix: string): string {
+  const parts = prefix ? [prefix] : [];
+  const subject = subjectTermOf(rule);
+  const body = bodyTermOf(rule);
+  if (subject !== "") parts.push(t("ruleSubject", { term: subject }));
+  if (body !== "") parts.push(t("ruleBody", { term: body }));
+  return parts.length > 0 ? parts.join(" · ") : t("ruleAll");
+}
+
+/**
  * The rules a search box and a destination facet leave standing. Search is a case-insensitive
  * substring over `rule.match` — the address or domain a person recognises — AND over the subject
  * term, because a subject rule is the one kind whose defining feature is not its address: somebody
