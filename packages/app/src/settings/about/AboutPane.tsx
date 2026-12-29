@@ -61,6 +61,8 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
               size="s"
               keyHint={help.chord}
               shortcut={help.chord}
+              opens="dialog"
+              expanded={frame.api.over === "keys"}
               onPress={() => frame.api.commands.over("keys")}
             >
               {own("showKeyboard")}

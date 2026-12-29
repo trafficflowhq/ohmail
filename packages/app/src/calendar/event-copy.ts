@@ -3,6 +3,8 @@ import {
   daySpanOf,
   reschedule,
   storedTimeOf,
+  wallIn,
+  wallInstants,
   wallSpanOf,
   type CalendarEventRecord,
   type CalendarRecord,
@@ -65,6 +67,13 @@ function pairFrom(face: CalendarEventFace, first: number, last: number) {
   };
 }
 
+/** The finish moment on the event's own clock, or an instant where that clock repeats the hour. */
+function finishIn(tzid: string, at: number, zones: ZoneSource) {
+  const wall = wallIn(at, tzid, zones);
+  if (wall && wallInstants(wall, tzid, zones)[0] === at) return { kind: "zoned" as const, tzid, wall };
+  return { kind: "instant" as const, epochMs: at };
+}
+
 export function copyFields(
   record: CalendarEventRecord,
   face: CalendarEventFace,
@@ -81,19 +90,18 @@ export function copyFields(
     face.end.epochMs > face.start.epochMs
   )
     times = pairFrom(face, face.start.epochMs, face.end.epochMs);
-  else if (days || minutes) {
+  else if (next && face.start.kind === "zoned" && face.end.kind === "zoned") {
+    // The copy starts where the original ends and lasts as long, counted in moments, not on the viewer's clock.
+    const bounds = boundariesOf(face, zone, zones);
+    if (bounds)
+      times = {
+        start: storedTimeOf(face.end),
+        end: storedTimeOf(finishIn(face.end.tzid, bounds.last + (bounds.last - bounds.first), zones)),
+      };
+    else if (days || minutes) times = reschedule(face.start, face.end, days, minutes, zone, zones);
+    else times = { start: storedTimeOf(face.start), end: storedTimeOf(face.end) };
+  } else if (days || minutes) {
     times = reschedule(face.start, face.end, days, minutes, zone, zones);
-    // A wall shift into the repeated hour has no instant of its own there; the bounds still do.
-    if (
-      !times &&
-      next &&
-      face.start.kind === "zoned" &&
-      face.end.kind === "zoned" &&
-      face.end.tzid === face.start.tzid
-    ) {
-      const bounds = boundariesOf(face, zone, zones);
-      if (bounds) times = pairFrom(face, bounds.first, bounds.last);
-    }
   } else {
     times = { start: storedTimeOf(face.start), end: storedTimeOf(face.end) };
   }

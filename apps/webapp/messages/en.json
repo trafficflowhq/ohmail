@@ -4193,7 +4193,7 @@
     "mapFirst": "first-time senders waiting for you",
     "mapScreened": "Screened out",
     "mapScreenedMail": "mail you screened out",
-    "mapQuarantine": "Junk",
+    "mapQuarantine": "Spam",
     "mapSpam": "spam; other mail apps show it as Quarantine",
     "mapOther": "Everything else",
     "mapUnchanged": "Sent, Drafts, Trash, Junk and your own folders stay as they are.",

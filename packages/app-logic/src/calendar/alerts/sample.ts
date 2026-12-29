@@ -26,6 +26,7 @@ import type {
   CalendarSuggestionRecord,
 } from "@ohmail/wire";
 import { noticeClockOf, startMsOf } from "./ahead.js";
+import { asWritten } from "../window.js";
 import { keyOf as addressOf } from "../beside/today.js";
 import { nowIn } from "../grid/days.js";
 import { shownAnswerOf } from "../invitations/model.js";
@@ -94,11 +95,20 @@ export function calendarSampleOf(input: CalendarSampleInput, before: CalendarSam
       if (asked && (mine ? (before === null ? waits : before.invitations.has(record.id)) : waits))
         invitations.add(record.id);
       if (mine) continue;
-      const startMs = startOf(record, input.zone, input.zones);
-      if (startMs !== null) {
-        const { kind, value } = record.start;
-        const wall = kind === "date" || kind === "floating" ? { readerTime: { kind, value } } : {};
-        standing.set(record.id, { startMs, status: record.status, ...wall });
+      // A zone nobody knows, once the server has read the calendar's zones: the written clock stands, so the
+      // notice survives a reader who travels.
+      const parsed = eventTimeOf(record.start);
+      if (parsed !== null) {
+        const start = asWritten(parsed, calendar, input.zones);
+        const startMs = startMsOf(start, input.zone, input.zones);
+        if (startMs !== null) {
+          const { value } = record.start;
+          const wall =
+            start.kind === "date" || start.kind === "floating"
+              ? { readerTime: { kind: start.kind, value } }
+              : {};
+          standing.set(record.id, { startMs, status: record.status, ...wall });
+        }
       }
       continue;
     }

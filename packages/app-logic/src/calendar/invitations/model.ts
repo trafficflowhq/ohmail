@@ -140,8 +140,12 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): TimedRow {
   };
 }
 
+function ownSetOf(addresses: readonly string[]): ReadonlySet<string> {
+  return new Set(addresses.map((a) => a.trim().toLowerCase()));
+}
+
 export function invitationsOf(input: InvitationsInput): InvitationGroups {
-  const own = new Set(input.ownAddresses.map((a) => a.trim().toLowerCase()));
+  const own = ownSetOf(input.ownAddresses);
   const at = (o: ShownOccurrence) => invitationMoment(o.occurrence.start, input.zone, input.zones);
   const first = new Map<string, ShownOccurrence>();
   for (const o of input.occurrences) {
@@ -181,6 +185,14 @@ export function invitationsInWindow({
   const from = dayOfIso(input.todayKey);
   const to = from === null ? null : dayOfIso(addDays(input.todayKey, daysAhead));
   if (from === null || to === null) return null;
+  // Hosts refreshing their own recurring meetings: with no invitation at all, skip the year's expansion.
+  const shownCalendars = new Map(calendars.filter((c) => c.shown).map((c) => [c.id, c] as const));
+  const own = ownSetOf(input.ownAddresses);
+  const anyInvited = events.some(({ record }) => {
+    const calendar = shownCalendars.get(record.calendarId);
+    return calendar !== undefined && invitedByOthers(record, own, calendar);
+  });
+  if (!anyInvited) return invitationsOf({ ...input, occurrences: [] });
   // A year of days is worked out here: only for the events somebody was asked to, a series with all its days.
   const invited = new Set(
     events.flatMap(({ record: r }) => (r.organizer !== null && r.myAnswer !== null ? [r.uid] : [])),

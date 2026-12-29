@@ -22,6 +22,7 @@ export {
   repeatShapeAt,
   platformZoneName,
   storedTimeOf,
+  wallIn,
   wallInstants,
   weekOf,
 } from "@ohmail/cal-core";

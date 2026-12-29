@@ -139,11 +139,19 @@ export function stagedCursor(staging: () => CursorStaging | null): StagedCursor 
 }
 
 /** One staged cursor for the list's life, over the staging its host hands now; dropped with the list. */
-export function useStagedCursor(staging: CursorStaging | null | undefined): StagedCursor {
+export function useStagedCursor(
+  staging: CursorStaging | null | undefined,
+  items: readonly { readonly id: string }[],
+): StagedCursor {
   const host = useRef(staging ?? null);
   host.current = staging ?? null;
   const [cursor] = useState(() => stagedCursor(() => host.current));
   useEffect(() => () => cursor.drop(), [cursor]);
+  /* The staged row leaves the list before the paint that would open it: drop it, so nothing opens the missing item. */
+  useLayoutEffect(() => {
+    const at = cursor.read();
+    if (at !== null && !items.some((m) => m.id === at)) cursor.drop();
+  }, [cursor, items]);
   return cursor;
 }
 

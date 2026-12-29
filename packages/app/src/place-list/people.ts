@@ -1,6 +1,6 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useOtherThreadPeople } from "@ohmail/app-logic/reading";
-import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import type { RowPerson, RowProps } from "@ohmail/ui/mail";
 import { useLocale, useText } from "../text/index.js";
 import { rowList } from "../text/row-list.js";
@@ -17,7 +17,7 @@ export function useRowPeople(): (message: EngineMessage, lead: RowPerson) => Fac
     if (thread.length === 0) return { people: [lead] };
     const people = [
       lead,
-      ...thread.map(({ name, address }) => ({ name: name?.trim() || displayAddress(address), address })),
+      ...thread.map(({ name, address }) => ({ name: displayAddressee(name?.trim(), address), address })),
     ];
     return {
       people,

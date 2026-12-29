@@ -1,4 +1,4 @@
-import { useId, type MouseEvent, type ReactNode } from "react";
+import { useId, type ComponentPropsWithRef, type MouseEvent, type ReactNode } from "react";
 import { Switch, Tag } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { SettingNote } from "./SettingNote.js";
@@ -46,6 +46,8 @@ export interface SettingLineProps {
   narrow?: "under" | "detail";
   /** Let the value and its action wrap onto separate lines in a narrow row. */
   wrapValue?: boolean;
+  /** Ref and focus handlers for the value area, so a helper can move focus inside it. */
+  valueFocus?: Pick<ComponentPropsWithRef<"span">, "ref" | "onFocus" | "onBlur">;
   /** The control, after the value: a segmented control, a slot, a word that acts. */
   children?: ReactNode;
 }
@@ -78,6 +80,7 @@ export function SettingLine(props: SettingLineProps) {
     dense,
     narrow,
     wrapValue,
+    valueFocus,
     children,
   } = props;
   const labelId = useId();
@@ -135,7 +138,7 @@ export function SettingLine(props: SettingLineProps) {
         {tag ? <Tag id={tagId}>{tag}</Tag> : null}
         {info}
       </span>
-      <span className="oh-settingline-value">
+      <span className="oh-settingline-value" {...valueFocus}>
         {value ? (
           <span
             className="oh-settingline-text"

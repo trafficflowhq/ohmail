@@ -18,6 +18,7 @@ import {
   type OhmailEngine,
 } from "@ohmail/client-engine";
 import { useEngineOrNull } from "../engine/index.js";
+import { fullBodyText } from "./body-words.js";
 import { useBodyArrival } from "../reading/body-arrival.js";
 import { conversationOnScreen, conversationTitle } from "../reading/conversation-on-screen.js";
 import { usePresented } from "../reading/presented-mirror.js";
@@ -254,7 +255,7 @@ export function useStoreLetterBody(message: EngineMessage | null) {
     state: full ? "full" : ready?.withheld ? "withheld" : out === null ? "loading" : "failed",
     withheld: ready?.withheld,
     ...(full && ready.damaged === true ? { damaged: true as const } : {}),
-    text: full ? ready.text : decodeMailSnippet(message.snippet),
+    text: full ? fullBodyText(ready) : decodeMailSnippet(message.snippet),
     html: full ? ready.html : null,
     loadedRemoteContent: false,
     unsubscribe: "no_header",

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { clockTime } from "@ohmail/app-logic/calendar";
-import { Button } from "@ohmail/ui/base";
+import { Button, useReplacementFocus } from "@ohmail/ui/base";
 import { SettingLine } from "@ohmail/ui/mail";
 import { useReport } from "../../frame/commands.js";
 import { useLocale, useText } from "../../text/index.js";
@@ -12,6 +12,13 @@ const HOUR = 60;
 const DAY = 24 * HOUR;
 const HOURS = Array.from({ length: 25 }, (_, hour) => hour * HOUR);
 const clampHour = (minute: number) => Math.min(DAY, Math.max(0, minute));
+
+/** Remembers the focused step button of one row and hands the place to the enabled one when a step turns it off. */
+function useStepFocus() {
+  const ref = useRef<HTMLSpanElement>(null);
+  const handlers = useReplacementFocus(ref, "button:enabled", undefined, true);
+  return { ref, ...handlers };
+}
 
 export function Hours({ said, save, step = false }: SettingsRead & { step?: boolean }) {
   const t = useText("calsettings");
@@ -40,6 +47,8 @@ export function Hours({ said, save, step = false }: SettingsRead & { step?: bool
     label: minute === DAY ? "24:00" : clockTime(minute, locale),
   });
   const editable = said !== null && save !== "none";
+  const fromFocus = useStepFocus();
+  const toFocus = useStepFocus();
   const line = (which: "from" | "to") => {
     const start = which === "from";
     const label = t(`view.${which}`);
@@ -59,7 +68,7 @@ export function Hours({ said, save, step = false }: SettingsRead & { step?: bool
     const earlier = stepEarlier(minute);
     const later = stepLater(minute);
     return (
-      <SettingLine label={label}>
+      <SettingLine label={label} valueFocus={start ? fromFocus : toFocus}>
         <Button
           kind="quiet"
           size="s"
