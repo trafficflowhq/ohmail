@@ -72,6 +72,14 @@ export type PlacerScope = "view" | "global";
 export const SEQUENCE_MS = 1200;
 
 /**
+ * How far back in event time a key may predate the pointer press it followed and still count as
+ * one of them. Behind the app the desktop engines hand the press over before keys still waiting,
+ * so keys typed BEFORE a click arrive AFTER it, each stamped earlier than the press's; within this
+ * window they are the click's leftovers, not commands.
+ */
+export const LATE_KEY_MS = 5000;
+
+/**
  * Registration scope, in precedence order: `overlay` beats `view` beats `global`. Two scopes said "the
  * innermost VIEW wins" — right for `c`, wrong for Escape, whose owner is whatever is OPEN ON TOP of a
  * view (the `?` sheet, the palette, the reader), all registered from an ANCESTOR of the view: the shell's
@@ -382,6 +390,9 @@ export function useKeymapStore(): Store {
   /** The half-typed sequence (`g`, waiting for `o`), its expiry, and the crossing mark below. */
   const pending = useRef<{ key: string; at: number; crossing?: boolean } | null>(null);
 
+  /** When the last pointer press happened, in event time — keys stamped before it are its leftovers. */
+  const lastPressAt = useRef<number | null>(null);
+
   /**
    * How many writing surfaces are mounted right now. A COUNT, not a boolean, for the same
    * reason the modal gate keeps one: two surfaces (however unlikely) must not release each
@@ -618,6 +629,12 @@ export function useKeymapStore(): Store {
     const cancelSequence = () => {
       pending.current = null;
     };
+    /* The press is remembered by event time as well, so the keydown walk below can tell a key
+       typed BEFORE this press but delivered after it. */
+    const onPointerDown = (event: Event) => {
+      lastPressAt.current = event.timeStamp;
+      cancelSequence();
+    };
     /* By the global object, as the package's other window-level listeners do — the shared tree
        names no web global. In a browser globalThis IS the window the blur fires on, and every
        press on the page passes it on the way down. */
@@ -625,20 +642,38 @@ export function useKeymapStore(): Store {
        every keydown before the bubble walk. A prefix already marked means the previous key never
        reached `dispatch` — a control stopped it, like the conversation squares taking an arrow —
        so the sequence is over. Otherwise mark the prefix: if this very key is then stopped before
-       the walk, the mark stands, and the next key cancels. */
-    const onCapture = () => {
+       the walk, the mark stands, and the next key cancels.
+       AND A KEY TYPED BEFORE THE LAST PRESS IS ITS LEFTOVER, NOT A COMMAND. Behind the app the
+       desktop engines hand the press over before keys still waiting, so keys stamped earlier
+       than the press arrive after it; outside a text field they are stopped here — preventDefault
+       and no further listeners — and they start and end no sequence. A key into text is always
+       the person's writing and never touched. A key at or after the press, a key with no press
+       before it, or one whose gap reaches five seconds (clocks that cannot be compared) behave
+       as they always did. */
+    const onCapture = (event: KeyboardEvent) => {
+      const at = lastPressAt.current;
+      if (
+        at !== null &&
+        event.timeStamp < at &&
+        at - event.timeStamp < LATE_KEY_MS &&
+        !isTypingTarget(event.target)
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (pending.current?.crossing) cancelSequence();
       else if (pending.current) pending.current.crossing = true;
     };
     document.addEventListener("keydown", onKey);
     globalThis.addEventListener("keydown", onCapture, true);
     for (const name of interrupts) globalThis.addEventListener(name, cancelSequence);
-    globalThis.addEventListener("pointerdown", cancelSequence, true);
+    globalThis.addEventListener("pointerdown", onPointerDown, true);
     return () => {
       document.removeEventListener("keydown", onKey);
       globalThis.removeEventListener("keydown", onCapture, true);
       for (const name of interrupts) globalThis.removeEventListener(name, cancelSequence);
-      globalThis.removeEventListener("pointerdown", cancelSequence, true);
+      globalThis.removeEventListener("pointerdown", onPointerDown, true);
     };
   }, [dispatch]);
 

@@ -69,11 +69,18 @@ export const QuotedHistory = Node.create({
   renderHTML: () => ["blockquote", { [QUOTED_HISTORY_ATTRIBUTE]: "edited" }, 0],
 });
 
+/** A web address in a quote is not linked: that would be an edit, and an edited quote joins the person's text. */
+const LEFT_AS_WRITTEN = "preventAutolink";
+
 /** Loading a quote opens it in the editor without changing the draft or its Undo history. */
 export function appendHistory(editor: Editor, node: ProseMirrorNode): void {
   const tr = editor.state.tr;
   editor.view.dispatch(
-    tr.insert(tr.doc.content.size, node).setMeta("addToHistory", false).setMeta("preventUpdate", true),
+    tr
+      .insert(tr.doc.content.size, node)
+      .setMeta(LEFT_AS_WRITTEN, true)
+      .setMeta("addToHistory", false)
+      .setMeta("preventUpdate", true),
   );
 }
 
@@ -82,10 +89,9 @@ export function resetHistory(editor: Editor, node: ProseMirrorNode): void {
   const history = historyIn(state.doc);
   if (history?.node.eq(node)) return;
   const pos = history?.pos ?? state.doc.content.size;
-  const tr = closeHistory(state.tr.replaceWith(pos, pos + (history?.node.nodeSize ?? 0), node)).setMeta(
-    RESTORE_QUOTED_SOURCE,
-    true,
-  );
+  const tr = closeHistory(state.tr.replaceWith(pos, pos + (history?.node.nodeSize ?? 0), node))
+    .setMeta(LEFT_AS_WRITTEN, true)
+    .setMeta(RESTORE_QUOTED_SOURCE, true);
   focusHistory(editor, tr, pos);
 }
 

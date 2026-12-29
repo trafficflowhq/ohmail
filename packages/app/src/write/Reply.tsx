@@ -26,6 +26,7 @@ import { useReplyKeys } from "./keys.js";
 import { useWriteParts } from "./parts.js";
 import type { EditorHandle, WriteReply } from "./ports.js";
 import { useReplyGate, useReplyVerbs, useShowsSend } from "./reply-gate.js";
+import { useLastLetters } from "./send/last-letters.js";
 import { Outgoing } from "./send/Outgoing.js";
 import { Status } from "./status/Status.js";
 import { useEmoji } from "./text/Emoji.js";
@@ -146,6 +147,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, n
     go,
   );
   const sheet = useRef<HTMLElement | null>(null);
+  useLastLetters(sheet);
   const dock = useReplyDock(sheet, handle, docked, reply.focusOnOpen !== false, newestFirst);
   const then = (going: "send" | "leave"): void => {
     if (going === "leave" && dock.expanded) return dock.setExpanded(false);

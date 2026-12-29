@@ -219,10 +219,14 @@ export function IcsEventCard({ event, action, compactTarget, fallbackTitle, stat
   const previously = event.oldStart ? formatWhen(event.oldStart, event.oldEnd) : null;
   const repeat = recurrenceLine(event.recurrence);
   const people = peopleLine(event);
+  // An answer carries no title of its own; where the status is known, name the answer
+  // rather than the untitled file the reply was written from.
+  const answered = k.key === "accepted" || k.key === "declined" || k.key === "tentative";
+  const title = event.summary || (answered ? COPY.reply : fallbackTitle || COPY[k.key]);
 
   const strip = compactTarget && createPortal(
     <InvitationCard
-      compact kind={COPY[k.key]} title={event.summary || fallbackTitle || COPY[k.key]}
+      compact kind={COPY[k.key]} title={title}
       when={when} compactWhen={when.split(" · ")[1]} date={glyph}
       answers={action ?? (event.cancelled ? COPY.cancelled : undefined)}
     />,
@@ -231,7 +235,7 @@ export function IcsEventCard({ event, action, compactTarget, fallbackTitle, stat
   const card = event.method === "REPLY" ? (
     <InvitationCard
       kind={COPY[k.key]}
-      title={event.summary || fallbackTitle || COPY[k.key]}
+      title={title}
       when={when}
       was={previously ?? undefined}
       lines={[repeat, event.location, people].filter(Boolean)}

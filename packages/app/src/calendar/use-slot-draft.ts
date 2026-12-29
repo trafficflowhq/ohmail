@@ -85,6 +85,7 @@ function trackSlot(
   const monthScroll = kind === "month" ? dragScrollArea(view, kind) : null;
   const monthTop = monthScroll?.scrollTop ?? 0;
   const touch = press.pointerType === "touch";
+  const stopPresses = !touch && kind === "time" ? stopBrowserPresses(doc, cell) : null;
   const { pointerId, clientX: x, clientY: y } = press;
   const pressed = kind === "time" ? minuteAt(cell, press) : 0;
   const first = Math.max(0, Math.min(DAY_MINUTES - STEP, Math.floor(pressed / STEP) * STEP));
@@ -119,6 +120,7 @@ function trackSlot(
 
   const done = () => {
     clearTimeout(timer);
+    stopPresses?.();
     scroller.stop();
     detach();
     if (held) monthScroll?.scrollTo({ top: monthTop, behavior: "instant" });
@@ -138,9 +140,7 @@ function trackSlot(
     scroller.stop();
     if (held) preview(null);
   };
-  const keepTouch = (point: TouchEvent) => {
-    if (held && point.cancelable) point.preventDefault();
-  };
+  const keepTouch = touch ? keepTouchWhile(() => held) : null;
   const distance = (point: PointerEvent) => Math.abs(point.clientX - x) + Math.abs(point.clientY - y);
   const move = (point: PointerEvent) => {
     if (point.pointerId !== pointerId || cancelled || (!held && distance(point) < DRAG_DISTANCE)) return;
@@ -178,7 +178,7 @@ function trackSlot(
   };
 
   if (!touch && kind === "time") cell.setPointerCapture?.(pointerId);
-  const detach = listenDrag(doc, touch ? keepTouch : null, {
+  const detach = listenDrag(doc, keepTouch, {
     move,
     end: release,
     cancel,
@@ -186,6 +186,31 @@ function trackSlot(
     cleanup: done,
   });
   return done;
+}
+
+/**
+ * Chromium scrolls the hours by itself while the press rests near an edge of the box, and goes on after Escape. Its
+ * part starts from the mousedown of the press, and so do the focus and the selection it moves: those go by hand.
+ * Everybody else on the page still hears the press. Returns the removal: one press, whatever way it ends.
+ */
+function stopBrowserPresses(doc: Document, cell: HTMLElement) {
+  const stop = (event: MouseEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const active = doc.activeElement;
+    const next = cell.closest<HTMLElement>("[tabindex]");
+    if (next) next.focus({ preventScroll: true });
+    else if (active instanceof HTMLElement) active.blur();
+    doc.getSelection()?.removeAllRanges();
+  };
+  doc.addEventListener("mousedown", stop, true);
+  return () => doc.removeEventListener("mousedown", stop, true);
+}
+
+function keepTouchWhile(held: () => boolean) {
+  return (point: TouchEvent) => {
+    if (held() && point.cancelable) point.preventDefault();
+  };
 }
 
 function createRange(range: SlotPreview, create: Create) {

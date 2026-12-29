@@ -304,7 +304,9 @@ function identify(client) {
   });
 }
 
-async function prune() {
+// Which builds nothing holds, oldest first: a build an open window named stays, and so do the
+// newest ones, as many as asked. The generation is the one the check ran under.
+async function reclaimable(newest) {
   const version = generation;
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const live = new Set(windows.map((client) => client.id));
@@ -319,9 +321,14 @@ async function prune() {
       }
     }));
   }
-  if (version !== generation) return;
-  const keep = new Set([...names.slice(-2), ...builds.values()]);
-  for (const name of names) if (!keep.has(name)) await caches.delete(name);
+  const keep = new Set([...names.slice(-newest), ...builds.values()]);
+  return { version, deletable: names.filter((name) => !keep.has(name)) };
+}
+
+async function prune() {
+  const found = await reclaimable(2);
+  if (found.version !== generation) return;
+  for (const name of found.deletable) await caches.delete(name);
 }
 
 // A worker may have been evicted between two requests from the same page.
@@ -333,10 +340,17 @@ const assetWorker = self.location?.search === "?assets" && assetMode === "cache"
 const rescue = self.location?.search === "?assets" && assetMode === "repair";
 if (assetWorker && self.caches) maintenance = prune().catch(() => {});
 
-async function recoverSpace(error, version) {
-  if (error.name !== "QuotaExceededError" || generation !== version) return;
-  const [oldest] = await assetNames();
-  if (oldest) await caches.delete(oldest);
+// A full disk frees only what reclaimable says nothing holds. The write is tried once more
+// when space came back; with nothing to free it is given up and the answer stays the network's.
+async function recoverSpace(error, version, retry) {
+  if (error.name !== "QuotaExceededError" || generation !== version) return false;
+  const found = await reclaimable(1);
+  if (found.version !== generation) return false;
+  const [oldest] = found.deletable;
+  if (!oldest) return false;
+  await caches.delete(oldest);
+  if (retry) await retry().catch(() => {});
+  return true;
 }
 
 function maintain(event, work) {
@@ -363,7 +377,7 @@ self.addEventListener("message", (event) => {
     if (event.data.claim === true) event.waitUntil(self.clients.claim());
     waiting.get(source.id)?.finish(name);
     maintain(event, async () => {
-      await caches.open(name).catch((error) => recoverSpace(error, generation));
+      await caches.open(name).catch((error) => recoverSpace(error, generation, () => caches.open(name)));
       await prune();
     });
   }
@@ -395,9 +409,16 @@ async function serveAsset(request, id, version, stored) {
     const copy = response.clone();
     stored(pageBuild(id).then(async (target) => {
       if (!target || !enabled || generation !== version) return;
-      const destination = name === target && cache ? cache : await caches.open(target);
-      if (generation === version) await destination.put(request, copy);
-    }).catch((error) => recoverSpace(error, version)));
+      let destination;
+      try {
+        destination = name === target && cache ? cache : await caches.open(target);
+        // A write that fails has used its answer up: the second try has one of its own.
+        if (generation === version) await destination.put(request, copy.clone());
+      } catch (error) {
+        // An open that fails has no destination to put into; a failed put is tried once more.
+        await recoverSpace(error, version, destination && (() => destination.put(request, copy)));
+      }
+    }));
   }
   return response;
 }

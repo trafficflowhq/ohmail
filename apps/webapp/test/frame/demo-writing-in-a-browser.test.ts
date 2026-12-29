@@ -333,8 +333,15 @@ it("keeps complete palette rows above the footer and reaches the last command", 
   expect(heights[0]! % heights[1]!).toBe(0);
   await page.keyboard.press("ArrowUp");
   const last = list.getByRole("option").last();
-  const [listBox, lastBox] = await Promise.all([list.boundingBox(), last.boundingBox()]);
-  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(listBox!.y + listBox!.height + 1);
+  // Both read in one frame: the palette is still growing to its place while it opens.
+  await expect
+    .poll(() =>
+      last.evaluate(
+        (row) =>
+          row.getBoundingClientRect().bottom - row.closest("[role=listbox]")!.getBoundingClientRect().bottom,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
   await capture(page, "palette");
 }, 20_000);
 

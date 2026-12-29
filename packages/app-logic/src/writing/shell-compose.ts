@@ -173,6 +173,7 @@ import {
   promoteOrphanedReplyLane,
   readReplyDraft,
   readReplyMeta,
+  readLandedDraft,
   readReplyVersions,
   replyDockState,
   replyLanesOf,
@@ -2361,7 +2362,9 @@ export function useShellCompose({
   });
   const restoreLocalReplyVersions = useStableCallback((lane: string, body: RichValue) => {
     if (draftReply === null || draftReply.own.has(lane)) return;
-    const versions = readReplyVersions(lane, scope);
+    // Only a door that drafts from the person's words could take a landed draft for them.
+    const landed = draftReply.fromText === "none" ? undefined : readLandedDraft(lane, scope);
+    const versions = readReplyVersions(lane, scope) ?? landed;
     const selected = versions?.[versions.shown];
     if (versions && selected?.text === body.text && selected.html === body.html) {
       draftReply.keep({ ...versions, messageId: lane });
@@ -2878,6 +2881,7 @@ export function useShellCompose({
         if (versions) draftReply?.keep({ ...versions, messageId: lane });
         if ((versions || rowWins) && writeReplyDraft(lane, body, scope, versions))
           clearLegacyReplyVersions(lane);
+        if (!versions) restoreLocalReplyVersions(lane, body);
       }
       if (rowWins || shown!.text.trim() === rowBody.text.trim()) {
         replyAutosave.baseline(lane, fields);
