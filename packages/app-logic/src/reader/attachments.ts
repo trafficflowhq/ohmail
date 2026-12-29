@@ -310,12 +310,12 @@ function releaseList(engine: OhmailEngine, id: string): void {
 const useCommitEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
- * How many sibling LIST reads may be in the air at once. The same width as the engine's own
- * body-hydration cap (`hydrateThread` departs four bodies at a time), and for the same reason:
- * a thread's length must not translate into a burst the browser queues and the deadline then
- * eats. One indexed read each, so the crew drains a long thread in a few rounds.
+ * How many sibling LIST reads may be in the air at once, beside the open letter's own. A browser keeps six lines to
+ * one host over the older protocol: with four siblings five were taken, and what the person pressed next waited behind
+ * the lists of a long conversation, an Undo for over a second. Half the lines stay free now. One indexed read each, so
+ * a crew of two still drains a long thread in a moment.
  */
-const SIBLING_LIST_CONCURRENCY = 4;
+const SIBLING_LIST_CONCURRENCY = 2;
 
 /**
  * HOW MANY PANES SHOW A LETTER'S FILES, per engine and not per mount of the hook. The frame is mounted again

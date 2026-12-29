@@ -227,7 +227,8 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
       return url.endsWith("/retry") ? [202, { reset: 2, skipped: 0 }] : [200, { settled: 2, remaining: 0 }];
     }));
     expect(asked[0]).toEqual({ method: "GET", url: "/mailboxes/m1/filings" });
-    const group = within(node).getByRole("group", { name: en.mailboxFilings.waiting });
+    // Screen readers hear the folder in the group's name too, as in its buttons.
+    const group = within(node).getByRole("group", { name: `${en.mailboxFilings.waiting} · Screened out` });
     expect(group.textContent).toMatch(/2 messages wait to be filed into Screened out since [^—.]+/);
     expect(node.textContent).toContain("Why: the folder is not there");
     expect(node.textContent).toContain("They are in Ohbox on your mail server.");

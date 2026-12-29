@@ -289,7 +289,7 @@ describe("the review round's three lifecycle bounds", () => {
     const rig = await engineWith(WIDE, { defer: true });
     await mount(rig.engine, "w1");
 
-    expect(rig.inFlight(), "the whole thread went out as one volley").toBeLessThanOrEqual(5);
+    expect(rig.inFlight(), "the whole thread went out as one volley").toBeLessThanOrEqual(3);
 
     // Drain in rounds until every member has been asked — the crew keeps taking from the queue.
     for (let round = 0; round < 12 && new Set(rig.asked).size < 10; round++) {
@@ -297,7 +297,7 @@ describe("the review round's three lifecycle bounds", () => {
       await flush();
     }
     expect(new Set(rig.asked).size, "the crew stopped before the queue drained").toBe(10);
-    expect(rig.maxInFlight(), "concurrency exceeded the crew plus the selected ask").toBeLessThanOrEqual(5);
+    expect(rig.maxInFlight(), "concurrency exceeded the crew plus the selected ask").toBeLessThanOrEqual(3);
   });
 
   it("two panels' download-alls are tracked separately — starting B does not un-spin A", async () => {
@@ -348,8 +348,8 @@ describe("the queue survives the thread growing mid-drain", () => {
     // short of 11 and this goes red.
     const rig = await engineWith(WIDE, { defer: true });
     await mount(rig.engine, "w1");
-    // Selected ask plus the crew of four; five siblings enqueued, unasked.
-    expect(rig.inFlight()).toBe(5);
+    // Selected ask plus the crew of two; seven siblings enqueued, unasked.
+    expect(rig.inFlight()).toBe(3);
 
     // A drain lands an ELEVENTH member on the open thread → conversationKey changes → the
     // sweep's cleanup cancels the old crew mid-queue and the replacement run rebuilds it.
@@ -358,19 +358,19 @@ describe("the queue survives the thread growing mid-drain", () => {
     await flush();
 
     // THE CAP HOLDS ACROSS THE RE-KEY. A crew spawned per effect generation kept its budget
-    // only within its own run: the replacement crew joined the four workers still awaiting
-    // their reads and nine lists flew at once — the exact burst the cap exists to prevent,
+    // only within its own run: the replacement crew joined the workers still awaiting
+    // their reads and twice the lists flew at once — the exact burst the cap exists to prevent,
     // recreated by the requeue that fixed the stranding (review finding). The queue and the
     // crew are shared across generations now. Mutation: spawn a fresh crew per effect run —
-    // this reads 9 and goes red.
-    expect(rig.maxInFlight(), "the replacement crew stacked onto the standing one").toBeLessThanOrEqual(5);
+    // this reads one crew more and goes red.
+    expect(rig.maxInFlight(), "the replacement crew stacked onto the standing one").toBeLessThanOrEqual(3);
 
     for (let round = 0; round < 16 && new Set(rig.asked).size < 11; round++) {
       rig.settleLists();
       await flush();
     }
     expect(new Set(rig.asked).size, "the cancelled tail was stranded as already-owned").toBe(11);
-    expect(rig.maxInFlight()).toBeLessThanOrEqual(5);
+    expect(rig.maxInFlight()).toBeLessThanOrEqual(3);
   });
 });
 
@@ -389,9 +389,9 @@ describe("the crew survives an ENGINE swap without serving the old world", () =>
     const b = await engineWith(ROWS, { defer: true });
 
     await mount(a.engine, "w1");
-    expect(a.inFlight(), "the drain never started on the first engine").toBe(5);
+    expect(a.inFlight(), "the drain never started on the first engine").toBe(3);
 
-    // Swap the engine mid-drain: the four crew workers are still awaiting A's reads.
+    // Swap the engine mid-drain: the crew is still awaiting A's reads.
     await mount(b.engine, "m3");
     // Release A's reads so its workers resume and take from the NEW queue.
     a.settleLists();

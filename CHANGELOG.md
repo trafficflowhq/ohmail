@@ -21,6 +21,48 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.49] — 2026-12-29
+
+### A forward no longer moves what you read
+
+A forward names its recipients from the moment you send it, so nothing jumps when it has gone. Deciding a whole domain in the Screener, the switch says that it moves mail already filed. A calendar that cannot send invitations no longer offers Try again for a change its guests cannot hear.
+
+### A letter opened right after following a link stays open
+
+After ohmail was opened at a pasted or saved address, the first letter opened from a search could close again by itself. It stays open now.
+
+### The arrow keys reach every letter a list search finds
+
+Where the words you typed match nothing in the list itself but do elsewhere, Down now goes to the first of those letters, Up and Down walk on, and Enter opens it.
+
+### Escape puts the people you wrote to aside
+
+When ohmail asks about the people you wrote to while you are working, Escape now answers Not now at once, wherever the keys are.
+
+### A letter you file right after the start stays filed
+
+When the mailbox was still being read, a letter you had tagged or read and then moved could come back to the Ohbox for a while. It stays where you put it.
+
+### Keep writing while you fold your phone
+
+A reply you are writing keeps the keyboard when you fold or unfold the phone. With a large text size, the subject over a letter stays readable.
+
+### Send, Reply all, Forward and the Screener answer sooner
+
+In a long conversation the letter you send is drawn sooner, Reply all and Forward open with less work, and Later, Undo and moves no longer wait behind the attachment lists. The Screener draws only the senders you see when it opens.
+
+### Long conversations open every time
+
+Opening a long conversation while one of its letters was still loading could fail and leave the view empty. It opens now, and stands on the letter you asked for.
+
+### A few older pages keep their own colours
+
+The page for errors, invitations and two others loaded both designs at once, so their colours could depend on which one arrived last. They load their own again.
+
+### A new event at once, and Enter on every hit
+
+Pressing the plus right after switching to the calendar opens the new event instead of the settings. In the search, Enter opens a letter found by the name of its file.
+
 ## [2.2.48] — 2026-12-29
 
 ### A letter keeps its paragraph while its pictures load, and counts and notices tell the whole
@@ -26923,7 +26965,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.48...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.49...HEAD
+[2.2.49]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.49
 [2.2.48]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.48
 [2.2.47]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.47
 [2.2.46]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.46

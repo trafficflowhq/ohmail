@@ -585,9 +585,13 @@ export function useListWindow({
 
   // The floor only avoids extra work while layout is unknown. Once measured, even
   // a short list can extend several screens beyond a small viewport.
-  const windowed =
-    (stamped && viewport > 0) ||
-    count > (stamped === false ? FULL_RANGE_MAX_ROWS : MEASURED_FULL_RANGE_MAX_ROWS);
+  // While the stamp is still unknown, a section floors at the fallback first slice: the rows
+  // above it are the ones the window drops the moment the viewport arrives.
+  const floor =
+    sectionRef && stamped === null && estimate > 0
+      ? Math.min(MEASURED_FULL_RANGE_MAX_ROWS, Math.floor(FALLBACK_VIEWPORT_PX / estimate) + 1 + overscan)
+      : MEASURED_FULL_RANGE_MAX_ROWS;
+  const windowed = (stamped && viewport > 0) || count > (stamped === false ? FULL_RANGE_MAX_ROWS : floor);
   // Measuring folded tail slots can shorten the list before the browser reports its clamped scroll position.
   const rowsEnd = position(count);
   const lastStart = rowsEnd === position(count - 1) ? Math.max(0, rowsEnd - height) : Infinity;

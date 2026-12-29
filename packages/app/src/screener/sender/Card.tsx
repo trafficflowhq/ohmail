@@ -105,6 +105,7 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
   const may = choosing && !refused(role);
   const shared = isSharedDomain(sender.from.address);
   const scope = shared ? "sender" : view.scopeOf(sender);
+  const domainFiled = view.segment === "waiting" && scope === "domain";
   const proposed = suggestionWords(sender, useNoAdvice()).dest;
   const domainSenders = may && !shared ? (model.domainWaitingCount?.(sender) ?? null) : null;
   const others = domainSenders === null ? null : model.reachOf(sender, "domain").others;
@@ -186,8 +187,8 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
         may
           ? [
               {
-                label: screening("cardExisting"),
-                ariaLabel: screening("retroToggleAria"),
+                label: domainFiled ? screening("cardExistingFiled") : screening("cardExisting"),
+                ariaLabel: domainFiled ? screening("cardExistingFiled") : screening("retroToggleAria"),
                 on: applyRetro,
                 onChange: setApplyRetro,
               },

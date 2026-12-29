@@ -4,8 +4,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { letter } from "../reader/support/mail.js";
 import { listSeat } from "./list-seat.js";
 
-// React can bail out of a redundant month update in jsdom. Observe the request
-// itself while leaving the real state and the search transition in place.
+// Observe the month a list asks to show, in the shape it is asked in today: the month
+// wrapped in a fresh object, so a press commits even where the month stands. The real
+// state and the search transition stay in place.
 const months = vi.hoisted(() => vi.fn());
 vi.mock("react", async (load) => {
   const react = await load<typeof import("react")>();
@@ -15,7 +16,10 @@ vi.mock("react", async (load) => {
       const [value, set] = react.useState(initial);
       const update = react.useCallback(
         (next: unknown) => {
-          if (typeof next === "string" && /^\d{4}-\d{2}$/.test(next)) months(next);
+          if (next !== null && typeof next === "object" && "month" in next) {
+            const month = (next as { month: unknown }).month;
+            if (typeof month === "string" && /^\d{4}-\d{2}$/.test(month)) months(month);
+          }
           set(next);
         },
         [set],

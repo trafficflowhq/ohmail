@@ -78,6 +78,22 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.49" date="2026-12-29">
+      <description>
+        <ul>
+          <li>A forward no longer moves what you read</li>
+          <li>A letter opened right after following a link stays open</li>
+          <li>The arrow keys reach every letter a list search finds</li>
+          <li>Escape puts the people you wrote to aside</li>
+          <li>A letter you file right after the start stays filed</li>
+          <li>Keep writing while you fold your phone</li>
+          <li>Send, Reply all, Forward and the Screener answer sooner</li>
+          <li>Long conversations open every time</li>
+          <li>A few older pages keep their own colours</li>
+          <li>A new event at once, and Enter on every hit</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.48" date="2026-12-29">
       <description>
         <ul>
@@ -134,17 +150,6 @@
           <li>Large answers reach the phone again after a break, and held keys mark only the letter they meant</li>
           <li>Names, places and letters are shown as they were written, and reminders keep their time on a journey</li>
           <li>The calendar keeps your hour, your place and your focus when its width or its content changes</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.44" date="2026-12-28">
-      <description>
-        <ul>
-          <li>Invitations say who invited you and which calendar they belong to, and lists return to the same place</li>
-          <li>Lists, menus and headings say what they hold, and long letters turn their pages between characters</li>
-          <li>Meetings are found with the hours and dates as they are written, and more people stand in search</li>
-          <li>News stays unread while the window has lost its focus, and paths in quotes are found</li>
-          <li>Quoted words in a search stay words, and calendar files keep their zones, guests and last day</li>
         </ul>
       </description>
     </release>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useFrameElement } from "../FrameRoot.js";
-import { watchViewport } from "../../host/browser/window-facts.js";
+import { watchViewport } from "@ohmail/app-logic/geometry";
 import { watchPointer } from "./pointer-watch.js";
 
 export const SHEET_CHORD = "?";

@@ -32,6 +32,10 @@ class Door implements EngineAdapter {
   gates = new Map<string, () => void>();
   held = new Set<string>();
   refused = new Set<string>();
+  /** Answered with the row itself; the others are confirmed by the next sync. */
+  echoed = new Set<string>();
+  /** The first long read of the mailbox is still under way: no sync ends. */
+  reading: Promise<void> | null = null;
   offline = new Set<string>();
   shown: number | null = null;
   constructor() { this.write({}); }
@@ -44,6 +48,7 @@ class Door implements EngineAdapter {
     this.log.push({ type: "message", id: "m", seq: this.log.length + 1, updatedAt: NOW.toISOString(), op: "delete" } as SyncChange);
   }
   async sync({ since }: { since: string }): Promise<SyncResponse> {
+    if (this.reading) await this.reading;
     const from = decodeSeqCursor(since) ?? 0;
     const rows = this.log.filter((c) => c.seq > from && c.seq <= (this.shown ?? this.log.length));
     return {
@@ -58,7 +63,7 @@ class Door implements EngineAdapter {
     if (m.kind === "move") this.write({ folder: m.folder as EngineMessage["folder"] });
     if (m.kind === "mark_seen") this.write({ unread: m.unread });
     if (this.held.has(m.kind)) await new Promise<void>((go) => this.gates.set(m.kind, go));
-    return { changes: [], seq: null };
+    return this.echoed.has(m.kind) ? { changes: [this.log.at(-1)!], seq: this.log.length } : { changes: [], seq: null };
   }
   async withdrawSend() { return { outcome: "unsupported" as const }; }
   async fetchBody(): Promise<null> { return null; }
@@ -250,3 +255,61 @@ describe("two acts while the line is down", () => {
 
 });
 
+
+it("read, tagged and moved while the mailbox is still being read: the letter leaves and stays away", async () => {
+  const { door, engine } = await world();
+  const gate = Promise.withResolvers<void>();
+  door.reading = gate.promise;
+  door.echoed.add("move");
+  const running = engine.syncOnce().catch(() => undefined);
+  const acts = [tag, seen, move].map((m) => engine.mutate(m));
+  await settle();
+  await settle();
+  expect(at(engine)).toEqual(["ohmail/News", "project", false]);
+  door.reading = null;
+  gate.resolve();
+  await Promise.all([running, ...acts]);
+  for (let i = 0; i < 5; i++) {
+    expect(at(engine), `after ${i} more syncs`).toEqual(["ohmail/News", "project", false]);
+    await engine.syncOnce();
+  }
+});
+
+it("a tag's colour changed twice while its copy lags: the last colour stays", async () => {
+  const { door, engine } = await world();
+  const row = { id: "project", name: "Project", hue: "moss", createdAt: NOW.toISOString(), updatedAt: NOW.toISOString() };
+  const put = (hue: string, op: string) =>
+    door.log.push({ type: "tag", id: "project", seq: door.log.length + 1, updatedAt: NOW.toISOString(), op, entity: { ...row, hue } } as SyncChange);
+  put("moss", "create");
+  await engine.syncOnce();
+  const answer = door.mutate.bind(door);
+  door.mutate = async (m) => {
+    if (m.kind === "tag_recolor") put(m.hue, "update");
+    return answer(m);
+  };
+  door.shown = door.log.length;
+  await engine.mutate({ kind: "tag_recolor", tagId: "project", hue: "ochre" } as EngineMutation);
+  await engine.mutate({ kind: "tag_recolor", tagId: "project", hue: "denim" } as EngineMutation);
+  door.shown = null;
+  for (let i = 0; i < 4; i++) {
+    expect(engine.read().get<{ hue: string }>("tag", "project")!.hue).toBe("denim");
+    await engine.syncOnce();
+  }
+});
+
+it("the first act's answer was lost while the mailbox is read: what came after it stays shown", async () => {
+  const { door, engine } = await world();
+  const gate = Promise.withResolvers<void>();
+  door.reading = gate.promise;
+  door.echoed.add("move");
+  const running = engine.syncOnce().catch(() => undefined);
+  door.offline.add("tag_assign");
+  const acts = [tag, seen, { ...move, folder: "ohmail/Receipts" } as EngineMutation].map((m) => engine.mutate(m));
+  await settle();
+  await settle();
+  expect(engine.read().get<EngineMessage>("message", "m")!.unread).toBe(false);
+  door.offline.clear();
+  door.reading = null;
+  gate.resolve();
+  await Promise.all([running, ...acts]);
+});

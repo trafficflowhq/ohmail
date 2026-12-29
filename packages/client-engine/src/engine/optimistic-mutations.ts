@@ -367,6 +367,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     superseded.narrowed.push(...this.carriedBy(enriched, true));
     this.retireShadowsUnder(effects);
     for (const gone of this.pressedOver.keys()) if (!this.overlays.has(gone)) this.pressedOver.delete(gone);
+    for (const gone of this.taken) if (!this.overlays.has(gone)) this.taken.delete(gone);
     const under = [...this.overlays].filter(([, theirs]) => theirs.some((e) => effects.some((x) => x.type === e.type && x.id === e.id)));
     if (under.length > 0) this.pressedOver.set(id, under.map(([other]) => other));
     this.overlays.set(id, effects);
@@ -2611,6 +2612,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
        * late would let a drain that began BEFORE the POST returned retire the overlay.
        */
       const epochAtConfirm = this.drainEpoch;
+      if (this.overlays.has(p.id)) this.taken.add(p.id);
       /** A confirm that names another install as the one to act is not shadowed (settleConfirmed). */
       const shadow = !outcome.pendingWith;
       if (p.mutation.kind === "screener_decide" && outcome.entityId) this.rekeyPromotedRule(p.id, outcome.entityId);

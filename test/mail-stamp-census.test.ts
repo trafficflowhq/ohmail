@@ -195,7 +195,7 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The list menu groups the digits of the unread count in the reader's locale.",
   },
-  "packages/app/src/frame/connection.ts": {
+  "packages/app/src/frame/connection-behind.ts": {
     calls: 1,
     why: "`dayIn`: the calendar day of an instant as a comparable `en-CA` key, to tell whether the copy last synced "
       + "today or before. A comparison key, never shown; the sentence's own clock and date come from the rule.",

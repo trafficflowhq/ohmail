@@ -5,7 +5,7 @@
  */
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mirror, mountFrame, setupPort } from "./world.js";
+import { connectionRecord, mirror, mountFrame, setupPort } from "./world.js";
 
 beforeEach(() => {
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
@@ -41,7 +41,7 @@ describe("the sign-in after a reload", () => {
     fireEvent.change(screen.getByLabelText("Apple Account email address"), {
       target: { value: "mila@studio.test" },
     });
-    act(() => world.put("calendar_connection", "conn-9", { id: "conn-9" }));
+    act(() => world.put("calendar_connection", "conn-9", connectionRecord({ id: "conn-9" })));
     expect((screen.getByLabelText("Apple Account email address") as HTMLInputElement).value).toBe(
       "mila@studio.test",
     );

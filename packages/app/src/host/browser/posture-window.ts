@@ -8,7 +8,7 @@ import { foldLineOf, type FoldShape } from "@ohmail/app-logic/touch";
 import { NONE, type None } from "../contract.js";
 import type { Posture, WindowFacts } from "../device.js";
 import type { FoldReading, Signal } from "../signals.js";
-import { watchViewport } from "./window-facts.js";
+import { watchViewport } from "@ohmail/app-logic/geometry";
 
 export function postureWindow(
   window: Signal<WindowFacts>,

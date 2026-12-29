@@ -22,6 +22,12 @@
       "node": "./dist/base/Overlays/overlay-escape.js",
       "default": "./src/base/Overlays/overlay-escape.ts"
     },
+    "./said-on-arrival": {
+      "types": "./src/base/said-on-arrival.ts",
+      "ohmail-source": "./src/base/said-on-arrival.ts",
+      "node": "./dist/base/said-on-arrival.js",
+      "default": "./src/base/said-on-arrival.ts"
+    },
     "./body-parts": {
       "types": "./src/body-parts.ts",
       "ohmail-source": "./src/body-parts.ts",

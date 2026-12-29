@@ -27,6 +27,7 @@ import { useQuickReturn } from "./quick-return.js";
 import { FrameContext, useFrame } from "../frame/commands.js";
 import { useText } from "../text/index.js";
 import { usePlaceLabel } from "./own.js";
+import { ELSEWHERE_ROW, plainArrow, walkElsewhere } from "./elsewhere-keys.js";
 import "./quick-find.css";
 
 /** The place whose field `/` reaches, and how. One list stands at a time. */
@@ -165,10 +166,6 @@ function useQuickSaid(place: QuickPlace, matched: number | null, elsewhere: numb
   return said;
 }
 
-/** A plain Down: a held key belongs to the browser or to the person's own keys, not to this field. */
-const plainDown = (event: KeyboardEvent<HTMLInputElement>) =>
-  event.key === "ArrowDown" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
-
 export function QuickFind({
   place,
   matched,
@@ -231,8 +228,8 @@ export function QuickFind({
           preventScroll: true,
         });
       }
-    } else if (plainDown(event)) {
-      const first = list()?.querySelector<HTMLElement>(".oh-row-open, [data-quick-row] button");
+    } else if (plainArrow(event, "ArrowDown")) {
+      const first = list()?.querySelector<HTMLElement>(`.oh-row-open, ${ELSEWHERE_ROW}`);
       if (first) {
         event.preventDefault();
         event.stopPropagation();
@@ -365,7 +362,7 @@ function ElsewhereRows({ place, rest, name, inAction }: ElsewhereProps & { inAct
     commands.go({ place: "search", open: m.id, words: { q: words.trim() } }, { entered: true });
   };
   return (
-    <div className="pl-quick-elsewhere" data-quick-rows="">
+    <div className="pl-quick-elsewhere" data-quick-rows="" onKeyDown={walkElsewhere}>
       <GroupHeading count={String(rest.length)}>{t("elsewhere")}</GroupHeading>
       <Rows listLabel={t("elsewhere")}>
         {rest.map((m) => (
