@@ -934,7 +934,14 @@ export function useShellCompose({
    * The reply metadata keeps filenames so a reload can report which files need reattaching.
    */
   const [replyFromId, setReplyFromId] = useState<string | null>(null);
-  const [replyAttachments, setReplyAttachments] = useState<ComposeAttachment[]>([]);
+  const [replyAttachments, drawReplyAttachments] = useState<ComposeAttachment[]>([]);
+  /** The reply's files as last set, ahead of the screen: every change of them starts here. */
+  const replyFilesNow = useRef<ComposeAttachment[]>(replyAttachments);
+  const setReplyAttachments = useStableCallback((next: ComposeAttachment[]) => {
+    replyFilesNow.current = next;
+    drawReplyAttachments(next);
+  });
+  const replyAttachmentsNow = useStableCallback(() => replyFilesNow.current);
   /** The reply {@link replyAttachments} belong to. */
   const [replyFilesOf, setReplyFilesOf] = useState<string | null>(null);
   const [replyFilesInMemory, setReplyFilesInMemory] = useState<{
@@ -952,6 +959,9 @@ export function useShellCompose({
             : (readReplyMeta(replyFileLane, scope).recovery?.missingAttachmentNames ?? []),
           replyAttachments,
         );
+  /** The names still missing as of the last change, ahead of the screen like {@link replyFilesNow}. */
+  const missingReplyNow = useRef(missingReplyFiles);
+  missingReplyNow.current = missingReplyFiles;
   const keepReplyFileNames = useStableCallback((lane: string, names: readonly string[]) => {
     const meta = readReplyMeta(lane, scope);
     const versions = meta.recovery?.draftVersions;
@@ -978,21 +988,23 @@ export function useShellCompose({
     );
   });
   const onReplyAttachments = useStableCallback((next: ComposeAttachment[]) => {
+    const before = replyFilesNow.current;
     if (replyFileLane !== null) {
-      const picked = next.filter((file) => !replyAttachments.includes(file));
-      const missing = unmatchedFileNames(missingReplyFiles, picked);
+      const picked = next.filter((file) => !before.includes(file));
+      const missing = unmatchedFileNames(missingReplyNow.current, picked);
+      missingReplyNow.current = missing;
       keepReplyFileNames(replyFileLane, [...missing, ...next.map((file) => file.filename)]);
     }
     setReplyAttachments(next);
-    replyFiles.changed(replyAttachments, next);
+    replyFiles.changed(before, next);
   });
   const removeMissingReplyFiles = useStableCallback(() => {
     if (replyFileLane === null) return;
     keepReplyFileNames(
       replyFileLane,
-      replyAttachments.map((file) => file.filename),
+      replyFilesNow.current.map((file) => file.filename),
     );
-    setReplyAttachments([...replyAttachments]);
+    setReplyAttachments([...replyFilesNow.current]);
   });
   /**
    * THE REPLY'S SIGNATURE BLOCK STATE and ITS SUBJECT AS EDITED — both per-message, both
@@ -3462,14 +3474,14 @@ export function useShellCompose({
       replyFileLane !== null &&
       replyFilesOf === replyFileLane &&
       !SEND_IN_FLIGHT_PHASES.has(mailSend.stateOf(replyFileLane).phase),
-    add: (files) => onReplyAttachments([...replyAttachments, ...files]),
+    add: (files) => onReplyAttachments([...replyFilesNow.current, ...files]),
     drop: (files, missing) => {
-      const next = replyAttachments.filter((file) => !files.includes(file));
+      const next = replyFilesNow.current.filter((file) => !files.includes(file));
       if (missing) setReplyAttachments(next);
       else onReplyAttachments(next);
     },
     keptAfterAll: (file) => {
-      onReplyAttachments([...replyAttachments, file]);
+      onReplyAttachments([...replyFilesNow.current, file]);
       toast(t("compose.fileNotRemoved", { filename: file.filename }));
     },
   });
@@ -3670,14 +3682,15 @@ export function useShellCompose({
   /* The one door both presses take: `andDone` is Send + Done's release, `null` a plain Send. */
   const sendReply = useStableCallback((messageId: string, andDone: SendAndDonePlan | null = null) => {
     const withDone = <T extends object>(o: T): T => (andDone !== null ? { ...o, andDone } : o);
-    if (messageId !== replyTo || missingReplyFiles.length > 0) return;
+    if (messageId !== replyTo || missingReplyNow.current.length > 0) return;
+    const files = replyFilesNow.current;
     if (
       replyMode !== "forward" &&
       sendNeedsContent({
         kind: "mail_send",
         inReplyTo: messageId,
         body: replyBody.text,
-        attachments: replyAttachments,
+        attachments: files,
       })
     )
       return;
@@ -3771,7 +3784,7 @@ export function useShellCompose({
             // same fallback (the reply editor), so the button and the wire agree everywhere the
             // facts are unreadable.
             mailboxId: from.mailboxId ?? parent.mailboxId,
-            ...(replyAttachments.length > 0 ? { attachments: replyAttachments } : {}),
+            ...(files.length > 0 ? { attachments: files } : {}),
             plan: fwdPlan,
             confirmed: fwdGate?.confirmed === true && parent.sensitivity?.no_forward === true,
             // The kept files, only once one was removed — the plan the dock's rows were drawn from.
@@ -3854,7 +3867,7 @@ export function useShellCompose({
           : {}),
         // FILES, when the user attached any — carried to the send request and stored nowhere
         // (`ComposeAttachment`). Absent on a plain reply, so the untouched mutation is unchanged.
-        ...(replyAttachments.length > 0 ? { attachments: replyAttachments } : {}),
+        ...(files.length > 0 ? { attachments: files } : {}),
         // THE SUBJECT, only when the reader retitled it — `null` attaches nothing, so the
         // untouched reply's mutation stays byte-identical and `Engine.enrich` derives the
         // `Re:` subject exactly as before. Threading never reads this text: the server sends
@@ -5524,7 +5537,7 @@ export function useShellCompose({
     if (composeForward === null) return;
     const next = (compose.forwardParts ?? composeRowParts ?? composeForward.kept).filter((k) => k !== id);
     setComposeForwardSaid(false);
-    onComposeFields({ ...compose, forwardParts: next });
+    onComposeFields({ ...composeRef.current, forwardParts: next });
   });
   const takeOfferedDraft = useStableCallback(async (id: string) => {
     const draft = engine.read().get<EngineDraft>("draft", id);
@@ -5600,6 +5613,26 @@ export function useShellCompose({
     // The close's refusal was about the text as it stood; an edit makes it a stale sentence.
     setComposeCloseRefusal(null);
   });
+  /**
+   * The form's own edits: a typed word, a recipient, a sender. Each spreads the letter as the screen has it, so what
+   * its files became since is taken from the letter as it stands, or a word typed as a file lands would take it off.
+   */
+  const onComposeEdit = useStableCallback((input: ComposeFields) => {
+    const now = composeRef.current;
+    const next = { ...input };
+    if (now !== compose)
+      for (const field of FILE_FIELDS)
+        if (input[field] === compose[field]) Object.assign(next, { [field]: now[field] });
+    onComposeFields(next);
+  });
+  /** The letter's files, read and set over the letter as it stands, ahead of the screen. */
+  const composeAttached = useMemo(
+    () => ({
+      now: () => composeRef.current.attachments ?? NO_FILES,
+      set: (attachments: ComposeAttachment[]) => onComposeFields({ ...composeRef.current, attachments }),
+    }),
+    [onComposeFields],
+  );
   /** The letter's files on the account's server: one letter of this editor is one slot. */
   const composeFiles = useDraftFiles(engine, {
     slot: `compose:${autosave.editorEpochNow()}`,
@@ -6474,6 +6507,7 @@ export function useShellCompose({
     outgoingOf,
     compose,
     composeEpochNow: autosave.editorEpochNow,
+    composeAttached,
     composeFiles,
     replyFiles,
     composeHeldBySend,
@@ -6506,7 +6540,7 @@ export function useShellCompose({
     sendAgain,
     mailSend,
     showSend,
-    onComposeFields,
+    onComposeFields: onComposeEdit,
     onComposeFilesAccepted,
     takeOfferedDraft,
     onReplyBody,
@@ -6558,6 +6592,7 @@ export function useShellCompose({
           },
     replyForwardFiles,
     sendReply,
+    replyAttachmentsNow,
     setReplyAttachments: onReplyAttachments,
     setReplyEnvelope,
     setReplyFromId,
@@ -6600,6 +6635,14 @@ function draftRecipientLines(
 /** Match one name for each available file, including when two picks have the same name. */
 /** No file missing: one value, so the composer's record stays the same while none is. */
 const NO_FILE_NAMES: readonly string[] = [];
+const NO_FILES: readonly ComposeAttachment[] = [];
+/** What a change of a letter's files sets. */
+const FILE_FIELDS = [
+  "attachments",
+  "forwardSources",
+  "missingAttachmentNames",
+  "holdMissingAttachments",
+] as const satisfies readonly (keyof ComposeFields)[];
 
 function unmatchedFileNames(
   names: readonly string[],

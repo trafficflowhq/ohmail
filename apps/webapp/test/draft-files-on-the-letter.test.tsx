@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Blob as NodeBlob } from "node:buffer";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComposeAttachment } from "@ohmail/wire";
 import { composeAttachCap } from "@ohmail/client-engine";
@@ -32,8 +32,9 @@ function Letter({ files, onServer, seen }: {
   seen?: (attaching: readonly string[], used: number) => void;
 }) {
   const [list, setList] = useState(files);
+  const now = useRef(list);
   const controls = useFiles({
-    list, onList: setList, cap: { bytes: composeAttachCap(null), binding: "mailbox" }, locked: false, forward: false, onServer,
+    list, now: () => now.current, onList: (next) => { now.current = next; setList(next); }, cap: { bytes: composeAttachCap(null), binding: "mailbox" }, locked: false, forward: false, onServer,
   });
   seen?.(controls.model.attaching, controls.model.used);
   return (

@@ -1859,3 +1859,34 @@ describe("the one question of a mailbox that sends without a name", () => {
     expect(group()).toBeNull();
   });
 });
+
+describe("a letter's files between their landing and the screen that shows them", () => {
+  const pdf = (filename: string) => ({ filename, contentType: "application/pdf", contentBase64: "b2xk" });
+  const stands = (w: WritingWorld) => {
+    const { subject, body, attachments } = w.now().compose;
+    return { subject, body, files: (attachments ?? []).map((file) => file.filename) };
+  };
+
+  it("keeps a file that landed while the next word was typed", async () => {
+    const w = await mountWritingSurface({ hash: "#/compose" });
+    await act(async () => {
+      const drawn = w.now();
+      drawn.composeAttached.set([pdf("plan.pdf")]);
+      drawn.onComposeFields({ ...drawn.compose, body: "Here is the plan." });
+    });
+    await rounds(2);
+    expect(stands(w)).toEqual({ subject: "", body: "Here is the plan.", files: ["plan.pdf"] });
+  });
+
+  it("keeps a file off that was taken off while the next word was typed", async () => {
+    const w = await mountWritingSurface({ hash: "#/compose" });
+    await act(async () => w.now().composeAttached.set([pdf("plan.pdf"), pdf("old.pdf")]));
+    await act(async () => {
+      const drawn = w.now();
+      drawn.composeAttached.set(drawn.composeAttached.now().slice(0, 1));
+      drawn.onComposeFields({ ...drawn.compose, subject: "Plan" });
+    });
+    await rounds(2);
+    expect(stands(w)).toEqual({ subject: "Plan", body: "", files: ["plan.pdf"] });
+  });
+});

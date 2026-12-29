@@ -129,6 +129,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, n
   const [handle, setHandle] = useState<EditorHandle | null>(null);
   const files = useFiles({
     list: w.replyAttachments,
+    now: w.replyAttachmentsNow,
     onList: w.setReplyAttachments,
     cap: letterCap(reply.from.maxMessageBytes, beside.surface),
     locked: going,

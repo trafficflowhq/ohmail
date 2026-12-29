@@ -177,12 +177,14 @@ let filesModel: LetterFiles | null = null;
  */
 function WriteFiles(o: {
   list: readonly ComposeAttachment[];
+  now: () => readonly ComposeAttachment[];
   onList: (next: ComposeAttachment[]) => void;
   cap: number;
   locked: boolean;
 }) {
   const files = useFiles({
     list: o.list,
+    now: o.now,
     onList: o.onList,
     cap: { bytes: o.cap, binding: "mailbox" },
     locked: o.locked,
@@ -219,9 +221,12 @@ function Above({ children }: { children: React.ReactNode }) {
  */
 function Wrap(o: { maxTotalBytes?: number; disabled?: boolean; initial?: ComposeAttachment[] }) {
   const [atts, setAtts] = React.useState<ComposeAttachment[]>(o.initial ?? []);
+  const now = React.useRef(atts);
   return h(WriteFiles, {
     list: atts,
+    now: () => now.current,
     onList: (next: ComposeAttachment[]) => {
+      now.current = next;
       handed = next;
       handedHistory.push(next);
       setAtts(next);
@@ -245,6 +250,7 @@ function LabWrap(o: { initial?: ComposeAttachment[]; maxTotalBytes?: number; cap
     label: "untouched",
     atts: o.initial ?? [],
   });
+  const now = React.useRef(form.atts);
   const [open, setOpen] = React.useState(true);
   const [cap, setCap] = React.useState(o.maxTotalBytes ?? 8 * MIB);
   lastForm = form;
@@ -259,6 +265,7 @@ function LabWrap(o: { initial?: ComposeAttachment[]; maxTotalBytes?: number; cap
       className: "close-compose",
       onClick: () => {
         setOpen(false);
+        now.current = [];
         setForm((f) => ({ ...f, atts: [] }));
       },
     }),
@@ -269,7 +276,9 @@ function LabWrap(o: { initial?: ComposeAttachment[]; maxTotalBytes?: number; cap
           // `clone` reproduces a caller that hands a fresh array every render, so nothing
           // downstream may depend on the ARRAY keeping identity — only the rows do.
           list: o.clone ? [...form.atts] : form.atts,
+          now: () => now.current,
           onList: (next: ComposeAttachment[]) => {
+            now.current = next;
             handed = next;
             handedHistory.push(next);
             setForm({ ...form, atts: next }); // the Letter's exact shape — see the header
