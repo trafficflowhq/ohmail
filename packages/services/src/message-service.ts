@@ -1636,7 +1636,7 @@ export class MessageService {
         return this.requestMove(tx, ctx, {
           messageId: id, mailboxId: msg.mailboxId, dedupKey: msg.dedupKey, holder: route.holder,
           destination: "place" in target
-            ? { word: moveDestinationWord(target.place) }
+            ? { word: moveDestinationWord(target.place), ...(body.pressRule === true ? { pressRule: true as const } : {}) }
             // Checked against THIS store's list first; the organizer checks its own again.
             : { folder: await this.folderDestination(tx, ctx, msg.mailboxId, target.name) },
         }, opts);
@@ -2278,7 +2278,7 @@ export class MessageService {
     r: {
       messageId: string; mailboxId: string; dedupKey: string;
       /** A place by its word (`message.move`), or a person's own folder this store lists (`message.file`). */
-      destination: { word: string } | { folder: InventoryFolder };
+      destination: { word: string; pressRule?: true } | { folder: InventoryFolder };
       holder: OrganizedBy;
     },
     opts: { idempotency?: MoveIdempotency | null },
@@ -2292,7 +2292,7 @@ export class MessageService {
     // side, and nothing else. The payload crosses an install boundary through a header another
     // machine wrote, so the organizer validates it again independently — this is the door's half.
     const travel = "word" in d
-      ? { kind: "message.move" as const, payload: { dedupKey: r.dedupKey, destination: d.word, ...pressedAt } }
+      ? { kind: "message.move" as const, payload: { dedupKey: r.dedupKey, destination: d.word, ...pressedAt, ...(d.pressRule ? { pressRule: true } : {}) } }
       : { kind: "message.file" as const, payload: { dedupKey: r.dedupKey, folder: d.folder, ...pressedAt } };
     // A folder move the organizer's own validator would refuse is never queued.
     if (travel.kind === "message.file" && validateFolderMovePayload(travel.payload) === null) {

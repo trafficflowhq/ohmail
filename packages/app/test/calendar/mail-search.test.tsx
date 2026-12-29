@@ -34,6 +34,12 @@ vi.mock("@ohmail/app-logic/calendar", async (importOriginal) => {
 
 /** Every time the hook works the span's occurrences out of the mirror. */
 const worked = vi.mocked(occurrencesIn);
+/** The span is worked out month by month: every month of it once, however often the search asks. */
+function expectEachMonthOnce(): void {
+  const months = worked.mock.calls.map(([{ query }]) => `${query.from.year}-${query.from.month}`);
+  expect(months.length).toBeGreaterThan(0);
+  expect(new Set(months).size).toBe(months.length);
+}
 
 const ZURICH = "Europe/Zurich";
 const UPDATED = "2026-11-01T08:00:00.000Z";
@@ -238,9 +244,9 @@ describe("opening Search works no calendar out", () => {
     const search = await openSearch();
     const found = search.match("dentist");
     expect(found?.count).toBe(1);
-    expect(worked).toHaveBeenCalledTimes(1);
+    expectEachMonthOnce();
     expect(search.match("kiln")).toBeNull();
-    expect(worked).toHaveBeenCalledTimes(1);
+    expectEachMonthOnce();
   });
 
   it("a quiet moment does it before anybody types", async () => {
@@ -248,9 +254,9 @@ describe("opening Search works no calendar out", () => {
     act(() => vi.advanceTimersByTime(300));
     // jsdom has no idle callback: the deferred derivation settles on one more timer tick.
     act(() => vi.advanceTimersByTime(1));
-    expect(worked).toHaveBeenCalledTimes(1);
+    expectEachMonthOnce();
     expect(search.match("dentist")?.count).toBe(1);
-    expect(worked).toHaveBeenCalledTimes(1);
+    expectEachMonthOnce();
   });
 
   it("closing Search in between asks nothing", async () => {
