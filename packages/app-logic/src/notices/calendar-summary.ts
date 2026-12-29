@@ -61,14 +61,16 @@ export class CalendarSummary {
       if (this.claim?.day === day) return;
       const claim = { day };
       this.claim = claim;
+      const here = () => {
+        const held = this.reads.calendar;
+        return this.claim === claim && remains() && held !== "none" && held.liveScope() === scope;
+      };
       const current = () => {
         const held = this.reads.calendar;
         const next = this.reads.choices();
         return (
-          this.claim === claim &&
-          remains() &&
+          here() &&
           held !== "none" &&
-          held.liveScope() === scope &&
           (next.summaryAt ?? SUMMARY_AT_START) === time &&
           mayDrawKind("cal_summary", next, this.reads.permission(), this.emitter.carries) &&
           JSON.stringify(held.summary?.(scope, reference, time)) === JSON.stringify(due)
@@ -83,7 +85,7 @@ export class CalendarSummary {
       void postCalendarSummaryOnce(
         scope,
         day,
-        current,
+        here,
         async () => {
           begun = true;
           const taken = within() ? post(notice, within, { agenda, zone }) : false;
