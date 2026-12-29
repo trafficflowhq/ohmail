@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import en from "../messages/en.json";
 import { json } from "./account/account-harness";
 import {
@@ -26,7 +26,12 @@ async function openWaiting() {
   await act(async () => { page.getByRole("button", { name: /^Screener\b/ }).click(); });
   await tick(1_000);
   const messages = within(page.getByRole("region", { name: "Messages" }));
-  expect(messages.getByRole("heading", { name: "Screener" })).toBeTruthy();
+  /* The view is code of its own: its import takes real time, as long as the machine needs. */
+  await vi.waitFor(async () => {
+    await tick(50);
+    expect(messages.getByRole("heading", { name: "Screener" })).toBeTruthy();
+  }, 10_000);
+  await tick(1_000);
   return messages;
 }
 
