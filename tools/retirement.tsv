@@ -963,6 +963,7 @@ apps/webapp/test/password-section.test.tsx	source-text	reads source as text (tsx
 apps/webapp/test/pdf-viewer-frame.test.ts	artifact	runs the generated sandboxed PDF viewer and reads the installed worker, font bytes and teardown types	none	removals	
 apps/webapp/test/pdf-worker-version.test.ts	source-text	reads source as text (js, mjs, ts)	layer 2	removals	
 apps/webapp/test/phone-holder-sentence.test.tsx	source-text	reads source as text (ts)	layer 2	removals	
+apps/webapp/test/phone-subject-room.test.tsx	source-text	reads its own page and sheets as text (html, css): the phone's reading bar at three text sizes, laid out in Chromium	layer 2	frame	
 apps/webapp/test/phone-width-screener-rules.test.tsx	artifact	builds the browser fixture and measures the rendered controls	layer 2	screener	docs/tool-verdicts/stylelint-declaration-property-value-allowed-list.json
 apps/webapp/test/pile-nav.test.ts	source-text	reads source as text (tsx)	layer 2	removals	
 apps/webapp/test/pill-snapshot.test.ts	source-text	reads source as text (ts, tsx)	layer 2: red with the reader's action panel no toolbar	reader	held:packages/ui/test/mail/reading.test.tsx#is a named toolbar of buttons; a toggle says whether it holds, and a verb that is off does not run
