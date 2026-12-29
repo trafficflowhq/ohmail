@@ -110,6 +110,8 @@ export abstract class EngineState {
   protected readonly awaitingEcho = new Map<string, { epoch: number; m: EngineMutation; shadow: boolean; copyEcho?: number }>();
   /** The acts that stood on screen when an act was pressed: its rows hold what they did. Gone with its overlay. */
   protected readonly pressedOver = new Map<string, readonly string[]>();
+  /** The acts the server has taken whose rows still stand, at whatever stage they wait for this mirror. */
+  protected readonly taken = new Set<string>();
 
   /**
    * CONFIRMED VERBS WHOSE ROWS THE MIRROR HAS NOT SHOWN YET — overlay id → the rows it masks
