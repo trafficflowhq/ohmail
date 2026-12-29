@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useFrameElement } from "../FrameRoot.js";
+import { watchViewport } from "../../host/browser/window-facts.js";
 import { watchPointer } from "./pointer-watch.js";
 
 export const SHEET_CHORD = "?";
@@ -18,13 +19,13 @@ export function useKeyboardHelpAvailable(phone: boolean): boolean {
     const query = view?.matchMedia?.(TOUCH_ONLY);
     if (!query || !view) return;
     const update = () => setTouchOnly(query.matches);
-    /* A saved page can return with a different pointer and no media change delivered while it slept. */
+    /* A parked or sleeping tab can return with a different pointer and no media change delivered. */
     update();
     const unwatch = watchPointer(query, update);
-    view.addEventListener("pageshow", update);
+    const stopViewport = watchViewport(view, update);
     return () => {
       unwatch();
-      view.removeEventListener("pageshow", update);
+      stopViewport();
     };
   }, [frame]);
   return !phone && !touchOnly;

@@ -140,6 +140,8 @@ export function ListTouch({
   const pulls = pull !== NONE;
   const touchPull = touch && frame?.plan.device === "phone" && pulls;
   const touchRows = touch && Boolean(rowSwipe);
+  /* One list hears its pull on touch and on a narrow layout: the status lives with both. */
+  const listFeedback = (touch || compact) && pulls;
   const mailbox = pull === NONE ? undefined : pull.result?.mailboxId;
   const asked = useSyncExternalStore(store.subscribe, store.askedOf, store.askedOf);
   const { held, fingered } = useHold(asked, touchPull && pull.busy);
@@ -164,13 +166,13 @@ export function ListTouch({
   return (
     <ListTouchContext.Provider value={touchRows ? store : null}>
       {touchPull ? <PullRoom store={store} held={held} scroller={scroller} /> : null}
-      {touchPull ? (
+      {listFeedback ? (
         <span className="oh-vh" role="status">
           {feedback ?? (arrived ? t("pullArrived", { count: arrived }) : null)}
         </span>
       ) : null}
-      {(touch || compact) && pull !== NONE && feedback !== null && !quietFeedback ? (
-        <div className="tc-pull-notice" aria-live={touchPull ? undefined : "polite"}>
+      {listFeedback && feedback !== null && !quietFeedback ? (
+        <div className="tc-pull-notice">
           <Button
             wrap
             kind="quiet"

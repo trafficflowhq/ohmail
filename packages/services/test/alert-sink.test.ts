@@ -82,7 +82,7 @@ describe("mailAlertSink", () => {
   it("the digest mails the configured operator through its own template", async () => {
     const { mailer, sink } = await harness();
     const digest = {
-      since: "2026-08-20T12:00:00.000Z", more: 0,
+      since: "2026-08-20T12:00:00.000Z", at: "2026-08-21T12:00:00.000Z", more: 0,
       lines: [{
         key: "sends_stuck", kind: "sends_stuck", severity: "critical", title: "1 send stuck",
         openedAt: "2026-08-21T09:00:00.000Z", resolvedAt: null,

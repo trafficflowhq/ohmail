@@ -26,6 +26,7 @@ import {
   type ScreeningScope,
 } from "@ohmail/app-logic/press/sender-screening";
 import { subjectRuleContext } from "@ohmail/app-logic/press/subject-rule";
+import { ruleConditionNote } from "@ohmail/app-logic/press/rule-list";
 import { isSharedDomain, PILE_KEY } from "@ohmail/app-logic/screener";
 import { displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import { useFrame, useReport } from "../../frame/index.js";
@@ -255,11 +256,11 @@ function fallbackRules(rules: readonly RuleEntity[], scope: ScreeningScope): rea
 
 /** One note per rule line: who the rule covers (the whole domain for a domain rule), then each term it has. */
 function ruleNote(t: Text, r: RuleEntity, address: string): string {
-  const parts: string[] = [];
-  if (r.kind === "domain") parts.push(t("scopeDomain", { domain: displayDomainLabel(address) }));
-  if (r.subjectContains) parts.push(t("ruleSubject", { term: r.subjectContains }));
-  if (r.bodyContains) parts.push(t("ruleBody", { term: r.bodyContains }));
-  return parts.length > 0 ? parts.join(" · ") : t("ruleAll");
+  return ruleConditionNote(
+    r,
+    t,
+    r.kind === "domain" ? t("scopeDomain", { domain: displayDomainLabel(address) }) : "",
+  );
 }
 
 function screeningExtras({

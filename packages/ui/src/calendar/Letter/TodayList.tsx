@@ -102,11 +102,12 @@ export function TodayList({ kind, label, heading, rows, more, actions }: TodayLi
         </h4>
       ) : null}
       {rows.map((row, i) => {
-        /* In Today the tag and the start are unseen; say their words to a screen reader instead. */
+        /* In Today the tag and the start are unseen; say their words to a screen reader instead.
+           Coming shows the tag in its name; only the start must be added for it. */
         const tag =
           kind === "today"
             ? [row.startDescription, row.tag?.text].filter(Boolean).join(" · ") || undefined
-            : undefined;
+            : row.startDescription;
         const tagId = tag ? `${id}-tag-${i}` : undefined;
         return (
           <button

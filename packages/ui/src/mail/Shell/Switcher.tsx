@@ -7,6 +7,7 @@ import {
   type MouseEvent,
 } from "react";
 import { KeyHint } from "../../base/index.js";
+import { preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { contextTrigger } from "../../base/Overlays/menu-place.js";
 import { design } from "../../base/tokens.js";
 import { cssRect, type CssRect } from "../../base/ui-zoom.js";
@@ -105,12 +106,11 @@ function sideEvents(
       else onSwitch?.(to);
     },
     onContextMenu: onWindowMenu && ((event: MouseEvent<HTMLButtonElement>) => onWindowMenu(to, event)),
-    onKeyDown:
-      onWindowMenu &&
-      ((event: KeyboardEvent<HTMLButtonElement>) => {
-        if (event.defaultPrevented) return;
-        contextTrigger(() => onWindowMenu(to, event)).onKeyDown(event);
-      }),
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      preventRepeatedEnter(event);
+      if (event.defaultPrevented || !onWindowMenu) return;
+      contextTrigger(() => onWindowMenu(to, event)).onKeyDown(event);
+    },
     "data-window-product": onWindowMenu ? to : undefined,
   };
 }
