@@ -51,8 +51,11 @@ export function CalendarMiniMonth({
   const baseMonth = visibleMonth ?? monthOfDay(anchor);
   const { month, step } = useBrowsedMonth(`${anchor}/${baseMonth}`, baseMonth);
   const head = useMonthHead(month, today, step);
-  const first = weekStartOf(firstOfMonth(month), weekStart);
-  const span = { first, last: addDays(first, 41) };
+  const start = weekStartOf(anchor, weekStart);
+  const strip = mode === "strip";
+  const count = strip ? 1 : 6;
+  const first = strip ? start : weekStartOf(firstOfMonth(month), weekStart);
+  const span = { first, last: addDays(first, count * 7 - 1) };
   const port = host.wires.calendar;
   const marked = useCalendarMarks(port, span, today, zone);
   const grid = monthWeeks({
@@ -65,14 +68,14 @@ export function CalendarMiniMonth({
     weekNumbers: weekNumbers ?? false,
     items: marked,
     keyOf: (event) => event.id,
+    top: first,
+    count,
     open: null,
   });
-  const start = weekStartOf(anchor, weekStart);
-  const strip = mode === "strip";
   const weekends = useCalendarDevice()?.settings.weekends ?? true;
   const weekdayVisible = (index: number) => !strip || weekends || (index + weekStart) % 7 < 5;
   const bands = route.place === "week" && !strip;
-  const weeks = strip ? grid.weeks.filter((week) => week.id === start) : grid.weeks;
+  const weeks = grid.weeks;
   const name = monthName(month, locale, yearOf(today));
   /* The strip's name says the same day the first week button opens, not a hidden weekend day. */
   const shownStart = strip && weeks.length > 0 ? entryOf(weeks, 0, weekdayVisible) : start;

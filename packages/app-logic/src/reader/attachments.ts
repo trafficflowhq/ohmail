@@ -176,16 +176,16 @@ export async function deliverAll(
   doc: Document,
   /** Each file the shell would not save, with why — the press says it (see {@link deliverFile}). */
   onRefused?: (why: SaveRefusal) => void,
-  each?: (how: Delivery) => void,
+  each?: (how: Delivery, file: DeliverableFile) => void,
 ): Promise<number> {
   let end: () => void = () => {};
   const until = new Promise<void>((resolve) => { end = resolve; });
   let after: Promise<Delivery> | undefined;
   const runs = files.map((file) => (after = deliverFile(engine, shell, file, doc, { after, until })));
   let saved = 0;
-  for (const run of runs) {
+  for (const [index, run] of runs.entries()) {
     const how = await run;
-    each?.(how);
+    each?.(how, files[index]!);
     if (how === "saved") saved += 1;
     else if (how === "no-downloads-folder" || how === "not-saved") onRefused?.(how);
   }
@@ -827,8 +827,7 @@ export function useMessageAttachments(
           const refusals: SaveRefusal[] = [];
           const ends: Delivery[] = [];
           const intoDownloads = await deliverAll(engine, shellRef.current, files, document,
-            (why) => refusals.push(why), (how) => ends.push(how));
-          for (const item of wanted) noteSave(id, item.id);
+            (why) => refusals.push(why), (how, file) => { ends.push(how); noteSave(id, file.attachmentId); });
           if (intoDownloads > 0) onSaved.current?.(intoDownloads);
           // A file the shell would not save has no tile to carry it, so the press says it.
           if (refusals.length > 0) {

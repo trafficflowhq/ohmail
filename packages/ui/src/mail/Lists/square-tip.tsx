@@ -39,9 +39,9 @@ export function useSquareTip() {
   };
   return {
     anchor,
-    /** A plain Escape takes the preview on this square down; the letter and the focus stay. True: the key was its. */
-    escape: (event: KeyboardEvent<HTMLElement>, square: HTMLElement): boolean => {
-      if (event.key !== DISMISS_KEY || event.shiftKey || square !== anchor || held.current) return false;
+    /** A plain Escape takes the preview down — the visible preview belongs to the run, not to one square; the letter and the focus stay. True: the key was its. */
+    escape: (event: KeyboardEvent<HTMLElement>): boolean => {
+      if (event.key !== DISMISS_KEY || event.shiftKey || held.current) return false;
       event.stopPropagation();
       if (consumeFirstPress(event)) cancel();
       return true;
@@ -80,6 +80,25 @@ export function useSquareTip() {
     cancel,
     suppressClick: () => held.current !== null,
   };
+}
+
+/**
+ * Where a held square's tip stands in the list as it is now. A letter arriving before a held square moves its
+ * index in the DOM only at the next commit, so a square that carries an id names its tip by that id; a square
+ * without one falls to its index. An id or an index no longer in the list has no place, and no tip.
+ */
+function tipPlace(anchor: HTMLElement, ids: readonly string[] | undefined): number {
+  const id = anchor.dataset.messageId;
+  return id && ids ? ids.indexOf(id) : Number(anchor.dataset.square);
+}
+
+/** The words the anchor's square says in the tip, or nothing when it has no place or no tip. */
+export function tipText(
+  anchor: HTMLElement,
+  ids: readonly string[] | undefined,
+  tips: readonly ReactNode[] | undefined,
+): ReactNode | undefined {
+  return tips?.[tipPlace(anchor, ids)];
 }
 
 export function SquareTip({ anchor, children }: { anchor: HTMLElement; children: ReactNode }) {

@@ -5,7 +5,7 @@ import type { WaitingOnOrganizerView, QueuedRuleWrite } from "@ohmail/client-eng
 import { displayRuleMatch } from "../text/idn.js";
 import { placeLabel } from "../text/format.js";
 import { actingRules, outrankOf, sharedProviderInert, twinsDiffer, waitingByRow } from "./rules-standing.js";
-import { ruleDate, ruleSentence } from "./rule-list.js";
+import { bodyTermOf, ruleDate, ruleSentence, subjectTermOf } from "./rule-list.js";
 
 export function useRuleDescriptions(
   allRules: readonly RuleDTO[],
@@ -118,24 +118,19 @@ function describeApart(
       rule?: { kind: string; match: string; subjectContains: string | null; bodyContains: string | null };
     }
   ).rule;
-  const what = r
-    ? ruleSentence(
-        {
-          kind: r.kind,
-          match: r.match,
-          subjectContains: r.subjectContains,
-          bodyContains: r.bodyContains,
-        } as RuleDTO,
-        t,
-      )
-    : t("theOrganizer");
+  const rule = r as RuleDTO | undefined;
+  const what = rule ? ruleSentence(rule, t) : t("theOrganizer");
   const target = w.target as { destination?: string; rule?: { destination?: string } };
   const folder = target.rule?.destination ?? target.destination;
   const holder = w.holder.name ?? t("theOrganizer");
   const row = {
     what,
     holder,
-    who: r ? displayRuleMatch(r.match) : undefined,
+    // A term or a share reads through what already; only a bare sender names itself as who.
+    who:
+      rule && rule.kind !== "share" && subjectTermOf(rule) === "" && bodyTermOf(rule) === ""
+        ? displayRuleMatch(rule.match)
+        : undefined,
     place: folder ? placeLabel(folder) : undefined,
   };
   // On the organizer's list a removal with no row is still waiting there, not done here.

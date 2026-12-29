@@ -25,6 +25,7 @@ import { cssRect } from "../ui-zoom.js";
 import { useOverlayEscape } from "./overlay-escape.js";
 import { useOverlayFocus } from "./overlay-focus.js";
 import { POPOVER_REPORT, popoverHost, portalRenderer } from "./portal-renderer.js";
+import { useCardBerth } from "./card-berth.js";
 import "./overlay.css";
 
 export interface MenuProps {
@@ -187,6 +188,7 @@ export function Menu(props: MenuProps) {
   const box = useRef<HTMLDivElement | null>(null);
   const closeBar = useRef<HTMLDivElement | null>(null);
   const lastItem = useRef<HTMLElement | null>(null);
+  const berth = useCardBerth(box);
   const [full, setFull] = useState(false);
   const dialog = kind === "card" || kind === "ask" || kind === "picker";
   const from = returnFocus ?? (anchor && !("x" in anchor) ? anchor : null);
@@ -260,8 +262,8 @@ export function Menu(props: MenuProps) {
         data-fit-content={fitContent ? "" : undefined}
         data-anchored={anchored || inline || fitChoices ? "" : undefined}
         data-sheet={anchor ? undefined : ""}
-        onFocusCapture={rememberItem}
-        onBlurCapture={releaseItem}
+        onFocusCapture={kind === "card" ? berth.onFocusCapture : rememberItem}
+        onBlurCapture={kind === "card" ? berth.onBlurCapture : releaseItem}
         onKeyDown={(e) => menuKeys(e, dialog, onClose, onKey, props.toolbarMenu)}
       >
         {fitChoices ? (

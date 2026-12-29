@@ -2,7 +2,7 @@ import { Fragment, useId, type CSSProperties, type KeyboardEvent, type ReactNode
 import { Icon } from "../../icons/Icon.js";
 import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import { useSaidOnArrival } from "../../base/said-on-arrival.js";
-import { isComposingKey } from "../../base/Overlays/composing-key.js";
+import { isComposingKey, preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { folderFindEnter } from "../../base/row-open-key.js";
 import { RailEntry } from "../Shell/RailEntry.js";
 import "./folder-fold.css";
@@ -154,6 +154,7 @@ export function FolderFold({ label, narrow, find, groups, none, onOpen, onBranch
                       aria-label={folder.branch.label}
                       aria-describedby={group.mailbox ? `${uid}-mailbox-${g}` : undefined}
                       onClick={() => onBranch?.(folder.id)}
+                      onKeyDown={preventRepeatedEnter}
                     >
                       <Icon name="down" size={16} />
                     </button>

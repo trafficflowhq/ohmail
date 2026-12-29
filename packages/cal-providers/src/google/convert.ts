@@ -55,7 +55,7 @@ function dayOf(value: string): EventTime | null {
   return isValidDate(year, month, day) ? plainDate(year, month, day) : null;
 }
 
-const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?$/;
+const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:[.,]\d{1,9})?)?$/;
 
 /**
  * A clock time Google wrote without an offset, which it takes "if a time zone is explicitly
@@ -263,7 +263,8 @@ export function convertEvent(
   if (master !== undefined && original === null) return left(id, "unreadable");
 
   const start = googleTimeOf(raw.start, zones, calendarZone);
-  const end = googleTimeOf(raw.end, zones, calendarZone);
+  // endTimeUnspecified: Google wrote an end that is only a compatibility guess; the event has no stated finish, so it keeps none.
+  const end = raw.endTimeUnspecified === true ? null : googleTimeOf(raw.end, zones, calendarZone);
   if (start === "zone_name_too_long" || end === "zone_name_too_long") return left(id, "zone_name_too_long");
   if (start === null) return left(id, "unreadable");
   const [summary, description, location] = [text(raw.summary), text(raw.description), text(raw.location)];

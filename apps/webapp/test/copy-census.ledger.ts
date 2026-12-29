@@ -154,7 +154,7 @@ export const EXEMPT: Record<string, Exemption[]> = {
     { text: "--oh-today-ink-ol", why: "the same, mono light" },
     { text: "--oh-today-ink-od", why: "the same, mono dark" },
   ],
-  "packages/ui/src/mail/Reading/WarnRow.tsx": [
+  "packages/ui/src/base/Feedback/RefusalLine.tsx": [
     { text: "[data-reading-scroll]", why: "a CSS selector — `closest` finds the reading column that takes the keyboard when the way on goes away" },
   ],
   "packages/ui/src/base/Feedback/Notice.tsx": [

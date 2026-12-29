@@ -1754,7 +1754,7 @@ it("opens the exact refusal from the activity list", async () => {
 it.each([
   ["agenda/2026-11-16", ".cal-ag-list", "cf5642568629877e5c3b7458a583b9addc3740f0d9f5cbef43e06e31da1fc106"],
   ["find?q=Workshop", ".cal-sr-list", "fa69c985de117426aff872ddfb28552d339e69c8c5b1f5c97491a1ddb30f0f94"],
-  ["month/2026-11-16", ".cal-mo", "b26d164ee11e25d7ddf7734530930bbf94fa920b3018a74b02661688544254f6"],
+  ["month/2026-11-16", ".cal-mo", "46cd37dd40d302857903b4b6d4a50052aac661de044dc505f09f63e94bc9ec2a"],
   ["agenda/2026-11-16/e/0", ".oh-ecard", "c8566af3ce2f43b190f42b0dd88915efb220db7513fad3ff5dc7044f32b0f878"],
 ])("keeps the original calendar markup at %s", async (view, selector, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -1777,7 +1777,7 @@ it.each([
   ["find?q=Workshop", "b839a7231b246224979319818f89b5bac6e87c1c6a6ad476d326784cb1eee7d8"],
   ["agenda/2026-11-16/e/0", "42d937ad0ad91d9c67532cba385b536512c8bfabf9bd0b03615b81a91c3a4544"],
   ["from-mail", "b5defbb193a058c47afd7c74d9e4382f6473df4b7e5208ae981d1670fdd49cd2"],
-  ["calendars", "7398c3be0f451f817fde5c2c74eb5e49251d777fe9c309dbc93bd58558b94c42"],
+  ["calendars", "106091292ea8b0b740bb5f65d71e8276de6487706661945fe9de9ffd75bdd3c9"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 10, 16, 10));

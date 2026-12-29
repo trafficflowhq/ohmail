@@ -249,9 +249,11 @@ export class SearchIndex {
    * one version of the mirror even though the walk spans several.
    */
   private *fill(rows: readonly EngineMessage[], sliceMs: number | null, now: () => number): Generator<void> {
+    // Words of this build only, keyed by the exact person string: a repeated sender is tokenized once here.
+    const words = new Map<string, string[]>();
     let mark = now();
     for (const m of rows) {
-      this.add(m);
+      this.post(m, words);
       if (sliceMs !== null && now() - mark >= sliceMs) {
         yield;
         mark = now();
@@ -389,13 +391,24 @@ export class SearchIndex {
    * the archive searches them already.
    */
   add(m: EngineMessage): void {
+    this.post(m);
+  }
+
+  private post(m: EngineMessage, words?: Map<string, string[]>): void {
     this.messages.set(m.id, m);
     const posted = { terms: [] as string[], addresses: [] as string[] };
     this.postedBy.set(m.id, posted);
     for (const t of tokenize(m.subject)) this.index(t, m.id, FIELD_WEIGHT.subject, posted);
     // `?? []` for the recipients only: a row an older build stored may lack `to` and `cc`, `from` was always there.
     const person = (who: EmailAddress, side: "from" | "to"): void => {
-      for (const t of tokenize(personWords(who))) this.index(t, m.id, FIELD_WEIGHT.from, posted);
+      const key = personWords(who);
+      let terms = words?.get(key);
+      if (terms === undefined) {
+        terms = tokenize(key);
+        // A bounded cache: past 512 keys stored, hits still read, further misses tokenize as before.
+        if (words !== undefined && words.size < 512) words.set(key, terms);
+      }
+      for (const t of terms) this.index(t, m.id, FIELD_WEIGHT.from, posted);
       this.indexAddress(who.address, m.id, side, posted);
     };
     person(m.from, "from");

@@ -37,6 +37,8 @@ export interface MessageProps {
   line?: ReactNode;
   /** The message's own subject, where the column's head is out of sight or every message prints its own. */
   subject?: string;
+  /** The subject carried for the print where no heading stands on screen. */
+  printSubject?: string | undefined;
   compactSubject?: boolean;
   /** A receipt amount beside the folded subject, and below it when opened. */
   amount?: string;
@@ -65,6 +67,7 @@ export function Message({
   back,
   line,
   subject,
+  printSubject,
   compactSubject,
   amount,
   lead,
@@ -113,6 +116,7 @@ export function Message({
       data-unread={unread ? "" : undefined}
       data-back={back ? "" : undefined}
       data-reader-card={readerCard ? "" : undefined}
+      data-print-subject={subject ? undefined : printSubject}
     >
       {headingSwipe ? <SwipeHeading {...headingSwipe}>{head}</SwipeHeading> : head}
       {line ? <p className="oh-text oh-message-line">{line}</p> : null}

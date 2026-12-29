@@ -25,6 +25,11 @@ import { useCalendarSettings } from "../settings-read.js";
 import { useWhen } from "../when.js";
 import { AccountLines } from "./AccountLines.js";
 
+/** Brings the named account into view once its lines are open, and not again on a later render. */
+function scrollNamedRow(row: HTMLDivElement | null) {
+  row?.scrollIntoView({ block: "nearest" });
+}
+
 /** The ways a new sign-in can be typed here; the others sign in by their own ceremony, which has no step yet. */
 const TYPED = new Set(["icloud", "caldav"]);
 
@@ -224,9 +229,7 @@ function AccountRows({
         <div
           key={a.connection.id}
           data-calendar-account={a.connection.id}
-          ref={(row) => {
-            if (row && a.connection.id === named) row.scrollIntoView({ block: "nearest" });
-          }}
+          ref={a.connection.id === named && opened.has(named) ? scrollNamedRow : undefined}
         >
           <AccountRow
             name={connectionName(a.connection, t)}

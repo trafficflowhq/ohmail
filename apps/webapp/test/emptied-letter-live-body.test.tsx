@@ -11,7 +11,7 @@
  */
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within, waitFor } from "@testing-library/react";
 import { HttpAdapter, OhmailEngine, bodyOf } from "@ohmail/client-engine";
 import { liveBodyVia } from "@ohmail/app-logic/reading/live-body";
 import { letterBody } from "@ohmail/app/reader/body";
@@ -109,7 +109,8 @@ describe("a letter emptied for space", () => {
     asked = [];
     await pressLoad(pane);
     const letter = pane.querySelector<HTMLElement>(`[data-conv-id="${ID}"]`)!;
-    expect(letter.querySelector("[data-read-body]")?.textContent).toContain(LIVE_TEXT);
+    /* The part that draws a letter's text is fetched on first use, so the words follow the note by a moment. */
+    await waitFor(() => expect(letter.querySelector("[data-read-body]")?.textContent).toContain(LIVE_TEXT));
     expect(pane.textContent).toContain(readerEn.body.keptLoaded);
     expect(asked).toEqual([`GET /api/messages/${ID}/live-body`]);
     expect(engine.read().version()).toBe(version);

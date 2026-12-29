@@ -9,7 +9,7 @@
  */
 
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
-import { displayDomain, hasVisibleName } from "../text/idn.js";
+import { displayAddress, displayDomain, hasVisibleName } from "../text/idn.js";
 import { displayNameKey } from "../text/label-key.js";
 
 /** What the resolver reads of a mailbox — `MailboxFacts`' three relevant fields, structurally. */
@@ -167,8 +167,11 @@ export function mailboxLabelResolver(
       if (named) return [m.id, named] as const;
       const [local, domain] = halves(m.address);
       if (local && seen(0, local) === 1 && free(local)) return [m.id, local] as const;
-      if (domain && seen(1, domain) === 1 && free(domain)) return [m.id, domain] as const;
-      return [m.id, m.address] as const;
+      if (domain) {
+        const shown = displayDomain(domain);
+        if (seen(1, domain) === 1 && free(shown)) return [m.id, shown] as const;
+      }
+      return [m.id, displayAddress(m.address)] as const;
     }),
   );
   // One mailbox's local part can be another's domain: both say their whole address then.
@@ -179,7 +182,8 @@ export function mailboxLabelResolver(
     saidBy.set(word, (saidBy.get(word) ?? new Set()).add(m.address.trim().toLowerCase()));
   }
   for (const m of facts)
-    if (!nameOf(m) && saidBy.get(shortKey(shortById.get(m.id)!))!.size > 1) shortById.set(m.id, m.address);
+    if (!nameOf(m) && saidBy.get(shortKey(shortById.get(m.id)!))!.size > 1)
+      shortById.set(m.id, displayAddress(m.address));
   const labelById = new Map(facts.map((m) => [m.id, nameOf(m)] as const));
   const chips = mailboxChips(addresses);
   const chipById = new Map(

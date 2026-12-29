@@ -286,6 +286,10 @@ export function useOlderMail(
           (reader.get<EngineMessage>("message", m.id) !== undefined || engine.storePageRow(m) !== null),
       );
     };
+    /* A refusal AFTER a walked-past page keeps the walk: the failure is remembered for the append
+       below, and the hop's cursor is returned as the position — so Retry resumes where the walk
+       stopped, whether the walked page held hidden rows or nothing at all. */
+    let hopError: string | null = null;
     const ask = (cursor: string | null, hop: number, got: EngineMessage[]): Promise<ListOlderOutcome> => engine
       .listOlder(view, {
         ...(cursor ? { cursor } : {}),
@@ -294,6 +298,10 @@ export function useOlderMail(
         ...(hop > 0 ? { limit: OLDER_HOP_LIMIT } : {}),
       })
       .then((outcome): Promise<ListOlderOutcome> | ListOlderOutcome => {
+        if (outcome.state === "failed" && hop > 0) {
+          hopError = readerFacing(outcome);
+          return { state: "ready", items: got, nextCursor: cursor };
+        }
         if (outcome.state !== "ready") return got.length === 0 ? outcome : { state: "ready", items: got, nextCursor: cursor };
         const have = new Set(got.map((m) => m.id));
         const items = [...got, ...outcome.items.filter((m) => !have.has(m.id))];
@@ -339,7 +347,7 @@ export function useOlderMail(
             items: added.length === 0 ? prev.items : [...prev.items, ...added],
             cursor: outcome.nextCursor,
             loading: false,
-            error: null,
+            error: hopError,
             exhausted: outcome.nextCursor === null,
           };
         });

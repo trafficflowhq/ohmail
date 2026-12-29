@@ -3,7 +3,7 @@
  * mailbox's own (the store Search asks, newest first) as they land, the whole group newest first as every list is.
  * A letter the list itself holds is never repeated.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { storeInstantOf, StoreSearchWalker, type OhmailEngine } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { useEngineOrNull } from "../engine/context.js";
@@ -28,7 +28,7 @@ export function useQuickElsewhere(place: QuickPlace, enabled = true): readonly E
   /* One read of the held set per render: both memos below take it as input, so a new set asks again. */
   const held = quickHeld(place);
   const local = useMemo(() => deviceRows(engine, asked, held, indexRev), [engine, asked, indexRev, held]);
-  const stored = useStoreRows(walker, asked, place);
+  const stored = useStoreRows(walker, asked, place, held);
   return useMemo(() => {
     if (asked === "") return NOTHING;
     const seen = new Set<string>();
@@ -85,7 +85,12 @@ function deviceRows(
 }
 
 /** Keep the outside rows as the walk advances, even after it evicts their pages. */
-function useStoreRows(walker: StoreSearchWalker | null, asked: string, place: QuickPlace) {
+function useStoreRows(
+  walker: StoreSearchWalker | null,
+  asked: string,
+  place: QuickPlace,
+  held: ReadonlySet<string>,
+) {
   const { quickHeld } = useQuickStore();
   const [stored, setStored] = useState<{
     walker: StoreSearchWalker;
@@ -93,6 +98,7 @@ function useStoreRows(walker: StoreSearchWalker | null, asked: string, place: Qu
     place: QuickPlace;
     rows: readonly EngineMessage[];
   } | null>(null);
+  const refollow = useRef<(() => void) | null>(null);
   useEffect(() => {
     setStored(null);
     if (walker === null || asked.length < 2) return undefined;
@@ -107,30 +113,50 @@ function useStoreRows(walker: StoreSearchWalker | null, asked: string, place: Qu
       queueMicrotask(() => {
         scheduled = false;
         if (!active) return;
-        const held = quickHeld(place);
+        const current = quickHeld(place);
         const before = outside.size;
+        /* A letter the list has taken in keeps its place here: once it leaves the list again it is shown again. */
+        let shown = 0;
+        for (const id of outside.keys()) if (!current.has(id)) shown += 1;
         const end = walker.length();
-        while (next < end && outside.size < ELSEWHERE_MAX) {
+        while (next < end && shown < ELSEWHERE_MAX) {
           const row = walker.rowAt(next);
           if (row === null) break;
-          if (row !== "gone" && !held.has(row.id)) outside.set(row.id, row);
+          if (row !== "gone" && !current.has(row.id) && !outside.has(row.id)) {
+            outside.set(row.id, row);
+            shown += 1;
+          }
           next += 1;
         }
         if (outside.size !== before) setStored({ walker, asked, place, rows: [...outside.values()] });
-        if (outside.size >= ELSEWHERE_MAX) return;
+        if (shown >= ELSEWHERE_MAX) return;
         if (next < end) walker.want(next, next + 1);
         else if (walker.atBound()) walker.further();
         else if (!walker.atEnd()) walker.more();
       });
     };
+    refollow.current = follow;
     const unsubscribe = walker.subscribe(follow);
     walker.start({ query: asked, sort: "date_desc" }, () => []);
     return () => {
       active = false;
+      refollow.current = null;
       unsubscribe();
       walker.clear();
     };
   }, [walker, asked, place, quickHeld]);
+  /* The walker only reports while it moves; a stored letter joining the held set between two reports
+     frees its room here, which goes to the next hit without a new walk. */
+  useEffect(() => {
+    if (
+      stored !== null &&
+      stored.walker === walker &&
+      stored.asked === asked &&
+      stored.place === place &&
+      stored.rows.some((row) => held.has(row.id))
+    )
+      refollow.current?.();
+  }, [held, stored, walker, asked, place]);
   return stored?.walker === walker && stored.asked === asked && stored.place === place
     ? stored.rows
     : NOTHING;

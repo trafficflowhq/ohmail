@@ -1,11 +1,21 @@
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
-import { addDays, dayOfIso, weekdayOfDay } from "@ohmail/app-logic/calendar";
+import {
+  addDays,
+  dayOfIso,
+  firstOfMonth,
+  isoOfDay,
+  monthOfDay,
+  nowIn,
+  readerZones,
+  weekdayOfDay,
+} from "@ohmail/app-logic/calendar";
 import { isCalendarPlace, takesEvent } from "../frame/product.js";
 import { useFrame } from "../frame/commands.js";
 import { useFrameElement } from "../frame/FrameRoot.js";
 import type { CalendarPlaceId, Route, RouteTarget } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import { useText, type Text } from "../text/index.js";
+import { useMonthViewport } from "../month/MonthRunScope.js";
 import { copyKeys } from "./copy-keys.js";
 import { calendarGridKeys } from "./use-grid-keys.js";
 import { newEventKey, useNewEvent } from "./use-new-event.js";
@@ -59,9 +69,16 @@ export function calendarSearchRoute(route: Route): RouteTarget {
   return { place: "calsearch", sub: dayOfIso(route.sub) === null ? null : route.sub };
 }
 
-export function CalendarKeys() {
+/** The day a press from the grid carries: the route's own when its month is shown, else a day of it. */
+export function carriedFromGrid(month: string, sub: string | null, today: string): string | null {
+  if (sub !== null && dayOfIso(sub) !== null && monthOfDay(sub) === month) return sub;
+  return month === monthOfDay(today) ? null : firstOfMonth(month);
+}
+
+export function CalendarKeys({ zone }: { zone?: string } = {}) {
   const { commands, route, host } = useFrame();
   const frame = useFrameElement();
+  const monthRun = useMonthViewport();
   const t = useText("calendar");
   const ts = useText("calsettings");
   const check = useCalendarCheck();
@@ -91,7 +108,15 @@ export function CalendarKeys() {
             return;
           }
         }
-        commands.go(calendarSearchRoute(route));
+        const shown = route.place === "month" && monthRun !== null && zone !== undefined ? monthRun : null;
+        const now = shown !== null && zone !== undefined ? nowIn(Date.now(), zone, readerZones()) : null;
+        commands.go(
+          calendarSearchRoute(
+            shown !== null && now !== null && zone !== undefined
+              ? { ...route, sub: carriedFromGrid(shown.month, route.sub, isoOfDay(now.day)) }
+              : route,
+          ),
+        );
       }),
       when: route.open === null ? undefined : fromCalendarReadCard,
     },

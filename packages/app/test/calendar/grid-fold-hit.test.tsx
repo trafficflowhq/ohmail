@@ -36,6 +36,7 @@ function whereOf(): Where {
     now: { day: { kind: "date", year: 2026, month: 10, day: 25 }, minutes: 180 },
     today: ANCHOR,
     anchor: ANCHOR,
+    anchorDay: { kind: "date", year: 2026, month: 10, day: 25 },
   } as unknown as Where;
 }
 

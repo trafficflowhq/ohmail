@@ -6,14 +6,18 @@ import type { ScreenedSearch } from "./Find.js";
 
 const SECTION = { waiting: "segWaiting", screened: "segScreened", spam: "segSpam" } as const;
 
-/** What the field says aloud: never that the Screener has nothing while another section does. */
-export const saidMatches = ({ matched, beside }: ScreenedSearch) =>
-  matched === 0 && beside.length > 0 ? null : matched;
+/** True while senders may still wait past the page the device holds. */
+const waitingIncomplete = ({ all: { waitingMore } }: ScreenedSearch) =>
+  waitingMore.available || waitingMore.loading || waitingMore.failed;
+
+/** What the field says aloud: never that the Screener has nothing while another section does, or a page is missing. */
+export const saidMatches = (found: ScreenedSearch) =>
+  found.matched === 0 && (found.beside.length > 0 || waitingIncomplete(found)) ? null : found.matched;
 
 /** Under a section's matches: the other sections the same words are found in, or that they are found in none. */
 export function FoundNone({
   segment,
-  found: { matched, beside },
+  found,
   go,
 }: {
   segment: ScreenerSegment;
@@ -21,10 +25,13 @@ export function FoundNone({
   go: (segment: ScreenerSegment) => void;
 }) {
   const t = useText("screener");
-  if (beside.length === 0) return <QuickNone place="screener" matched={matched} />;
+  const { matched, beside } = found;
+  const queueComplete = !waitingIncomplete(found);
+  if (beside.length === 0 && queueComplete) return <QuickNone place="screener" matched={matched} />;
+  const emptyHere = matched === 0 && (segment !== "waiting" || queueComplete);
   return (
     <>
-      {matched === 0 ? <ListLine said>{t("searchNoneHere", { place: t(SECTION[segment]) })}</ListLine> : null}
+      {emptyHere ? <ListLine said>{t("searchNoneHere", { place: t(SECTION[segment]) })}</ListLine> : null}
       {beside.map((other) => (
         <ListLine
           key={other.segment}

@@ -108,8 +108,7 @@ export async function collectionWriteAccess(s: Session, id: string, principal: s
 }
 
 /** The zone a calendar is meant to be read in: the name of the definition it keeps, when no name came from a block that succeeded. */
-function zoneOf(response: DavResponse): string | null {
-  const definition = propOf(response, CALDAV, "calendar-timezone")?.text ?? "";
+function zoneOf(definition: string): string | null {
   if (definition.trim() === "") return null;
   // A server may give the definition bare, without a calendar around it; then the lone zone component itself is the source.
   const parsed = parseComponents(definition, DEFAULT_LIMITS);
@@ -188,15 +187,21 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
     // A server may split the sets over propstat siblings: read every successful one, and skip only when none lists events.
     const held = response.propstats.flatMap((block) => (block.status === 200 ? block.props : []));
     const sets = held.filter((p) => p.ns === CALDAV && p.local === "supported-calendar-component-set");
-    // A blank first block must not hide a later one: the first trimmed text within the limit wins.
-    const firstText = (ns: string, local: string, limit: number): string | null => {
+    // A blank or unusable first block must not hide a later one: the first value the reader accepts wins.
+    const firstValue = (ns: string, local: string, read: (text: string) => string | null): string | null => {
       for (const p of held) {
         if (p.ns !== ns || p.local !== local) continue;
-        const text = p.text.trim();
-        if (text !== "" && text.length <= limit) return text;
+        const found = read(p.text);
+        if (found !== null) return found;
       }
       return null;
     };
+    // The first trimmed text within the limit wins.
+    const firstText = (ns: string, local: string, limit: number): string | null =>
+      firstValue(ns, local, (text) => {
+        const trimmed = text.trim();
+        return trimmed !== "" && trimmed.length <= limit ? trimmed : null;
+      });
     if (
       sets.length > 0 &&
       !sets.some((set) =>
@@ -230,7 +235,7 @@ export async function calendarsOf(s: Session, home: string, principal: string): 
       ...(owned && { owned: true as const }),
       ...(subscribed && { subscribed: true as const }),
       byToken: textOf(response, DAV, "sync-token") !== "",
-      zone: firstText(CALDAV, "calendar-timezone-id", MAX_ZONE_NAME_CHARS) ?? zoneOf(response),
+      zone: firstText(CALDAV, "calendar-timezone-id", MAX_ZONE_NAME_CHARS) ?? firstValue(CALDAV, "calendar-timezone", zoneOf),
       ...(s.deps.fixes && {
         defaultReminders: defaultsOf(response, DEFAULT_ALARMS[0]),
         defaultDayReminders: defaultsOf(response, DEFAULT_ALARMS[1]),

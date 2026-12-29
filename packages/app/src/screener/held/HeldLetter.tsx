@@ -188,12 +188,7 @@ function HeldLetterContent({
       subject={letter.subject}
       lead={
         <>
-          {views.length > 0 ? (
-            <LetterViews
-              label={t("place.views")}
-              views={views.map((c) => ({ id: c.id, label: c.label, onPress: c.onPress }))}
-            />
-          ) : null}
+          {views.length > 0 ? <LetterViews label={t("place.views")} views={views} /> : null}
           {Invitation !== NONE ? (
             <Invitation
               messageId={letter.id}

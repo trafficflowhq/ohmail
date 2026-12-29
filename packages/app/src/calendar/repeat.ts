@@ -1,7 +1,11 @@
 import type { Text } from "../text/index.js";
+import type { PlainDate } from "@ohmail/app-logic/calendar";
 import {
   clockTime,
+  dayNumberOf,
   eventTimeOf,
+  isoOfDay,
+  nowIn,
   parseRRule,
   formatRRule,
   draftRepeatShape,
@@ -12,6 +16,8 @@ import {
   weekdayOfDay,
   wallInstants,
 } from "@ohmail/app-logic/calendar";
+import { startMsOf } from "@ohmail/app-logic/calendar/alerts";
+import { readerZone } from "@ohmail/app-logic/reader";
 
 export const WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 
@@ -121,12 +127,31 @@ export function repeatRefusal(
   return t(shapes?.length ? "repeat.unsupported" : "repeat.unavailable");
 }
 
-/** All-day reminders count back from civil midnight, independent of the viewer's time zone. */
-export function reminderLine(minutes: number, allDay: boolean, locale: string, t: Text): string {
+/**
+ * All-day reminders count back from civil midnight, independent of the viewer's time zone. With the occurrence's own
+ * day, the real clock decides: across a clock change the alert rings at the hour it rings, not at midnight minus.
+ */
+export function reminderLine(
+  minutes: number,
+  allDay: boolean,
+  locale: string,
+  t: Text,
+  day?: PlainDate,
+): string {
   if (allDay) {
-    const days = Math.ceil(minutes / 1440);
-    const time = clockTime(days * 1440 - minutes, locale);
-    return t("edit.alertDayTime", { days, time });
+    let days = Math.ceil(minutes / 1440);
+    let time = days * 1440 - minutes;
+    if (day) {
+      const zone = readerZone();
+      const zones = readerZones();
+      const startMs = startMsOf(day, zone, zones);
+      const at = startMs === null ? null : nowIn(startMs - minutes * 60000, zone, zones);
+      if (at) {
+        days = dayNumberOf(isoOfDay(day))! - dayNumberOf(isoOfDay(at.day))!;
+        time = at.minutes;
+      }
+    }
+    return t("edit.alertDayTime", { days, time: clockTime(time, locale) });
   }
   if (!minutes) return t("edit.alertStart");
   if (minutes % 10080 === 0) return t("edit.alertWeeks", { count: minutes / 10080 });

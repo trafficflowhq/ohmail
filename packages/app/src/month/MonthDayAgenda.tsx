@@ -76,13 +76,8 @@ export function PickedDay({
               r.item.timeEditable === true;
             // The waiting dot is silent to a screen reader; a letter's word stands on the second line already.
             const [say, fold] = foldedWords(words, r, input.anchor, input, locale);
-            const named = eventRowLabel(r.item, say, calendar, false);
             const isLetter = "letter" in r.item && r.item.letter;
-            const label =
-              named ??
-              (!isLetter && fold
-                ? [r.item.title, say, r.item.second, ...r.item.people].filter(Boolean).join(" · ")
-                : undefined);
+            const label = eventRowLabel(r.item, say, calendar, false, !isLetter && fold);
             return (
               <div key={r.key} role="listitem">
                 <HeldRow

@@ -330,8 +330,9 @@ for (const safari of [false, true]) {
     const tray = await swipe(p);
     await tray.first().waitFor();
     expect(await rows(p).first().evaluate(el => (el as HTMLElement).offsetHeight)).toBe(height);
-    expect(await tray.allTextContents()).toEqual(words);
-    expect(await tray.and(p.locator("[data-suggested]")).allTextContents()).toEqual(["Ohbox"]);
+    // What is seen: each choice also holds the sentence a screen reader hears, in a hidden node.
+    expect(await tray.allInnerTexts()).toEqual(words);
+    expect(await tray.and(p.locator("[data-suggested]")).allInnerTexts()).toEqual(["Ohbox"]);
     const sizes = await tray.evaluateAll(nodes => nodes.map(el => {
       const r = el.getBoundingClientRect();
       return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth;

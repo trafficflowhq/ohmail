@@ -100,7 +100,9 @@ export function usePlaceMenu(
       choose: (dest, opener) => {
         /* The checked place is the sender's already: a letter lying elsewhere is brought there, by itself. */
         if (dest === current && here === null) return;
-        const press = dest === current ? routing.bringThere : routing.route;
+        /* A single letter moves alone; a rule change walks the sender past, as before. */
+        const single = dest === current;
+        const press = single ? routing.bringThere : routing.route;
         const frame = opener?.closest(".fr-frame");
         let after: string | undefined;
         press(
@@ -110,7 +112,8 @@ export function usePlaceMenu(
             ? undefined
             : {
                 advance() {
-                  if (!phone && pastSender) pastSender(sender, (id) => commands.open(id));
+                  if (!phone && pastSender && (!single || !visit))
+                    pastSender(sender, (id) => commands.open(id), single ? "letter" : "sender");
                   else if (!phone && visit && !visit.step.down.disabled) visit.step.down.run();
                   else commands.open(null);
                   after = host.device.address.read();

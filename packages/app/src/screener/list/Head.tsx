@@ -32,12 +32,14 @@ export function Head({
   const { facts, junk } = useScreenerBeside();
   const copied = model.queueSettled && !facts.owed && model.copyBehind !== true;
   const waiting = model.queueSettled && model.waitingCount > 0;
+  /* A count this device worked out alone says where it comes from, even at zero; an unsettled queue says nothing. */
+  const describeWaiting = model.queueSettled && (waiting || model.waitingSource === "device");
   const options = [
     {
       value: "waiting" as const,
       label: t("segWaiting"),
       count: model.queueSettled ? model.waitingCount : undefined,
-      title: waiting
+      title: describeWaiting
         ? t(model.waitingSource === "device" ? "metaWaitingOnDevice" : "metaWaiting", {
             count: model.waitingCount,
           })

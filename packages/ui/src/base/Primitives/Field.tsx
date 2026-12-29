@@ -82,7 +82,9 @@ export type FieldProps = FieldOfWords | FieldOfSecret;
 
 /**
  * A labelled field. The label is bound to it; a refusal is said with it, and said when it appears or changes
- * while the keys are already in the field (the field is a polite live region; what is typed is not its text).
+ * while the keys are already in the field. A field of one line is a polite live region around it all (what is
+ * typed is not its text); a field of several lines keeps typing out of any region, for React mirrors the value
+ * into the region's text node, and the polite region rides on the feedback paragraph alone.
  */
 export function Field({
   label,
@@ -133,10 +135,12 @@ export function Field({
     onBlur: onLeave,
   } as const;
   const urgent = Boolean(refusal && refusalAlert);
+  const saidLive = lines && !urgent ? "polite" : undefined;
+  const saidRole = urgent ? "alert" : undefined;
   return (
     <div
       className="oh-field"
-      aria-live={urgent ? undefined : "polite"}
+      aria-live={urgent || lines ? undefined : "polite"}
       data-refused={refusal ? "" : undefined}
       data-row={row ? "" : undefined}
       data-sign={sign ? "" : undefined}
@@ -170,13 +174,15 @@ export function Field({
           onKeyDown={onEnter ? (e) => fieldKey(e, onEnter) : undefined}
         />
       )}
-      {refusal ? (
-        <p id={said} className="oh-text oh-field-refusal" role={refusalAlert ? "alert" : undefined}>
+      {lines && !refusal && !hint ? (
+        <p className="oh-vh" aria-live="polite" />
+      ) : refusal ? (
+        <p id={said} className="oh-text oh-field-refusal" aria-live={saidLive} role={saidRole}>
           <Icon name="warn" size={18} />
           <span>{refusal}</span>
         </p>
       ) : hint ? (
-        <p id={said} className="oh-text oh-field-hint">
+        <p id={said} className="oh-text oh-field-hint" aria-live={saidLive}>
           {hint}
         </p>
       ) : null}

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, message, mountShell, press, stubDom, unmountAll, type DraftShell } from "./_draft-shell.js";
 import { barVerb, menuItem, moreButton, ohboxRow, openLetter } from "./ohbox/_finders.js";
 
@@ -44,12 +44,16 @@ import { barVerb, menuItem, moreButton, ohboxRow, openLetter } from "./ohbox/_fi
 let shell: DraftShell | null = null;
 
 beforeEach(() => {
+  // By day: in the small hours the chooser rightly says This morning where this test presses Tomorrow.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date().setHours(10, 0, 0, 0));
   /* The narrow arm, so the reader is a sheet and there is exactly ONE action panel in the document. */
   stubDom({ narrow: true });
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   shell = null;
   await unmountAll();
 });

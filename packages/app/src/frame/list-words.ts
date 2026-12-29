@@ -15,12 +15,15 @@ export function useListWords(
   route: Route,
   keep: (here: Route, next: Route) => Route,
 ): (here: Route, to: RouteTarget, whole?: true) => Route {
-  const { leaveQuick, setQuickWords } = useQuickStore();
+  const { leaveQuick, setQuickWords, quickList } = useQuickStore();
   const { place } = route;
   const passing = route.stage !== null || LEADS_BACK.has(place);
   useLayoutEffect(() => {
-    if (!passing) leaveQuick(place);
-  }, [place, passing, leaveQuick]);
+    if (passing) return;
+    leaveQuick(place);
+    /* Another tag, or no tag, is another list: its field stands empty, the same list keeps its words. */
+    if (place === "tags") quickList(place, route.sub ?? "");
+  }, [place, passing, leaveQuick, quickList, route.sub]);
   return useCallback(
     (here, to, whole) => {
       if (whole) setQuickWords(to.place, "");

@@ -215,7 +215,8 @@ export function mergeWindowLanes(
     } else if (lane.rows.length > 0) {
       // Nothing of this mailbox fit the page: resume exactly where this request began.
       const held = before[lane.boxId];
-      nextBefore[lane.boxId] = held !== undefined && sameEpoch(epochOf(held.v), epochOf(lane.uidValidity))
+      nextBefore[lane.boxId] = held !== undefined && held.s > 0
+        && sameEpoch(epochOf(held.v), epochOf(lane.uidValidity))
         ? held
         : { v: lane.uidValidity, s: lane.rows[0]!.seq + 1 };
     } else if (lane.adapterNext !== null) {

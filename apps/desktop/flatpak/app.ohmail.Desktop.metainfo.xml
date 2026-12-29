@@ -78,6 +78,30 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.48" date="2026-12-29">
+      <description>
+        <ul>
+          <li>A letter keeps its paragraph while its pictures load, and counts and notices tell the whole</li>
+          <li>A PDF on the phone stays open as long as you read, and names are read whole and once</li>
+          <li>Buttons say which letter they mean, and one held key does one thing</li>
+          <li>Calendar and Settings follow what you see, on every device</li>
+          <li>A letter says Forwarded to only once it has gone</li>
+          <li>Reading and answering survive a tunnel</li>
+          <li>Lists keep their order and their place, and the phone speaks your language everywhere</li>
+          <li>Meetings and receipts are read right, and letters in Spam keep their lines</li>
+          <li>Meetings keep their real length, and more letters are found</li>
+          <li>Older mail comes back by itself, and lists keep their place and their order</li>
+          <li>A shorter summary mail for whoever runs ohmail</li>
+          <li>Printed letters keep their subject, search marks the right file, and the keyboard stays in the letter</li>
+          <li>A letter you tag and then move stays where you put it</li>
+          <li>Search reaches more, and letters keep their time, their text and their masked numbers</li>
+          <li>The calendar reads more files right, and finds the hour you type</li>
+          <li>The keyboard and the finger stay where they are in the Screener, Junk and the lists</li>
+          <li>The keyboard keeps its place in menus, search and the reading column</li>
+          <li>The keyboard stays where you work, and the Screener's switch says its threshold</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.47" date="2026-12-29">
       <description>
         <ul>
@@ -121,19 +145,6 @@
           <li>Meetings are found with the hours and dates as they are written, and more people stand in search</li>
           <li>News stays unread while the window has lost its focus, and paths in quotes are found</li>
           <li>Quoted words in a search stay words, and calendar files keep their zones, guests and last day</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.43" date="2026-12-28">
-      <description>
-        <ul>
-          <li>Conversation repair can finish in large mailboxes</li>
-          <li>Focus, status lines and motion in the calendar and the letter keep to what you do</li>
-          <li>Letters open again after the connection is back, and meetings are read from more files and letters</li>
-          <li>Repeating meetings, guests' answers and Outlook invitations are followed as they are meant</li>
-          <li>The keyboard and the reading place stay put, and names read the same everywhere</li>
-          <li>The keyboard stays where it was when something goes away, and names tell equal things apart</li>
-          <li>Typing with an input method keeps your place, and more calendar files show their meeting</li>
         </ul>
       </description>
     </release>

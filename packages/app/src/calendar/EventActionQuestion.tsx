@@ -34,8 +34,10 @@ function fitsPatternLine(rule: Rule): boolean {
   } else if (rule.freq !== "YEARLY") {
     return false;
   } else if (byMonth.length > 1) {
-    // Several named months read out only with one fixed day in each, never a weekday or a set position.
-    if (byDay.length || bySetPos.length || byMonthDay.length !== 1 || byMonthDay[0]! < 1) return false;
+    // Several named months read out with one fixed day in each, or with one numbered weekday in each.
+    // A set position selects across the whole year, so it never names one day in every month.
+    if (bySetPos.length) return false;
+    if (!byDay.length && (byMonthDay.length !== 1 || byMonthDay[0]! < 1)) return false;
   } else if (byDay.length || byMonthDay.length ? byMonth.length !== 1 : byMonth.length > 1) {
     return false;
   }
@@ -118,16 +120,18 @@ function patternLine(rule: Rule, start: CivilDate, t: Text, locale: string, stam
       timeZone: "UTC",
     });
     const stamps = months.map((month) => format.format(dateOf({ year: 2000, month, day: dayForMonth })));
+    // Both the weekday and the date sentence read the months as a list: "January and July".
+    const monthList = new Intl.ListFormat(locale).format(stamps);
     return weekday
       ? t("actions.repeat.yearlyWeekday", {
           count: rule.interval,
           ordinal: ordinalName(ordinal, t),
           weekday: names[0],
-          month: stamps[0],
+          month: monthList,
         })
       : t("actions.repeat.yearlyDate", {
           count: rule.interval,
-          date: new Intl.ListFormat(locale).format(stamps),
+          date: monthList,
         });
   }
   return null;

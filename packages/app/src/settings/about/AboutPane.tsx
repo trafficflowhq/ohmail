@@ -1,5 +1,6 @@
 import { useBinding } from "@ohmail/app-logic/keys";
 import { dateTimeStamp } from "@ohmail/app-logic/text/format";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { SHEET_CHORD } from "../../frame/keyboard/availability.js";
 import { useContext } from "react";
 import { Button, Sentence } from "@ohmail/ui/base";
@@ -60,6 +61,8 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
               size="s"
               keyHint={help.chord}
               shortcut={help.chord}
+              opens="dialog"
+              expanded={frame.api.over === "keys"}
               onPress={() => frame.api.commands.over("keys")}
             >
               {own("showKeyboard")}
@@ -113,9 +116,10 @@ function mailboxLine(
   if (mailboxes.kind === "none") return t("noMailbox");
   const when = mailboxes.lastSyncAt ? absolute(mailboxes.lastSyncAt, zone, locale) : null;
   const synced = when === null ? t("neverSynced") : t("syncedAt", { when });
+  const address = displayAddress(mailboxes.first);
   return mailboxes.others === 0
-    ? t("oneMailbox", { address: mailboxes.first, synced })
-    : t("manyMailboxes", { address: mailboxes.first, others: mailboxes.others, synced });
+    ? t("oneMailbox", { address, synced })
+    : t("manyMailboxes", { address, others: mailboxes.others, synced });
 }
 
 /** The viewer's own locale and zone; not a relative stamp, which would go stale unpainted. */

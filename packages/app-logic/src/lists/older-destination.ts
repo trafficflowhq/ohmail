@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { isLifted, messagesByDateDesc, storeInstantOf } from "@ohmail/client-engine";
+import {
+  createSessionReask,
+  isLifted,
+  messagesByDateDesc,
+  storeInstantOf,
+  wireFailed,
+} from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
 
@@ -38,18 +44,63 @@ export function useOlderDestination(
   useEffect(() => {
     if (!request) return;
     let live = true;
+    let failure: string | null = null;
+    let settled = false;
+    let heard: (() => void) | null = null;
+    let attached = false;
+    let stop: (() => void) | null = null;
+    const notify = (): void => heard?.();
     const { engine, destination, before } = request;
-    const page =
-      destination === "history"
-        ? engine.pageStore("all", { before, limit: 1 })
-        : engine.listOlder("receipts", { startBelow: before, limit: 1 });
-    void page.then((result) => {
-      if (!live) return;
-      const row = result.state === "ready" && result.items[0];
-      setAnswer(row ? { request, row } : null);
-    });
+    // A wire-failed page is asked again on each completed drain; any answer ends the wait.
+    const ask = (): void => {
+      failure = null;
+      settled = false;
+      notify();
+      const page =
+        destination === "history"
+          ? engine.pageStore("all", { before, limit: 1 })
+          : engine.listOlder("receipts", { startBelow: before, limit: 1 });
+      void page.then((result) => {
+        if (!live) return;
+        const row = result.state === "ready" && result.items[0];
+        if (result.state === "failed") {
+          const cause = "errorClass" in result ? result.errorClass : result.code;
+          if (wireFailed(cause)) failure = cause;
+          else settled = true;
+        } else {
+          settled = true;
+        }
+        if (settled) {
+          stop?.();
+          stop = null;
+        }
+        notify();
+        setAnswer(row ? { request, row } : null);
+        // The re-ask rule is made once per request, so its cap spans consecutive failures.
+        if (failure !== null && !attached) {
+          attached = true;
+          stop = createSessionReask(null, {
+            subscribe: (cb) => {
+              heard = cb;
+              return () => {
+                heard = null;
+              };
+            },
+            cause: () => failure,
+            answered: () => settled,
+            reask: () => {
+              if (live) ask();
+            },
+            drains: { completed: () => engine.drainsCompleted(), subscribe: (cb) => engine.subscribe(cb) },
+          }).attach();
+        }
+      });
+    };
+    ask();
     return () => {
       live = false;
+      stop?.();
+      stop = null;
     };
   }, [request]);
   if (local) return true;

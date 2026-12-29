@@ -3,7 +3,7 @@
  * stream live over the mail ground with what it writes.
  */
 export { arrivalMs, presentsUnread } from "@ohmail/client-engine";
-export { listenStreamTouch, streamKeyIntent } from "./stream-input.js";
+export { listenStreamTouch, streamKeyIntent, streamWritingTarget } from "./stream-input.js";
 export {
   STREAM_REST_MS,
   createStreamReadRule,

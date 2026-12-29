@@ -1,6 +1,7 @@
 /** A list's Pull new mail: the frame's one pull, as the rail holds it, else the mail ground's. */
 import { useContext, useEffect, useReducer } from "react";
 import { FACTS_POLL_MS, useLastMailCheck } from "@ohmail/app-logic/mail-state/mail-state-binding";
+import { watchClockRestore } from "@ohmail/app-logic/session/day-clock";
 import { usePull } from "@ohmail/app-logic/session/pull-new-mail";
 import { clockOf, dateTimeStamp, dayValue } from "@ohmail/app-logic/text/format";
 import { FrameContext } from "../frame/commands.js";
@@ -48,7 +49,12 @@ export function useLastMailCheckLabel(shown: boolean): string | undefined {
   useEffect(() => {
     if (!shown) return;
     const timer = setInterval(askAgain, FACTS_POLL_MS);
-    return () => clearInterval(timer);
+    /* A tab back from the bfcache or a slept clock: ask again at once, the interval stays asleep. */
+    const stopWatch = watchClockRestore(askAgain);
+    return () => {
+      clearInterval(timer);
+      stopWatch();
+    };
   }, [shown]);
   if (!shown || checked === null) return undefined;
   /* Another day than now in the reader's zone: the clock alone reads as this morning's. */

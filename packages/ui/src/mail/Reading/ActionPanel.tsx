@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { guardRepeatPress, KeyHint } from "../../base/index.js";
 import { useDescriptionWords } from "../../base/DescriptionWords.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { activeShortcut } from "../../base/Primitives/KeyHint.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./action-panel.css";
@@ -155,6 +156,8 @@ export function ActionPanel({
     if (el.firstElementChild) watch.observe(el.firstElementChild);
     return () => watch.disconnect();
   }, [drawn, more?.behind, keysShown, wrapLabels]);
+  /* A fold takes a focused button away: the place lands on the visible More button, not on the page. */
+  const replacement = useReplacementFocus(wrap, "button[data-more]:not([hidden]):not(:disabled)");
 
   let segment = "";
   const anyFolded = Boolean(folded?.length);
@@ -162,6 +165,8 @@ export function ActionPanel({
     <div
       ref={wrap}
       className="oh-actionpanel"
+      onFocus={replacement.onFocus}
+      onBlur={replacement.onBlur}
       data-folds={onFold ? "" : undefined}
       data-wrap-labels={wrapLabels ? "" : undefined}
     >

@@ -139,7 +139,7 @@ const MONTH = String.raw`(?:jan|feb|m[äa]r|apr|ma[iy]|jun|jul|aug|sep|o[ck]t|no
 const DATED = new RegExp(String.raw`\b(?:19|20)\d\d\b|\b\d{1,2}:\d\d\b|@|\b\d{1,2}[./]\d{1,2}[./]|\b${MONTH}[\p{L}]*\.?\s+\d|\d\.?\s+${MONTH}`, "iu");
 const ANSWER_PREFIX = /^(?:\[[A-Z]{1,4}\]|->|=>|A:|Antwort:)/;
 /** Outlook's inline-answer mark, the writer's initials or name ("[Ana Example] "): an answer when a hop repeats it. */
-const ANSWER_MARK = /^\[(\p{L}[\p{L} .'-]{0,40})\]\s/u;
+const ANSWER_MARK = /^\[(\p{L}[\p{L}\p{M} .'\u2019-]{0,40})\]\s/u;
 /** What a picture contributes to its line: content, matched by no rule. */
 const PICTURE = "￼";
 

@@ -34,6 +34,7 @@ export interface PaneMailState {
         readonly displayName?: string | null;
         readonly address?: string;
         readonly syncBlockedReason?: string | null;
+        readonly syncBlockedSince?: string | null;
       }[]
     | null;
 }
@@ -203,7 +204,9 @@ function useMailboxSummary(slots: MailboxesSlots): PaneSummary | null {
   const live = facts.filter((m) => m.status !== "disabled");
   const full = live.some((m) => m.syncBlockedReason === "mailbox_full");
   const statuses = live.map((m) =>
-    m.syncBlockedReason || (!("hostedLastSyncAt" in m) && m.lastSyncAt === undefined) ? null : statusKey(m),
+    m.syncBlockedReason || m.syncBlockedSince || (!("hostedLastSyncAt" in m) && m.lastSyncAt === undefined)
+      ? null
+      : statusKey(m),
   );
   const names = mailboxNames(live);
   const connecting = statuses.includes("status_connecting");

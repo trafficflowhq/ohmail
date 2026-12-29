@@ -21,6 +21,132 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.48] — 2026-12-29
+
+### A letter keeps its paragraph while its pictures load, and counts and notices tell the whole
+
+A contact shows how many letters the mailbox really holds, and a new sender is announced even when another one was just
+decided.
+
+A cancelled calendar file says so for each of its dates, a night shift over the clock change is said with its real
+length, and Rules and Move open faster.
+
+### A PDF on the phone stays open as long as you read, and names are read whole and once
+
+A preview or a choice of folder on the phone no longer ends after a minute, and "Dr." no longer stands alone for a
+person.
+
+Addresses and fields are read aloud once, the Screener says where a sender stands, and the arrow keys stay in your reply.
+
+### Buttons say which letter they mean, and one held key does one thing
+
+Done, Not action and Select say which letter they apply to, tentative meetings are said as such in every calendar list,
+and a mailbox check says when it is through.
+
+One held Enter switches a switch once, and the keyboard stays in the results when the search is finished.
+
+### Calendar and Settings follow what you see, on every device
+
+Outlook series with capitalised repeat types keep all their meetings, calendar search opens at the month you scrolled
+to, and older devices find Ho Chi Minh and Nuuk.
+
+The away note is shown only while the reply is really sent, and a change of language reaches a reader in its own
+window.
+
+### A letter says Forwarded to only once it has gone
+
+A forward that could not be sent said both that it was forwarded and that it was not sent. The line appears once it has really gone.
+
+### Reading and answering survive a tunnel
+
+What you need to read and answer a letter is loaded first after the start. If a part of the app could still not be loaded, it comes up by itself once the connection is back.
+
+### Lists keep their order and their place, and the phone speaks your language everywhere
+
+Mail without a date stands where it arrived, the Screener waits for its last page before it says that nobody matches,
+and new mail settles faster on the phone after a break.
+
+Dates and places on the phone follow the language you chose, Retry comes back when older mail stops loading, and a
+failed file can be saved again while the others are still on their way.
+
+### Meetings and receipts are read right, and letters in Spam keep their lines
+
+Lunch at one is one in the afternoon, a repeat that follows from the first meeting is ticked in its menu, and a
+receipt that names a payment and a total no longer shows the payment.
+
+A booking read in Spam keeps its lines, the next one starts at its heading, and a swipe ends when the row under the
+thumb has been replaced.
+
+### Meetings keep their real length, and more letters are found
+
+A duplicated meeting starts where the original ends, also over a change of the clocks. Recovered time in a calendar is
+kept when it is read again, and a Google appointment without an end no longer blocks an extra hour.
+
+A missing order is found in Junk by the domain on its row, older letters are searched by the same words as recent ones,
+and the setup calls the spam place Spam, as the Screener does.
+
+### Older mail comes back by itself, and lists keep their place and their order
+
+Mail that stopped loading without a connection goes on once it is back, and a long Ohbox keeps your place when many
+letters arrive.
+
+A meeting opens the very letter it came from, also when its sender still waits in the Screener, and All folders are
+sorted in your language.
+
+### A shorter summary mail for whoever runs ohmail
+
+The daily summary of open alerts says in plain words what is open and since when, without internal names. A warning that has only stood for more than three days is repeated once a week instead of every day. Critical ones still come daily, and anything new comes at once.
+
+### Printed letters keep their subject, search marks the right file, and the keyboard stays in the letter
+
+A single letter is printed with its subject, a file name typed in Search is marked where it really stands, and Enter
+takes the folder whose whole path was typed.
+
+After Later or Latest message the keyboard goes on in the next letter, and a late report from a calendar check is no
+longer shown once the calendar has caught up.
+
+### A letter you tag and then move stays where you put it
+
+Two quick actions on the same letter, such as a tag and a move, could bring it back to the Ohbox for a while, although it was already filed. It leaves the list at once now and stays away.
+
+### Search reaches more, and letters keep their time, their text and their masked numbers
+
+An invitation keeps its time when the first stamp is empty, a sent time with a zone name behind it is read, and answers
+written inside an Outlook letter stay in view.
+
+Search says when it stops at the best matches, a folder search counts the older letters it brings, and the person
+filter is back once the phone is online again.
+
+### The calendar reads more files right, and finds the hour you type
+
+Teams links from Outlook files are kept, subscribed timetables show their accents, and a time zone pasted from another
+calendar is found.
+
+Typing 5 offers five o'clock first, Enter opens the meeting that Day and Week draw first, and a series in several
+months names them all.
+
+### The keyboard and the finger stay where they are in the Screener, Junk and the lists
+
+A search in Junk keeps the keyboard, says when nothing was found, and the selected letter stays in view.
+
+The Screener card stays open when an address could not be copied, a preview keeps the keyboard while a file is fetched
+again, and a drag no longer selects a row when the finger lifts.
+
+### The keyboard keeps its place in menus, search and the reading column
+
+Move on a tablet, All folders and Continue search keep the keyboard where the work goes on, and Escape closes the
+preview you see.
+
+The command palette finds words with umlauts typed as ae, oe and ue, and a preview that stops says so.
+
+### The keyboard stays where you work, and the Screener's switch says its threshold
+
+When a button goes away or turns off, the keyboard moves to its neighbour or stays in the open card, and one held Enter
+switches once.
+
+Checking for mail on a tablet says how much arrived, a rule on the contact card names all its conditions, and a receipt
+is found again on the phone.
+
 ## [2.2.47] — 2026-12-29
 
 ### Contacts, meetings and rules are found the way people write them
@@ -26797,7 +26923,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.47...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.48...HEAD
+[2.2.48]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.48
 [2.2.47]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.47
 [2.2.46]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.46
 [2.2.45]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.45

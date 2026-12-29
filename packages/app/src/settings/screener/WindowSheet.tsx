@@ -19,7 +19,7 @@ export function WindowSheet({ window: dial }: { readonly window: ScreenerWindow 
   const write = useWrite();
   const selected = dial.scope === "all_time" ? ALL_TIME : String(dial.days);
   const choose = (next: string) => {
-    if (write.pending || next === selected) return;
+    if (next === selected) return;
     write.run(() => (next === ALL_TIME ? dial.set(undefined, "all_time") : dial.set(Number(next), "window")));
   };
   const note = write.failed ? null : dial.note;
@@ -46,6 +46,7 @@ export function WindowSheet({ window: dial }: { readonly window: ScreenerWindow 
         <Seg
           label={t("dormancy.ariaLabel")}
           value={selected}
+          busy={write.pending}
           onChange={choose}
           options={[
             ...windowRungs(dial.days, dial.defaultDays).map((d) => ({

@@ -335,9 +335,9 @@ describe("the reader's own address reads as you", () => {
     await mountHeader(msg());
     const me = chips()[0]!;
     expect(me.textContent).toBe(`you (${ownAddresses[0]})`);
-    /* The tip carries the whole identity; the name alone does not say it, so the description says it too. */
+    /* The tip carries the whole identity; the name alone does not say it, so the description says it too, after its field. */
     expect(me.getAttribute("data-tip")).toBe("Mila Brändli <bare@x.invalid>");
-    expect(me.getAttribute("aria-description")).toBe("Mila Brändli <bare@x.invalid>");
+    expect(me.getAttribute("aria-description")).toBe("to Mila Brändli <bare@x.invalid>");
     await click(me);
     expect(popover()!.textContent).toContain("Mila Brändli");
     await click(itemByText("Copy address"));

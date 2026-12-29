@@ -20,6 +20,7 @@ import {
 import type { NoticeAct } from "@ohmail/ui/base";
 import type { HostConnectionState, HostSession } from "../host/index.js";
 import type { ConnectionReason } from "./commands.js";
+import { behindTitle, dayIn } from "./connection-behind.js";
 import type { FrameNotice, Recover } from "./contract.js";
 import { serviceWords } from "./connection-service.js";
 import { mailboxNotice, mailboxPress, severalSignIns } from "./mailbox-press.js";
@@ -185,12 +186,6 @@ function mailboxDetails(
   return { ...notice, title, line: tm(sentence.key, sentence.values) || undefined };
 }
 
-/** The calendar day of an instant in a zone, as one comparable string. */
-const dayIn = (at: Date, timeZone: string): string =>
-  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    at,
-  );
-
 /** Offline, and since when the copy last synced: the hour and minute today, the date before today, or nothing known. */
 function offlineTitle(asOf: string | null | undefined, t: Text, zone: string, locale: Locale): string {
   const at = asOf ? new Date(asOf) : null;
@@ -241,8 +236,7 @@ function noticeOf(
       };
     case "behind":
       if (mail?.serviceState) return { kind, ...serviceWords(mail, t) };
-      if (mail?.asOf) return { kind, title: t("connection.behind.asOf", { time: new Date(mail.asOf) }) };
-      return { kind, title: t("connection.behind.title") };
+      return { kind, title: behindTitle(mail?.asOf, t, timeZone, locale) };
     case "firstSync": {
       const count = mail?.count ?? 0;
       const line = mail?.total

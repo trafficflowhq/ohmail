@@ -218,7 +218,9 @@ export function ContactCardHeader({
       {lead}
       <div className="oh-contactcard-who">
         <Title className="oh-text oh-display oh-contactcard-name">{title}</Title>
-        <span className="oh-contactcard-address">{note}</span>
+        <span className="oh-contactcard-address" aria-hidden={note === title || undefined}>
+          {note}
+        </span>
       </div>
       {action}
     </div>

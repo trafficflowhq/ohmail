@@ -4,6 +4,7 @@ import { useDemoMode } from "@ohmail/app-logic/engine";
 import { useFrame, type FrameNotice } from "../../frame/index.js";
 import { createFeed, NONE, type AwayWire } from "../../host/index.js";
 import { useLocale, useText } from "../../text/index.js";
+import { useAwaySchedule } from "./schedule.js";
 
 type AwayReading = Awaited<ReturnType<AwayWire["state"]>>;
 
@@ -80,6 +81,7 @@ export function useAwayNotice(feed: AwayFeed | null): readonly FrameNotice[] {
   const t = useText("away");
   const frame = useText("frame");
   const row = useSyncExternalStore(feed?.subscribe ?? noFeed, feed?.read ?? noRow, noRow);
+  const { ended, upcoming } = useAwaySchedule(active ? row : null);
   const paneReads = route.place === "settings" && route.sub === "away";
   useEffect(() => {
     if (active && !paneReads) feed?.start();
@@ -87,6 +89,7 @@ export function useAwayNotice(feed: AwayFeed | null): readonly FrameNotice[] {
 
   const [dismissed, setDismissed] = useState<AwayReading | null>(null);
   if (!active || !row?.enabled || row === dismissed) return [];
+  if (ended || upcoming) return [];
   const piles = awayEffectivePiles(row.piles ?? [], row.audience)
     .filter(isAwayPile)
     .map((pile) => t(PILE_WORD[AWAY_PILE_VIEW[pile]]));

@@ -16,6 +16,8 @@ import { bytesOfBase64 } from "./engine-package";
 
 /** One file over the person's mail link: the mail server's own read (three minutes) and a minute to reach it. */
 const PREPARE_DEADLINE_MS = 4 * 60_000;
+/** Viewing and saving wait for the person, who may read or pick a folder for many minutes; answer only at dismissal. */
+const DOCUMENT_DEADLINE_MS = 10 * 60_000;
 
 /** The bridge's own word for a file that did not come, as the engine reads a transport's. */
 function transportFault(error: unknown): unknown {
@@ -48,7 +50,7 @@ export function phoneFileShell(bridge: Pick<Bridge, "request">, scope: string): 
       };
     },
     save: async (attachmentId, filename) => {
-      const { saved } = await bridge.request("file.save", { scope, attachmentId, filename });
+      const { saved } = await bridge.request("file.save", { scope, attachmentId, filename }, { deadlineMs: DOCUMENT_DEADLINE_MS });
       return saved === "saved" ? true : saved === "cancelled" ? false : "not-saved";
     },
   };
@@ -61,7 +63,7 @@ export function phoneFileShell(bridge: Pick<Bridge, "request">, scope: string): 
 export function phoneLook(bridge: Pick<Bridge, "request">, scope: string): HostLook {
   const look = async (_messageId: string, attachmentId: string): Promise<boolean> => {
     try {
-      const { shown } = await bridge.request("file.show", { scope, attachmentId });
+      const { shown } = await bridge.request("file.show", { scope, attachmentId }, { deadlineMs: DOCUMENT_DEADLINE_MS });
       return shown === "shown";
     } catch {
       return false;
