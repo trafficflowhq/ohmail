@@ -1,7 +1,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { type Point } from "@ohmail/ui/base";
-import { BlockedImages, type MessageHeadProps } from "@ohmail/ui/mail";
+import { BlockedImages, type HeadPerson, type MessageHeadProps } from "@ohmail/ui/mail";
 import {
   awayAnswerStamp,
   distinctDeliveryLabel,
@@ -32,8 +32,10 @@ const CARD_RECIPIENT_CHIPS = 2;
 
 /** The folded reader's spoken list says each shown name with its field: a blind copy keeps its label. */
 const spokenFieldOf = (p: { fieldLabel?: string; spokenField?: string }) => p.spokenField ?? p.fieldLabel;
-const spokenNames = (shown: readonly { fieldLabel?: string; spokenField?: string; name: string }[]): string =>
-  shown.map((p, at) => (at > 0 && spokenFieldOf(p) ? `${spokenFieldOf(p)} ${p.name}` : p.name)).join(", ");
+const spokenName = (field: string, p: HeadPerson): string =>
+  spokenFieldOf(p) && spokenFieldOf(p) !== field ? `${spokenFieldOf(p)} ${p.name}` : p.name;
+const spokenNames = (field: string, shown: readonly HeadPerson[]) =>
+  shown.map((p) => spokenName(field, p)).join(", ");
 /** Everybody who wrote it: a joint letter names several, and shows them all. */
 const authorsOf = (message: EngineMessage) => message.authors ?? [message.from];
 
@@ -152,7 +154,7 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
           text: tm("moreRecipients", { count }),
           name: tm("moreRecipientsAriaField", {
             field: group.word,
-            names: spokenNames(shown),
+            names: spokenNames(group.word, shown),
             count,
             action: recipientName,
           }),
@@ -333,7 +335,6 @@ function recipientGroups(
     .filter((g) => g.people.length > 0)
     .map((g) => ({
       word: g.word,
-      blind: g.slot === "bcc",
       people: g.people.map((p, i) => {
         const slot = `${message.id} ${g.slot} ${i}`;
         const address = displayAddress(p.address);
@@ -343,23 +344,22 @@ function recipientGroups(
             ? t("head.you")
             : t("head.youAt", { address })
           : ((compact ? short(displayName) : displayName) ?? address);
+        const field = compact && g.slot === "bcc" ? { fieldLabel: g.word } : { spokenField: g.word };
         if (pending || (preview && recipientCount === 1 && p.me))
-          return { name: label, own: p.me, textOnly: true };
+          return { name: label, own: p.me, textOnly: true, ...field };
         return {
           name: label,
           own: p.me,
           title: p.me && displayName ? `${displayName} <${p.address}>` : p.address,
           expanded: card === slot,
           onPress: person(p, slot),
+          ...field,
         };
       }),
     }));
   // Keep the field order and contact actions. Details restores the separate delivery fields.
   if (compact && groups[0]) {
-    const people = groups.flatMap((group, at) => {
-      const mark = group.blind ? { fieldLabel: group.word } : at > 0 ? { spokenField: group.word } : {};
-      return group.people.map((person) => ({ ...person, ...mark }));
-    });
+    const people = groups.flatMap((group) => group.people);
     const own = people.findIndex((person) => person.own);
     if (own >= 3) people.splice(2, 0, ...people.splice(own, 1));
     return [{ word: groups[0].word, people }];

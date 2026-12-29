@@ -2924,7 +2924,8 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
 
 /**
  * Rows from wherever the parser put them — direct `tr` children and the ones inside
- * `thead`/`tbody`/`tfoot` — in document order. A `caption`'s words land as a paragraph
+ * `thead`/`tbody`/`tfoot` — in table reading order: head, then the body children as written,
+ * then foot, even when the exporter wrote the footer before the body. A `caption`'s words land as a paragraph
  * above the table rather than being dropped. Cells carry {@link boundedSpan} ints and their
  * own block children, so a nested table nests instead of flattening into its parent.
  */
@@ -2954,7 +2955,16 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
     }
     if (cells.length > 0 && spend(b)) rows.push({ cells });
   };
+  const head: Element[] = [];
+  const middle: Element[] = [];
+  const foot: Element[] = [];
   for (const child of el.children) {
+    const tag = child.tagName.toLowerCase();
+    if (tag === "thead") head.push(child);
+    else if (tag === "tfoot") foot.push(child);
+    else middle.push(child);
+  }
+  for (const child of [...head, ...middle, ...foot]) {
     if (b.left < 0) break;
     if (unseen(child)) continue;
     const tag = child.tagName.toLowerCase();

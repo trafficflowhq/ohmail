@@ -104,7 +104,7 @@ export function Tile({
   const t = useText("attachments");
   const tb = useText("body");
   const { host } = useFrame();
-  const look = fileLookOf(item.mimeType) !== "other" && (shows?.(item.mimeType) ?? true) ? preview : null;
+  const look = (shows?.(item.mimeType) ?? fileLookOf(item.mimeType) !== "other") ? preview : null;
   const { failed, busy, start, trigger } = useFilePreview(look, item.id);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const openMenu = (at: MenuTarget["at"], anchor: HTMLElement) => setMenu({ at, anchor });

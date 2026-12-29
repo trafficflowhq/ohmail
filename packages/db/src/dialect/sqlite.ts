@@ -664,7 +664,7 @@ export function sqliteDialect(): Dialect {
     hasNonBlank: (column) =>
       sql`trim(coalesce(${column}, ''), ' ' || char(9) || char(10) || char(13) || char(12) || char(11)) <> ''`,
 
-    ilike: (column, pattern) => sql`lower(${column}) like lower(${pattern})`,
+    ilike: (column, pattern) => sql`lower(${column}) like lower(${pattern}) escape '\\'`,
 
     /* `instr`/`substr`, this store's spelling of the server's `position`/`substring`. Both are
        1-based and both answer the FIRST separator, so the two return the same string for the same

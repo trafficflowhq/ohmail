@@ -477,7 +477,7 @@ it("starts a fresh 600 ms dwell when a second wheel moves the current card", () 
   expect(observedGlances).toEqual(["r19"]);
 });
 
-it("keyboard Delete cannot trash a scroll cursor hidden by the action panel", async () => {
+it("keyboard Delete takes the last letter that shows, never one hidden by the action panel", async () => {
   const v = visit();
   fireEvent.click(v.heading("r0"));
   v.rest(20);
@@ -489,15 +489,17 @@ it("keyboard Delete cannot trash a scroll cursor hidden by the action panel", as
   const panel = screen.getByRole("toolbar", { name: "Actions" }).closest("[data-read-stop]")!;
   const footer = v.heading("r39").closest<HTMLElement>("[data-stream-item]")!;
   expect(footer.getBoundingClientRect().top).toBeGreaterThan(panel.getBoundingClientRect().top);
-  expect(v.cursors.at(-1)).toBe("r39");
+  // Only what can be read above the panel holds the cursor: the last card lies under it, the one before does not.
+  expect(v.cursors.at(-1)).toBe("r38");
   expect(v.address.read()).toBe("#/reads/m/r0");
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Delete" });
   const disappeared = !v.scroller.querySelector('[data-stream-item="r39"]');
   await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+  // The key takes the letter that shows and is marked; the one under the panel stays.
   expect({
     disappeared,
-    deletions: v.mail.mutations.filter((m) => m.kind === "message_delete"),
-  }).toEqual({ disappeared: false, deletions: [] });
+    deletions: v.mail.mutations.flatMap((m) => (m.kind === "message_delete" ? [m.messageId] : [])),
+  }).toEqual({ disappeared: false, deletions: ["r38"] });
 });
 
 it("Backspace leaves the previous scroll cursor alone during End's flight", async () => {

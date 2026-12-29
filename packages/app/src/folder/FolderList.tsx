@@ -141,18 +141,28 @@ function FolderColumn({
   );
 }
 
+/* The control this press came from is replaced by the answer, taking the focused node with it: a keyboard that
+   stood on the control moves onto the list's scroller first, so it never falls to the page. */
+function focusScrollerOf(node: HTMLElement | null) {
+  if (node?.contains(node.ownerDocument.activeElement))
+    node.closest<HTMLElement>(".pl-scroll")?.focus({ preventScroll: true });
+}
+
+/* The same, as the find button's ref: when the last answer takes the button away, its cleanup hands the keyboard
+   over. An ordinary rerender touches nothing. */
+function findSeatRef(el: HTMLElement | null) {
+  if (el === null) return undefined;
+  return () => focusScrollerOf(el);
+}
+
 function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["older"] }) {
   const olderWords = useText("ohbox");
-  /* The control this press came from is replaced by the answer, taking the focused node with it: a press that
-     stood on the control moves the keyboard onto the list's scroller first, so it never falls to the page. */
   const seat = useRef<HTMLElement>(null);
   const setSeat = (el: HTMLElement | null) => {
     seat.current = el;
   };
   const load = () => {
-    const node = seat.current;
-    if (node?.contains(node.ownerDocument.activeElement))
-      node.closest<HTMLElement>(".pl-scroll")?.focus({ preventScroll: true });
+    focusScrollerOf(seat.current);
     older?.loadMore();
   };
   return (
@@ -189,7 +199,7 @@ function FolderFindMore({ find, shown }: { find: ReturnType<typeof useFolderMode
   if (find.loading && shown === 0) return null;
   if (find.more === null) return null;
   return (
-    <Button kind="quiet" busy={find.loading} onPress={find.more}>
+    <Button ref={findSeatRef} kind="quiet" busy={find.loading} onPress={find.more}>
       {find.loading ? olderWords("olderLoading") : olderWords("olderAction")}
     </Button>
   );

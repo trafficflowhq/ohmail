@@ -178,7 +178,7 @@ function useAllowance(latest: { current: MailboxesInput }, alive: { current: boo
  */
 function useTick(
   latest: { readonly current: MailboxesInput },
-  lastRead: { readonly current: readonly MailboxRow[] | null },
+  countedRows: { readonly current: readonly MailboxRow[] | null },
   read: (counts: boolean) => Promise<boolean>,
   setNow: (now: number) => void,
 ): void {
@@ -188,13 +188,13 @@ function useTick(
     const id = setInterval(() => {
       setNow(Date.now());
       if (latest.current.hidden()) return;
-      uncounted = lastRead.current?.some(firstReadRunning) ? uncounted + 1 : 0;
+      uncounted = countedRows.current?.some(firstReadRunning) ? uncounted + 1 : 0;
       const counts = uncounted === COUNT_TICKS;
       if (counts) uncounted = 0;
       void read(counts);
     }, TICK_MS);
     return () => clearInterval(id);
-  }, [latest, lastRead, read, setNow]);
+  }, [latest, countedRows, read, setNow]);
 }
 
 export function useMailboxes(input: MailboxesInput): MailboxesList {
@@ -203,6 +203,10 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
   const alive = useAlive();
   const wins = useLatestWins(alive);
   const [rows, setRows] = useState<readonly MailboxRow[] | null>(null);
+  // The tick judges a first reading on the rows it displays, which carry their counts; the last wire
+  // answer alone drops them again on every countless read.
+  const countedRows = useRef(rows);
+  countedRows.current = rows;
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const allowance = useAllowance(latest, alive);
@@ -290,7 +294,7 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
     );
   }, []);
 
-  useTick(latest, lastRead, read, setNow);
+  useTick(latest, countedRows, read, setNow);
 
   return {
     rows: input.roster ?? rows,

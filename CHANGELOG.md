@@ -21,6 +21,48 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.47] — 2026-12-29
+
+### Contacts, meetings and rules are found the way people write them
+
+Contacts are found by address on the device again, a letter by two people is found by either of them, and meetings and
+filing rules answer to full-width letters, ligatures and words a line break has split.
+
+A guest listed twice counts once, the calendar server's pause is kept when a connection drops, and History follows
+the clock of the place you travel to.
+
+### Photos from an iPhone open in the phone's viewer, and the keyboard stays with what you were doing
+
+Two attachments with the same name are told apart by their size, the button to load a file again keeps the keyboard,
+and a long Escape empties the filter without leaving it.
+
+Going back returns to the place you last saw, the first mailbox counts on while it is read, and Escape closes the menu
+on top before it empties the field beneath.
+
+### Pictures in letters open faster on the phone, and totals, trips and time zones are read the way people expect
+
+A screenshot in a letter's text opens in a fraction of the time on the phone, an emailed statement shows its total
+after the charges, and a minimum order value no longer looks like a price.
+
+The time zone is found by a city's German name, Next and Previous follow the dates during a trip, tentative meetings
+are said in Day and Week, and a held Enter keeps a letter selected.
+
+### Screen readers say which letter, which time and which place
+
+Walking the Ohbox, Later, Parked, History and Tags says the tag, the time and the place that stand on the row, and the
+button that selects says which letter it selects.
+
+A cancelled meeting is said as cancelled in calendar search, a conversation in the Screener names everybody, and
+Saved is announced when it is shown.
+
+### Text of large old letters stays, meeting files are all kept, and lists keep the place you chose
+
+A large letter keeps its text when the mail server answers twice, two meeting files that differ are both there to
+save, and an extra session in a class schedule is no longer lost.
+
+Lists keep your scroll position when a filter is cleared, Page Down scrolls in Year, and a long tag name stays in its
+field to be corrected.
+
 ## [2.2.46] — 2026-12-29
 
 ### Calendar search opens the day you picked, held keys open once, and problems are said once
@@ -26755,7 +26797,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.46...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.47...HEAD
+[2.2.47]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.47
 [2.2.46]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.46
 [2.2.45]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.45
 [2.2.44]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.44

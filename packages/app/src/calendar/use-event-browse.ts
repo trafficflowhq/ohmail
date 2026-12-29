@@ -195,12 +195,9 @@ function placedRows({
         (day.day === where.anchor &&
           (day.day !== where.today || row.allDay || row.lastDay > day.day || !finished));
       const seen = placed.get(row.item.id);
-      if (seen) {
-        // A run started in the past is still running on a later day: that day stands, not the ended first one.
-        if (!agenda && !seen.upcoming && upcoming)
-          placed.set(row.item.id, { id: row.item.id, day: day.day, upcoming });
-        continue;
-      }
+      if (seen && (agenda || seen.upcoming || !upcoming)) continue;
+      // A run promoted to a later day belongs in its new day's order, so its old spot is dropped.
+      if (seen) placed.delete(row.item.id);
       placed.set(row.item.id, { id: row.item.id, day: day.day, upcoming });
     }
   }

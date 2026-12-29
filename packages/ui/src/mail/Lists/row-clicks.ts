@@ -5,7 +5,7 @@ import {
   keepsNativeMenuOnPress,
   noteContextPress,
 } from "../../base/Overlays/menu-place.js";
-import { consumeFirstPress } from "../../base/Overlays/composing-key.js";
+import { consumeFirstPress, preventRepeatedEnter } from "../../base/Overlays/composing-key.js";
 import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import { rowOpenKey } from "../../base/row-open-key.js";
 import type { RowProps } from "./Row.js";
@@ -23,6 +23,7 @@ export type RowHoldProps = Pick<
 
 /** Enter and Space press the focused button. List shortcuts still work when a menu returns focus. */
 export function rowButtonKey(event: KeyboardEvent<HTMLButtonElement>): void {
+  preventRepeatedEnter(event);
   if (event.key === "Enter" || event.key === " ") event.stopPropagation();
 }
 

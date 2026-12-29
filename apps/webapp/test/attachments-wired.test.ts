@@ -412,7 +412,7 @@ describe("the surface consumes it — a paperclip is reachable, not merely fetch
     // The predicate is what keeps an SVG — a document that executes script — from being
     // offered a render. Dropping it makes every attachment previewable.
     expect(pane, "the strip is not told which files may be rendered").toMatch(
-      /const look = fileLookOf\(item\.mimeType\) !== "other" && \(shows\?\.\(item\.mimeType\) \?\? true\) \? preview : null;/,
+      /const look = \(shows\?\.\(item\.mimeType\) \?\? fileLookOf\(item\.mimeType\) !== "other"\) \? preview : null;/,
     );
   });
 
