@@ -32,8 +32,12 @@ export {
 
 const sizeStorage = localStorageDoor("ui.textSize");
 
-/** The stored size, or the default for an empty, blocked or foreign value. */
+/** A size this window applied but could not save; kept so the read still answers it. */
+let unsaved: TextSize | undefined;
+
+/** The stored size, or the applied-but-unsaved choice, or the default for an empty, blocked or foreign value. */
 export function readTextSize(storage?: Storage | null): TextSize {
+  if (storage == null && unsaved !== undefined) return unsaved;
   try {
     return textSizeOf(storage == null ? sizeStorage.get(TEXT_SIZE_KEY) : storage.getItem(TEXT_SIZE_KEY));
   } catch {
@@ -59,7 +63,7 @@ export function applyTextSize(size: TextSize, root?: HTMLElement | null): void {
 
 /** Save the device's choice, then put it on screen through the same host door. */
 export function setTextSize(size: TextSize, root?: HTMLElement | null): void {
-  durableSet(TEXT_SIZE_KEY, String(size), "ui.textSize");
+  unsaved = durableSet(TEXT_SIZE_KEY, String(size), "ui.textSize") === "lost" ? size : undefined;
   applyTextSize(size, root);
 }
 

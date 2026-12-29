@@ -11,17 +11,14 @@ import { ListLine } from "@ohmail/ui/mail";
 import { useFrame } from "../../frame/commands.js";
 import { NONE } from "../../host/index.js";
 import { useText } from "../../text/index.js";
-import { useScreener, useScreenerBeside } from "../contract.js";
+import { useScreener, useScreenerBeside, waitingRowCount } from "../contract.js";
 
 export function useScreenerEmpty(view: ScreenerView | null): ScreenerEmpty {
   const model = useScreener();
   const { facts } = useScreenerBeside();
   if (view === null || (view.segment === "waiting" && !model.queueSettled)) return { kind: "loading" };
   // A search hides rows without changing the number still waiting for a decision.
-  const count =
-    view.segment === "waiting"
-      ? model.waiting.length + model.decided.length + (model.failedAtGate?.length ?? 0)
-      : view.rows.length + view.decided.length;
+  const count = view.segment === "waiting" ? waitingRowCount(model) : view.rows.length + view.decided.length;
   return emptyOf(view.segment, model, facts, count);
 }
 

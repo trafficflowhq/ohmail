@@ -62,6 +62,23 @@ import { useDerivedVersion, useEngine } from "../engine/context.js";
 export const junkKeyOf = (i: { mailboxId: string; uidValidity: string; uid: number }): string =>
   `${i.mailboxId}:${i.uidValidity}:${i.uid}`;
 
+/**
+ * Incoming rows minus every key already held, first row of each key kept in order. A repeated FETCH
+ * answer repeats an envelope; without this the walk's keys repeat it too and the letter behind it
+ * stays unreachable.
+ */
+const freshRows = (held: readonly JunkItemWire[], incoming: readonly JunkItemWire[]): JunkItemWire[] => {
+  const seen = new Set(held.map(junkKeyOf));
+  const kept: JunkItemWire[] = [];
+  for (const row of incoming) {
+    const key = junkKeyOf(row);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    kept.push(row);
+  }
+  return kept;
+};
+
 /** The six calls the window makes, behind one seam a host can replace with its own transport. */
 export interface JunkWire {
   list(opts?: { cursor?: string }): Promise<JunkPageWire>;
@@ -313,6 +330,16 @@ function readDismissed(key: string): number {
   }
 }
 
+/** A dismissal removes the refusal marks from a row for the rest of the session. */
+function strippedOf(rows: JunkItemWire[], dismissed: ReadonlySet<string>): JunkItemWire[] {
+  if (dismissed.size === 0) return rows;
+  return rows.map((row) => {
+    if (row.rescue !== "refused" || row.rescueId === undefined || !dismissed.has(row.rescueId)) return row;
+    const { rescue: _r, rescueId: _id, ...rest } = row;
+    return rest;
+  });
+}
+
 /**
  * The window's state machine. `active` is "the Junk segment is on screen AND the feature is on":
  * the first page loads lazily on entry, and a later entry reads it again once it is
@@ -330,7 +357,9 @@ export function useJunkWindow(
   const wire = useMemo(() => (hostWire === "none" ? NO_WIRE : checkedWire(hostWire)), [hostWire]);
   const supported = hostWire !== "none";
   const [phase, setPhase] = useState<"loading" | "ready" | "failed">("loading");
-  const [items, setItems] = useState<JunkItemWire[]>([]);
+  const [rawItems, setItems] = useState<JunkItemWire[]>([]);
+  /** The rescue ids dismissed this session: their rows keep showing without a refusal. */
+  const [dismissedRescues, setDismissedRescues] = useState<ReadonlySet<string>>(() => new Set());
   const [boxes, setBoxes] = useState<JunkMailboxWire[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [olderLoading, setOlderLoading] = useState(false);
@@ -387,7 +416,7 @@ export function useJunkWindow(
         if (generation.current !== gen) return;
         listInFlight.current = false;
         pageShown.current = true;
-        setItems(page.items);
+        setItems(freshRows([], page.items));
         setBoxes(page.mailboxes);
         setNextCursor(page.nextCursor);
         setPhase("ready");
@@ -433,8 +462,7 @@ export function useJunkWindow(
           // Appended, never re-sorted: the reader asked for OLDER, below what they have. A row
           // this session PRESSED is not filtered out — it is still in Junk until the organizer
           // moves it, and the server's answer already says `rescue: "queued"` about it.
-          const have = new Set(cur.map(junkKeyOf));
-          return [...cur, ...page.items.filter((i) => !have.has(junkKeyOf(i)))];
+          return [...cur, ...freshRows(cur, page.items)];
         });
         setBoxes(page.mailboxes);
         setNextCursor(page.nextCursor);
@@ -468,7 +496,10 @@ export function useJunkWindow(
   /* ── THE SEARCH-APPEND ─────────────────────────────────────────────────────────────────── */
   const [query, setQueryState] = useState("");
   const [searchPhase, setSearchPhase] = useState<JunkSearchControl["phase"]>("idle");
-  const [hits, setHits] = useState<JunkItemWire[]>([]);
+  const [rawHits, setHits] = useState<JunkItemWire[]>([]);
+  /** Cached and loaded rows read through the dismissals, so a retyped term shows the same rows. */
+  const items = useMemo(() => strippedOf(rawItems, dismissedRescues), [rawItems, dismissedRescues]);
+  const hits = useMemo(() => strippedOf(rawHits, dismissedRescues), [rawHits, dismissedRescues]);
   const [searchBoxes, setSearchBoxes] = useState<JunkMailboxWire[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [searchNextCursor, setSearchNextCursor] = useState<string | null>(null);
@@ -514,9 +545,8 @@ export function useJunkWindow(
         pendingTerms.current.delete(term);
         const reset = new Set(page.mailboxes.filter((box) => box.reset).map((box) => box.id));
         const previous = cursor === undefined ? [] : (held?.items ?? []).filter((row) => !reset.has(row.mailboxId));
-        const seen = new Set(previous.map(junkKeyOf));
-        const items = [...previous, ...page.items.filter((row) => !seen.has(junkKeyOf(row)))];
-        const answer = { ...page, items };
+        const merged = [...previous, ...freshRows(previous, page.items)];
+        const answer = { ...page, items: merged };
         answers.current.set(term, answer);
         // The answer reaches the SCREEN iff its term is what is typed right now — a person who
         // left the term and came back mid-flight sees it settle (a generation
@@ -684,14 +714,13 @@ export function useJunkWindow(
     const key = junkKeyOf(item);
     const id = item.rescueId;
     if (item.rescue !== "refused" || id === undefined) return;
-    const cleared = (i: JunkItemWire): JunkItemWire => {
-      if (junkKeyOf(i) !== key) return i;
-      const { rescue: _r, rescueId: _id, ...rest } = i;
-      return rest;
-    };
     setBusy((cur) => new Set(cur).add(key));
     const settle = () => setBusy((cur) => { const n = new Set(cur); n.delete(key); return n; });
-    const done = () => { settle(); setItems((cur) => cur.map(cleared)); setHits((cur) => cur.map(cleared)); toast(t("junkRescueDismissed")); };
+    const done = () => {
+      settle();
+      setDismissedRescues((cur) => new Set(cur).add(id));
+      toast(t("junkRescueDismissed"));
+    };
     void wire.dismissRescue(id).then(done, (err: unknown) => {
       if (wire.codeOf(err) === "not_found") { done(); return; }
       settle();
@@ -782,8 +811,7 @@ export function useJunkWindow(
     void wire.list().then((page) => {
       if (generation.current !== gen) return;
       setItems((cur) => {
-        const have = new Set(cur.map(junkKeyOf));
-        const fresh = page.items.filter((i) => !have.has(junkKeyOf(i)));
+        const fresh = freshRows(cur, page.items);
         if (fresh.length === 0) return cur;
         onFresh();
         return [...fresh, ...cur];

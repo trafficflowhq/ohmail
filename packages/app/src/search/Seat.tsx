@@ -10,6 +10,7 @@
 import { useQuickSearchFrom } from "../place-list/QuickFind.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
+import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   useSearchLive,
@@ -38,12 +39,14 @@ import type { SearchBeside } from "./beside.js";
 import { blankOf } from "./blank.js";
 import { SearchAbove } from "./SearchAbove.js";
 
-/** A remote native host may discover its server's capability when Search opens. */
+/** A remote native host may discover its server's capability when Search opens, and again when service returns. */
 function useSearchBy(by: SearchBy | (() => Promise<SearchBy>)): SearchBy {
   const read = typeof by === "function" ? by : undefined;
+  const online = useBrowserOnline();
   const [answer, setAnswer] = useState<{ read: typeof read; value: SearchBy }>();
+  const knownPeople = read !== undefined && answer?.read === read && answer?.value === "people";
   useEffect(() => {
-    if (!read) return;
+    if (!read || !online || knownPeople) return;
     let current = true;
     void read().then(
       (value) => {
@@ -54,7 +57,7 @@ function useSearchBy(by: SearchBy | (() => Promise<SearchBy>)): SearchBy {
     return () => {
       current = false;
     };
-  }, [read]);
+  }, [read, online, knownPeople]);
   if (typeof by === "string") return by;
   return answer && answer.read === read ? answer.value : "words";
 }

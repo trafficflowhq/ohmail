@@ -32,7 +32,7 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
   const t = useText("calsettings");
   const words = useResultText(t);
   const pending = useRef(new Set<string>());
-  const checking = useRef(new Set<string>());
+  const checking = useRef(new Map<string, string | null>());
   /** The run that asked each connection last: a later answer speaks for it. */
   const latest = useRef(new Map<string, symbol>());
   const [inflight, setInflight] = useState<ReadonlySet<string>>(() => new Set());
@@ -41,11 +41,12 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
     mirror?.connections.filter((c) => c.status !== "reconnect" && c.status !== "removing") ?? [];
   /** A connection in flight only matters while it is still on screen. */
   const overlaps = (ids: ReadonlySet<string>) => connections.some(({ id }) => ids.has(id));
-  // A refusal that lands after the connection left the mirror says nothing about the rest.
+  // A refusal that lands after the connection left the mirror or synced since the press says nothing about the rest.
   useLayoutEffect(() => {
-    checking.current = check === NONE ? new Set<string>() : new Set(connections.map(({ id }) => id));
+    checking.current =
+      check === NONE ? new Map() : new Map(connections.map(({ id, lastSyncedAt }) => [id, lastSyncedAt]));
     return () => {
-      checking.current = new Set<string>();
+      checking.current = new Map();
     };
   });
   const value =
@@ -71,13 +72,16 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
               }),
             ).then((results) => {
               if (
-                results.some(
-                  (result, index) =>
+                results.some((result, index) => {
+                  const { id, lastSyncedAt } = connections[index]!;
+                  return (
                     result.status === "rejected" &&
                     checkNeedsWord(result.reason) &&
-                    latest.current.get(connections[index]!.id) === turn &&
-                    checking.current.has(connections[index]!.id),
-                )
+                    latest.current.get(id) === turn &&
+                    checking.current.has(id) &&
+                    checking.current.get(id) === lastSyncedAt
+                  );
+                })
               )
                 report(words.current("notChecked"));
             });

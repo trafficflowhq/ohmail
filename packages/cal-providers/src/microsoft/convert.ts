@@ -80,9 +80,13 @@ const wholeIn = (v: unknown, min: number, max: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
 const wordOf = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null =>
   typeof v === "string" && Object.hasOwn(table, v) ? table[v]! : null;
-/** Graph may hand a table word with an initial capital; the tables hold them lower case. */
-const patternWord = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null =>
-  typeof v === "string" && v.length <= 9 ? wordOf(table, v.toLowerCase()) : null;
+/** Graph may hand a table word or a repeat type with an initial capital; the tables hold them lower case. */
+const lowerCapped = (v: unknown, cap: number): string | null =>
+  typeof v === "string" && v.length <= cap ? v.toLowerCase() : null;
+const patternWord = <T>(table: Readonly<Record<string, T>>, v: unknown): T | null => {
+  const word = lowerCapped(v, 9);
+  return word === null ? null : wordOf(table, word);
+};
 
 function dateOf(v: unknown): PlainDate | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof v === "string" && v.length === 10 ? v : "");
@@ -130,7 +134,8 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
   const place = (): number | null => (pattern.index === undefined ? 1 : patternWord(PLACES, pattern.index));
   const dayOfMonth = (): number | null => wholeIn(pattern.dayOfMonth, 1, 31);
   const month = (): number | null => wholeIn(pattern.month, 1, 12);
-  switch (pattern.type) {
+  const type = lowerCapped(pattern.type, 15);
+  switch (type) {
     case "daily":
       parts.push("FREQ=DAILY");
       break;
@@ -143,27 +148,27 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
       parts.push("FREQ=WEEKLY", `BYDAY=${on}`, `WKST=${begins}`);
       break;
     }
-    case "absoluteMonthly": {
+    case "absolutemonthly": {
       const day = dayOfMonth();
       if (day === null) return null;
       parts.push("FREQ=MONTHLY", monthDay(day));
       break;
     }
-    case "relativeMonthly": {
+    case "relativemonthly": {
       const [on, at] = [days(), place()];
       if (on === null || at === null) return null;
       // Of several weekdays "the event falls on the first day that satisfies the pattern": the place among them all.
       parts.push("FREQ=MONTHLY", `BYDAY=${on}`, `BYSETPOS=${at}`);
       break;
     }
-    case "absoluteYearly": {
+    case "absoluteyearly": {
       const [day, of] = [dayOfMonth(), month()];
       if (day === null || of === null) return null;
       const shortest = new Date(Date.UTC(2001, of, 0)).getUTCDate();
       parts.push("FREQ=YEARLY", `BYMONTH=${of}`, day <= shortest ? `BYMONTHDAY=${day}` : monthDay(day));
       break;
     }
-    case "relativeYearly": {
+    case "relativeyearly": {
       const [on, at, of] = [days(), place(), month()];
       if (on === null || at === null || of === null) return null;
       parts.push("FREQ=YEARLY", `BYMONTH=${of}`, `BYDAY=${on}`, `BYSETPOS=${at}`);
@@ -173,17 +178,18 @@ export function ruleOfRecurrence(recurrence: unknown): RRule | null {
       return null;
   }
   if (interval !== 1) parts.push(`INTERVAL=${interval}`);
-  if (range.type === "numbered") {
+  const span = lowerCapped(range.type, 15);
+  if (span === "numbered") {
     const count = wholeIn(range.numberOfOccurrences, 1, MAX_RULE_NUMBER);
     if (count === null) return null;
     parts.push(`COUNT=${count}`);
-  } else if (range.type === "endDate") {
+  } else if (span === "enddate") {
     // "Between the startDate and endDate inclusive", on the series' own clock: the rule's end as a day.
     const last = dateOf(range.endDate);
     if (last === null) return null;
     const two = (n: number): string => String(n).padStart(2, "0");
     parts.push(`UNTIL=${String(last.year).padStart(4, "0")}${two(last.month)}${two(last.day)}`);
-  } else if (range.type !== "noEnd") return null;
+  } else if (span !== "noend") return null;
   return parseRRule(parts.join(";"));
 }
 

@@ -43,6 +43,7 @@ export function eventDetails(
   own: readonly string[] | null,
   t: Text,
   locale: string,
+  occurrenceStart?: CalendarEventFace["start"],
 ): EventCardRow[] {
   const rows = peopleRows(record, confirmed, own, t);
   const { repeat, start, alarms } = record;
@@ -63,10 +64,13 @@ export function eventDetails(
     });
   }
   if (alarms.length) {
-    // The card lists lead times only; methods stay in the stored record.
+    // The card lists lead times only; methods stay in the stored record. Only a notice's lead knows a real hour.
+    const noticers = alarms.filter((alarm) => alarm.method === "notice");
+    const notice = new Set(noticers.map((alarm) => alarm.minutesBefore));
+    const day = start?.kind === "date" && occurrenceStart?.kind === "date" ? occurrenceStart : undefined;
     const alert = new Intl.ListFormat(locale).format(
-      [...new Set(alarms.map((alarm) => alarm.minutesBefore))].map((minutesBefore) =>
-        reminderLine(minutesBefore, start?.kind === "date", locale, t),
+      [...new Set(alarms.map((alarm) => alarm.minutesBefore))].map((lead) =>
+        reminderLine(lead, start?.kind === "date", locale, t, notice.has(lead) ? day : undefined),
       ),
     );
     rows.push({ label: t("edit.alert"), text: alert, wrap: true });

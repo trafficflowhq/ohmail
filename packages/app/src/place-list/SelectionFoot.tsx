@@ -103,6 +103,7 @@ export function SelectionActions({
             keyHint={verb.keyHint}
             shortcut={verb.shortcut}
             disabled={verb.disabled}
+            opens={verb.dialog ? "dialog" : verb.opens}
             description={verb.disabledHint}
             onPress={() => {
               setMore(null);

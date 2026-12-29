@@ -61,7 +61,7 @@ export interface FolderInput extends Omit<PlaceListInput, "rows"> {
   readonly stamp: (iso: string) => string;
   readonly move?: FolderMove;
   readonly find?: FolderFind;
-  /** Under words: how many letters the list holds without them, which its head keeps saying. */
+  /** Under words: how many letters the folder is known to hold, the extra hits and the nonmatches alike. */
   readonly wholeCount?: number;
 }
 

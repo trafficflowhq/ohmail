@@ -1,14 +1,7 @@
-import {
-  useContext,
-  useLayoutEffect,
-  useRef,
-  type FocusEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  type SyntheticEvent,
-} from "react";
+import { useContext, useRef, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { portalRenderer } from "../../base/Overlays/portal-renderer.js";
 import { Button, KeyHint, Overlay } from "../../base/index.js";
+import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import type { IconName } from "../../icons/Icon.js";
 import "./quick-look.css";
 
@@ -55,35 +48,9 @@ const round = (side: "prev" | "next", way: Way, icon: IconName) => (
 export function QuickLook(props: QuickLookProps) {
   const renderPortal = useContext(portalRenderer);
   const { open, onClose, label, kind, prev, next, pages, hints, children } = props;
-  const stage = useRef<HTMLDivElement | null>(null);
-  // The arrow or page button that held the keys, so their loss can be told from a shift inside the stage.
-  const side = useRef<HTMLElement | null>(null);
-  const watchSide = (event: FocusEvent<HTMLElement>) => {
-    const button = (event.target as HTMLElement).closest("button");
-    if (
-      button instanceof HTMLElement &&
-      (button.closest("[data-side]") || button.closest(".oh-quicklook-pager"))
-    ) {
-      side.current = button;
-    } else if (event.target !== document.body) {
-      side.current = null;
-    }
-  };
-  // When a file change or the last page takes the arrow away, the keys would fall to the page; give them the dialog once.
-  useLayoutEffect(() => {
-    if (!open) {
-      side.current = null;
-      return;
-    }
-    const holder = side.current;
-    if (!holder || (holder.isConnected && !holder.matches(":disabled"))) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && active !== holder && active.isConnected) return;
-    const dialog = stage.current?.closest('[role="dialog"]');
-    if (!(dialog instanceof HTMLElement)) return;
-    dialog.focus({ preventScroll: true });
-    side.current = null;
-  });
+  const panel = useRef<HTMLDivElement | null>(null);
+  // A control that a file change or the last page takes away gives its keys up to the dialog.
+  const keep = useReplacementFocus(panel, (host) => host, undefined, true);
   const keys = (event: KeyboardEvent<HTMLDivElement>): boolean => {
     // Any modifier chord (shift, alt, ctrl, meta) stays with the browser: selection, history, reader.
     if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
@@ -118,11 +85,12 @@ export function QuickLook(props: QuickLookProps) {
       label={label}
       className="oh-quicklook"
       scrimMotion="backdrop"
+      panelRef={panel}
       first={(box) => box}
       onKey={keys}
     >
-      {quickLookHead(props, watchSide)}
-      <div className="oh-quicklook-stage" ref={stage} onFocusCapture={watchSide}>
+      {quickLookHead(props, keep)}
+      <div className="oh-quicklook-stage" {...keep}>
         {prev ? round("prev", prev, "back") : null}
         <div className="oh-quicklook-look" data-kind={kind}>
           {children}
@@ -160,10 +128,10 @@ export function QuickLook(props: QuickLookProps) {
 
 function quickLookHead(
   { name, facts, pageCount, pages, all, download, close, onClose, prev, next }: QuickLookProps,
-  watch: (event: FocusEvent<HTMLElement>) => void,
+  keep: ReturnType<typeof useReplacementFocus>,
 ) {
   return (
-    <header className="oh-quicklook-head" onFocusCapture={watch}>
+    <header className="oh-quicklook-head" {...keep}>
       <div
         className="oh-quicklook-id"
         aria-live={prev || next ? "polite" : undefined}

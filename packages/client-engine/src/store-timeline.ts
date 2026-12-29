@@ -1013,7 +1013,14 @@ export class StoreSearchWalker {
       return page
         .then((out: ServerSearchOutcome): PageAnswer<string> => {
           const mine = first && epoch === this.epoch;
-          if (epoch === this.epoch && out.state === "ready") this.cutShort = out.partial !== undefined;
+          if (epoch === this.epoch && out.state === "ready") {
+            this.cutShort = out.partial !== undefined;
+            // A later page cut at the end bounds the set: the first page's count was read before the end was met.
+            // The flag stays through earlier pages' rereads — only a page at a later slot moves it.
+            if (!o.transient && o.at > 0 && out.bounded && this.meta !== null && !this.meta.bounded) {
+              this.meta = { ...this.meta, bounded: true };
+            }
+          }
           // An empty page with a cursor settles nothing: the walk asks the page after it.
           const settles = out.state !== "ready" || out.items.length > 0 || out.nextCursor === null;
           if (m && settles) {
