@@ -235,7 +235,7 @@
   }
 
   /* A filled transform would count the pane offset twice for a viewport-positioned help card. */
-  :root .oh-sheet-run > :has(.oh-gloss-pop:not([hidden])) {
+  :root .oh-sheet-run > :has([aria-expanded="true"] + .oh-gloss-pop) {
     animation-name: none;
   }
 
