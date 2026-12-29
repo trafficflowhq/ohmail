@@ -42,12 +42,14 @@ export function SettingsMenu({ menu, current, phone, leading, calendarFirst, too
     const row = scroller?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!scroller || !row) return;
     const reveal = () => {
-      const { offsetTop, offsetHeight } = row;
+      // Follow the keyboard: reveal the entry that holds focus, or the selected section without one.
+      const target = scroller.querySelector<HTMLElement>("[data-entry]:focus") ?? row;
+      const { offsetTop, offsetHeight } = target;
       const { clientHeight, scrollTop } = scroller;
       if (offsetTop < scrollTop) {
         scroller.scrollTop = offsetTop;
       } else if (offsetTop + offsetHeight > scrollTop + clientHeight) {
-        // Leave room for the entry beneath the selected section, but never hide the section's own start.
+        // Leave room for the entry beneath, but never hide the revealed row's own start.
         scroller.scrollTop = Math.min(offsetTop, offsetTop + 2 * offsetHeight - clientHeight);
       }
     };

@@ -1,10 +1,13 @@
 import type { CSSProperties, ReactNode } from "react";
 import { rowButtonKey, type RowHoldProps } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
+import { useDescriptionWords } from "../../base/DescriptionWords.js";
 import "./selection-circle.css";
 
 export interface CircleSelection {
   label: string;
+  /** What the circle picks, spoken after its name so same-sender letters stay told apart. */
+  description?: string;
   active: boolean;
   onPress: (extend: boolean) => void;
 }
@@ -23,12 +26,14 @@ export function SelectionCircle({
   style?: CSSProperties;
   children?: ReactNode;
 }) {
+  const said = useDescriptionWords(selection.description);
   return (
     <button
       type="button"
       className="oh-control oh-selection-circle"
       style={style}
       aria-label={selection.label}
+      {...said.attrs}
       data-tip=""
       aria-pressed={picked}
       data-selection-active={selection.active ? "" : undefined}
@@ -40,6 +45,7 @@ export function SelectionCircle({
       onKeyDown={rowButtonKey}
     >
       {children}
+      {said.words}
     </button>
   );
 }

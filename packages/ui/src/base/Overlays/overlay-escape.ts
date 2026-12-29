@@ -48,8 +48,9 @@ function outside(event: KeyboardEvent): void {
   // A key a field already cancelled, or the input method's Escape (code 229), ends nothing here.
   if (event.key !== "Escape" || overlayKeyTaken(event) || !opened.at(-1)?.box) return;
   const at = event.target instanceof Node ? event.target : null;
-  // A fresh key inside a box reaches that box; a repeat of a held key never does.
-  if (at && !event.repeat && opened.some((o) => o.box?.current?.contains(at))) return;
+  // A fresh key inside the top box reaches that box; a key in a lower box is outside. A repeat never reaches it.
+  const top = opened.at(-1)?.box?.current;
+  if (at && !event.repeat && top?.contains(at)) return;
   event.preventDefault();
   event.stopPropagation();
   // A held key acts once: repeats still keep the key from the page, but never close a second layer.

@@ -233,6 +233,9 @@ export function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRe
   // A tap held during publication opens in the zone on screen when it is released, not the boot zone.
   const shownZone = useRef(zone);
   useLayoutEffect(() => { shownZone.current = zone; }, [zone]);
+  // Bumping this on refusal, scope change, a new widget source or unmount discards any tap still in flight.
+  const tapGeneration = useRef(0);
+  useLayoutEffect(() => () => { tapGeneration.current += 1; }, [refused, scope, widgets]);
   const [settledOpen, setSettledOpen] = useState(0);
   useEffect(() => {
     const update = () => {
@@ -244,8 +247,12 @@ export function PhoneCalendarWidgets({ scope, zone, widgets, revision, previewRe
       if (sync.bootstrapping || opening.current) return;
       const arrival = widgets.take();
       if (arrival !== null) {
+        const generation = tapGeneration.current;
         opening.current = true;
-        void publish.afterPublication(() => widgets.open(arrival, shownZone.current)).catch(() => {}).finally(() => {
+        void publish.afterPublication(() => {
+          if (generation !== tapGeneration.current) return;
+          return widgets.open(arrival, shownZone.current);
+        }).catch(() => {}).finally(() => {
           opening.current = false;
           setSettledOpen((previous) => previous + 1);
         });

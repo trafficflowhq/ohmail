@@ -213,11 +213,11 @@ export function Row(props: RowProps) {
   const said = description ? saidId : undefined;
   /* A row whose ticks were taken takes no press. */
   const press = props.swipe?.tray?.open ? props.swipe.tray.close : tick?.settled ? undefined : onOpen;
-  /* A section of Settings is named by its section alone; what line two says is its description. */
+  /* A section of Settings is named by its section alone; its time and what line two say are its description. */
   const section = entry && !listing;
   const hasSecond = !section || subject !== "" || Boolean(preview) || Boolean(place) || Boolean(props.ask);
   const secondId = useId();
-
+  const timeId = section && props.when && !props.amount ? secondId + "-time" : undefined;
   const { menu, key, openKeyMenu, captureSelection } = rowEvents(props, press);
   const pressed = selection?.active ? (listing?.selected ?? picked) : !listing && picked ? true : undefined;
   const current = selection?.active ? undefined : listing?.selected;
@@ -242,7 +242,9 @@ export function Row(props: RowProps) {
     "aria-checked": tick ? tick.on : undefined,
     "aria-pressed": tick ? undefined : pressed,
     "aria-disabled": tick?.settled ? true : undefined,
-    "aria-describedby": section ? (hasSecond ? secondId : undefined) : said,
+    "aria-describedby": section
+      ? [timeId, hasSecond ? secondId : undefined].filter(Boolean).join(" ") || undefined
+      : said,
     "aria-current": section && open ? ("page" as const) : current,
     onKeyDown: key,
   };
@@ -286,7 +288,7 @@ export function Row(props: RowProps) {
     >
       {listing ? <div className="oh-row-open" {...primary} /> : null}
       <RowFace {...props} />
-      <RowFirst {...props} />
+      <RowFirst {...props} timeId={timeId} />
       {hasSecond ? <RowSecond {...props} id={section ? secondId : undefined} /> : null}
       {own ? <OwnRoom own={own} /> : null}
       {tick ? <RowTickMark tick={tick} /> : null}

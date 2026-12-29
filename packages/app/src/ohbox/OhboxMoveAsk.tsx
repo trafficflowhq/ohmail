@@ -110,6 +110,7 @@ export function OhboxMoveAsk({
                 : [
                     t(plan.rules > 0 ? "bar.screenConfirmRules" : "bar.screenConfirm", {
                       count: plan.messages,
+                      rules: plan.rules,
                     }),
                     ...(plan.blocked !== undefined && plan.blocked > 0
                       ? [t("bar.screenBlocked", { count: plan.blocked })]

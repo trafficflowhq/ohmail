@@ -6,6 +6,7 @@ import type { PaneSheet } from "../contract.js";
 import { inSheet } from "../PageFoot.js";
 import { newTagName, renamed, type TagsModel, type TagsModelTag } from "./model.js";
 import { TAGS_NAMESPACE } from "./namespace.js";
+import { tagNameTooLong } from "../../tags/name-length.js";
 
 export interface TagsPaneProps {
   readonly model: TagsModel;
@@ -19,6 +20,13 @@ export interface TagsPaneProps {
 
 type Verbs = NonNullable<TagsModel["verbs"]>;
 type Editing = { readonly id: string; readonly draft: string } | null;
+
+/** One refusal sentence for both name fields: a taken name in the settings' words, a long one in the tags' words. */
+function nameRefusal(ask: ReturnType<typeof newTagName>, t: Text, tagsWords: Text): string | undefined {
+  if (ask === null) return undefined;
+  if (ask.taken) return t("tagTaken", { name: ask.name });
+  return tagNameTooLong(ask.name) ? tagsWords("rename.tooLong") : undefined;
+}
 
 /**
  * Tags: each tag with its colour, how many messages carry it, Rename and Delete; a new one is made at the page's foot.
@@ -158,11 +166,13 @@ function RenameLine(props: {
   t: Text;
 }) {
   const { tag, tags, draft, onDraft, rename, close, field, t } = props;
+  const tagsWords = useText("tags");
   const candidate = renamed(tag, draft);
   // A sibling tag holding the name would make the server answer 409; only the tag's own name may be re-taken.
   const others = tags.filter((x) => x.id !== tag.id);
   const ask = candidate === null ? null : newTagName(others, draft);
-  const next = ask?.taken ? null : candidate;
+  const refusal = nameRefusal(ask, t, tagsWords);
+  const next = candidate !== null && refusal === undefined ? candidate : null;
   const save = () => {
     if (next === null) return;
     rename(tag.id, next);
@@ -171,7 +181,7 @@ function RenameLine(props: {
   return (
     <TagLine
       hue={tag.hue}
-      refusal={ask?.taken && candidate !== null ? t("tagTaken", { name: candidate }) : undefined}
+      refusal={refusal}
       field={{
         label: t("tagRename"),
         value: draft,
@@ -197,13 +207,15 @@ function RenameLine(props: {
 /** A new tag, written and added at the page's foot; nothing where tags cannot be changed. */
 export function NewTag({ model, typed }: { model: TagsModel; typed?: string }) {
   const t = useText("settings");
+  const tagsWords = useText("tags");
   const [draft, setDraft] = useState(typed ?? "");
   const { verbs } = model;
   if (!verbs) return null;
   const asked = newTagName(model.tags, draft);
-  const canAdd = asked !== null && !asked.taken;
+  const refusal = nameRefusal(asked, t, tagsWords);
+  const canAdd = asked !== null && refusal === undefined;
   const add = () => {
-    if (!asked || asked.taken) return;
+    if (!asked || !canAdd) return;
     verbs.create(asked.name);
     setDraft("");
   };
@@ -215,7 +227,7 @@ export function NewTag({ model, typed }: { model: TagsModel; typed?: string }) {
       value={draft}
       onChange={setDraft}
       onEscape={() => setDraft("")}
-      refusal={asked?.taken ? t("tagTaken", { name: asked.name }) : undefined}
+      refusal={refusal}
       add={{ label: t("tagAdd"), disabled: !canAdd, onPress: add }}
     />
   );

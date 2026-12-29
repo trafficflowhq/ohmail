@@ -21,6 +21,8 @@ export function useSearchCursor(
   openId: string | null = null,
   /** The hit it stood on when this list was last left: it stands on it again once the hit is listed. */
   resumeId: string | null = null,
+  /** Where the list already found the open id, so the scan below need not run again. */
+  knownIndex = -1,
 ): SearchCursor {
   /* `resume`: the hit was held when the list was left; until it is listed again, no other row takes its place. */
   const [pos, setPos] = useState<Held>(() => ({
@@ -35,6 +37,7 @@ export function useSearchCursor(
     if (count === 0) return -1;
     const i = Math.min(held.i, count - 1);
     if (openId !== null) {
+      if (knownIndex >= 0 && knownIndex < count && idAt(knownIndex) === openId) return knownIndex;
       if (idAt(i) === openId) return i;
       let keep = -1;
       for (let k = 0; k < count; k++) {

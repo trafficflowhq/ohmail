@@ -437,7 +437,7 @@ it("bounds one reverse hit under the structure lock in a large shared store", as
     });
     const elapsed = performance.now() - started;
     const index = queries.mock.results.findIndex(
-      (r) => r.type === "return" && r.value.sql.includes("strpos(") && r.value.sql.includes("date"),
+      (r) => r.type === "return" && r.value.sql.includes("limit 2000"), // the recent window; its headers follow in parts
     );
     console.info("Reverse hit through commit (ms)", elapsed);
     expect(await s.membership()).toBe(s.target);

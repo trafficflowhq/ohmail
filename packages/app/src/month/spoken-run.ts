@@ -12,8 +12,7 @@ const tailOf = (piece: Piece, t: Text): string | null => {
   const stateOrLetter =
     spokenState(item.state, Boolean(item.letter), t) ??
     (item.letter && item.second === item.letter.text ? item.second : null);
-  const maybe = item.state === "maybe" ? t("edit.maybe") : null;
-  return spokenTail([stateOrLetter, maybe].filter(Boolean).join(", "), item.viewOnly, t);
+  return spokenTail(stateOrLetter, item.state, item.viewOnly, t);
 };
 
 /** One naming for every spoken line: the clock when there is one, the name, its days, then the state's word. */

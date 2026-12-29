@@ -20,7 +20,7 @@ import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { activeFormatZone } from "@ohmail/app-logic/text";
 import { displayTime } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
-import { FindField, KeyHint } from "@ohmail/ui/base";
+import { consumeFirstPress, FindField, isComposingKey, KeyHint } from "@ohmail/ui/base";
 import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
 import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
 import { useQuickReturn } from "./quick-return.js";
@@ -213,13 +213,12 @@ export function QuickFind({
   };
   const list = () => listAround(box.current);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    if (isComposingKey(event.nativeEvent)) return;
     if (event.key === "Enter") {
-      event.preventDefault();
-      if (!event.repeat) enter();
+      if (consumeFirstPress(event)) enter();
     } else if (event.key === "Escape") {
-      event.preventDefault();
       event.stopPropagation();
+      if (!consumeFirstPress(event)) return;
       if (shown !== "") change("");
       else {
         box.current?.blur();

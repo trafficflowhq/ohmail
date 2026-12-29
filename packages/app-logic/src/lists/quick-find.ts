@@ -20,6 +20,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { EmailAddress, EngineMessage } from "@ohmail/wire";
+import { withoutNameBreaks } from "@trafficflow/core/sender-name";
 
 export const QUICK_PLACES = [
   "ohbox",
@@ -184,13 +185,13 @@ export function useQuickTyped(place: string): string {
   );
 }
 
-/** Lower case, without accents and the invisible soft hyphen: "Zürich" is found by "zurich". */
+/** Lower case, without accents and the invisible line breaks: "Zürich" is found by "zurich". */
 export function foldWords(text: string): string {
   /* Joined letters (U+FB00 to U+FB06) become their plain letters, so a pasted "Confirmation" spelling is found. */
-  return text
+  return withoutNameBreaks(text)
     .replace(/[\u{FB00}-\u{FB06}]/gu, (joined) => joined.normalize("NFKD"))
     .normalize("NFD")
-    .replace(/\p{Mn}|\u00AD/gu, "")
+    .replace(/\p{Mn}/gu, "")
     .toLowerCase();
 }
 export function quickTerms(words: string): readonly string[] {

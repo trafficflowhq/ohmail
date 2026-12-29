@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.47" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Contacts, meetings and rules are found the way people write them</li>
+          <li>Photos from an iPhone open in the phone's viewer, and the keyboard stays with what you were doing</li>
+          <li>Pictures in letters open faster on the phone, and totals, trips and time zones are read the way people expect</li>
+          <li>Screen readers say which letter, which time and which place</li>
+          <li>Text of large old letters stays, meeting files are all kept, and lists keep the place you chose</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.46" date="2026-12-29">
       <description>
         <ul>
@@ -123,18 +134,6 @@
           <li>The keyboard and the reading place stay put, and names read the same everywhere</li>
           <li>The keyboard stays where it was when something goes away, and names tell equal things apart</li>
           <li>Typing with an input method keeps your place, and more calendar files show their meeting</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.42" date="2026-12-28">
-      <description>
-        <ul>
-          <li>Instructions keep their numbers, quotations are said, and the calendar's lists tell equal entries apart</li>
-          <li>Menus, focus and the calendar's words stay with what is on screen</li>
-          <li>New mail and meetings are noticed in more places, and older files keep their times</li>
-          <li>Older and foreign letters are read with their dates and accents, and receipts wait until they were seen</li>
-          <li>The keyboard and the reading place come back where you were, and streets are found in both spellings</li>
-          <li>The keyboard reaches every choice and stays on it, and dialogs say what they are about</li>
         </ul>
       </description>
     </release>

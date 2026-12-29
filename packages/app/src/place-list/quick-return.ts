@@ -1,8 +1,12 @@
 import { createContext, useContext, useLayoutEffect, useRef, type RefObject } from "react";
 import { quickTerms, useQuickStore } from "@ohmail/app-logic/lists/quick-find";
-import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
+import {
+  releasesReaderPosition,
+  scrollProgrammatically,
+} from "@ohmail/app-logic/session/programmatic-scroll";
 import { FrameContext } from "../frame/commands.js";
 import { afterPaint } from "@ohmail/app-logic/lists/visit";
+import { keepsPositionKey } from "../keys/modifier-keys.js";
 import { fragmentOf } from "../frame/route.js";
 import type { Route } from "../frame/contract.js";
 
@@ -42,22 +46,29 @@ export function useQuickReturn(place: string, words: string, input: RefObject<HT
     }
     if (route.open !== before.route.open) return;
     saved.current = null;
-    const wheeled = new Set<HTMLElement>();
+    const moved = new Set<HTMLElement>();
     const restore = () => {
       const { list, reading } = panes(input.current);
-      if (list && !wheeled.has(list)) scrollProgrammatically(list, before.list);
-      if (reading && !capture && !wheeled.has(reading)) scrollProgrammatically(reading, before.reading);
+      if (list && !moved.has(list)) scrollProgrammatically(list, before.list);
+      if (reading && !capture && !moved.has(reading)) scrollProgrammatically(reading, before.reading);
     };
     restore();
-    // A wheel on a pane is the reader's own scroll: the deferred write skips that pane.
+    // A releasing gesture on a pane is the reader's own scroll: the deferred write skips that pane.
     const stops: Array<() => void> = [];
-    const onWheel = (pane: HTMLElement) => () => void wheeled.add(pane);
+    const onGesture = (pane: HTMLElement) => (event: Event) => {
+      if (!releasesReaderPosition(event)) return;
+      if (event.type === "keydown" && keepsPositionKey(event as KeyboardEvent)) return;
+      moved.add(pane);
+    };
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     const seen = panes(input.current);
     for (const pane of [seen.list, seen.reading]) {
       if (!pane) continue;
-      const mark = onWheel(pane);
-      pane.addEventListener("wheel", mark, { capture: true, passive: true });
-      stops.push(() => pane.removeEventListener("wheel", mark, true));
+      const mark = onGesture(pane);
+      for (const event of gestures) {
+        pane.addEventListener(event, mark, { capture: true, passive: true });
+        stops.push(() => pane.removeEventListener(event, mark, true));
+      }
     }
     const stopAll = () => {
       for (const stop of stops) stop();

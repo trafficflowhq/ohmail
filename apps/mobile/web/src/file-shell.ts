@@ -12,6 +12,7 @@ import type { HostLook } from "@ohmail/app/reader";
 import { cleanMime } from "../../src/shell/file-save";
 import { SHOWN_TYPES } from "../../src/shell/file-show";
 import { BridgeRefused, type Bridge } from "./bridge";
+import { bytesOfBase64 } from "./engine-package";
 
 /** One file over the person's mail link: the mail server's own read (three minutes) and a minute to reach it. */
 const PREPARE_DEADLINE_MS = 4 * 60_000;
@@ -42,7 +43,7 @@ export function phoneFileShell(bridge: Pick<Bridge, "request">, scope: string): 
         release: () => { bridge.request("file.release", { scope, hold }).catch(() => {}); },
         read: async () => {
           const { b64 } = await bridge.request("file.read", { scope, hold }).catch((error: unknown) => { throw transportFault(error); });
-          return new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]);
+          return new Blob([bytesOfBase64(b64)]);
         },
       };
     },

@@ -53,7 +53,7 @@ export function OhboxSheet({ ohbox }: { readonly ohbox: ScreenerOhbox }) {
           off={pending}
         />
       ) : null}
-      {said === "saved" ? <SettingNote>{t("screening.saved")}</SettingNote> : null}
+      {said === "saved" ? <SettingNote said>{t("screening.saved")}</SettingNote> : null}
       {said === "failed" ? <SettingNote warn>{t("screening.failed")}</SettingNote> : null}
       {note && note.kind !== "refused" ? <SettingNote>{travelledSaid(note, t)}</SettingNote> : null}
       <OhboxWords ohbox={ohbox} busy={pending} />
@@ -157,7 +157,7 @@ function OhboxWords({ ohbox, busy }: { readonly ohbox: ScreenerOhbox; readonly b
           {t("screening.reset")}
         </Button>
       ) : null}
-      {said === "saved" ? <SettingNote>{t("screening.saved")}</SettingNote> : null}
+      {said === "saved" ? <SettingNote said>{t("screening.saved")}</SettingNote> : null}
     </>
   );
 }

@@ -7,6 +7,8 @@
  * already said.
  */
 
+import { searchForms } from "../../text/search-forms.js";
+
 /** A place a rule can file into, as the change menu offers it. */
 export interface RulePlace {
   readonly folder: string;
@@ -86,18 +88,14 @@ export function rulesShown(
   query: string,
   facet: string,
 ): readonly RuleItem[] {
-  const q = query.trim().toLowerCase();
   const at = facet !== "all" && model.facets.some((f) => f.folder === facet) ? facet : "all";
-  // A name pasted from another device may carry its accents in the other writing, so compare precomposed too.
-  const nq = q.normalize("NFC");
-  // Pasted text may hold nonbreaking or narrow nonbreaking spaces; compare them as plain blanks.
-  const withBlanks = (s: string): string => s.replace(/[\u00a0\u202f]/g, " ");
-  const bq = withBlanks(nq);
+  // The query and each stored term go through the shared spellings: plain, NFC and folded (ligatures, ß, blanks).
+  const q = searchForms(query.trim());
   return model.rules.filter((r) => {
     if (at !== "all" && r.folder !== at) return false;
-    if (q === "") return true;
-    const bf = withBlanks(r.finds);
-    return bf.includes(q) || bf.toLowerCase().normalize("NFC").includes(bq);
+    if (q.plain === "") return true;
+    const f = searchForms(r.finds);
+    return f.plain.includes(q.plain) || f.nfc.includes(q.nfc) || f.folded.includes(q.folded);
   });
 }
 

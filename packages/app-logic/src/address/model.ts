@@ -91,8 +91,13 @@ export function useAddressList(input: AddressInput): AddressModel {
     () =>
       active
         ? letters.map((letter) => {
+            /* A joint letter names coauthors the sender line does not; from holds author zero only. */
+            const people = [letter.from, ...recipientsOf(letter)];
+            if (letter.authors !== undefined) {
+              for (let j = 1; j < letter.authors.length; j += 1) people.push(letter.authors[j]!);
+            }
             /* Each participant also answers under the domain the screen shows, so the shown spelling finds it. */
-            const participants = [letter.from, ...recipientsOf(letter)]
+            const participants = people
               .flatMap(({ name, address }) => {
                 const shown = displayAddress(address);
                 return shown === address ? [name, address] : [name, address, shown];

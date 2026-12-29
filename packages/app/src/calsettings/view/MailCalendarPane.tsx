@@ -3,8 +3,8 @@ import { Button } from "@ohmail/ui/base";
 import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { NONE } from "../../host/index.js";
-import { useCalendarDevice } from "../device.js";
-import { useFrame } from "../../frame/commands.js";
+import { reportingDevice, useCalendarDevice } from "../device.js";
+import { useFrame, useReport } from "../../frame/commands.js";
 import { useFound } from "../../frommail/index.js";
 import type { PaneSummary } from "../../settings/contract.js";
 import { useLocale, useText } from "../../text/index.js";
@@ -27,7 +27,9 @@ export function useMailCalendarSummary(): PaneSummary | null {
 export function MailCalendarPane() {
   const { commands } = useFrame();
   const t = useText("calsettings");
-  const device = useCalendarDevice();
+  const report = useReport();
+  // The phone returns false when storage refuses; say so rather than let the switch fall silent.
+  const device = reportingDevice(useCalendarDevice(), () => report(t("notSaved")));
   const open = (
     <Button kind={device ? "quiet" : "two"} size="s" onPress={() => commands.go({ place: "frommail" })}>
       {t("mail.open")}

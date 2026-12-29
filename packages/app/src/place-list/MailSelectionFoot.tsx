@@ -72,7 +72,9 @@ function useResurfaceAsk(
         open
         onClose={() => setAsked(null)}
         anchor={asked.anchor.querySelector('[role="toolbar"]') ?? asked.anchor}
-        returnFocus={asked.anchor.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? asked.anchor}
+        returnFocus={
+          asked.anchor.querySelector<HTMLElement>("button[data-more]:not([hidden])") ?? asked.anchor
+        }
         count={count}
         act={resurface}
         {...hour}
@@ -99,7 +101,14 @@ export function LettersActions({
     pending && (verb.id === "later" || verb.id === "aside")
       ? { ...verb, disabled: true, disabledHint: hint }
       : verb.id === "resurface"
-        ? { ...verb, rank: 10, keyHint: "b", shortcut: "b", onPress: ask.open }
+        ? {
+            ...verb,
+            rank: 10,
+            keyHint: "b",
+            shortcut: "b",
+            menuOpen: ask.chooser !== null,
+            onPress: ask.open,
+          }
         : verb,
   );
   return (

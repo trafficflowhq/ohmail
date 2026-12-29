@@ -7,7 +7,7 @@ import { useMemo, useRef } from "react";
 import { acceptDestOf, type ScreenerState } from "@ohmail/app-logic/screener";
 import { FindField } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
-import { foldWords, quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { foldWords, quickTerms, useQuickState, useQuickStore } from "@ohmail/app-logic/lists/quick-find";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { NONE } from "../../host/index.js";
 import { useQuickReach } from "../../place-list/QuickFind.js";
@@ -62,7 +62,8 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
   /* The mail server's own Junk has a field of its own: words typed in another section never narrow it unseen. */
   const ownJunk = useScreenerBeside().junk !== NONE;
   const ownField = ownJunk && segment === "spam";
-  const { words } = useQuickState("screener");
+  const { shown } = useQuickStore();
+  const { words, widened } = useQuickState("screener");
   const { found, beside } = useMemo(() => {
     const terms = ownField ? [] : quickTerms(words);
     if (!terms.length) return { found: model, beside: [] };
@@ -113,6 +114,16 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
     };
     return { found, beside };
   }, [model, words, segment, ownJunk, ownField]);
+  /* The letters the section already draws stand out of the rest of the mail once the words are widened. */
+  const held = useMemo(() => {
+    if (segment !== "waiting" || !widened) return null;
+    const ids = new Set<string>();
+    for (const row of found.waiting) for (const letter of row.held) ids.add(letter.id);
+    for (const { sender } of found.decided) for (const letter of sender.held) ids.add(letter.id);
+    for (const row of found.failedAtGate ?? []) ids.add(row.id);
+    return ids;
+  }, [segment, widened, found]);
+  if (held !== null) shown.set("screener", held);
   const matched =
     segment === "screened"
       ? found.screenedOut.length

@@ -14,13 +14,18 @@ export const spokenState = (
   return null;
 };
 
-/** The tail a chip's name carries: the state's or letter's words, and the read-only word when the item is locked. */
+/** The tail a chip's name carries: the state's or letter's words, a tentative meeting's word, and the read-only word when the item is locked. */
 export const spokenTail = (
   stateOrLetter: string | null | undefined,
+  state: CalendarEventView["state"],
   viewOnly: boolean,
   t: Text,
 ): string | null => {
-  const parts = [stateOrLetter, viewOnly ? t("edit.readOnlyCalendar") : null].filter(Boolean);
+  const parts = [
+    stateOrLetter,
+    state === "maybe" ? t("edit.maybe") : null,
+    viewOnly ? t("edit.readOnlyCalendar") : null,
+  ].filter(Boolean);
   return parts.length === 0 ? null : parts.join(", ");
 };
 
@@ -28,7 +33,7 @@ export const spokenTail = (
 export const withState = (words: string, item: CalendarEventView, calendar: Text): string => {
   const { state, letter } = item;
   const stateOrLetter = spokenState(state, Boolean(letter), calendar) ?? letter?.text;
-  const tail = spokenTail(stateOrLetter, item.viewOnly, calendar);
+  const tail = spokenTail(stateOrLetter, state, item.viewOnly, calendar);
   return withSaveFailure(tail ? `${words}, ${tail}` : words, item);
 };
 

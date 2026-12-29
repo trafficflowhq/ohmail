@@ -62,7 +62,7 @@ function useFirstLineFit(enabled: boolean) {
 }
 
 /** Line one: who, the address, and at its end the marks and the time. */
-export function RowFirst(props: RowProps & { twin?: boolean }) {
+export function RowFirst(props: RowProps & { twin?: boolean; timeId?: string | undefined }) {
   const { who, address, onWhen, keepAddressDomain } = props;
   const name = keepAddressDomain && !address ? <AddressText address={who} /> : who;
   const line = useFirstLineFit(!keepAddressDomain && Boolean(props.tag));
@@ -100,7 +100,13 @@ export function RowFirst(props: RowProps & { twin?: boolean }) {
     ) : null;
   const expanded = props.whenExpanded && !props.amount;
   const time = props.when ? (
-    <time className="oh-row-when" title={props.whenTitle} data-press={onWhen ? "" : undefined} onClick={flip}>
+    <time
+      className="oh-row-when"
+      id={props.timeId}
+      title={props.whenTitle}
+      data-press={onWhen ? "" : undefined}
+      onClick={flip}
+    >
       {props.when}
     </time>
   ) : null;
