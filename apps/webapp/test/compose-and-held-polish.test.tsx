@@ -203,6 +203,6 @@ describe("the dark toggle stands in the host's header when the host offers a slo
     const src = readFileSync("packages/app/src/screener/held/HeldLetter.tsx", "utf8");
     expect(src).toMatch(/<Body[\s\S]*?onNotice=\{setNotice\}[\s\S]*?onControls=\{setControls\}/);
     expect(src).toMatch(/<HeldHead[\s\S]*?note=\{[\s\S]*?<BlockedImages/);
-    expect(src).toMatch(/lead=\{[\s\S]*?<LetterViews[\s\S]*?views=\{views\.map/);
+    expect(src).toMatch(/lead=\{[\s\S]*?<LetterViews[\s\S]*?views=\{views/);
   });
 });

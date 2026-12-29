@@ -8,7 +8,13 @@ import { miniDay } from "../calendar/MonthPicker.js";
 import { ZoneNotice } from "../calendar/ZoneNotice.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
 import { CalendarList } from "../calendar/patterns.js";
-import { useRowStop, useCalendarHold, useRowDescription, rowKey } from "../calendar/row-stop.js";
+import {
+  useRowStop,
+  useCalendarHold,
+  useRowDescription,
+  eventRowLabel,
+  rowKey,
+} from "../calendar/row-stop.js";
 import { useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
 import { Button } from "@ohmail/ui/base";
@@ -308,12 +314,8 @@ function Row({
             ? clockTime(time.from, locale)
             : t("span", { from: clockTime(time.from, locale), to: clockTime(time.to, locale) });
   const e = row.item;
-  // A letter of the organizer says it on the second line already.
-  const cancelled = e.state === "off" && !("letter" in e && e.letter);
   const context = useCalendarMenu();
   const description = useRowDescription(e.waits && !("letter" in e), e.status);
-  /* Without the listing the description never reaches the button, so the label carries it. */
-  const extra = listing ? undefined : cancelled ? e.status?.text : description;
   const [say, fold] = foldedWords(words, row, day, input, locale);
   const content = (
     <AgendaRow
@@ -322,13 +324,7 @@ function Row({
       ref={open ? openRow : undefined}
       mark={{ kind: "calendar", tone: e.tone }}
       title={e.title}
-      label={
-        cancelled || extra || fold
-          ? [e.title, say, e.second, ...e.people, cancelled ? calendar("edit.cancelled") : undefined, extra]
-              .filter(Boolean)
-              .join(" · ")
-          : undefined
-      }
+      label={eventRowLabel(e, say, calendar, Boolean(listing), fold)}
       recordId={e.ref.event}
       saveMark={e.status?.mark}
       saving={!!e.status && !e.status.confirmed && !e.status.failed}

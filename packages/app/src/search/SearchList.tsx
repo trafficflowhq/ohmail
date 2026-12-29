@@ -9,9 +9,9 @@
  * leaves the field; one met inside the words stays words. Elsewhere it is searched as words.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { Button } from "@ohmail/ui/base";
+import { Button, useReplacementFocus } from "@ohmail/ui/base";
 import { quickSearchFromName, useQuickSearchFrom } from "../place-list/QuickFind.js";
-import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type UIEvent } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
@@ -64,9 +64,7 @@ function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside):
     case "has": {
       const files = model.facets.find((g) => g.group === "refine")?.items[0];
       if (!files || !["attachment", "attachments", "file", "files"].includes(value)) return null;
-      return () => {
-        if (!files.pressed) model.pick(files.pick);
-      };
+      return () => void (!files.pressed && model.pick(files.pick));
     }
     case "in": {
       const items = model.facets.find((g) => g.group === "folder")?.items ?? [];
@@ -85,9 +83,7 @@ function actOf(op: TypedOperator, model: SearchListModel, beside: SearchBeside):
         }
       }
       if (!place) return null;
-      return () => {
-        if (!place.pressed) model.pick(place.pick);
-      };
+      return () => void (!place.pressed && model.pick(place.pick));
     }
     case "from":
     case "to": {
@@ -169,7 +165,7 @@ export function useSearchResultFocus(
   beside: boolean,
   scrollerRef: SearchListModel["scrollerRef"],
   boxRef: SearchListModel["boxRef"],
-): void {
+): ReturnType<typeof useReplacementFocus> {
   const previousOpen = useRef(openId);
   useLayoutEffect(() => {
     const before = previousOpen.current;
@@ -197,6 +193,16 @@ export function useSearchResultFocus(
       }
     }
   }, [openId, beside, scrollerRef, boxRef]);
+  /* The walk's press hands its place to the scroller when its line unmounts; a dialog keeps the focus. */
+  const hold = useReplacementFocus(scrollerRef, (host) =>
+    pageModal(host.ownerDocument) === null ? host : undefined,
+  );
+  const keeps = (event: FocusEvent): void => {
+    const press = event.target;
+    if (!(press instanceof HTMLElement)) return;
+    if (event.currentTarget.contains(press) && press.matches(".oh-listline button")) hold.onFocus(event);
+  };
+  return { onBlur: hold.onBlur, onFocus: keeps };
 }
 
 const samePlace = (a: Omit<SearchPosition, "top">, b: Omit<SearchPosition, "top">) =>
@@ -257,14 +263,10 @@ function useReturningSearchPosition(
     else pending.current = null;
   }, [address, query, sort, length, found, listing, verdict, scrollerRef, nearEnd]);
 
-  return {
-    cancel: () => {
-      pending.current = null;
-    },
-    keep: (scroller) => {
-      if (pending.current === null) memory.current = { ...here.current, top: scroller.scrollTop };
-    },
+  const keep = (scroller: HTMLElement): void => {
+    if (pending.current === null) memory.current = { ...here.current, top: scroller.scrollTop };
   };
+  return { cancel: () => void (pending.current = null), keep };
 }
 
 const NO_LETTERS: readonly EngineMessage[] = [];
@@ -298,7 +300,7 @@ export function SearchList({ route, plan }: PaneProps) {
   const { scrollerRef } = model;
   const root = useRef<HTMLDivElement>(null);
   useFocusFollows(root, { enter: false });
-  useSearchResultFocus(route.open, plan.columns === 2, scrollerRef, model.boxRef);
+  const resultFocus = useSearchResultFocus(route.open, plan.columns === 2, scrollerRef, model.boxRef);
   const position = useReturningSearchPosition(model, route);
   const people = model.searchBy === "people";
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
@@ -383,6 +385,7 @@ export function SearchList({ route, plan }: PaneProps) {
         className={asked ? "sr-scroll" : "sr-scroll sr-blank"}
         ref={(el) => void (scrollerRef.current = el)}
         tabIndex={-1}
+        {...resultFocus}
         onScroll={onScroll}
         onWheel={position.cancel}
         onPointerDown={position.cancel}

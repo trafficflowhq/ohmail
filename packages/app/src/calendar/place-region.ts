@@ -1,4 +1,5 @@
 import { platformZoneName } from "@ohmail/app-logic/calendar";
+import { platformAlias } from "./platform-alias.js";
 
 type City = readonly [country: string, lat: number, lon: number];
 
@@ -60,12 +61,8 @@ function ownCity(zone: string): City | undefined {
   const direct = CITY_BY_KEY.get(name.toLowerCase());
   if (direct !== undefined) return direct;
   // A name the map does not hold may still be a platform alias; the platform says which city it is.
-  try {
-    const resolved = new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;
-    return CITY_BY_KEY.get(resolved.toLowerCase());
-  } catch {
-    return undefined;
-  }
+  const resolved = platformAlias(name);
+  return resolved === undefined ? undefined : CITY_BY_KEY.get(resolved.toLowerCase());
 }
 
 export function placeRegion(zone: string | null | undefined, deviceZone: string) {

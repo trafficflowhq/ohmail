@@ -109,15 +109,19 @@ export function usePlaceList(input: PlaceListInput): PlaceList {
     if (shownId === held.id) enter(held.id);
   });
   const order = useMemo(() => [...new Set(rows.map((m) => m.id))], [rows]);
+  /* A row standing in for the open letter (a conversation's newest row): what the walk names for that row is
+     the letter shown, so the step enters the visit the reading column draws, not a record nobody shows. */
+  const visitId = (rowId: string): string =>
+    rowId === input.openRowId && shownId !== null ? shownId : rowId;
   const walk = useListWalk({
     ...input.walk,
     order,
     openId: input.openRowId ?? openId,
     open,
     arrival: input.arrival,
-    enter: enterShown,
+    enter: (id) => enterShown(visitId(id)),
     land,
-    scrolled: keyScroll,
+    scrolled: (id, node) => keyScroll(visitId(id), node),
   });
   const { up, down } = walk;
 

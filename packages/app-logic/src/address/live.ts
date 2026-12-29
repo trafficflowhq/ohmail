@@ -53,9 +53,8 @@ export function useAddressLive(args: PlaceLiveArgs, own: AddressLiveOwn): Addres
     const rows = archive.items
       .map(({ hit }) => rowOf(hit.message.id, hit.message))
       .filter((row) => row !== null);
-    /* An archive-only letter arrives after the device rows were made, so the whole list is put into date
-       order once any of them is such a letter; equal times keep the order they came in, as do the source hits and the ready pass. */
-    if (archive.items.some((item) => item.archiveOnly)) rows.sort((a, b) => arrivalAt(b) - arrivalAt(a));
+    /* The device hits rank by header date, so an undated notice can stand low: the rows are always put into arrival order, newest first, equal times keeping the order they came in. */
+    rows.sort((a, b) => arrivalAt(b) - arrivalAt(a));
     const pass = archive.archive;
     const kept = pass?.state === "ready" ? pass.items.filter((m) => rowOf(m.id, m) !== null) : null;
     return {

@@ -85,12 +85,13 @@ function numericDate(word: string, today: string): string | undefined {
 
 function namedDate(words: Word[], at: number, today: string): Part<string> | undefined {
   const first = keyAt(words, at);
-  const second = keyAt(words, at + 1);
+  // one trailing comma before the year separates month from day in either order
+  const second = keyAt(words, at + 1).replace(/,$/, "");
   const startsWithDay = Number.isFinite(dayNumber(first));
   const month = MONTHS.findIndex((names) =>
     names.includes((startsWithDay ? second : first).replace(/\.$/, "")),
   );
-  const day = dayNumber(startsWithDay ? first : second.replace(/,$/, ""));
+  const day = dayNumber(startsWithDay ? first : second);
   if (month < 0 || !Number.isFinite(day)) return undefined;
   const yearWord = keyAt(words, at + 2);
   const year = /^\d{4}$/.test(yearWord) ? Number(yearWord) : undefined;

@@ -187,7 +187,7 @@ export function MonthGrid(props: MonthGridProps) {
   const rows = weeks.map((w) => <Week key={w.id} week={w} props={props} />);
   return (
     <div className={cx("oh-cal-sheet", "oh-mo")} data-compact={props.compact ? "" : undefined}>
-      <div className="oh-mo-wd">
+      <div aria-hidden className="oh-mo-wd">
         {weekdays.map((name, i) => (
           <span key={i} className="oh-mo-wd-name">
             {name}

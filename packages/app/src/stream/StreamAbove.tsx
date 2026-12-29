@@ -47,12 +47,15 @@ export function StreamState({ model, children }: { model: StreamModel; children:
   const reader = host.features.reader;
   const useInlineReply = reader === NONE ? noReply : (reader.useInlineReply ?? noReply);
   const reply = useInlineReply(model.items);
-  const pastSender: StepPastSender = (letter, open) => {
-    const next = nextOtherSender(
-      model.items,
-      model.items.findIndex((m) => m.id === letter.id),
-      letter.from.address,
-    );
+  const pastSender: StepPastSender = (letter, open, scope) => {
+    const index = model.items.findIndex((m) => m.id === letter.id);
+    /* One letter moved: the row right below it follows, even from the same sender; a rule change walks past. */
+    const next =
+      scope === "letter"
+        ? index >= 0
+          ? model.items[index + 1]
+          : undefined
+        : nextOtherSender(model.items, index, letter.from.address);
     if (next) model.open(next.id);
     else open(null);
   };

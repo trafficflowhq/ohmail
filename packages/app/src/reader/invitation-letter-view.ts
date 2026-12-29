@@ -24,6 +24,7 @@ import { useFaces, useSettings, useSources } from "../calendar/where.js";
 import { countsForOverlap } from "../calendar/overlap-tags.js";
 import { isAnswer } from "../invitations/AnswerChoices.js";
 import { useStanding } from "./invitation-standing.js";
+import { pendingFace } from "./invitation-pending-face.js";
 import { useToday } from "./use-today.js";
 import { invitationChanged, sameTime, unansweredChange } from "./invitation-change.js";
 export { sameTime } from "./invitation-change.js";
@@ -140,10 +141,20 @@ function changedWhen(
   zone: string,
   locale: string,
   zones: ZoneSource,
+  today: string,
+  calendarText: Parameters<typeof calendarInterval>[5],
 ) {
   const prior = earlierStart(props, record);
-  const priorText = prior && eventWhen({ start: prior }, zone, zones, locale);
-  return priorText && priorText !== eventWhen({ start }, zone, zones, locale) ? priorText : null;
+  // Same formatter as the card's interval, so a crossed-out year survives across New Year.
+  const startLabel = (value: CalendarTime | undefined) => {
+    const time = value && eventTimeOf(value);
+    const day = time && daySpanOf({ start: time, end: time }, zone, zones)?.first;
+    return time && day
+      ? calendarInterval(pendingFace(props, day, time, time), zone, zones, today, locale, calendarText)
+      : null;
+  };
+  const priorText = startLabel(prior);
+  return priorText && priorText !== startLabel(start) ? priorText : null;
 }
 
 function earlierStart(props: LetterProps, record: CalendarEventRecord | undefined): CalendarTime | undefined {
@@ -271,7 +282,7 @@ export function useLetterView(props: InvitationLetterProps & { port: CalendarPor
           zones,
         )
       : [];
-  const previous = changedWhen(props, record, start, zone, locale, zones);
+  const previous = changedWhen(props, record, start, zone, locale, zones, today, calendarText);
   const providerAnswer = !personal && current ? received?.myAnswer : null;
   const letterAnswer = invitation.answer ?? (openChange ? null : (copy?.mailAnswer ?? null));
   const answer = providerAnswer && isAnswer(providerAnswer) ? providerAnswer : letterAnswer;
@@ -326,33 +337,6 @@ export function withLetterAnswer(
     state: answer === "tentative" ? "maybe" : "plain",
     waits: false,
     said: { answer, apart: false },
-  };
-}
-
-function pendingFace(
-  props: InvitationLetterProps,
-  day: string,
-  start: CalendarEventFace["start"],
-  end: CalendarEventFace["end"],
-): CalendarEventFace {
-  const id = `invitation-${props.message.id}`;
-  const cancelled = props.invitation.method === "CANCEL";
-  return {
-    id,
-    recordId: id,
-    ref: { event: id, occurrence: null, day },
-    title: props.title,
-    start,
-    end,
-    state: cancelled ? "off" : "to-answer",
-    waits: !cancelled,
-    second: props.place,
-    tone: null,
-    repeats: null,
-    viewOnly: false,
-    status: null,
-    people: props.from ? [props.from] : [],
-    notes: null,
   };
 }
 
