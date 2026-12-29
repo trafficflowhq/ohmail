@@ -17,7 +17,7 @@ import type { ScreenerJunk, ScreenerJunkItem } from "../ports.js";
 function Body({ junk, item }: { junk: ScreenerJunk; item: ScreenerJunkItem }) {
   const t = useText("screener");
   const body = junk.bodyFor(item);
-  if (body.phase === "ready") return <>{body.text}</>;
+  if (body.phase === "ready") return <div className="oh-message-body">{body.text}</div>;
   if (body.phase === "failed")
     return (
       <RefusalLine way={{ label: t("junkRetry"), onPress: () => junk.openBody(item, { retry: true }) }}>

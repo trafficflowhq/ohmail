@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { daySpanOf, wallSpanOf, weekdayOfDay, type ZoneSource } from "@ohmail/app-logic/calendar";
+import { placeDays, weekdayOfDay, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
 import type { EventRef, Route } from "../frame/contract.js";
 import { useText, type Text } from "../text/index.js";
@@ -41,35 +41,11 @@ export function useGridKeys({
   const move = (n: number) =>
     setPicked({ span, minute: minute === null ? first : Math.max(0, Math.min(23 * 60, minute + n)) });
   const hit = () => {
-    if (minute === null || where === null) return undefined;
-    return events.find((event) => {
-      const time = daySpanOf(event, zone, zones);
-      if (!time || time.allDay || where.anchor < time.first || where.anchor > time.last) return false;
-      // Clocks went back inside a one-day event: its end reads no later than its start, so the wall span's fold
-      // tells which hours the event still stands in.
-      if (
-        time.first === time.last &&
-        time.startMinute !== null &&
-        time.endMinute !== null &&
-        time.endMinute <= time.startMinute
-      ) {
-        const wall = wallSpanOf(event, zone, zones);
-        if (wall?.fold) {
-          return time.startMinute < minute + 60 && time.startMinute + wall.fold.minutes > minute;
-        }
-      }
-      // A point, its start and end the same minute on one day: it meets the hour that holds that minute.
-      if (time.first === time.last && time.startMinute !== null && time.startMinute === time.endMinute) {
-        return time.startMinute >= minute && time.startMinute < minute + 60;
-      }
-      const from = where.anchor === time.first ? (time.startMinute ?? 0) : 0;
-      const to = where.anchor === time.last ? (time.endMinute ?? 1440) : 1440;
-      if (from >= minute + 60) return false;
-      if (to !== minute) return to > minute;
-      // The end sits on the hour's own line: only seconds past that minute keep the meeting in this hour, on any clock kind.
-      const precise = wallSpanOf(event, zone, zones, "second");
-      return precise !== null && !Number.isInteger(precise.to);
-    });
+    if (minute === null || where === null || events.length === 0) return undefined;
+    // The same placement the view draws with: clips overnight events, orders equal starts longest first.
+    const segments = placeDays(events, [where.anchorDay], zone, zones, "second").timed[0]!;
+    return segments.find((s) => s.from < minute + 60 && (s.from === s.to ? s.from >= minute : s.to > minute))
+      ?.item;
   };
   const available =
     grid &&
@@ -77,7 +53,7 @@ export function useGridKeys({
     route.open === null &&
     route.words.panel !== "new" &&
     route.words.panel !== "invitations";
-  const event = hit();
+  const event = available ? hit() : undefined;
   const choice =
     minute === null
       ? undefined

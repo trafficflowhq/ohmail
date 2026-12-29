@@ -69,14 +69,15 @@ export function Checks(
     : press.k === "rest"
       ? t("checkFreshView")
       : selfCheckPressSentence((key, values) => t(key, values), press, waiting);
+  // The spoken word travels in one region that never leaves: the untimed report while it answers, even with no note.
+  const spoken = press.k === "busy" || settled ? `${press.k === "busy" ? value : report} ` : null;
   return (
     <>
       {value !== undefined ? <SettingLine label={t("lastServerCheck")} value={value} valueStatus /> : null}
-      {sentence !== null ? (
-        <div role="status">
-          <SettingNote>{sentence}</SettingNote>
-        </div>
-      ) : null}
+      <div role="status" className={sentence === null ? "oh-vh" : undefined}>
+        {spoken === null ? null : <span className="oh-vh">{spoken}</span>}
+        {sentence === null ? null : <SettingNote>{sentence}</SettingNote>}
+      </div>
       {helpers.length > 0 ? (
         <SettingNote>
           {t("selfCheckOrganizerFolders", {

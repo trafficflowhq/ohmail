@@ -98,7 +98,7 @@ export interface Lexicon {
   readonly stopWords: ReadonlySet<string>;
 }
 
-export type HalfWord = "am" | "pm" | "night";
+export type HalfWord = "am" | "pm" | "night" | "noon";
 
 const indexed = (names: readonly (readonly string[])[], from: number): ReadonlyMap<string, number> =>
   new Map(names.flatMap((forms, i) => forms.map((form): [string, number] => [form, i + from])));
@@ -193,6 +193,7 @@ const DE_HALVES: ReadonlyMap<string, HalfWord> = new Map<string, HalfWord>([
   ["nachmittag", "pm"],
   ["abends", "pm"],
   ["abend", "pm"],
+  ["mittags", "noon"],
 ]);
 
 /** The number words both lexicons count weeks with; counted, they shift a weekday off. */

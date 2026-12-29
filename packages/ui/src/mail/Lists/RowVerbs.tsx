@@ -65,9 +65,11 @@ export function RowVerbs({
   onWhen,
   onOpen,
   selection,
+  listing,
   travel,
 }: Pick<
   RowProps,
+  | "listing"
   | "quick"
   | "quicks"
   | "quickAtHead"
@@ -81,6 +83,8 @@ export function RowVerbs({
   | "selection"
 > & { travel?: CSSProperties }) {
   const verbs = [...(quick ? [quick] : []), ...(quicks ?? [])];
+  /* Two rows of one list offer the same verbs; the letter's own name tells them apart for every reader. */
+  const { attrs: said, words } = useDescriptionWords(verbs.length ? listing?.name : undefined);
   const atEnd = !own && Boolean(places?.length || turn);
   const overSender = !own && !atEnd && Boolean(onWhen);
   return (
@@ -119,11 +123,13 @@ export function RowVerbs({
               className="oh-control oh-row-verb"
               onClick={(event) => once(event, verb.onPress)}
               onKeyDown={rowButtonKey}
+              {...said}
             >
               <Icon name={verb.icon} size={16} />
               <span>{verb.label}</span>
             </button>
           ))}
+          {words}
           {atEnd && turn ? (
             <VerbButton
               label={turn.label}

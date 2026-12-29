@@ -21,9 +21,20 @@ import "./repeat.css";
 
 const frequencies = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 
-/* A saved rule can write a position out in parts; compare as positions too, so the preset still ticks. */
-const sameRule = (left: string | null, right: string | null) =>
-  normalizedRule(left, true) === normalizedRule(right, true);
+/* A saved rule can write a position out in parts; compare as positions too, so the preset still ticks.
+   A repeat that inherits its weekday or day from the meeting day saves a short rule; the key of such a rule is
+   the key of the preset that holds the position it inherits, so that preset ticks too. */
+const inherited = new Map([
+  ["FREQ=WEEKLY", 3],
+  ["FREQ=WEEKLY;INTERVAL=2", 4],
+  ["FREQ=MONTHLY", 5],
+  ["FREQ=YEARLY", 7],
+]);
+const selectionKey = (value: string | null, presets: (string | null)[]) => {
+  const key = normalizedRule(value, true);
+  const at = key === null ? undefined : inherited.get(key);
+  return at === undefined ? key : normalizedRule(presets[at]!, true);
+};
 
 export function RepeatMenu({
   draft,
@@ -52,6 +63,7 @@ export function RepeatMenu({
   const startTime = draftTimes(draft, zone).times?.start;
   const supports = (value: string) => repeatFits(value, startTime, repeatShapes);
   const presets = repeatPresets(draft.day);
+  const selected = selectionKey(draft.repeat ?? null, presets);
   const start = draft.day.replaceAll("-", "");
   const words = (value: string | null) =>
     value ? repeatLine(value, start, t, locale, zone) : t("repeat.none");
@@ -89,7 +101,7 @@ export function RepeatMenu({
           {presets.map((rule) => (
             <MenuItem
               key={rule ?? "none"}
-              checked={sameRule(rule, draft.repeat ?? null)}
+              checked={selectionKey(rule, presets) === selected}
               onPress={() => save(rule)}
             >
               {words(rule)}
@@ -232,7 +244,7 @@ function useRepeatFields({ draft, zone, presets, start, supports }: CustomProps)
 function CustomRepeat(props: CustomProps) {
   const t = useText("calendar");
   const locale = useLocale();
-  const { draft, today, words, save } = props;
+  const { draft, today, presets, words, save } = props;
   const {
     freq,
     interval,
@@ -303,7 +315,7 @@ function CustomRepeat(props: CustomProps) {
               size="s"
               wrap
               key={choice}
-              pressed={sameRule(choice, pattern)}
+              pressed={selectionKey(choice, presets) === selectionKey(pattern, presets)}
               onPress={() => setPattern(choice)}
             >
               {words(choice)}

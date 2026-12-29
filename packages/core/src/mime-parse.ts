@@ -167,27 +167,33 @@ const WIDE_LABEL = /jis|2022|utf-?(?:7|16|32)|ucs|binary/i;
 const LOOSE_TEXT_MAX_BYTES = 256 * 1024;
 
 /**
- * An html text that stops inside a tag's attribute. A quote inside the value (an apostrophe in an
- * alt text) no longer hides the missing end: each `=` assignment is read to its own delimiter, and
+ * An html text that stops inside a tag's attribute, read one character at a time. A `>` inside a
+ * value (a title quoting a greater-than sign) no longer hides the missing end: each `=` assignment
+ * is read to its own delimiter and skipped whole, so only a `>` outside any value ends the tag, and
  * a delimiter that never comes closes the letter damaged.
  */
 function cutTag(tail: string): boolean {
-  if (tail.includes(">") || !/^<[a-z][\w:-]*\s/i.test(tail)) return false;
+  if (!/^<[a-z][\w:-]*\s/i.test(tail)) return false;
   let at = 0;
-  for (;;) {
-    const eq = tail.indexOf("=", at);
-    if (eq === -1) return false;
-    let start = eq + 1;
+  while (at < tail.length) {
+    const ch = tail.charAt(at);
+    if (ch === ">") return false;
+    if (ch !== "=") {
+      at++;
+      continue;
+    }
+    let start = at + 1;
     while (start < tail.length && /\s/.test(tail.charAt(start))) start++;
     const quote = tail.charAt(start);
     if (quote !== "'" && quote !== '"') {
-      at = eq + 1;
+      at = start;
       continue;
     }
     const end = tail.indexOf(quote, start + 1);
     if (end === -1) return true;
     at = end + 1;
   }
+  return false;
 }
 
 /** What a mail program puts above the parts for a reader that shows none. */

@@ -26,7 +26,7 @@ export function useStreamText(place: StreamPlace): Text {
 
 /** Fragments of the total pattern: the labels, the currency, the gap between currency and number, the number. */
 const LABELS =
-  /grand[ \t\u00a0\u202f]+total|order[ \t\u00a0\u202f]+total|total(?:[ \t\u00a0\u202f]+paid)?|amount[ \t\u00a0\u202f]+paid|gesamtbetrag|endbetrag|totalbetrag|betrag[ \t\u00a0\u202f]+bezahlt/;
+  /grand[ \t\u00a0\u202f]+total|order[ \t\u00a0\u202f]+total|total(?:[ \t\u00a0\u202f]+(?:paid|amount))?|amount[ \t\u00a0\u202f]+paid|gesamt(?:betrag)?|endbetrag|totalbetrag|betrag[ \t\u00a0\u202f]+bezahlt/;
 const CURRENCY = /(?:CHF|EUR|USD|GBP|€|£)/;
 const CURRENCY_GAP = /[ \t\u00a0\u202f]*/;
 const NUMBER = /(?:\d{1,3}(?:[ '’.,\u00a0\u202f]\d{3})+|\d+)[.,]\d{2}/;

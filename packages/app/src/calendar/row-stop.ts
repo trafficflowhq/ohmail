@@ -53,13 +53,15 @@ export function useRowDescription(waits: boolean, status: { text: string } | nul
 /**
  * The row's name where the drawn words do not say enough. A letter's row takes no suffix because its word
  * stands on the second line already, but a failed save still names itself. The listing's description
- * carries waiting and status; the name adds a cancellation, an unlisted wait, and the status.
+ * carries waiting and status; the name adds a cancellation, an unlisted wait, the status, and a
+ * tentative meeting's word. A folded clock (force) alone asks for a name too.
  */
 export function eventRowLabel(
   item: ViewEvent,
   words: string,
   calendar: Text,
   listed: boolean,
+  force = false,
 ): string | undefined {
   const letter = "letter" in item ? item.letter : undefined;
   const suffix = letter
@@ -69,8 +71,9 @@ export function eventRowLabel(
       : !listed && item.waits
         ? calendar("toAnswer")
         : undefined;
+  const maybe = item.state === "maybe" ? calendar("edit.maybe") : undefined;
   const status = listed ? undefined : item.status?.text;
-  if (suffix === undefined && status === undefined) return undefined;
+  if (!force && suffix === undefined && maybe === undefined && status === undefined) return undefined;
   const parts = [item.title, words, item.second, ...item.people];
-  return [...parts, suffix, status].filter(Boolean).join(" · ");
+  return [...parts, suffix, maybe, status].filter(Boolean).join(" · ");
 }

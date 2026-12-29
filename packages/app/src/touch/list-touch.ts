@@ -63,6 +63,8 @@ const AT_TOP = "data-pull-at-top";
 
 interface Swiping {
   readonly id: string;
+  /** The row element the press came down on: only that very element's verbs stay this press's to act. */
+  readonly row: HTMLElement;
   readonly pointer: number;
   /** Where the finger came down, in the page's px: the travel is measured from here. */
   readonly at: number;
@@ -133,7 +135,7 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
       : target.closest<HTMLElement>("[data-id]");
     const id = row && scroller.contains(row) ? row.dataset.id : undefined;
     const sides = id === undefined ? undefined : drawn.verbs(id);
-    if (id === undefined || !sides) return;
+    if (!row || id === undefined || !sides) return;
     const has = {
       tray: Boolean(sides.tray),
       right: Boolean(sides.right) && !startsAtDrawerEdge(target, event.clientX),
@@ -142,6 +144,7 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
     if (!has.right && !has.left) return;
     press.swiping = {
       id,
+      row,
       pointer: event.pointerId,
       at: cssPoint(event).x,
       has,
@@ -189,7 +192,9 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
     press.swiping = null;
     drawn.row(null);
     if (verb === null) return;
-    /* The letter may have left with its verbs mid-gesture: a returning id is a fresh start, not this row's. */
+    /* Only the pressed element itself may act: gone, or replaced by a fresh one of the same id, its returning verbs
+       are not this press's. */
+    if (!scroller.contains(s.row) || s.row.dataset.id !== s.id) return;
     const current = drawn.verbs(s.id);
     if (!current) return;
     if (verb === "tray") {

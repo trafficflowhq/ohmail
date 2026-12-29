@@ -10,7 +10,7 @@ export type OperatorKey = (typeof OPERATOR_KEYS)[number];
 
 export interface TypedOperator {
   readonly key: OperatorKey;
-  /** What stands after the colon, as typed. */
+  /** What stands after the colon, as typed; a quoted folder path keeps its inner spaces, without its quotes. */
   readonly value: string;
   /** Where the token starts and ends in the text. */
   readonly at: number;
@@ -44,6 +44,15 @@ function operatorOf(token: string, at: number): TypedOperator | null {
   return key === null ? null : { key, value: token.slice(colon + 1), at, end: at + token.length };
 }
 
+/** A quoted path right after an `in:` prefix, when its content is nonempty and a space or the end closes it. */
+function quoteSpan(text: string, at: number): TypedOperator | null {
+  const pair = QUOTE_PAIRS.find((p) => p[0] === text[at + 3]);
+  const close = pair === undefined ? -1 : text.indexOf(pair[1], at + 4);
+  const end = close + 1;
+  if (close <= at + 4 || (end < text.length && !isSpace(text[end]!))) return null;
+  return { key: "in", value: text.slice(at + 4, close), at, end };
+}
+
 export function parseOperators(text: string): TypedText {
   const words: string[] = [];
   const done: TypedOperator[] = [];
@@ -57,6 +66,10 @@ export function parseOperators(text: string): TypedText {
     if (i >= text.length) break;
     const at = i;
     const startsQuoted = closer !== null;
+    /* A quoted folder path is one token of its own: `in:"Travel"` ends at its closing quote, spaces inside kept. */
+    const quoted =
+      !startsQuoted && text.slice(at, at + 3).toLowerCase() === "in:" ? quoteSpan(text, at) : null;
+    if (quoted !== null) i = quoted.end;
     /* A quote opens a span at a token start, after a closing one or a store separator; only the dash carries it on. */
     let mayOpen = true;
     while (i < text.length && !isSpace(text[i]!)) {
@@ -79,7 +92,7 @@ export function parseOperators(text: string): TypedText {
     }
     const token = text.slice(at, i);
     /* A token inside a phrase, one that opens a phrase left unclosed, or the one that opens it stays words. */
-    const op = startsQuoted || closer !== null ? null : operatorOf(token, at);
+    const op = quoted ?? (startsQuoted || closer !== null ? null : operatorOf(token, at));
     if (op === null) words.push(token);
     else if (i >= text.length) open = op;
     else if (op.value !== "") done.push(op);
@@ -96,13 +109,15 @@ export function parseOperators(text: string): TypedText {
 export function justFinished(text: string): TypedOperator | null {
   const end = text.length - 1;
   if (end < 1 || !isSpace(text[end]!) || isSpace(text[end - 1]!)) return null;
+  /* With a quote anywhere the whole line decides: only its done entry ending at this space is finished. */
+  if (OPENERS.some((opener) => text.includes(opener))) {
+    return parseOperators(text).done.find((o) => o.end === end) ?? null;
+  }
   let at = end;
   while (at > 0 && !isSpace(text[at - 1]!)) at--;
   const op = operatorOf(text.slice(at, end), at);
   if (op === null || op.value === "") return null;
-  if (!OPENERS.some((opener) => text.includes(opener))) return op;
-  /* Inside a quote the token is words: the whole line must have a done entry at that same place. */
-  return parseOperators(text).done.some((o) => o.at === at && o.end === end) ? op : null;
+  return op;
 }
 
 /** The text with one operator's token taken out, the spaces around it closed up. */

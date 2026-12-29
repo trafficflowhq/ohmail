@@ -249,7 +249,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
   if (replacing && rowAsk !== null) setRowAsk(null);
   if ((replacing || !tagsEnabled) && tagAsk !== null) setTagAsk(null);
   useOhboxReminderOffer(live);
-  useLetterTagOffers(tags, model.selected, live.toggleTag);
+  useLetterTagOffers(tags, model.selected, live.toggleTag, model.picked.size);
   useSwitchEnded(route, live.onScreen);
   useOhboxListFocus(model, page);
   const { doorbell, setupHref } = own;

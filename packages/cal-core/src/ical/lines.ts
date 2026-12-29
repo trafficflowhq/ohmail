@@ -257,23 +257,25 @@ export function formatContentLine(p: Property): string {
   return pieces.join("");
 }
 
-/** One display name from a CN cut at unquoted commas: a single trailing backslash on each nonfinal piece escaped the comma and comes off. */
-const displayFromPieces = (values: readonly string[]): string =>
-  values
-    .map((v, i) => (i < values.length - 1 && v.endsWith("\\") && !v.endsWith("\\\\") ? v.slice(0, -1) : v))
-    .join(",");
-
 /** A person's CN as one display value: the first piece holds it when it has text; an empty one skips ahead to the first piece that does. */
 const cnDisplay = (param: Param): string | null => {
   // A parameter too long to read keeps its text and holds no value.
-  if (param.values.length < 2) return param.values[0] ?? null;
-  if (param.values[0] === undefined || param.values[0].trim() !== "") {
-    if (param.raw.includes('"')) return param.values.join(",");
-    return displayFromPieces(param.values);
+  if (param.values.length === 0) return null;
+  let values: readonly string[] = param.values;
+  let skipped = false;
+  if (values[0] !== undefined && values[0].trim() === "") {
+    const start = values.findIndex((v) => v.trim() !== "");
+    if (start < 0) return values[0];
+    values = values.slice(start);
+    skipped = true;
   }
-  const start = param.values.findIndex((v) => v.trim() !== "");
-  if (start < 0) return param.values[0] ?? null;
-  return displayFromPieces(param.values.slice(start)).trimStart();
+  // Pieces cut at unquoted commas join at commas, a single trailing slash escaping the cut coming off;
+  // on that display string a lone escaping slash before a comma comes off too, quoted or not, doubled slashes staying.
+  const display = values
+    .map((v, i) => (i < values.length - 1 && v.endsWith("\\") && !v.endsWith("\\\\") ? v.slice(0, -1) : v))
+    .join(",")
+    .replace(/(^|[^\\])\\,/g, "$1,");
+  return skipped ? display.trimStart() : display;
 };
 
 /** Names are compared without regard to case (RFC 5545 section 3.1), and kept as written. */
