@@ -557,6 +557,7 @@
     "cardScreenOut": "Screen out",
     "cardFuture": "Rule for future mail",
     "cardExisting": "Move mail already here",
+    "cardExistingFiled": "Also move filed mail",
     "cardSubject": "Rule on a subject",
     "cardOwnRules": "{senders, plural, one {1 sender’s own rule} other {# senders’ own rules}}",
     "cardMoves": "{count, plural, one {1 message moves} other {# messages move}}",

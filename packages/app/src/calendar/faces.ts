@@ -41,6 +41,8 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly answerRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   readonly editRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   readonly retryWriteId?: string;
+  /** A refused update whose guests the calendar can never hear: retrying cannot change that, letting go can. */
+  readonly guestRefused?: true;
   readonly failedCreate?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   /** A local CalDAV create is still settling and may receive an immediate move. */
   readonly pendingCreate?: true;
@@ -138,6 +140,15 @@ function guestPeople(o: ShownOccurrence) {
 
 /** Faces built together share guest names by record: one lookup per recurring meeting. */
 export type GuestMap = Map<ShownOccurrence["record"], ReturnType<typeof guestPeople>>;
+
+/** A refusal for the guests of a write on a calendar that still cannot send them invitations: retrying is useless. */
+function guestRefusedOf(
+  refusal: ShownOccurrence["writes"]["refusal"],
+  o: ShownOccurrence,
+  connection: CalendarConnectionRecord | undefined,
+) {
+  return refusal === "invitees_unsupported" && repliesUnsupported(o.calendar, connection);
+}
 
 function guestsOf(o: ShownOccurrence, guests?: GuestMap) {
   let found = guests?.get(o.record);
@@ -250,6 +261,7 @@ export function faceOf(
     ...(unsupported && { repliesUnsupported: true }),
     ...(invited && refusal !== null && { answerRefusal: refusal }),
     ...(!invited && !conflict && !failedCreate && refusal !== null && { editRefusal: refusal }),
+    ...(guestRefusedOf(refusal, o, connection) && { guestRefused: true }),
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),
     ...(pendingCreate && { pendingCreate: true as const }),

@@ -4655,6 +4655,7 @@
     "cardScreenOut": "Aussortieren",
     "cardFuture": "Regel für künftige Nachrichten",
     "cardExisting": "Vorhandene Nachrichten verschieben",
+    "cardExistingFiled": "Auch abgelegte Mails verschieben",
     "cardSubject": "Regel für einen Betreff",
     "cardOwnRules": "{senders, plural, one {Eigene Regel, 1 Absender} other {Eigene Regeln, # Absender}}",
     "cardMoves": "{count, plural, one {1 Nachricht wird verschoben} other {# Nachrichten werden verschoben}}",

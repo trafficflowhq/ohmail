@@ -1224,7 +1224,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     if (m.kind === "screener_decide" && effects) this.keepDecision(id, effects);
     const keys = effects && shadow ? shadowKeysOf(m, effects, held) : [];
     if (keys.length === 0 || shadowAgrees(keys, this.shadowTruth)) {
-      if (keys.length > 0) this.endEarlierShadows(id, keys);
+      if (keys.length > 0) this.endEarlierActs(id, keys);
       this.shadows.delete(id);
       this.overlays.delete(id);
       return true;
@@ -1236,18 +1236,29 @@ export abstract class EngineLifecycle extends EngineTrash {
 
   /**
    * The mirror shows what this act asked for, and an act asks for the whole row with every earlier act in it. So an
-   * earlier confirmed act on the row has arrived as well. Its shadow still draws the row as it stood before this one
-   * (tagged in the Ohbox, then moved) and would never agree: it ends here. An act not yet confirmed keeps its overlay.
+   * earlier act the server took has arrived on the row as well. Its overlay still draws the row as it stood before this
+   * one (tagged in the Ohbox, then moved): it ends here, whether it stands as a shadow or still waits for a sync, which
+   * while a mailbox is first read takes seconds. Its own road clears the rest. An act not yet taken keeps its overlay.
    * Earlier means drawn here when this one was pressed ({@link pressedOver}): an act of another tab was never part of it.
    */
-  private endEarlierShadows(id: string, keys: readonly ShadowKey[]): void {
-    const here = (row: { type: string; id: string }) => keys.some((k) => k.type === row.type && k.id === row.id);
-    for (const other of this.pressedOver.get(id) ?? []) {
-      const s = this.shadows.get(other);
+  private endEarlierActs(id: string, keys: readonly ShadowKey[]): void {
+    const under = this.pressedOver.get(id) ?? [];
+    const same = (row: { type: string; id: string }) => keys.some((k) => k.type === row.type && k.id === row.id);
+    // Of an act that still waits, its letters alone: one on a rule may have moved letters beside its rule.
+    const letter = (row: { type: string; id: string }) => (row.type === "message" || row.type === "message_state") && same(row);
+    // What waits covers the older rows under it. It ends only where every one of them ends with it: none comes to light.
+    const drawn = [...this.overlays.keys()];
+    const older = new Set([...under, ...drawn.slice(0, Math.max(0, drawn.indexOf(id)))]);
+    const covers = [...older].some((other) => this.overlays.get(other)?.some(letter)
+      && !(this.shadows.get(other)?.keys.some(letter) ?? this.taken.has(other)));
+    for (const other of under) {
       const effects = this.overlays.get(other);
-      if (!s?.keys.some(here) || !effects) continue;
-      s.keys = s.keys.filter((k) => !here(k));
+      const s = this.shadows.get(other);
+      const here = s ? same : letter;
+      if (!effects || (s ? !s.keys.some(here) : covers || !effects.some(here))) continue;
       this.overlays.set(other, effects.filter((e) => !here(e)));
+      if (!s) continue;
+      s.keys = s.keys.filter((k) => !here(k));
       if (s.keys.length > 0) continue;
       this.shadows.delete(other);
       this.overlays.delete(other);
@@ -1269,7 +1280,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       s.drains += 1;
       const agrees = shadowAgrees(s.keys, this.shadowTruth);
       if (!agrees && s.drains < SHADOW_DRAIN_BOUND) continue;
-      if (agrees) this.endEarlierShadows(id, s.keys);
+      if (agrees) this.endEarlierActs(id, s.keys);
       this.shadows.delete(id);
       this.overlays.delete(id);
       this.sayEndedRow(id, "confirmed");

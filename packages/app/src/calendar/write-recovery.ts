@@ -10,7 +10,13 @@ import { useMailPatterns } from "./patterns.js";
 
 type RecoveryEvent = Pick<
   CalendarEventFace,
-  "recordId" | "ref" | "localRefusal" | "retryWriteId" | "replyUnconfirmed" | "repliesUnsupported"
+  | "recordId"
+  | "ref"
+  | "localRefusal"
+  | "retryWriteId"
+  | "replyUnconfirmed"
+  | "repliesUnsupported"
+  | "guestRefused"
 >;
 
 export function useWriteRecovery(
@@ -130,5 +136,6 @@ export function useWriteRecovery(
     disabled: busy,
     onPress: () => run(true),
   };
-  return event.repliesUnsupported ? { discardWrite } : { retry, discardWrite };
+  // The guests can never hear of the change either way: only letting the write go helps.
+  return event.repliesUnsupported || event.guestRefused ? { discardWrite } : { retry, discardWrite };
 }
