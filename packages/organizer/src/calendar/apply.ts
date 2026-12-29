@@ -197,9 +197,21 @@ type InviteeOf = { address: string; role: string; answer: string; name?: string 
 export const inviteeKey = (people: readonly InviteeOf[]): string =>
   [...new Set(people.map((p) => JSON.stringify([p.address.toLowerCase(), p.role, p.answer, p.name ?? null])))].sort().join(",");
 
-/** A row's start and end as one comparable text: their kinds, clock times and zones. */
-export const timesKey = (v: { readonly startKind: string; readonly startLocal: string; readonly startZone: string | null; readonly endKind: string | null; readonly endLocal: string | null; readonly endZone: string | null }): string =>
-  JSON.stringify([v.startKind, v.startLocal, v.startZone, v.endKind, v.endLocal, v.endZone]);
+/** The time columns a stored comparison reads; a row's own id, where the comparison reads it beside the row. */
+export interface TimeColumns {
+  readonly id?: string;
+  readonly startKind: string;
+  readonly startLocal: string;
+  readonly startZone: string | null;
+  readonly endKind: string | null;
+  readonly endLocal: string | null;
+  readonly endZone: string | null;
+  readonly duration?: string | null;
+}
+
+/** A row's start, end and length as one comparable text: their kinds, clock times, zones and length. */
+export const timesKey = (v: TimeColumns): string =>
+  JSON.stringify([v.startKind, v.startLocal, v.startZone, v.endKind, v.endLocal, v.endZone, v.duration ?? null]);
 
 /** The stored invitees of these events, by event, as {@link inviteeKey} writes them; an event with none is not named. */
 async function storedInvitees(tx: Tx, accountId: string, eventIds: readonly string[]): Promise<Map<string, string>> {
@@ -213,7 +225,7 @@ async function storedInvitees(tx: Tx, accountId: string, eventIds: readonly stri
 }
 
 /** What a stored row's children and times say, beside the row: its reminders, its invitees, its times. */
-async function withChildren<R extends { readonly id: string; readonly startKind: string; readonly startLocal: string; readonly startZone: string | null; readonly endKind: string | null; readonly endLocal: string | null; readonly endZone: string | null }>(
+async function withChildren<R extends TimeColumns & { readonly id: string }>(
   tx: Tx, accountId: string, rows: readonly R[],
 ): Promise<(R & { alarms: string; invitees: string; times: string })[]> {
   const ids = rows.map((r) => r.id);
@@ -261,6 +273,13 @@ const unknownGoogleExclusions = sql<boolean>`
 
 /** The revised reader's projection: the record's own text and its place, read where {@link ApplyContext.notesCompared} is set. */
 const revisedProjection = { notes: calEvents.notes, place: calEvents.place };
+
+/** The row's times and its length, as the one projection both stored reads give. */
+const timeProjection = {
+  startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
+  endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
+  duration: calEvents.duration,
+};
 
 type GoogleExclusionRow = { readonly excludedDates: unknown; readonly googleExclusionSources: unknown };
 
@@ -561,8 +580,7 @@ export async function storedRowsOf(
       id: calEvents.id, providerId: calEvents.providerId, recurrenceId: calEvents.recurrenceId,
       providerModifiedAt: calEvents.providerModifiedAt,
       versionTag: calEvents.versionTag, uid: calEvents.uid, callLink: calEvents.callLink, myAnswer: calEvents.myAnswer, repeats: sql<boolean>`${calEvents.repeatRule} is not null`, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, calendarOrganizer: calEvents.calendarOrganizer, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
-      startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
-      endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
+      ...timeProjection,
       ...(ctx.notesCompared && revisedProjection),
     };
     const mine = and(eq(calEvents.accountId, ctx.key.accountId), eq(calEvents.calendarId, ctx.calendar.id));
@@ -746,8 +764,7 @@ async function lockedRows(tx: Tx, ctx: ApplyContext, where: ReturnType<typeof an
     providerModifiedAt: calEvents.providerModifiedAt,
     versionTag: calEvents.versionTag, uid: calEvents.uid, callLink: calEvents.callLink, myAnswer: calEvents.myAnswer, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, calendarOrganizer: calEvents.calendarOrganizer, excludedDates: calEvents.excludedDates,
     startsAt: calEvents.startsAt, endsAt: calEvents.endsAt, repeatRule: calEvents.repeatRule,
-    startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
-    endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
+    ...timeProjection,
     updatedAt: calEvents.updatedAt, seenInReading: calEvents.seenInReading,
     ...(ctx.notesCompared && revisedProjection),
     googleExclusionSources: calEvents.googleExclusionSources, unknownGoogleExclusions,

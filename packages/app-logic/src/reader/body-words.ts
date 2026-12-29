@@ -4,7 +4,12 @@
  * the storage cap says the plain sentence.
  */
 import type { EngineMessage, MessageBody } from "@ohmail/wire";
-import { isJunkHuskLeaving, isProtectedMessage } from "@ohmail/client-engine";
+import { decodeMailSnippet, isJunkHuskLeaving, isProtectedMessage } from "@ohmail/client-engine";
+
+/** A full body's text, decoded the way the mirror decodes it: entities once, only when HTML is there. */
+export function fullBodyText(body: { text: string; html: string | null }): string {
+  return body.html ? decodeMailSnippet(body.text) : body.text;
+}
 
 export type WithheldKey =
   "withheld" | "withheldJunk" | "withheldJunkLoading" | "withheldExpunged" | "withheldTooLarge";

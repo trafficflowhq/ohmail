@@ -6,6 +6,7 @@
  */
 
 import type { SpamRow } from "../screener/spam-row.js";
+import { displayAddress } from "../text/idn.js";
 import { nameSearchKey } from "../text/name-search-key.js";
 
 /** Each row restricted to its held letters; rows left empty are dropped. Order and `pinned` kept. */
@@ -36,8 +37,10 @@ export function spamTextMatches(
   if (trimmed.length === 0) return true;
   const q = nameSearchKey(trimmed);
   if (q.length === 0) return false;
+  const shown = displayAddress(from.address);
   return (
     nameSearchKey(from.address).includes(q)
+    || (shown !== from.address && nameSearchKey(shown).includes(q))
     || (from.name ? nameSearchKey(from.name).includes(q) : false)
     || subjects.some((m) => nameSearchKey(m.subject).includes(q))
   );

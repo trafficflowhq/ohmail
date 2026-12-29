@@ -219,7 +219,7 @@ export function screenBulk(cx: VerbContext, ids: string[], dest: ScreeningDest):
     plan.mutations,
     () =>
       plan.rules > 0
-        ? t("screening.toastBulkRuled", { place, senders: plan.senders, count: gained(), rules: plan.rules })
+        ? t("screening.toastBulkRuled", { place, senders: plan.rules, count: gained(), rules: plan.rules })
         : t("screening.toastBulkMoved", { place, senders: plan.senders, count: gained() }),
     { undoPartial: plan.rules === 0 },
   );

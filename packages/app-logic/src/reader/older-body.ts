@@ -7,6 +7,7 @@ import {
   type OlderBodyWire,
   type SessionBodyHeld,
 } from "@ohmail/client-engine";
+import { fullBodyText } from "./body-words.js";
 
 export interface OlderBodyDoor {
   /** Is there a wire behind this door at all? False ⇒ `bodyFor`/`open` are inert. */
@@ -81,7 +82,7 @@ export function useOlderBodyDoor(wire: OlderBodyWire | undefined, mayRead?: () =
       if (o.kind === "gone") return resting(m.snippet, "withheld", "expunged");
       if (o.withheld !== null) return resting(m.snippet, "withheld", o.withheld);
       return {
-        text: o.text,
+        text: fullBodyText(o),
         state: "full",
         ...(o.damaged === true ? { damaged: true as const } : {}),
         html: o.html,

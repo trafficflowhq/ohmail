@@ -9,7 +9,7 @@ import {
   type DecisionScope,
   type ScreenerView,
 } from "@ohmail/app-logic/screener";
-import { displayAddress, displayDomainLabel } from "@ohmail/app-logic/text/idn";
+import { displayAddress, displayAddressee, displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import { Button, Dot, Icon, Menu, MenuItem, Sentence as KitSentence, Slot, Tag } from "@ohmail/ui/base";
 import { useText, type Text } from "../../text/index.js";
 import { DeliveryLabel } from "../../place-list/DeliveryLabel.js";
@@ -20,7 +20,7 @@ const chunkText = (chunks: unknown): string =>
   (Array.isArray(chunks) ? chunks : [chunks]).filter((c) => typeof c === "string").join("");
 
 export function whoOf(sender: ScreenerSenderDTO): string {
-  return sender.from.name?.trim() || displayAddress(sender.from.address);
+  return displayAddressee(sender.from.name?.trim(), sender.from.address);
 }
 
 /** Who a row shows: a conversation's participants, else its sender under the row's own name. */
