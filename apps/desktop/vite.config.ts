@@ -932,6 +932,7 @@ export default defineConfig({
       { find: "@ohmail/ui/stream-estimate", replacement: r("../../packages/ui/src/composites/stream-estimate.ts") },
       { find: "@ohmail/ui/portal-renderer", replacement: r("../../packages/ui/src/base/Overlays/portal-renderer.ts") },
       { find: "@ohmail/ui/open-layer", replacement: r("../../packages/ui/src/base/Overlays/overlay-escape.ts") },
+      { find: "@ohmail/ui/said-on-arrival", replacement: r("../../packages/ui/src/base/said-on-arrival.ts") },
       // The kit's calendar parts: the reader's return menu picks its day with them.
       { find: "@ohmail/ui/calendar", replacement: r("../../packages/ui/src/calendar/index.ts") },
       { find: "@ohmail/ui/theme", replacement: r("../../packages/ui/src/theme/ThemeProvider.tsx") },

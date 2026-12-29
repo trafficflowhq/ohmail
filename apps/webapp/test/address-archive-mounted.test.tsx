@@ -92,10 +92,11 @@ it("states a refusal, retries the archive, and names a settled empty address", a
   expect(host.textContent).not.toContain("0 in your whole mailbox");
 });
 
-it("keeps the sync notice while hiding the capped count", async () => {
+it("keeps the sync notice and names the capped count as synced mail only", async () => {
   const { host } = await openAddress((direction) => ({ direction, total: 50, items: [from], importing: true, totalExact: false }));
   await tick(50);
   expect(row(host, from)).not.toBeNull();
-  expect(host.textContent).not.toContain("at least 50");
+  expect(host.textContent).not.toContain("at least 50 in your whole mailbox");
+  expect(host.textContent).toContain("at least 50 in the mail synced so far");
   expect(host.textContent).toContain("The rest of your mail has not synced yet.");
 });

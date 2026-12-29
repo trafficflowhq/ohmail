@@ -1002,6 +1002,7 @@ export interface JunkItemWire {
     uid: number;
     uidValidity: string;
     subject: string;
+    place?: string;
     from: {
         name: string | null;
         address: string;
