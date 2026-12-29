@@ -656,7 +656,8 @@
   }
 
   /* THE DOCK: the reply being written stands at the column's foot, in the sheets' own column, and the sheets scroll
-     above it. Its action panel takes a row of its own under it. Nothing in it: no room is kept. */
+     above it. Its action panel takes a row of its own under it. Nothing in it: no room is kept. A sentence that says
+     why the reply did not open (an alert) is something in it. */
   .oh-sheet-dock {
     --oh-sheet-dock-side: calc(var(--oh-sheet-side) + var(--ringw));
     --oh-sheet-dock-lead: calc(var(--oh-sheet-side) + var(--oh-sheet-lead) + var(--ringw));
@@ -670,7 +671,7 @@
     margin-inline: var(--oh-sheet-dock-side);
   }
 
-  .oh-sheet-dock:not(:has(.oh-composer, .oh-composerline)) {
+  .oh-sheet-dock:not(:has(.oh-composer, .oh-composerline, [role="alert"]:not(:empty))) {
     display: none;
   }
 

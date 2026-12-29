@@ -51,6 +51,48 @@ import {
   type WordsLevel,
 } from "./types.js";
 
+/** German words of falling away, with their ae-spellings. */
+const ENTFALL_WORDS: ReadonlySet<string> = new Set(["entfällt", "entfaellt", "entfallen", "entfiel"]);
+/** What falling away can be a fee, never the meeting itself. */
+const FEE_WORDS: ReadonlySet<string> = new Set([
+  "gebühr",
+  "gebühren",
+  "gebuehr",
+  "gebuehren",
+  "kosten",
+  "eintritt",
+  "anzahlung",
+  "porto",
+  "zuschlag",
+  "pflicht",
+  "anmeldung",
+]);
+/** Where one clause ends and the next begins: "das Konzert entfällt, die Kosten werden erstattet". */
+const CLAUSE_ENDS: ReadonlySet<string> = new Set([
+  ",",
+  ":",
+  "(",
+  ")",
+  "-",
+  "–",
+  "—",
+  "und",
+  "aber",
+  "sondern",
+  "denn",
+]);
+/** A meeting these words name, so a verb beside one cancels the meeting. */
+const MEETING_WORDS: ReadonlySet<string> = new Set([
+  "termin",
+  "sitzung",
+  "treffen",
+  "kurs",
+  "veranstaltung",
+  "lektion",
+  "training",
+  "vorstellung",
+]);
+
 /** A day the words name, with the clock beside it. */
 interface Said {
   readonly day: DayMatch;
@@ -91,6 +133,12 @@ interface Sentence {
   was: boolean;
   /** German "fällt" stood in it: with "aus" last, a cancelled event. */
   cancelVerb: boolean;
+  /** An entfall word stood in the clause being read: it cancels unless a fee word stands with it alone. */
+  entfall: boolean;
+  /** A fee word stood in that clause: what falls away may be a cost, not the meeting. */
+  fee: boolean;
+  /** A meeting word stood in that clause: an entfall beside it names the meeting, not a fee. */
+  meeting: boolean;
   /** A word that names a half of the day stood in it, away from any clock. */
   halfSeen: boolean;
   lastDayNext: number;
@@ -116,6 +164,9 @@ const newSentence = (first: number): Sentence => ({
   otherZone: false,
   dueVerb: false,
   cancelVerb: false,
+  entfall: false,
+  fee: false,
+  meeting: false,
   was: false,
   halfSeen: false,
   lastDayNext: -1_000,
@@ -297,6 +348,7 @@ function close(w: Walk, s: Sentence): void {
     const cancelled = w.lex.cancelParticle;
     if (s.cancelVerb && cancelled !== null && final?.low === cancelled) s.past = true;
   }
+  endClause(s);
   if (s.past || (s.best === null && s.refusal === null && !s.twoDates)) return;
   const words = s.spans;
   if (s.twoDates) return void w.notOffered.push({ why: "two_dates", words });
@@ -408,6 +460,15 @@ function namesNewDay(c: FormContext, i: number): boolean {
   return false;
 }
 
+/**
+ * "Für Mitglieder entfallen die Gebühren": an entfall word with a fee word and no meeting word waives a cost, it does
+ * not cancel. A meeting word beside it, or no fee word in the same clause, cancels the whole sentence.
+ */
+function endClause(s: Sentence): void {
+  if (s.entfall && (s.meeting || !s.fee)) s.past = true;
+  s.entfall = s.fee = s.meeting = false;
+}
+
 /** What a plain word tells the sentence it stands in. */
 function noteWord(c: FormContext, s: Sentence, t: Token, prev: string, i: number): void {
   const { lex, r } = c;
@@ -416,8 +477,10 @@ function noteWord(c: FormContext, s: Sentence, t: Token, prev: string, i: number
     if (lex.timeBefore.has(prev)) s.timeSign = true;
     return;
   }
+  if (CLAUSE_ENDS.has(low)) endClause(s);
   if (t.kind !== "word") return;
-  if (lex.past.has(low) || (lex.cancel.has(low) && !namesNewDay(c, i))) s.past = true;
+  if (lex.cancelParticle !== null && ENTFALL_WORDS.has(low)) s.entfall = true;
+  else if (lex.past.has(low) || (lex.cancel.has(low) && !namesNewDay(c, i))) s.past = true;
   else if (lex.cancelVerbs.has(low)) s.cancelVerb = true;
   else if (lex.was.has(low)) s.was = true;
   else if (lex.dueCues.has(low) || lex.dueEndings.some((e) => low.endsWith(e))) s.due = true;
@@ -429,6 +492,8 @@ function noteWord(c: FormContext, s: Sentence, t: Token, prev: string, i: number
   else if (low === "o" && look(r, i + 1)?.kind === "mark" && look(r, i + 2)?.low === "clock")
     s.timeSign = true;
   else if (lex.dueVerbParticle !== null && low === lex.dueVerbParticle[0]) s.dueVerb = true;
+  if (FEE_WORDS.has(low)) s.fee = true;
+  else if (MEETING_WORDS.has(low)) s.meeting = true;
 }
 
 /** A day form that ends on a number's stop ("21.11.", "am 10."), before a word that opens a sentence. */
