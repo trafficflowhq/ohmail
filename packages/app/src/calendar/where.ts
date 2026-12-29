@@ -41,7 +41,7 @@ import { AGENDA_DAYS, AGENDA_MORE } from "../agenda/index.js";
 import { useNow as useMinuteClock } from "../frame/minute-clock.js";
 import { saveStatus, useSaveTimes } from "./save-status.js";
 import { useMailPatterns, useSelectedChange } from "./patterns.js";
-import { faceOf, type CalendarEventFace } from "./faces.js";
+import { faceOf, type CalendarEventFace, type GuestMap } from "./faces.js";
 import { useLaterLetters } from "./use-later-letters.js";
 import { calendarTones } from "./tones.js";
 import type { CalendarViewSettings } from "./view.js";
@@ -298,6 +298,7 @@ export function useFacesLater(
       const at = dayOfIso(today);
       if (port === NONE || from === null || to === null || at === null) return null;
       const occurrences = expand({ from, to });
+      const guests: GuestMap = new Map();
       return {
         capped: occurrences.capped,
         hiddenBusy: occurrences.hiddenBusy,
@@ -317,6 +318,7 @@ export function useFacesLater(
               sources.tones.get(o.calendar.id) ?? "neutral",
               own,
               !!port.holdProposal,
+              guests,
             ),
           ),
         /* The held window moves with the version, as the records do. */

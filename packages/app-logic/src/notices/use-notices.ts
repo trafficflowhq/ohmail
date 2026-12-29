@@ -23,6 +23,7 @@ import { InvitationHistory, mayDeliver, scheduleNoticeWake } from "./notice-deli
 import type { HostNoticeEmitter, NoticeReads, NoticesMount } from "./notice-reads.js";
 import { previewSender } from "./preview-sender.js";
 import type { ToldDevices } from "./told-devices.js";
+import { anyStillWaiting, settledBefore } from "./waiting-exchange.js";
 
 export { devicesListedOf, showDevicesListed } from "./devices-listed.js";
 
@@ -92,7 +93,7 @@ export class NoticeCaller {
     const previous = this.before ?? after;
     const arrived = [...after.unreadIds].filter((id) => !previous.ohboxIds.has(id));
     const before: NoticeSample = {
-      ...previous,
+      ...settledBefore(previous, after),
       // A letter read elsewhere since the last look cancels none that arrived, and one marked unread
       // again is none: the rise is the arrivals.
       ohboxUnread: after.ohboxUnread - arrived.length,
@@ -121,7 +122,7 @@ export class NoticeCaller {
       const allowed = this.deliveryGuard(notice, scope, before);
       const current = () =>
         allowed() &&
-        (notice.kind !== "screener" || (this.before?.screenerWaiting ?? 0) > 0) &&
+        (notice.kind !== "screener" || anyStillWaiting(previous, after, this.before)) &&
         (notice.kind !== "ohbox" || arrived.some((id) => !!this.before?.unreadIds.has(id)));
       const taken = this.invitations.post(scope, notice, nowMs, endOf, () =>
         sender && subject

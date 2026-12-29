@@ -54,8 +54,9 @@ export function rulesShown(
         const at = list.findIndex((v) => sameVariant(v, r));
         if (at === -1) list.push(r);
         // A repeat keeps the representative but takes the newest date, so the row's place in the
-        // list never depends on which profile came first.
-        else list[at] = { ...list[at]!, createdAt: rulesNewestFirst([list[at]!, r])[0]!.createdAt };
+        // list never depends on which profile came first. Equal dates already satisfy that: skip
+        // the pair sort and the copy, which on identical copies is most of the work.
+        else if (list[at]!.createdAt !== r.createdAt) list[at] = { ...list[at]!, createdAt: rulesNewestFirst([list[at]!, r])[0]!.createdAt };
       }
     }
   }

@@ -6,7 +6,7 @@ import {
 } from "@ohmail/client-engine";
 import type { EngineMessage, SearchPlaceCount } from "@ohmail/wire";
 import { atStamp } from "../engine/context.js";
-import { browserOnlineNow, NetworkContext, subscribeBrowserNetwork } from "../session/browser-online.js";
+import { browserOnlineNow, NetworkContext, subscribeOnlineSnapshot } from "../session/browser-online.js";
 import { displayNameKey } from "../text/label-key.js";
 import { activeFormatLocale } from "../text/format-words.js";
 import { useContext, useEffect, useMemo, useState } from "react";
@@ -67,7 +67,7 @@ export function useSearchPlaceInventory(
     // When the route comes back, a first answer that stayed null deserves one more ask.
     const onlineNow = network?.read ?? browserOnlineNow;
     let online = onlineNow();
-    const dropNetwork = (network?.subscribe ?? subscribeBrowserNetwork)(() => {
+    const dropNetwork = (network?.subscribe ?? subscribeOnlineSnapshot)(() => {
       const up = onlineNow();
       const was = online;
       online = up;

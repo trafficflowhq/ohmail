@@ -198,7 +198,7 @@ export function useThreadPosition(
       const next = readingAnchorAt(at, line, view, scroller, preferred);
       // A letter just held keeps its place: re-read off a scroll WebKit rounded, it would creep at every change above.
       readingAnchor.current =
-        held && next?.id === held.id ? { ...next, offset: held.offset, text: held.text } : next;
+        held && next?.id === held.id ? { ...next, offset: held.offset, text: held.text ?? next.text } : next;
     },
     [scroller, keepLanding],
   );

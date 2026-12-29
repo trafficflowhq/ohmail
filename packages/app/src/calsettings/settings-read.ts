@@ -102,8 +102,11 @@ function useObservedCalendarSettings(
         // The app may have started without a network: its settings are not the defaults for the whole run.
         if (!live || started !== revision.current) return;
         const wait = Math.min(RETRY_FIRST_MS * 2 ** failures.current, RETRY_MOST_MS);
-        failures.current += 1;
-        retry = setTimeout(() => askAgain((n) => n + 1), wait);
+        // Only a wait that expires counts; a version change cancels it, and then the climb stays where it was.
+        retry = setTimeout(() => {
+          failures.current += 1;
+          askAgain((n) => n + 1);
+        }, wait);
       },
     );
     return () => {

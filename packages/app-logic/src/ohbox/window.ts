@@ -56,12 +56,28 @@ export function useOhboxWindow(groupedNew: OhboxRowGroup[], groupedPrev: OhboxRo
   const newBase = newCount > 0 ? 1 : 0;
   const prevLabelAt = newBase + newCount;
   const prevBase = prevLabelAt + (prevCount > 0 ? 1 : 0);
+  /* ONE LAZY MAP PER RENDER, filled when first asked: a walk of every row per lookup read the whole
+     list once more for each row a batch of arrivals left in view. Each row's slot is recorded at its
+     open target and at every member, first occurrence winning. Nothing is walked until asked. */
+  let slots: Map<string, number> | undefined;
   const slotOf = (id: string): number => {
-    const holds = (row: OhboxRowGroup) => row.openTarget.id === id || row.members.some((m) => m.id === id);
-    const fresh = groupedNew.findIndex(holds);
-    if (fresh >= 0) return newBase + fresh;
-    const earlier = groupedPrev.findIndex(holds);
-    return earlier < 0 ? -1 : prevBase + earlier;
+    if (!slots) {
+      const map = new Map<string, number>();
+      const record = (rows: OhboxRowGroup[], base: number): void => {
+        rows.forEach((row, i) => {
+          const open = row.openTarget;
+          if (!map.has(open.id)) map.set(open.id, base + i);
+          for (const m of row.members) if (!map.has(m.id)) map.set(m.id, base + i);
+        });
+      };
+      const groups = [
+        [groupedNew, newBase],
+        [groupedPrev, prevBase],
+      ] as const;
+      for (const [rows, base] of groups) record(rows, base);
+      slots = map;
+    }
+    return slots.get(id) ?? -1;
   };
   /* The Ohbox's own words: a changed filter makes the list another list, and nothing of the last
      one is held into it. Letters arriving or put away keep holding, as they always have. */

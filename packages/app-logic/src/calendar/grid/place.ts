@@ -34,6 +34,8 @@ const SECONDS_PER_MINUTE = 60;
 interface Reading {
   readonly wallMinutes: number;
   readonly epochMs: number | null;
+  /** The reader zone's offset from UTC in seconds at this reading; absent for a floating clock. */
+  readonly offsetSeconds?: number;
 }
 
 function readingOf(
@@ -48,8 +50,13 @@ function readingOf(
   if (at === null) return null;
   const shown = wallIn(at.epochMs, zone, zones);
   if (shown === null) return null;
-  const minutes = wallSeconds(shown) / SECONDS_PER_MINUTE;
-  return { wallMinutes: precision === "second" ? minutes : Math.floor(minutes), epochMs: at.epochMs };
+  const seconds = wallSeconds(shown);
+  const minutes = seconds / SECONDS_PER_MINUTE;
+  return {
+    wallMinutes: precision === "second" ? minutes : Math.floor(minutes),
+    epochMs: at.epochMs,
+    offsetSeconds: seconds - Math.floor(at.epochMs / 1000),
+  };
 }
 
 /** A timed event's span on the reader's clock, in wall minutes on the one scale; `null` when it cannot be read here. */
@@ -62,13 +69,27 @@ export function wallSpanOf(
   const a = readingOf(item.start, zone, zones, precision);
   const z = readingOf(item.end, zone, zones, precision);
   if (a === null || z === null) return null;
-  if (z.wallMinutes > a.wallMinutes) return { from: a.wallMinutes, to: z.wallMinutes };
-  /* The clock went back inside the event (02:30 summer time to 02:15 winter time): the end's reading is not after the
-     start's, so the event stands from its start for as long as it lasts. */
   const lasts =
     a.epochMs !== null && z.epochMs !== null
       ? Math.max(0, (z.epochMs - a.epochMs) / (SECONDS_PER_MINUTE * MS_PER_SECOND))
       : 0;
+  if (z.wallMinutes > a.wallMinutes) {
+    /* A change of hour inside the event, yet the end still reads later on the wall (a night shift over the autumn
+       change): it stands at the end's hour, and the minutes it really lasts travel only in the fold, and only while
+       both ends sit on one civil day and the zone's offset differs between them. */
+    const sameDay =
+      Math.floor(a.wallMinutes / MINUTES_PER_DAY) === Math.floor(z.wallMinutes / MINUTES_PER_DAY);
+    const shifted =
+      a.offsetSeconds !== undefined && z.offsetSeconds !== undefined && a.offsetSeconds !== z.offsetSeconds;
+    const folded = { to: z.wallMinutes % MINUTES_PER_DAY, minutes: lasts };
+    return {
+      from: a.wallMinutes,
+      to: z.wallMinutes,
+      ...(lasts > 0 && sameDay && shifted && { fold: folded }),
+    };
+  }
+  /* The clock went back inside the event (02:30 summer time to 02:15 winter time): the end's reading is not after the
+     start's, so the event stands from its start for as long as it lasts. */
   return {
     from: a.wallMinutes,
     to: a.wallMinutes + lasts,
@@ -85,7 +106,7 @@ export interface Segment<T extends GridItem = GridItem> {
   readonly before: boolean;
   /** It goes on into a later day. */
   readonly after: boolean;
-  /** The clocks went back inside it: the end its clock shows, no later than its start, and how long it lasts. */
+  /** The clocks changed inside it: the end its clock shows, and the minutes it really lasts. */
   readonly fold?: { readonly to: number; readonly minutes: number };
 }
 

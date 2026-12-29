@@ -67,7 +67,7 @@ const NO_DECISION = (): void => undefined;
 
 export function useJunkView<I extends JunkKeyed>(input: JunkViewInput<I>): JunkView<I> {
   const { active, rows, selected, select, openBody, oneColumn } = input;
-  const [full, setFull] = useState(false);
+  const [fullKey, setFullKey] = useState<string | null>(null);
   const keys = useMemo(() => rows.map(junkKey), [rows]);
   const openKey = !active
     ? null
@@ -77,11 +77,12 @@ export function useJunkView<I extends JunkKeyed>(input: JunkViewInput<I>): JunkV
   useEffect(() => {
     if (active && openKey !== selected) select(openKey);
   }, [active, openKey, selected, select]);
-  /* Leaving the section, or nothing left to open (off, or the list emptied), puts the letter back behind
-   the list; a plain rows refresh keeps it. */
+  /* The covering letter belongs to the row it was opened on: when it falls to another (the section left, or
+   moves off the list) the letter drops back behind the list; a plain rows refresh keeps it. */
   useEffect(() => {
-    if (openKey === null) setFull(false);
-  }, [openKey]);
+    if (fullKey !== null && fullKey !== openKey) setFullKey(null);
+  }, [fullKey, openKey]);
+  const full = fullKey !== null && fullKey === openKey;
   const open = openKey === null ? null : (rows.find((r) => junkKey(r) === openKey) ?? null);
   const shown = open !== null && (!oneColumn || full);
   /* Keyed on the row: the window refuses a second ask for a text it holds or is reading. */
@@ -92,15 +93,18 @@ export function useJunkView<I extends JunkKeyed>(input: JunkViewInput<I>): JunkV
     const now = latest.current;
     if (ask !== null && now.open !== null) now.openBody(now.open);
   }, [ask]);
-  const close = () => setFull(false);
-  const step = walk(keys, openKey, (key) => select(key));
+  const close = () => setFullKey(null);
+  const step = walk(keys, openKey, (key) => {
+    select(key);
+    if (full) setFullKey(key);
+  });
   return {
     openKey,
     open,
     full: oneColumn && full && open !== null,
     select: (key) => {
       select(key);
-      if (oneColumn) setFull(true);
+      if (oneColumn) setFullKey(key);
     },
     close,
     step,

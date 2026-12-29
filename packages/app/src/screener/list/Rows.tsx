@@ -231,6 +231,7 @@ function FailedRows({ view, model, scroller }: Pick<RowsProps, "view" | "model" 
           const who = f.from.name?.trim() || displayAddress(f.from.address);
           const open = view.failedOpen?.id === f.id;
           const mailbox = f.mailboxId ? mailboxWord(f.mailboxId, "short") : null;
+          const failure = t("place.checkFailed");
           return (
             <MailRow
               focusOnOpen
@@ -240,11 +241,12 @@ function FailedRows({ view, model, scroller }: Pick<RowsProps, "view" | "model" 
               people={[{ name: who, address: f.from.address }]}
               subject={f.subject}
               when={f.time}
-              labels={mailbox ? [t("place.checkFailed"), mailbox] : [t("place.checkFailed")]}
+              labels={mailbox ? [failure, mailbox] : [failure]}
               open={open}
               cursor={open}
               listing={{
                 name: `${who}: ${f.subject}`,
+                spoken: mailbox ? [failure, t("place.deliveredTo", { label: mailbox })].join(" · ") : failure,
                 selected: open,
                 place: { at: index + 1, of: failed.length },
               }}

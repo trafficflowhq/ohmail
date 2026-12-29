@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from "react";
 import { RailEntry } from "../Shell/RailEntry.js";
 import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import "./folder-shelf.css";
@@ -77,6 +77,14 @@ export function FolderShelf(props: FolderShelfProps) {
   const root = useRef<HTMLDivElement>(null);
   /* When "Show fewer" goes away, the keyboard comes back to the Folders line. */
   const replacement = useReplacementFocus(root, ':scope > button.oh-railentry[data-kind="fold"]');
+  /* A keyboard press on the all-line asks for the fold's first stop on the next commit. */
+  const entrance = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const opener = entrance.current;
+    entrance.current = null;
+    if (!opener || !expanded || !all?.expanded || document.activeElement !== opener) return;
+    root.current?.querySelector<HTMLElement>(".oh-folderfold :is(input, button):not([disabled])")?.focus();
+  });
   return (
     <div className="oh-foldershelf" ref={root}>
       <RailEntry kind="fold" expanded={expanded} onPress={onToggle}>
@@ -124,7 +132,14 @@ export function FolderShelf(props: FolderShelfProps) {
         : null}
       {expanded ? children : null}
       {expanded && all ? (
-        <span className="oh-foldershelf-all" {...replacement}>
+        <span
+          className="oh-foldershelf-all"
+          {...replacement}
+          onClick={(event) => {
+            const opener = event.target instanceof Element ? event.target.closest("button") : null;
+            if (event.detail === 0 && !all.expanded && opener !== null) entrance.current = opener;
+          }}
+        >
           <RailEntry
             kind="sub"
             expanded={all.expanded}

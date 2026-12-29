@@ -55,7 +55,7 @@ function dayOf(value: string): EventTime | null {
   return isValidDate(year, month, day) ? plainDate(year, month, day) : null;
 }
 
-const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?$/;
+const CLOCK_ONLY = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:[.,]\d{1,9})?)?$/;
 
 /**
  * A clock time Google wrote without an offset, which it takes "if a time zone is explicitly

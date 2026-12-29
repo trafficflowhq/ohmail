@@ -1,13 +1,19 @@
 import { displayNameKey } from "./label-key.js";
 import { hasVisibleName } from "./idn.js";
 
-/** The first word of a name. A name with no space, one written "Last, First", or a quoted mailbox stays whole. */
+/**
+ * The first word of a name. A name with no space, one written "Last, First", a quoted mailbox, or one whose first
+ * word is an abbreviation ending in a full stop ("Dr.", an initial) stays whole, as the person is told by the whole.
+ */
 export function firstNameOf(name: string): string {
   const n = name.trim();
   if (/[,，،]/.test(n) || !/\s/.test(n)) return n;
   /* A quoted mailbox stands for a sender with no name, like "Blue Team"@example.org: its words are its address. */
   if (n.startsWith('"') && n.includes('"@')) return n;
-  for (const word of n.split(/[^\S\ufeff]+/u)) if (hasVisibleName(word)) return word;
+  for (const word of n.split(/[^\S\ufeff]+/u)) {
+    if (!hasVisibleName(word)) continue;
+    return word.endsWith(".") ? n : word;
+  }
   return n;
 }
 

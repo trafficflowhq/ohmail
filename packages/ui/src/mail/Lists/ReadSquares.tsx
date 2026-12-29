@@ -14,7 +14,7 @@ import { cssPoint, cssRect, type CssRect } from "../../base/ui-zoom.js";
 import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { isComposingKey, consumeFirstPress } from "../../base/Overlays/composing-key.js";
 import { animate } from "../../motion/motion.js";
-import { SquareTip, useSquareTip } from "./square-tip.js";
+import { SquareTip, tipText, useSquareTip } from "./square-tip.js";
 import "./read-squares.css";
 
 /** A message's square: seen, not seen yet, your own, or a reply being written. */
@@ -97,7 +97,16 @@ function useSquareKeys(
     if (!on || !slot || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     const from = Number(slot.dataset.square);
-    if (props.tips?.[from] && tip.escape(event, slot)) return;
+    const shown = tip.anchor;
+    /* The preview belongs to the run, not to the square the focus is on: a plain Escape is its when the anchor still stands inside, with words of its own. */
+    if (
+      event.key === "Escape" &&
+      shown?.isConnected &&
+      event.currentTarget.contains(shown) &&
+      tipText(shown, props.ids, props.tips) &&
+      tip.escape(event)
+    )
+      return;
     if (event.key === "Enter" || event.key === " ") {
       event.stopPropagation();
       if (consumeFirstPress(event)) props.onJump?.(from);
@@ -225,22 +234,12 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
   return { handlers, suppressClick: () => swiped.current };
 }
 
-/**
- * Where a held square's tip stands in the list as it is now. A letter arriving before a held square moves its
- * index in the DOM only at the next commit, so a square that carries an id names its tip by that id; a square
- * without one falls to its index. An id or an index no longer in the list has no place, and no tip.
- */
-function tipPlace(anchor: HTMLElement, ids: readonly string[] | undefined): number {
-  const id = anchor.dataset.messageId;
-  return id && ids ? ids.indexOf(id) : Number(anchor.dataset.square);
-}
-
 function HeldTip({
   anchor,
   ids,
   tips,
 }: Pick<ReadSquaresProps, "ids" | "tips"> & { anchor: HTMLElement | null }) {
-  const said = anchor && tips?.[tipPlace(anchor, ids)];
+  const said = anchor && tipText(anchor, ids, tips);
   return said ? <SquareTip anchor={anchor}>{said}</SquareTip> : null;
 }
 

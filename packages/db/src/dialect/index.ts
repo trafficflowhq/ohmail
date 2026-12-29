@@ -553,7 +553,10 @@ export function typoTrigramsOf(q: string): string[] | null {
   return [...out];
 }
 
-/** How many `ss` of one text {@link eszettForms} reads both ways; past it the rest stay `ss`. */
+/**
+ * How many `ss` of one text {@link eszettForms} reads both ways; past it the rest stay `ss`, and a
+ * typed ß outside the limit is kept as the literal text too, so a pasted spelling still reads.
+ */
 export const ESZETT_FOLD_MAX = 3;
 
 /**
@@ -596,6 +599,9 @@ export function eszettForms(text: string): string[] {
     });
     forms.push(out + folded.slice(from));
   }
+  // The limit spends its sites on earlier ss, so a pasted ß spelling can lose its own fold:
+  // the typed text is kept as a literal alongside, once, so the exact query still reads.
+  if (text.includes("ß") && !forms.includes(text)) forms.push(text);
   return forms;
 }
 

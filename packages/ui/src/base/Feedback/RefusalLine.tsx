@@ -5,6 +5,19 @@ import { Button } from "../Primitives/Button.js";
 import { useSaidOnArrival } from "../said-on-arrival.js";
 import "./refusal-line.css";
 
+/**
+ * When the way on goes away while it still holds the keys (a refusal becoming a loading line), the keys land on
+ * the reading scroller: the letter keeps the keyboard. Where the keys have moved on, nothing is touched.
+ */
+export const keepTheKeys: Ref<HTMLButtonElement> = (button) => {
+  if (!button) return;
+  return () => {
+    if (button === button.ownerDocument.activeElement) {
+      button.closest<HTMLElement>("[data-reading-scroll]")?.focus({ preventScroll: true });
+    }
+  };
+};
+
 export interface RefusalLineProps {
   /** Why it did not act: the cause first, in one line. */
   children: string;
@@ -52,7 +65,7 @@ export function RefusalLine({ children, icon, way, start, alert, ref }: RefusalL
         {children}
       </span>
       {way ? (
-        <Button kind="two" size="s" onPress={way.onPress} describedBy={described}>
+        <Button kind="two" size="s" onPress={way.onPress} describedBy={described} ref={keepTheKeys}>
           {way.label}
         </Button>
       ) : null}

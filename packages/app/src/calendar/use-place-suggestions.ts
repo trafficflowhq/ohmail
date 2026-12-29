@@ -20,10 +20,7 @@ interface PlaceRow extends SuggestionRow {
 // One place is one key, wherever it came from: a saved "Grand  Hall" and a found "Grand Hall" are the same place.
 const placeKey = (value: string) => fold(value.trim()).replace(/\s+/gu, " ");
 // The signs a room is written with part its words; an "&" does not, so a name such as "B&B" stays one word.
-const words = (text: string) =>
-  fold(text)
-    .split(/[\s,;:\.\p{Pd}/()[\]|@·]+/u)
-    .filter(Boolean);
+const words = (text: string) => fold(text).match(/[\p{L}\p{N}&'’+]+/gu) ?? [];
 const link = /(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|\bwww\.|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]|$))/i;
 // The call labels of both languages are words for a call, not a place: whole keys only, never a prefix.
 const noPlace = new Set(["call", "phone", "video call", "online", "anruf", "telefon", "videoanruf"]);
