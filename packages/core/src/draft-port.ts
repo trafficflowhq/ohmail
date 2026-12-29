@@ -9,6 +9,18 @@ import type { AiCallOptions } from "./ai-call-report.js";
  * assembling the provider request.
  */
 
+/**
+ * A letter as it is stored, with who wrote it: what a draft is compared with, so that no received letter comes back as
+ * the answer. It stays with the caller: `draftWithoutEcho` takes it off before the drafter is asked.
+ */
+export interface StoredLetter {
+  from: string;
+  fromName?: string | null;
+  text: string;
+  /** The person wrote it. */
+  own: boolean;
+}
+
 /** The message being replied to. Older callers and unavailable bodies supply a preview. */
 export interface DraftIncoming {
   subject: string;
@@ -17,6 +29,7 @@ export interface DraftIncoming {
   fromName?: string | null;
   snippet: string;
   text?: string;
+  stored?: StoredLetter;
 }
 
 /** The retrieved grounding context: knowledge-base entries and earlier letters, newest first. */
@@ -30,6 +43,7 @@ export interface DraftContext {
     writtenByOwner?: boolean;
     /** Local context for credential detection. */
     subject?: string;
+    stored?: StoredLetter;
   }>;
 }
 
@@ -49,6 +63,8 @@ export interface DraftInput {
   context: DraftContext;
   /** Absent when the person has supplied no text of their own. */
   own?: DraftOwnWords;
+  /** The first answer repeated a letter or stood in its sender's place: the prompt says so and asks once more. */
+  repeated?: true;
 }
 
 export interface DraftResult {

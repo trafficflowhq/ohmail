@@ -17,10 +17,13 @@ import type {
   AccessPort, AiUsageHost, RefundObligationPort, SpendPort,
 } from "@trafficflow/db";
 import {
-  createLogger, inSentFolderSql, plainTextToOutboundBody, searchBodyOf, ModelDeclinedError, MAX_DRAFT_THREAD_MESSAGES, NO_LETTER,
-  type DraftCallOptions, type DraftContext, type DraftInput, type DraftPort, type DraftResult,
+  createLogger, draftWithoutEcho, echoGuard, inSentFolderSql, plainTextToOutboundBody, searchBodyOf, wordsBesideLetters,
+  ModelDeclinedError, MAX_DRAFT_THREAD_MESSAGES, NO_LETTER,
+  type DraftCallOptions, type DraftContext, type DraftIncoming, type DraftInput, type DraftPort, type DraftResult,
 } from "@trafficflow/core/mail";
-import type { CreateDraftBody, DraftFromTextBody, DraftProposal, DraftProposalAnswer, UntrustedBody } from "@ohmail/wire";
+import type {
+  CreateDraftBody, DraftFromTextBody, DraftProposal, DraftProposalAnswer, EmailAddress, UntrustedBody,
+} from "@ohmail/wire";
 import { usageLines } from "./ai-usage-lines.js";
 import { bridgeDb, bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
@@ -94,10 +97,37 @@ const draftLetterBody = {
   html: messageBodies.html,
 };
 const draftBodyJoin = and(eq(messageBodies.messageId, messages.id), eq(messageBodies.accountId, messages.accountId));
-const bodyOf = ({ text, html }: { text?: string | null; html?: string | null }): { text?: string } => {
+/** The letter has a copy in its mailbox's Sent folder. The query joins `mailboxes`. */
+const inSent = (db: ServiceContext["db"]) => exists(db.select({ id: messageInstances.id }).from(messageInstances).where(and(
+  eq(messageInstances.messageId, messages.id),
+  eq(messageInstances.accountId, messages.accountId),
+  eq(messageInstances.mailboxId, messages.mailboxId),
+  inSentFolderSql(messageInstances.folder, mailboxes.sentFolder),
+  sql`upper(${messageInstances.folder}) <> 'INBOX'`,
+)));
+const mailboxJoin = and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, messages.accountId));
+/** Written by the person: from an address of theirs, or in Sent and not addressed to them. A received letter can be filed there. */
+function byPerson(letter: { from: string; sent: boolean; to: unknown; cc: unknown }, own: ReadonlySet<string>): boolean {
+  const people = [letter.to, letter.cc].flatMap((some) => (some ?? []) as EmailAddress[]);
+  return own.has(letter.from.toLowerCase())
+    || (letter.sent && !people.some(({ address }) => address !== undefined && own.has(address.toLowerCase())));
+}
+/** How much of a stored letter a draft is compared with: far more than a draft can hold. */
+const STORED_LETTER_CHARS = 40_000;
+/**
+ * A letter for the drafter. Its stored words always go along for the comparison with the draft (`stored`, which reaches
+ * no model); the model is given them only where the person shared the full conversation.
+ */
+function letterFor<T extends { from: string; fromName: string | null; snippet: string }>(
+  { text, html, ...letter }: T & { text: string | null; html: string | null }, own: boolean, share: boolean,
+) {
   const { bodyText } = searchBodyOf(text, html);
-  return bodyText === "" ? {} : { text: bodyText };
-};
+  return {
+    ...letter,
+    ...(share && bodyText !== "" ? { text: bodyText } : {}),
+    stored: { from: letter.from, fromName: letter.fromName, text: (bodyText || letter.snippet).slice(0, STORED_LETTER_CHARS), own },
+  };
+}
 
 /**
  * THE ADMISSION ARITHMETIC — never charge for a draft that cannot finish inside the invocation.
@@ -378,6 +408,10 @@ export class DraftingService {
     const query = letter !== null ? kbHintOf(letter.incoming) : text.slice(0, SEARCH_QUERY_MAX_CHARS);
     const kbHits = await this.kb.retrieve(ctx, query, deps.k ?? DEFAULT_KB_K, { manualOnly: letter !== null });
     const threadMessages = letter === null ? [] : await this.retrieveThreadContext(ctx, letter, fullConversation);
+    // An older app sends the quote under a reply along, and the letters in it are not the person's word. Where there is
+    // nothing beside them, the letter is answered as without words.
+    const words = letter === null || raw.ownWordsOnly === true ? text
+      : wordsBesideLetters(text, { incoming: letter.incoming, context: { kbEntries: [], threadMessages } });
 
     const input: DraftInput = {
       incoming: letter?.incoming ?? { ...NO_LETTER },
@@ -385,7 +419,7 @@ export class DraftingService {
         kbEntries: kbHits.map((e) => ({ title: e.title, content: e.content })),
         threadMessages,
       },
-      own: { text, replying: letter !== null, ...(subject !== undefined ? { subject } : {}) },
+      ...(words === "" ? {} : { own: { text: words, replying: letter !== null, ...(subject !== undefined ? { subject } : {}) } }),
     };
     const anchor = letter?.id ?? where;
     return this.chargedDraft(ctx, deps, {
@@ -414,31 +448,32 @@ export class DraftingService {
       .select({
         id: messages.id, mailboxId: messages.mailboxId, threadId: messages.threadId, subject: messages.subject,
         from: messages.fromAddress, fromName: messages.fromName, snippet: messages.snippet, at: draftLetterDate,
-        ...(fullConversation ? draftLetterBody : {}),
+        messageIdHeader: messages.messageIdHeader, sent: inSent(ctx.db).mapWith(Boolean),
+        to: messages.toAddresses, cc: messages.ccAddresses, ...draftLetterBody,
       })
-      .from(messages);
-    const query = select();
-    const [target] = await (fullConversation ? query.leftJoin(messageBodies, draftBodyJoin) : query)
+      .from(messages)
+      .leftJoin(mailboxes, mailboxJoin)
+      .leftJoin(messageBodies, draftBodyJoin);
+    const [target] = await select()
       .where(and(eq(messages.id, id), eq(messages.accountId, ctx.accountId)))
       .limit(1);
     if (!target) throw new ServiceError("not_found", 404, "message not found");
-    const read = (letter: typeof target) => {
-      const { from, fromName, subject, snippet } = letter;
-      return { from, fromName, subject, snippet, ...bodyOf(letter) };
+    const own = await readOwnAddresses(bridgeTx(ctx.db), ctx.accountId);
+    const answering = (letter: typeof target) => {
+      const { from, fromName, subject, snippet, text, html } = letter;
+      const incoming: DraftIncoming = letterFor({ from, fromName, subject, snippet, text, html }, byPerson(letter, own), fullConversation);
+      return { answered: letter.id, header: letter.messageIdHeader, incoming };
     };
     const { mailboxId, threadId, at } = target;
-    const letter = { id, mailboxId, threadId, at, answered: id, incoming: read(target) };
-    if (threadId === null) return letter;
+    const letter = { id, mailboxId, threadId, at, own, ...answering(target) };
     /* Reply on a letter of one's own goes on with whom it answered, so the letter it answered is what the model
        answers; the own letter stays in the context. A forward answers nobody, and then there is no other word. */
-    const own = await readOwnAddresses(bridgeTx(ctx.db), ctx.accountId);
-    if (!own.has(target.from.toLowerCase())) return letter;
+    if (threadId === null || !own.has(target.from.toLowerCase())) return letter;
     const answered = await this.answeredByOwn(ctx, id, threadId, own);
     if (answered === null) return letter;
-    const before = select();
-    const [theirs] = await (fullConversation ? before.leftJoin(messageBodies, draftBodyJoin) : before)
+    const [theirs] = await select()
       .where(and(eq(messages.id, answered), eq(messages.accountId, ctx.accountId))).limit(1);
-    return theirs ? { ...letter, answered: theirs.id, incoming: read(theirs) } : letter;
+    return theirs ? { ...letter, ...answering(theirs) } : letter;
   }
 
   /**
@@ -511,6 +546,7 @@ export class DraftingService {
     ctx: ServiceContext, deps: DraftFromMessageDeps, o: DraftWork<T>, attemptKey: string | null, receipt: DraftReceipt | null,
   ): Promise<T> {
     const { window, input, meta } = o;
+    const guard = echoGuard(input);
     let paid = false;
     /** The attempt THIS request charged, or null. The port's `attempt` is the refund memory. */
     let chargedAttempt: string | null = null;
@@ -576,12 +612,15 @@ export class DraftingService {
       }
     }
 
-    // An interrupted model call is refundable until it has delivered preview text.
+    // An interrupted model call is refundable until it has delivered preview text. Where the first draft was refused here,
+    // it stays refundable: the words that were shown are of no draft the person can keep.
     const { access } = deps;
     // The authenticated drafting request carries this press. A managed account also needs current AI access.
     const consent = modelConsentGate(() => access ? readManagedModelConsent(bridgeTx(ctx.db), ctx.accountId, access) : true);
     let previewed = false;
+    let refusedOnce = false;
     const onPreview = deps.onPreview && ((text: string) => {
+      if (guard.holds(text)) return;
       previewed = true;
       deps.onPreview!(text);
     });
@@ -606,8 +645,14 @@ export class DraftingService {
     };
     let result;
     try {
-      result = await draftWithin(deps.drafter, input, window?.modelDeadline ?? null,
-        { ...usage.call, beforeDispatch: consent.beforeDispatch, onPreview });
+      result = await draftWithoutEcho(input, (question) => {
+        if (question.repeated) {
+          refusedOnce = true;
+          log.warn("draft_repeated_a_letter", { accountId: ctx.accountId, ...meta });
+        }
+        return draftWithin(deps.drafter, question, window?.modelDeadline ?? null,
+          { ...usage.call, beforeDispatch: consent.beforeDispatch, onPreview });
+      }, guard);
       if (!deps.credits) await recordAiUse(bridgeTx(ctx.db), ctx.accountId, "draft");
     } catch (err) {
       // A DECLINE IS SAID AS ONE: a 422 the person can read, never a retryable 503 — pressing again
@@ -621,7 +666,7 @@ export class DraftingService {
       // `refund: true` only for an attempt THIS request charged. A `duplicate` names an earlier
       // attempt whose work may have been delivered, and reversing that one because this request
       // failed would hand back a charge for a draft the customer already has.
-      if (previewed && paid) return failAfterPreview(declined);
+      if (previewed && paid && !refusedOnce) return failAfterPreview(declined);
       if (deps.credits && attemptKey) {
         if (chargedAttempt === null) {
           // Nothing moved, so nothing is owed: the claim goes back and the caller's own error
@@ -708,20 +753,18 @@ export class DraftingService {
     return draftAttemptKey(messageId, deps.attemptKey);
   }
 
-  /** Earlier messages in the target thread, newest first. A Sent copy identifies the person's writing. */
+  /**
+   * Earlier messages in the target thread, newest first. A Sent copy identifies the person's writing ({@link byPerson}),
+   * and the sender who is answered is never the person. Another copy of the letter answered is no earlier letter.
+   */
   private async retrieveThreadContext(
     ctx: ServiceContext,
-    target: { threadId: string | null; answered: string; at: Date },
+    target: {
+      threadId: string | null; answered: string; header: string | null; at: Date; own: ReadonlySet<string>; incoming: DraftIncoming;
+    },
     fullConversation: boolean,
   ): Promise<DraftContext["threadMessages"]> {
     if (target.threadId === null) return [];
-    const sentCopy = ctx.db.select({ id: messageInstances.id }).from(messageInstances).where(and(
-      eq(messageInstances.messageId, messages.id),
-      eq(messageInstances.accountId, messages.accountId),
-      eq(messageInstances.mailboxId, messages.mailboxId),
-      inSentFolderSql(messageInstances.folder, mailboxes.sentFolder),
-      sql`upper(${messageInstances.folder}) <> 'INBOX'`,
-    ));
     const store = dialect(ctx.db);
     const autoReply = autoReplyByUsWhere(store, {
       accountId: sql`${messages.accountId}`,
@@ -729,15 +772,15 @@ export class DraftingService {
       fromAddress: sql`${messages.fromAddress}`,
       messageIdHeader: sql`${messages.messageIdHeader}`,
     });
-    const query = ctx.db
+    const rows = await ctx.db
       .select({
         from: messages.fromAddress, fromName: messages.fromName, snippet: messages.snippet, subject: messages.subject,
-        writtenByOwner: and(exists(sentCopy), not(autoReply))!.mapWith(Boolean),
-        ...(fullConversation ? draftLetterBody : {}),
+        header: messages.messageIdHeader, sent: and(inSent(ctx.db), not(autoReply))!.mapWith(Boolean),
+        to: messages.toAddresses, cc: messages.ccAddresses, ...draftLetterBody,
       })
       .from(messages)
-      .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, messages.accountId)));
-    const rows = await (fullConversation ? query.leftJoin(messageBodies, draftBodyJoin) : query)
+      .innerJoin(mailboxes, mailboxJoin)
+      .leftJoin(messageBodies, draftBodyJoin)
       .where(
         and(
           eq(messages.accountId, ctx.accountId),
@@ -749,7 +792,13 @@ export class DraftingService {
       )
       .orderBy(desc(draftLetterDate), desc(messages.id))
       .limit(MAX_DRAFT_THREAD_MESSAGES);
-    return rows.map(({ html, text, ...letter }) => ({ ...letter, ...bodyOf({ html, text }) }));
+    const sender = target.incoming.stored?.own ? null : target.incoming.from.toLowerCase();
+    // Left out after the limit, so that no older letter takes its place.
+    const earlier = rows.filter(({ header }) => !target.header || header !== target.header);
+    return earlier.map(({ header: _header, sent, to, cc, ...letter }) => {
+      const own = letter.from.toLowerCase() !== sender && byPerson({ from: letter.from, sent, to, cc }, target.own);
+      return letterFor({ ...letter, writtenByOwner: sent && own }, own, fullConversation);
+    });
   }
 }
 

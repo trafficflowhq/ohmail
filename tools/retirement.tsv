@@ -1145,6 +1145,7 @@ apps/webapp/test/withheld-copy-key-census.test.ts	source-text	reads source as te
 apps/webapp/test/wordmark.test.ts	source-text	through test/support/wordmark.ts: reads the product folders, for the wordmark's spelling	layer 2	removals	
 apps/webapp/test/write/composer-asks-its-host.test.tsx	data	reads the writing catalogues through the mounted writing fixture	none	write	
 apps/webapp/test/write/discard-undo.test.tsx	data	reads the writing catalogues through the mounted writing fixture	none	write	
+apps/webapp/test/write/draft-own-words.test.tsx	data	reads the writing catalogues through the mounted writing fixture	none	write	
 apps/webapp/test/write/letter.test.tsx	data	through apps/webapp/test/_write-1-writing.tsx, apps/webapp/test/_write-1-send-text.ts: reads data files (json): the app's English catalogues, merged as the mail ground reads them	none	write	
 apps/webapp/test/write/reply.test.tsx	data	through apps/webapp/test/_write-1-writing.tsx, apps/webapp/test/_write-1-send-text.ts: reads data files (json): the app's English catalogues, merged as the mail ground reads them	none	write	
 apps/webapp/test/zero-layout-purity.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	

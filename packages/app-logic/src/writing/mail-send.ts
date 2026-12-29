@@ -1270,6 +1270,17 @@ export function readReplyVersions(lane: string, owner: StorageScope): DraftVersi
   return legacy ? { ...legacy, [legacy.shown]: parseRichValue(raw) } : undefined;
 }
 
+/** The reply still reads as a draft landed in it while it was empty: no words of the person's, and none to keep beside it. */
+export function readLandedDraft(lane: string, owner: StorageScope): DraftVersions | undefined {
+  try {
+    const raw = readReplyRaw(lane, owner);
+    if (raw === null || (JSON.parse(raw) as { landed?: unknown } | null)?.landed !== true) return undefined;
+    return { yours: EMPTY_RICH, draft: parseRichValue(raw), shown: "draft" };
+  } catch {
+    return undefined; // A plain reply is stored as text.
+  }
+}
+
 /**
  * `serializeRichValue` answers `null` for a value with nothing in it, and null REMOVES the key
  * — the buffer's rule has always been that an empty draft stores nothing. It also answers a
@@ -1286,7 +1297,12 @@ export function writeReplyDraft(
   const raw =
     alternate === undefined
       ? serializeRichValue(value)
-      : JSON.stringify({ text: value.text, html: value.html, replyAlternate: alternate });
+      : JSON.stringify({
+          text: value.text,
+          html: value.html,
+          replyAlternate: alternate,
+          ...(alternate === null && value.text === versions?.draft.text ? { landed: true } : {}),
+        });
   // The draft still lives in React state for this session; a jar that refused it no longer
   // passes for one that kept it.
   const key = replyDraftKey(lane, owner);
