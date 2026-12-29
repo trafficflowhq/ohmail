@@ -13,7 +13,7 @@ import { flattenResponse } from "../apply.js";
 import { keptDecisionOf, stillKept, supersededBy } from "../kept-decisions.js";
 import type { MutationEffect } from "../mutations.js";
 import type { WindowSearchPhases } from "../search-phases.js";
-import { SHADOW_DRAIN_BOUND, shadowAgrees, shadowKeysOf } from "../shadow.js";
+import { SHADOW_DRAIN_BOUND, shadowAgrees, shadowKeysOf, type ShadowKey } from "../shadow.js";
 import { OUTBOX_PROTOCOL, type OutboxNotice } from "../store.js";
 import {
   CursorExpiredError, FEED_SINCE_ID, MutationRejectedError,
@@ -1224,6 +1224,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     if (m.kind === "screener_decide" && effects) this.keepDecision(id, effects);
     const keys = effects && shadow ? shadowKeysOf(m, effects, held) : [];
     if (keys.length === 0 || shadowAgrees(keys, this.shadowTruth)) {
+      if (keys.length > 0) this.endEarlierShadows(id, keys);
       this.shadows.delete(id);
       this.overlays.delete(id);
       return true;
@@ -1231,6 +1232,28 @@ export abstract class EngineLifecycle extends EngineTrash {
     this.overlays.set(id, effects!.filter((e) => held(e.type, e.id)));
     this.shadows.set(id, { keys, epoch: this.drainEpoch, drains: 0 });
     return false;
+  }
+
+  /**
+   * The mirror shows what this act asked for, and an act asks for the whole row with every earlier act in it. So an
+   * earlier confirmed act on the row has arrived as well. Its shadow still draws the row as it stood before this one
+   * (tagged in the Ohbox, then moved) and would never agree: it ends here. An act not yet confirmed keeps its overlay.
+   * Earlier means drawn here when this one was pressed ({@link pressedOver}): an act of another tab was never part of it.
+   */
+  private endEarlierShadows(id: string, keys: readonly ShadowKey[]): void {
+    const here = (row: { type: string; id: string }) => keys.some((k) => k.type === row.type && k.id === row.id);
+    for (const other of this.pressedOver.get(id) ?? []) {
+      const s = this.shadows.get(other);
+      const effects = this.overlays.get(other);
+      if (!s?.keys.some(here) || !effects) continue;
+      s.keys = s.keys.filter((k) => !here(k));
+      this.overlays.set(other, effects.filter((e) => !here(e)));
+      if (s.keys.length > 0) continue;
+      this.shadows.delete(other);
+      this.overlays.delete(other);
+      this.sayEndedRow(other, "confirmed");
+      void this.dropOutbox(other);
+    }
   }
 
   /**
@@ -1244,7 +1267,9 @@ export abstract class EngineLifecycle extends EngineTrash {
       if (!this.overlays.has(id)) { this.shadows.delete(id); continue; }
       if (s.epoch >= epoch) continue;
       s.drains += 1;
-      if (!shadowAgrees(s.keys, this.shadowTruth) && s.drains < SHADOW_DRAIN_BOUND) continue;
+      const agrees = shadowAgrees(s.keys, this.shadowTruth);
+      if (!agrees && s.drains < SHADOW_DRAIN_BOUND) continue;
+      if (agrees) this.endEarlierShadows(id, s.keys);
       this.shadows.delete(id);
       this.overlays.delete(id);
       this.sayEndedRow(id, "confirmed");
