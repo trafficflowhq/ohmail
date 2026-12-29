@@ -141,6 +141,7 @@ export function Letter(props: LetterViewProps) {
             message={message}
             detailsState={detailsState}
             pending={!!pendingSend}
+            sendPhase={pendingSend?.phase}
             sendControls={pendingSend?.controls}
             unread={look === "dot" && unread}
             notice={content.notice}
