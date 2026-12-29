@@ -1,4 +1,4 @@
-import type { SenderReasonCode } from "@ohmail/wire";
+import type { ScreenerHoldReason, SenderReasonCode } from "@ohmail/wire";
 import { canonicalDestination, type Destination } from "./types.js";
 import { CLASSIFY_DESTINATIONS, declineNeedsReview, rationaleHoldsAtGate } from "./classify-prompt.js";
 import type { OhboxPolicy } from "./rules.js";
@@ -96,6 +96,7 @@ export function reasonDetail(signals: SenderSignals, reason = signals.reasonCode
 /** Choose the purchase's presentation once, alongside the verdict and its filing reason. */
 export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: SenderSignals, policy: OhboxPolicy, model?: CheckedSuggestion): {
   decision: ScreenDecision; destination: Destination; spam: boolean; confidence: number;
+  holdReason?: ScreenerHoldReason;
   modelTopic?: CheckedSuggestion["topic"]; modelSpam?: boolean; modelConfidence?: number; modelDestination?: Destination;
   reasonCode?: SenderReasonCode; reasonBrand?: string; reasonCount?: number;
 } {
@@ -109,10 +110,29 @@ export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: Send
   };
 }
 
-/** Keep the original score and destination in storage. Only a held Spam answer needs extra copy. */
-export function displayedScreenerAdvice(snapshot: ReturnType<typeof screenerAdviceSnapshot>) {
-  const { modelTopic: _topic, modelConfidence: _confidence, modelDestination: _destination, modelSpam, ...display } = snapshot;
-  return { ...display, ...(modelSpam && snapshot.decision === "hold" ? { modelSpam: true } : {}) };
+function spamConflict(s: SenderSignals): ScreenerHoldReason | undefined {
+  if (s.ownDomainDestination) return "colleague";
+  if (s.shareLink) return "share";
+  if (!knownToTheAccount(s)) return undefined;
+  if (s.correspondent) return "correspondent";
+  if (s.conversation) return "conversation";
+  if (s.writtenToDomain) return "domain";
+  // A letter that only reads like a personal one, an invitation or a receipt says nothing certain about its sender.
+  return s.familiarSender ? "protected" : undefined;
+}
+
+/** Keep the filing verdict intact. The original score describes the Spam answer alone. */
+export function displayedScreenerAdvice(snapshot: ReturnType<typeof screenerAdviceSnapshot>, signals: SenderSignals) {
+  const { modelTopic: _topic, modelConfidence, modelDestination, modelSpam, ...display } = snapshot;
+  const spam = modelSpam || modelDestination === "ohmail/Quarantine";
+  if (snapshot.decision === "hold") {
+    const holdReason = snapshot.holdReason ?? (spam ? spamConflict(signals)
+      : modelDestination === "ohmail/Screened" || snapshot.destination !== "ohmail/Screener" ? "asked" : undefined);
+    if (holdReason) return { ...display, holdReason };
+    if (spam) return { ...display, modelSpam: true, modelConfidence };
+  }
+  return display.spam && modelConfidence !== undefined && (spam || modelDestination === undefined)
+    ? { ...display, modelConfidence } : display;
 }
 
 /**
@@ -141,27 +161,30 @@ export function recheckScreenerSnapshot(
   snapshot: ReturnType<typeof screenerAdviceSnapshot>, rationale: string, signals: SenderSignals,
   storedReason: string | null,
 ): ReturnType<typeof screenerAdviceSnapshot> & { rationale: string } {
-  /* Somebody this account wrote to since, or who takes part in what it accepted, is no Spam answer waiting for a word:
-     the hold stays a plain one, for the person to look at. */
-  if (snapshot.modelSpam && isHeldSpamAnswer(snapshot, storedReason) && knownToTheAccount(signals)) {
-    const { modelSpam: _spam, ...plain } = displayedScreenerAdvice(snapshot);
-    return { ...plain, rationale };
-  }
-  if (isHeldSpamAnswer(snapshot, storedReason) && snapshot.modelSpam !== false &&
+  const held = isHeldSpamAnswer(snapshot, storedReason);
+  // A spam hold named the verdict even before we saved the model fields.
+  const marked = held && storedReason === SPAM_HOLD_REASON && snapshot.modelSpam === undefined && !snapshot.modelDestination
+    ? { ...snapshot, modelSpam: true } : snapshot;
+  const display = displayedScreenerAdvice(marked, signals);
+  if (display.holdReason) return { ...display, rationale: "" };
+  if (held && snapshot.modelSpam !== false &&
       (signals.shareLink || signals.unsolicitedMailing || signals.salesPitch || signals.coldOutreach ||
         (storedReason === SPAM_HOLD_REASON && snapshot.modelSpam && (signals.bulkMailing || signals.newCompanyDomain || signals.strangerReply))) &&
       (storedReason === SPAM_HOLD_REASON || !claimsIdentity(signals))) {
-    // The Spam answer behind the hold, re-checked on today's evidence: shown as Spam advice only where a
-    // fresh purchase would show it, at the ceiling. The stored row keeps its 0, so nothing files on it.
-    const spam: CheckedSuggestion = { topic: snapshot.modelTopic, destination: "ohmail/Quarantine", confidence: SOFT_CEILING, rationale: "", spam: true };
+    // New evidence can corroborate an old answer. The stored score remains zero.
+    const spam: CheckedSuggestion = { topic: snapshot.modelTopic, destination: "ohmail/Quarantine", confidence: SOFT_CEILING, rationale, spam: true };
     const capped = capSuggestion(spam, signals, "none");
-    if (capped === spam || capped.reasonCode === "share_link") return { ...screenerAdviceSnapshot(capped, signals, "people_and_replied"), rationale: "" };
+    if (capped === spam || capped.reasonCode === "share_link") {
+      return { ...screenerAdviceSnapshot(capped, signals, "people_and_replied"), modelConfidence: snapshot.modelConfidence, rationale };
+    }
   }
-  const proposal = { ...displayedScreenerAdvice(snapshot), rationale };
+  if ("modelSpam" in display && display.modelSpam) return { ...display, rationale };
+  const proposal = { ...display, rationale };
   const keepScore = snapshot.modelSpam === true && snapshot.modelConfidence === snapshot.confidence;
   const input = { ...proposal, topic: snapshot.modelTopic };
   const checked = guardScreenerSuggestion(input, signals, storedReason, keepScore);
   if (checked === input && !(signals.ownDomainDestination && snapshot.decision !== "yes")) return proposal;
-  return { ...screenerAdviceSnapshot(checked, signals, "people_and_replied"),
-    ...(snapshot.modelSpam && checked.spamHold ? { modelSpam: true } : {}), rationale: checked.rationale };
+  const revised = screenerAdviceSnapshot(checked, signals, "people_and_replied");
+  const advice = displayedScreenerAdvice({ ...snapshot, ...revised }, signals);
+  return { ...advice, rationale: advice.holdReason ? "" : checked.rationale };
 }

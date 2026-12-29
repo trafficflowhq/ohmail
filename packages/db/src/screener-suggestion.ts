@@ -56,12 +56,16 @@ export const SCREENER_SUGGESTION_FAILED = "suggestion_failed";
 
 /** The exact presentation chosen when advice was bought. The verdict fields stay in their columns. */
 export type ScreenerAdviceSnapshot = Pick<ScreenerSuggestionDTO,
-  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount" | "modelSpam"> & {
+  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount" | "modelSpam" | "holdReason"> & {
     modelDestination?: ScreenerSuggestionDTO["destination"];
     modelConfidence?: number;
   };
 
 const SNAPSHOT_SEPARATOR = "\n";
+
+export function encodeScreenerAdvice(reason: string, snapshot: ScreenerAdviceSnapshot): string {
+  return reason + SNAPSHOT_SEPARATOR + JSON.stringify(snapshot);
+}
 
 /** Older rows contain the filing reason alone. New rows append the chosen presentation as JSON. */
 export function readScreenerAdvice(value: string | null): {
@@ -259,7 +263,7 @@ export async function storeScreenerSuggestion(db: Tx, row: ScreenerSuggestionRow
       status: row.failed ? SCREENER_SUGGESTION_FAILED
         : row.personalized ? SCREENER_LEARNED_SUGGESTION_STATUS : SCREENER_SUGGESTION_STATUS,
       senderReason: row.snapshot
-        ? row.senderReason + SNAPSHOT_SEPARATOR + JSON.stringify(row.snapshot) : row.senderReason,
+        ? encodeScreenerAdvice(row.senderReason, row.snapshot) : row.senderReason,
       screenerTopic: row.topic ?? null,
     }).returning({ id: routingDecisions.id });
     if (row.filing) await tx.insert(routingDecisions).values({

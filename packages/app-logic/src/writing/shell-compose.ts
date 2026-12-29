@@ -64,9 +64,9 @@ import {
   clearComposeDraft,
   clearEndedComposeCopies,
   composePlan,
-  composerId,
   moveComposeWindow,
   recoverClosedComposeRow,
+  composerId,
   composeSessionId,
   readComposeSession,
   EMPTY_COMPOSE,
@@ -1957,7 +1957,11 @@ export function useShellCompose({
       // Another window may have written this lane since our last recipient change.
       if (laneEnvelope?.lane === lane && hasWords) {
         const { envelope, envelopeText } = laneEnvelope;
-        writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText }, scope);
+        writeReplyMeta(
+          lane,
+          { ...readReplyMeta(lane, scope), envelope, envelopeText, by: writtenHere(next) },
+          scope,
+        );
       }
     }
     // The person's own word is in the editor: the audience this save carries with the words
@@ -2718,6 +2722,24 @@ export function useShellCompose({
       // row stays a proposal, worked out again as the facts land — a late Reply-To still finds it.
       people: !edited && holds ? { to: d.to, cc: d.cc } : undefined,
       fromId: parent !== null && d.mailboxId !== parent.mailboxId ? d.mailboxId : null,
+    };
+  };
+  /** The people and the sender this lane's words were written under, as the editor showed them. */
+  const adoptLaneEnvelope = (
+    lane: string,
+    envelope: LaneEnvelope,
+    envelopeText: ReplyEditorMeta["envelopeText"],
+    parent: EngineMessage,
+    mode: "reply" | "forward",
+  ): void => {
+    adoptedEdits.current = {
+      lane,
+      people: { to: envelope.to, cc: envelope.cc },
+      envelope:
+        mode === "forward"
+          ? (envelopeText ?? draftRecipientLines(envelope))
+          : localReplyEdit(envelope, envelopeText),
+      fromId: envelope.mailboxId !== parent.mailboxId ? envelope.mailboxId : null,
     };
   };
   /**
@@ -3630,7 +3652,8 @@ export function useShellCompose({
     // different words into this lane's store since, that version owns the envelope: it is left
     // alone, and this window keeps its own choice for its own save.
     if (!sameReplyWords(readReplyDraft(lane, scope), replyBodyRef.current)) return;
-    writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText }, scope);
+    const by = writtenHere(replyBodyRef.current);
+    writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText, by }, scope);
   }, [laneEnvelopeKey]);
 
   /**
@@ -4689,6 +4712,24 @@ export function useShellCompose({
       });
     },
   );
+  const showInlineDraft = (
+    parent: EngineMessage,
+    mode: "reply" | "forward",
+    body: RichValue,
+    under?: ReaderDraftOpen,
+  ) => {
+    setReplyBody(body);
+    if (mode === "forward") {
+      prepareForward(parent, reader.get("message", parent.id) != null, forwardPress(parent).ask);
+    }
+    setReplyAll(false);
+    setReplyMode(mode);
+    setReplyFocusOnOpen(under === undefined);
+    if (under) {
+      setReplyTo(parent.id);
+      under.opened();
+    } else openWithReply(parent);
+  };
   /**
    * OPEN A DRAFT WHOSE TEXT IS KNOWN. `body` is a parameter and not read off the row, so the
    * type carries the invariant: this door cannot be reached with a body the mirror does not
@@ -4765,7 +4806,6 @@ export function useShellCompose({
           all: false,
           fromReader: under !== undefined,
         });
-        setReplyBody(adoption.body);
         if (adoption.adopted) {
           /* The lane's handed-off press comes back with its own refused row only. */
           const owed = handedPress.current.get(lane);
@@ -4792,22 +4832,13 @@ export function useShellCompose({
           }
           if (names.length) keepReplyFileNames(lane, names);
         }
-        if (mode === "forward") {
-          prepareForward(parent, reader.get("message", parent.id) != null, forwardPress(parent).ask);
-        }
-        setReplyAll(false);
-        setReplyMode(mode);
-        setReplyFocusOnOpen(under === undefined);
         if (mode === "reply") {
           // The reply's settlement drops an older seed only when it sends from a different row.
           if (!under && adoption.adopted && handle.kind === "row")
             replySeedDrafts.current.set(lane, handle.id);
           else replySeedDrafts.current.delete(lane);
         }
-        if (under) {
-          setReplyTo(parent.id);
-          under.opened();
-        } else openWithReply(parent);
+        showInlineDraft(parent, mode, adoption.body, under);
         return;
       }
       /* OVER A LETTER WHOSE SEND IS ON ITS WAY: its own row just shows it; another row opens only
@@ -6414,7 +6445,12 @@ export function useShellCompose({
     (
       opened: EngineMessage,
       messages: readonly EngineMessage[],
-      visit: { current: () => boolean; tryDraft: (row: EngineDraft) => boolean; opened: () => void },
+      visit: {
+        reloadedReply?: string;
+        current: () => boolean;
+        tryDraft: (row: EngineDraft) => boolean;
+        opened: () => void;
+      },
     ): void => {
       const active = replyToRef.current;
       if (active === opened.id || messages.some((message) => message.id === active)) {
@@ -6426,6 +6462,32 @@ export function useShellCompose({
         const reply = accountReplyRow(parent.id, parent);
         const forward = accountReplyRow(inlineForwardKey(parent.id), parent);
         const row = reply && (!forward || reply.updatedAt >= forward.updatedAt) ? reply : forward;
+        // Only this tab knows which editor was open before the first save.
+        const key = visit.reloadedReply;
+        const mode = key === parent.id ? "reply" : key === inlineForwardKey(parent.id) ? "forward" : null;
+        const kept = key && mode ? readReplyMeta(key, scope) : undefined;
+        if (
+          key &&
+          mode &&
+          !(mode === "reply" ? reply : forward) &&
+          heldReplyRow(key) === null &&
+          !kept?.row &&
+          replySendState(key).phase === "idle" &&
+          !sendPendingInOutbox(engine, key) &&
+          !sendPendingInDurableOutbox(engine, key)
+        ) {
+          const body = readReplyDraft(key, scope);
+          const here = writtenHere(body);
+          const ours = !kept?.by || (kept.by.tab === here.tab && kept.by.words === here.words);
+          if (!isRichEmpty(body) && ours) {
+            draftOriginal.current = reader.get("message", parent.id) == null ? parent : null;
+            replyAutosave.restore(key);
+            if (mode === "reply") restoreLocalReplyVersions(key, body);
+            if (kept?.envelope) adoptLaneEnvelope(key, kept.envelope, kept.envelopeText, parent, mode);
+            showInlineDraft(parent, mode, body, { original: parent, opened: visit.opened });
+            return;
+          }
+        }
         if (row === null) continue;
         if (visit.tryDraft(row)) {
           openDraft(row, undefined, () => visit.current() && !engine.messageIsGone(parent.id), {
@@ -6580,6 +6642,9 @@ function unfinishedRecipients(envelope: ReplyEnvelopeEdit | null): Partial<Reply
 }
 
 /** A complete To/Cc audience can reopen folded. Keep blind, empty and unfinished rows visible. */
+/** This tab and these words, as the lane's notes keep them beside the envelope. */
+const writtenHere = (body: RichValue) => ({ tab: composerId(), words: replyContentMarker(body) });
+
 function localReplyEdit(envelope: LaneEnvelope, text?: ReplyEnvelopeEdit): ReplyEnvelopeEdit | null {
   if (!envelope.to.length || envelope.bcc.length || unfinishedRecipients(text ?? null))
     return text ?? draftRecipientLines(envelope);

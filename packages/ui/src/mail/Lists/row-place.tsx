@@ -21,6 +21,7 @@ export interface RowPlace {
     icon: IconName;
     label: string;
     suggested: boolean;
+    tip?: string;
     onPress(): void;
   }[];
   accept?: { label: string; shortcut?: string; onPress?: () => void };
@@ -29,18 +30,6 @@ export interface RowPlace {
 }
 
 const quiet = (event: { stopPropagation(): void }) => event.stopPropagation();
-
-/** Measure the text itself. A clipped address changes width as choices appear. */
-function senderWidth(name: HTMLElement) {
-  const parts = name.querySelectorAll(".oh-address-local, .oh-address-domain");
-  const range = name.ownerDocument.createRange();
-  let width = 0;
-  for (const part of parts.length ? parts : [name]) {
-    range.selectNodeContents(part);
-    width += cssRect(range).width;
-  }
-  return width;
-}
 
 /** What fits on one row, read first and written later. */
 interface Fit {
@@ -86,35 +75,23 @@ function fitChoices(options: HTMLSpanElement | null) {
   const line = place?.parentElement;
   const slot = place?.closest<HTMLElement>(".oh-row-slot");
   if (!options || !place || !line || typeof ResizeObserver !== "function") return;
-  const split = place.hasAttribute("data-two");
-  const name = split ? null : slot?.querySelector<HTMLElement>(".oh-row-who");
-  const pills = Array.from(options.children);
-  const fixed = split ? Array.from(place.children).filter((child) => child !== options) : [];
-  const width = (el: Element) => cssRect(el).width;
+  // Measure all translated words even while the buttons show only their signs.
+  const words = Array.from(options.querySelectorAll(".oh-row-place-label"));
   const fit: Fit = {
     read() {
       const style = getComputedStyle(options);
       const gap = parseFloat(style.columnGap);
-      // Keep the start of the subject readable beside a suggestion. A standalone status stays below.
-      const text = name ? senderWidth(name) : parseFloat(style.fontSize) * 15;
-      let room = width(line) - text - gap;
-      for (const part of fixed) room -= width(part);
-      const over = pills.map((pill, index) => {
-        room -= width(pill) + (split || index > 0 ? gap : 0);
-        return room < 0;
-      });
+      const pad = parseFloat(getComputedStyle(options.firstElementChild ?? options).paddingLeft);
+      const names = words.reduce((sum, word) => sum + cssRect(word).width, 0);
+      const reserve = parseFloat(style.fontSize) * 10;
+      const signs = names + words.length * (gap + 2 * pad) + reserve > cssRect(line).width;
       return () => {
-        for (const [index, pill] of pills.entries()) {
-          if (over[index] && pill === document.activeElement)
-            place.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
-          if (pill.hasAttribute("data-overflow") !== over[index])
-            pill.toggleAttribute("data-overflow", over[index]);
-        }
+        options.toggleAttribute("data-signs", signs);
       };
     },
   };
   /* The content box excludes the fade and the inset at the end of the row. */
-  const actions = split ? place : options;
+  const actions = options;
   let said = "";
   const room: Fit = {
     read() {
@@ -128,7 +105,7 @@ function fitChoices(options: HTMLSpanElement | null) {
       };
     },
   };
-  const forgetFit = watchFit(fit, [line, ...(name ? [name] : []), ...pills, ...fixed]);
+  const forgetFit = watchFit(fit, [line, ...words]);
   const forgetRoom = watchFit(room, [actions]);
   return () => {
     forgetFit();
@@ -239,23 +216,21 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
       ) : null}
       {place.choices ? (
         <span key={accept?.shortcut ?? word} ref={fitChoices} className="oh-row-place-options">
-          {/* Start folded so unmeasured alternatives cannot push the suggestion past the row. */}
-          {place.choices
-            .filter((choice) => !choice.suggested)
-            .map((choice) => (
-              <button
-                key={choice.word}
-                type="button"
-                className="oh-control oh-row-place-option"
-                data-overflow={accept ? "" : undefined}
-                aria-label={choice.label}
-                aria-keyshortcuts={choice.shortcut}
-                onClick={(event) => (quiet(event), choice.onPress())}
-                onKeyDown={rowButtonKey}
-              >
-                {choice.word}
-              </button>
-            ))}
+          {place.choices.map((choice) => (
+            <button
+              key={choice.word}
+              type="button"
+              className="oh-control oh-row-place-option"
+              data-tip={choice.tip ?? choice.label}
+              aria-label={choice.tip ?? choice.label}
+              aria-keyshortcuts={choice.shortcut}
+              onClick={(event) => (quiet(event), choice.onPress())}
+              onKeyDown={rowButtonKey}
+            >
+              <Icon name={choice.icon} size={18} />
+              <span className="oh-row-place-label">{choice.word}</span>
+            </button>
+          ))}
         </span>
       ) : null}
     </span>

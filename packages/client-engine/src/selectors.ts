@@ -1609,7 +1609,7 @@ const senderCache = new WeakMap<EngineMessage, SenderEntry>();
 
 /** The suggestion's version as the row reads it — joined with `JSON.stringify`, never a control byte. */
 const adviceVersion = (s: ScreenerSuggestionEntity | undefined): string | null =>
-  s ? JSON.stringify([s.updatedAt, s.actRefusal ?? null]) : null;
+  s ? JSON.stringify([s.updatedAt, s.actRefusal, s.decision, s.destination, s.confidence, s.modelSpam, s.modelConfidence, s.holdReason]) : null;
 
 /** The bag as the last derivation saw it — messages by identity, and the body each one read. */
 function sameBag(
@@ -1750,6 +1750,8 @@ function suggestionAi(s: ScreenerSuggestionEntity | undefined, representative?: 
     confidence: s.confidence,
     rationale: "",
     id: s.id,
+    ...(s.holdReason ? { holdReason: s.holdReason } : {}),
+    ...(s.modelConfidence !== undefined ? { modelConfidence: s.modelConfidence } : {}),
     ...(s.modelSpam ? { modelSpam: true as const } : {}),
     ...(s.learnedReason === "webinar" && !code ? { learnedReason: s.learnedReason } : {}),
     ...(typeof s.actRefusal === "string" && s.actRefusal !== "" ? { actRefused: true as const } : {}),
@@ -1837,9 +1839,14 @@ function newestAdviceBySender(
  * no advice). The SAME `suggestionAi` reading the segments give their own rows; a caller never
  * re-derives a verdict from `destination` alone.
  */
-/** The mirror's newest suggestion for this sender, by entity id, or `null` — what an overlay entry is written over. */
-export function mirrorSuggestionIdOf(reader: EntityReader, address: string): string | null {
-  return newestAdviceBySender(reader).get(senderKey(address))?.id ?? null;
+/** Which purchase a row's advice comes from and what it says: a later check changes the second under the same first. */
+export const suggestionMark = (ai: ScreenerSenderDTO["ai"]): string | null =>
+  ai?.id === undefined ? null : JSON.stringify([ai.id, ai.dest, ai.modelSpam, ai.holdReason, ai.noAnswer]);
+
+/** The mark of the mirror's newest suggestion for this sender, or `null`: what an overlay entry is written over. */
+export function mirrorSuggestionMarkOf(reader: EntityReader, address: string): string | null {
+  const newest = newestAdviceBySender(reader).get(senderKey(address));
+  return newest ? suggestionMark(suggestionAi(newest)) : null;
 }
 
 export function screenerAdviceAi(reader: EntityReader): Map<string, ScreenerSenderDTO["ai"]> {

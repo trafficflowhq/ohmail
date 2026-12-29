@@ -79,7 +79,7 @@ import {
   canonicalDestination,
   customMailDomain,
   isAuthenticatedOwnDomain,
-  declineNeedsReview,
+  declineBlocksFiling,
   denyMayRuleTheAddress,
   effectForDestination,
   silentLogger,
@@ -313,7 +313,7 @@ export function plannedDecision(
   const folder = canonicalDestination(advice.destination);
   if (
     folder === "ohmail/Screened" &&
-    (declineNeedsReview(advice.rationale ?? "") || advice.snapshot?.decision === "hold")
+    (declineBlocksFiling(advice.rationale ?? "") || advice.snapshot?.decision === "hold")
   ) {
     return null;
   }

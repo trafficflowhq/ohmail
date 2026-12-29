@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import type { ScreenerQuoteGrant } from "@ohmail/wire";
+import type { ScreenerHoldReason, ScreenerQuoteGrant } from "@ohmail/wire";
 import { useStableCallback } from "../press/stable-callback.js";
 import { senderKey } from "@ohmail/client-engine";
 import { LEGACY_NEWS_FOLDER } from "@trafficflow/core/folder-name";
@@ -63,9 +63,9 @@ export interface SenderSuggestion {
   confidence: number;
   rationale: string;
   /**
-   * OVERLAY ONLY: the mirror's suggestion id for this sender when this answer landed here (`null`
-   * for none). A different id on the mirror later is a newer purchase from somewhere (another
-   * device, a re-ask, the worker) and wins the join. Absent keeps the overlay winning, as before.
+   * OVERLAY ONLY: the mark of the mirror's suggestion for this sender when this answer landed here
+   * (`suggestionMark`, `null` for none). Another mark on the mirror later is a newer purchase or a later
+   * check of this one, and wins the join. Absent keeps the overlay winning, as before.
    */
   over?: string | null;
   /**
@@ -80,6 +80,8 @@ export interface SenderSuggestion {
    */
   noAnswer?: SuggestSkipShown;
   modelSpam?: boolean;
+  modelConfidence?: number;
+  holdReason?: ScreenerHoldReason;
   /**
    * WHICH FACT OHMAIL CHECKED DECIDED THIS — a closed set, so the row renders ONE sentence per
    * code out of its own catalogue. The server sends it only where a deterministic check bounded
@@ -113,23 +115,34 @@ function quoteChanged(error: unknown): boolean {
 
 /** A changed representative can remove work from a confirmed chunk, but can never add to it. */
 async function repriceApprovedChunk(
-  chunk: string[], grant: ScreenerQuoteGrant, ceiling: number,
-  price: (senders: string[]) => Promise<ScreenerSuggestWire>, maySend: () => boolean,
+  chunk: string[],
+  grant: ScreenerQuoteGrant,
+  ceiling: number,
+  price: (senders: string[]) => Promise<ScreenerSuggestWire>,
+  maySend: () => boolean,
 ): Promise<{ senders: string[]; ceiling: number; grant: ScreenerQuoteGrant } | null> {
   const approved = new Set(grant.pairs.map(pairKey));
   let senders = chunk;
   let quote = await price(senders);
-  const moved = new Set(quote.quoteGrant?.pairs.filter((pair) => !approved.has(pairKey(pair)))
-    .map((pair) => senderKey(pair.sender)));
+  const moved = new Set(
+    quote.quoteGrant?.pairs
+      .filter((pair) => !approved.has(pairKey(pair)))
+      .map((pair) => senderKey(pair.sender)),
+  );
   if (moved.size > 0) {
     senders = senders.filter((sender) => !moved.has(senderKey(sender)));
     if (senders.length === 0) return null;
     if (!maySend()) throw new Error("the suggestion run is no longer active");
     quote = await price(senders);
   }
-  if (!maySend() || typeof quote.quotedCredits !== "number" || quote.quotedCredits > ceiling ||
-      !quote.quoteGrant?.proof || quote.quoteGrant.pairs.length !== quote.quoted ||
-      quote.quoteGrant.pairs.some((pair) => !approved.has(pairKey(pair)))) {
+  if (
+    !maySend() ||
+    typeof quote.quotedCredits !== "number" ||
+    quote.quotedCredits > ceiling ||
+    !quote.quoteGrant?.proof ||
+    quote.quoteGrant.pairs.length !== quote.quoted ||
+    quote.quoteGrant.pairs.some((pair) => !approved.has(pairKey(pair)))
+  ) {
     throw new Error("the approved suggestions could not be quoted again");
   }
   return { senders, ceiling: quote.quotedCredits, grant: quote.quoteGrant };
@@ -323,7 +336,10 @@ export interface ScreenerSuggestions {
    * two controls over one state, each reporting the other's `pricing`. Omitted ⇒ no re-ask is offered.
    */
   forSenders: (
-    addresses: string[], resuggestable?: string[], unanswered?: number, queueSettled?: boolean,
+    addresses: string[],
+    resuggestable?: string[],
+    unanswered?: number,
+    queueSettled?: boolean,
     options?: { readQueue?: boolean; retry?: readonly string[] },
   ) => SuggestBatchControl;
   /**
@@ -371,7 +387,15 @@ export interface SuggestWire {
    */
   suggest: (
     senders: string[],
-    opts?: { dryRun?: boolean; idempotencyKey?: string; maxCredits?: number; quoteGrant?: string; automatic?: boolean; maySend?: () => boolean; relayGrant?: string | null },
+    opts?: {
+      dryRun?: boolean;
+      idempotencyKey?: string;
+      maxCredits?: number;
+      quoteGrant?: string;
+      automatic?: boolean;
+      maySend?: () => boolean;
+      relayGrant?: string | null;
+    },
   ) => Promise<ScreenerSuggestWire>;
   /**
    * The sentence to show for a refusal this transport produced.
@@ -398,7 +422,8 @@ export interface SuggestWire {
  * NO WIRE: the host named none. Nothing is configured, so the hook asks nothing by itself; a call that reaches it
  * all the same is refused here, and nothing is dialled: not the page's own session either.
  */
-const notBought = (): Promise<never> => Promise.reject(new Error("ohmail: no suggestion wire stands behind this shell"));
+const notBought = (): Promise<never> =>
+  Promise.reject(new Error("ohmail: no suggestion wire stands behind this shell"));
 const NO_WIRE: SuggestWire = {
   configured: () => false,
   list: notBought,
@@ -441,7 +466,10 @@ export const SUGGEST_PRICE_LANES = 4;
 
 /** Runs `work` over `items`, at most `lanes` at once, in order; starts none once `halt()` says so. */
 async function inLanes<T>(
-  items: readonly T[], lanes: number, work: (item: T, index: number) => Promise<void>, halt: () => boolean,
+  items: readonly T[],
+  lanes: number,
+  work: (item: T, index: number) => Promise<void>,
+  halt: () => boolean,
 ): Promise<void> {
   let next = 0;
   const lane = async (): Promise<void> => {
@@ -520,7 +548,9 @@ const creditListeners = new Set<() => void>();
  */
 export function onCreditsSpent(listener: () => void): () => void {
   creditListeners.add(listener);
-  return () => { creditListeners.delete(listener); };
+  return () => {
+    creditListeners.delete(listener);
+  };
 }
 
 /**
@@ -530,7 +560,11 @@ export function onCreditsSpent(listener: () => void): () => void {
  */
 function announceSpend(): void {
   for (const listener of [...creditListeners]) {
-    try { listener(); } catch { /* a display's failure is not a purchase's failure */ }
+    try {
+      listener();
+    } catch {
+      /* a display's failure is not a purchase's failure */
+    }
   }
 }
 
@@ -571,7 +605,10 @@ export function useScreenerSuggestions(opts: {
   wire: SuggestWire | "none";
   /** Mounted hosts supply the current scope's live consent check. */
   permission?: {
-    known: boolean; version: number; grant: (automatic: boolean) => number | null; relayGrant?: string | null;
+    known: boolean;
+    version: number;
+    grant: (automatic: boolean) => number | null;
+    relayGrant?: string | null;
   };
   /**
    * WHERE ANSWERS LAND WHEN THE OVERLAY ON SCREEN IS SOMEBODY ELSE'S.
@@ -591,8 +628,8 @@ export function useScreenerSuggestions(opts: {
    */
   publishStanding?: (standing: SuggestStanding | null) => void;
   /**
-   * The mirror's newest suggestion id for a sender (`mirrorSuggestionIdOf`), stamped on every
-   * overlay entry as it lands, so a newer purchase the mirror receives later wins the join.
+   * The mark of the mirror's newest suggestion for a sender (`mirrorSuggestionMarkOf`), stamped on every
+   * overlay entry as it lands, so whatever the mirror receives later wins the join.
    */
   mirrorSuggestionOf?: (address: string) => string | null;
 }): ScreenerSuggestions {
@@ -603,8 +640,10 @@ export function useScreenerSuggestions(opts: {
   const permissionVersion = opts.permission?.version ?? 0;
   const relayGrant = opts.permission?.relayGrant;
   // Each run supplies its original version so a newer grant cannot authorize an older request.
-  const canRequest = useStableCallback((version: number, automatic: boolean = false) =>
-    (opts.permission ? opts.permission.grant(automatic) : 0) === version);
+  const canRequest = useStableCallback(
+    (version: number, automatic: boolean = false) =>
+      (opts.permission ? opts.permission.grant(automatic) : 0) === version,
+  );
   const autoSuggest = opts.autoSuggest === true && permissionKnown;
   const wire = opts.wire === "none" ? NO_WIRE : opts.wire;
 
@@ -795,7 +834,6 @@ export function useScreenerSuggestions(opts: {
   const notify = useRef({ toast, t, metered });
   notify.current = { toast, t, metered };
 
-
   /**
    * The transport and the overlay sink, HELD IN A REF for the reason `notify` above is.
    *
@@ -805,10 +843,18 @@ export function useScreenerSuggestions(opts: {
    * read `link.current`; the dependency list stays the four signals it claims to be.
    */
   const link = useRef({
-    wire, active, publish: opts.publish, publishStanding: opts.publishStanding, mirrorSuggestionOf: opts.mirrorSuggestionOf,
+    wire,
+    active,
+    publish: opts.publish,
+    publishStanding: opts.publishStanding,
+    mirrorSuggestionOf: opts.mirrorSuggestionOf,
   });
   link.current = {
-    wire, active, publish: opts.publish, publishStanding: opts.publishStanding, mirrorSuggestionOf: opts.mirrorSuggestionOf,
+    wire,
+    active,
+    publish: opts.publish,
+    publishStanding: opts.publishStanding,
+    mirrorSuggestionOf: opts.mirrorSuggestionOf,
   };
   /**
    * THE SENTENCE FOR A REFUSAL, IN THE READER'S LANGUAGE WHERE THERE IS ONE.
@@ -856,7 +902,8 @@ export function useScreenerSuggestions(opts: {
         setNotice(null);
         setRefused(false);
         // The rows' reason comes down with the line, for the two refusals an access read speaks to.
-        if (standingNow.current === "ai_disabled" || standingNow.current === "ai_unavailable") writeStanding(null);
+        if (standingNow.current === "ai_disabled" || standingNow.current === "ai_unavailable")
+          writeStanding(null);
         // RE-ARMED. The automatic path disarms itself on a refusal so it cannot flood a wall;
         // the wall is what just came down, so leaving it disarmed would trade a stale sentence
         // for a silently dead setting.
@@ -864,8 +911,13 @@ export function useScreenerSuggestions(opts: {
       })();
     };
     ask();
-    if (typeof document === "undefined") return () => { alive = false; };
-    const onVisible = (): void => { if (document.visibilityState === "visible") ask(); };
+    if (typeof document === "undefined")
+      return () => {
+        alive = false;
+      };
+    const onVisible = (): void => {
+      if (document.visibilityState === "visible") ask();
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
@@ -873,21 +925,20 @@ export function useScreenerSuggestions(opts: {
     };
   }, [refused, writeStanding]);
 
-  const merge = useStableCallback(
-    (rows: Array<{ address: string; suggestion: SenderSuggestion }>) => {
-      if (rows.length === 0) return;
-      // OUT TO THE HOST'S OVERLAY FIRST, when there is one. Absent on every surface that owns its
-      // own — see the option — so this line changes nothing for the client this file ships in.
-      link.current.publish?.(rows);
-      const over = link.current.mirrorSuggestionOf;
-      setSuggestions((prev) => {
-        const next = new Map(prev);
-        for (const r of rows) {
-          next.set(senderKey(r.address), over ? { ...r.suggestion, over: over(r.address) } : r.suggestion);
-        }
-        return next;
-      });
+  const merge = useStableCallback((rows: Array<{ address: string; suggestion: SenderSuggestion }>) => {
+    if (rows.length === 0) return;
+    // OUT TO THE HOST'S OVERLAY FIRST, when there is one. Absent on every surface that owns its
+    // own — see the option — so this line changes nothing for the client this file ships in.
+    link.current.publish?.(rows);
+    const over = link.current.mirrorSuggestionOf;
+    setSuggestions((prev) => {
+      const next = new Map(prev);
+      for (const r of rows) {
+        next.set(senderKey(r.address), over ? { ...r.suggestion, over: over(r.address) } : r.suggestion);
+      }
+      return next;
     });
+  });
 
   /**
    * Read what has already been bought — on EVERY Screener activation and once per queue GAIN.
@@ -899,58 +950,59 @@ export function useScreenerSuggestions(opts: {
    * catch happens seconds after the row appears. ONE page: the server's queue is `date desc`
    * like the list on screen, so a page covers the front of both.
    */
-  const readStored = useStableCallback(
-    async (alive: () => boolean): Promise<void> => {
+  const readStored = useStableCallback(async (alive: () => boolean): Promise<void> => {
+    if (!alive()) return;
+    io.current.lastHydrateAt = Date.now();
+    try {
+      const page = await link.current.wire.list({ limit: HYDRATE_LIMIT });
       if (!alive()) return;
-      io.current.lastHydrateAt = Date.now();
-      try {
-        const page = await link.current.wire.list({ limit: HYDRATE_LIMIT });
-        if (!alive()) return;
-        if (page.suggestable?.maxPerRequest) setMaxPerRequest(page.suggestable.maxPerRequest);
-        /* THE SENDERS THIS PAGE LEFT OUT, and why. `list()` excludes a sender whose decision is
+      if (page.suggestable?.maxPerRequest) setMaxPerRequest(page.suggestable.maxPerRequest);
+      /* THE SENDERS THIS PAGE LEFT OUT, and why. `list()` excludes a sender whose decision is
            waiting on another install, so without this field the exclusion is a disappearance: a
            press made in a previous session takes the sender out of the queue and nothing on
            screen accounts for them. Read off the SAME page rather than fetched separately —
            it is a property of this response, and a second request for it would be a round trip
            bought to avoid a seam. An older server sends nothing and the surface shows nothing. */
-        setOutstanding(
-          (page.pendingDecisions ?? []).map((d) => ({
-            subject: d.subject,
-            scope: d.scope,
-            decidedAt: d.decidedAt,
-            /* THE PAGE DOES NOT NAME THE HOLDER — it is a property of the MAILBOX and this is a
+      setOutstanding(
+        (page.pendingDecisions ?? []).map((d) => ({
+          subject: d.subject,
+          scope: d.scope,
+          decidedAt: d.decidedAt,
+          /* THE PAGE DOES NOT NAME THE HOLDER — it is a property of the MAILBOX and this is a
                list of senders. The unnamed sentence is what renders, which is the honest one:
                this install knows a decision is outstanding and not which machine owes it. A
                press made in THIS session carries the name, because the answer to that press
                did. */
-            holder: null,
-            ...(d.state !== undefined ? { state: d.state } : {}),
-            ...(d.refusedReason !== undefined ? { refusedReason: d.refusedReason } : {}),
+          holder: null,
+          ...(d.state !== undefined ? { state: d.state } : {}),
+          ...(d.refusedReason !== undefined ? { refusedReason: d.refusedReason } : {}),
+        })),
+      );
+      // A NUMBER, not a truthy read of an optional field: an older server omits it entirely and
+      // must leave the fallback standing, and a nonsense value must not become a chunk size.
+      const rec = (page.suggestable as { recommendedPerRequest?: unknown } | undefined)
+        ?.recommendedPerRequest;
+      if (typeof rec === "number" && Number.isFinite(rec) && rec >= 1)
+        setRecommendedPerRequest(Math.floor(rec));
+      merge(
+        page.items
+          .filter((i) => i.aiSuggestion != null)
+          .map((i) => ({
+            address: i.sender.address,
+            suggestion: toSuggestion(i.aiSuggestion!),
           })),
-        );
-        // A NUMBER, not a truthy read of an optional field: an older server omits it entirely and
-        // must leave the fallback standing, and a nonsense value must not become a chunk size.
-        const rec = (page.suggestable as { recommendedPerRequest?: unknown } | undefined)?.recommendedPerRequest;
-        if (typeof rec === "number" && Number.isFinite(rec) && rec >= 1) setRecommendedPerRequest(Math.floor(rec));
-        merge(
-          page.items
-            .filter((i) => i.aiSuggestion != null)
-            .map((i) => ({
-              address: i.sender.address,
-              suggestion: toSuggestion(i.aiSuggestion!),
-            })),
-        );
-      } catch {
-        // A failed read leaves the surface exactly as it was — rows without chips, which is
-        // the state it already renders honestly. Nothing is claimed, so nothing is said.
-      } finally {
-        // SETTLED, not "succeeded". The automatic batch waits on this so it does not buy answers
-        // the account already owns — but a hydration that FAILED must not block it for ever,
-        // because the stored-skip is the server's job anyway and a re-ask for a stored answer is
-        // free (`charged: 0`). So both outcomes release the gate; only the ordering is bought.
-        if (alive()) setHydrateSettled(true);
-      }
-    });
+      );
+    } catch {
+      // A failed read leaves the surface exactly as it was — rows without chips, which is
+      // the state it already renders honestly. Nothing is claimed, so nothing is said.
+    } finally {
+      // SETTLED, not "succeeded". The automatic batch waits on this so it does not buy answers
+      // the account already owns — but a hydration that FAILED must not block it for ever,
+      // because the stored-skip is the server's job anyway and a re-ask for a stored answer is
+      // free (`charged: 0`). So both outcomes release the gate; only the ordering is bought.
+      if (alive()) setHydrateSettled(true);
+    }
+  });
 
   /**
    * THE ACTIVATION READ — the catch-up. It runs the moment the Screener comes on screen, on the
@@ -966,7 +1018,10 @@ export function useScreenerSuggestions(opts: {
     const delay = Math.max(0, io.current.lastHydrateAt + HYDRATE_DEBOUNCE_MS - Date.now());
     let timer: ReturnType<typeof setTimeout> | null = null;
     if (delay === 0) void readStored(() => !cancelled);
-    else timer = setTimeout(() => { void readStored(() => !cancelled); }, delay);
+    else
+      timer = setTimeout(() => {
+        void readStored(() => !cancelled);
+      }, delay);
     return () => {
       cancelled = true;
       if (timer !== null) clearTimeout(timer);
@@ -987,8 +1042,12 @@ export function useScreenerSuggestions(opts: {
     io.current.queueGainAt = 0;
     let cancelled = false;
     const dueAt = Math.max(gainAt, io.current.lastHydrateAt) + HYDRATE_DEBOUNCE_MS;
-    const timer = setTimeout(() => { void readStored(() => !cancelled); },
-      Math.max(0, dueAt - Date.now()));
+    const timer = setTimeout(
+      () => {
+        void readStored(() => !cancelled);
+      },
+      Math.max(0, dueAt - Date.now()),
+    );
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -1028,13 +1087,13 @@ export function useScreenerSuggestions(opts: {
     flying(setInFlight, set, true);
     void (async () => {
       try {
-        const maySend = () => link.current.active && io.current.autoRun === run && canRequest(permissionVersion, true);
+        const maySend = () =>
+          link.current.active && io.current.autoRun === run && canRequest(permissionVersion, true);
         const idempotencyKey = newKey();
         const res = await suggestWithBackoff(
           () => link.current.wire.suggest(set, { idempotencyKey, automatic: true, relayGrant, maySend }),
           maySend,
-        )
-          .finally(() => flying(setInFlight, set, false));
+        ).finally(() => flying(setInFlight, set, false));
         if (io.current.autoRun !== run) return;
         merge([
           ...res.suggestions.map((s) => ({ address: s.sender, suggestion: toSuggestion(s) })),
@@ -1076,7 +1135,17 @@ export function useScreenerSuggestions(opts: {
     })();
     // Eligibility follows the open state, consent, hydration and queue. Read copy and toast
     // through `notify` so unrelated render changes do not restart the automatic run.
-  }, [active, autoSuggest, canRequest, permissionVersion, relayGrant, hydrateSettled, queueReady, merge, writeStanding]);
+  }, [
+    active,
+    autoSuggest,
+    canRequest,
+    permissionVersion,
+    relayGrant,
+    hydrateSettled,
+    queueReady,
+    merge,
+    writeStanding,
+  ]);
 
   /**
    * Deliberately NOT memoised. It is called during render and closes over every piece of the
@@ -1087,7 +1156,9 @@ export function useScreenerSuggestions(opts: {
    * than the class of bug that memoising it invites.
    */
   const forSenders = (
-    addresses: string[], resuggestable: string[] = [], unanswered = 0,
+    addresses: string[],
+    resuggestable: string[] = [],
+    unanswered = 0,
     /**
      * Is this delivery a DERIVED queue? True everywhere but the shell's pre-settle renders,
      * where the deferred first derivation has not run and the list is withheld rather than
@@ -1181,47 +1252,61 @@ export function useScreenerSuggestions(opts: {
       io.current.quotedChunks = [];
       void (async () => {
         const chunks = chunksOf(set);
-        const priced: Array<{ senders: string[]; ceiling: number; grant: ScreenerQuoteGrant | undefined; quoted: number }> = [];
+        const priced: Array<{
+          senders: string[];
+          ceiling: number;
+          grant: ScreenerQuoteGrant | undefined;
+          quoted: number;
+        }> = [];
         // The first refusal, said once every chunk in the air has answered.
         let refusal: (() => void) | null = null;
         const live = () => io.current.run === run && canRequest(permissionVersion);
-        await inLanes(chunks, SUGGEST_PRICE_LANES, async (chunk, i) => {
-          let res;
-          try {
-            res = await wire.suggest(chunk, { dryRun: true, relayGrant, maySend: live });
-          } catch (err) {
-            refusal ??= () => {
-              setPhase("ready");
-              setQuote(null);
-              // The server's own sentence. Every refusal on this path — no classifier
-              // connected, AI switched off, no credits — already has a true one, and a second
-              // taxonomy here is how a user gets told the wrong reason.
-              setNotice(whyFor(err, t("suggest.failed")));
-              if (clearedByAccess(err)) setRefused(true);
-              const stood = standingOfRefusal(err);
-              if (stood !== null) writeStanding(stood);
-            };
-            return;
-          }
-          // NO PRICE, NO PURCHASE — for ANY chunk. A server that answers without `quotedCredits`
-          // (one deployed before the field existed, reached in the minutes between two deploys)
-          // leaves part of the cost unknown, and an unknown cost is not one a person can consent
-          // to. One unpriceable chunk makes the WHOLE set unpriceable rather than partly guessed;
-          // the confirm stays disabled because `quote` is null.
-          const grant = res.quoteGrant;
-          if (typeof res.quotedCredits !== "number" || (res.quoted > 0 && (
-            typeof grant?.proof !== "string" || !grant.proof || !Array.isArray(grant.pairs) ||
-            grant.pairs.length !== res.quoted
-          ))) {
-            refusal ??= () => {
-              setPhase("ready");
-              setQuote(null);
-              setNotice(t("suggest.failed"));
-            };
-            return;
-          }
-          priced[i] = { senders: chunk, ceiling: res.quotedCredits, grant, quoted: res.quoted };
-        }, () => refusal !== null || !live());
+        await inLanes(
+          chunks,
+          SUGGEST_PRICE_LANES,
+          async (chunk, i) => {
+            let res;
+            try {
+              res = await wire.suggest(chunk, { dryRun: true, relayGrant, maySend: live });
+            } catch (err) {
+              refusal ??= () => {
+                setPhase("ready");
+                setQuote(null);
+                // The server's own sentence. Every refusal on this path — no classifier
+                // connected, AI switched off, no credits — already has a true one, and a second
+                // taxonomy here is how a user gets told the wrong reason.
+                setNotice(whyFor(err, t("suggest.failed")));
+                if (clearedByAccess(err)) setRefused(true);
+                const stood = standingOfRefusal(err);
+                if (stood !== null) writeStanding(stood);
+              };
+              return;
+            }
+            // NO PRICE, NO PURCHASE — for ANY chunk. A server that answers without `quotedCredits`
+            // (one deployed before the field existed, reached in the minutes between two deploys)
+            // leaves part of the cost unknown, and an unknown cost is not one a person can consent
+            // to. One unpriceable chunk makes the WHOLE set unpriceable rather than partly guessed;
+            // the confirm stays disabled because `quote` is null.
+            const grant = res.quoteGrant;
+            if (
+              typeof res.quotedCredits !== "number" ||
+              (res.quoted > 0 &&
+                (typeof grant?.proof !== "string" ||
+                  !grant.proof ||
+                  !Array.isArray(grant.pairs) ||
+                  grant.pairs.length !== res.quoted))
+            ) {
+              refusal ??= () => {
+                setPhase("ready");
+                setQuote(null);
+                setNotice(t("suggest.failed"));
+              };
+              return;
+            }
+            priced[i] = { senders: chunk, ceiling: res.quotedCredits, grant, quoted: res.quoted };
+          },
+          () => refusal !== null || !live(),
+        );
         if (!live()) return;
         if (refusal !== null) {
           (refusal as () => void)();
@@ -1237,9 +1322,12 @@ export function useScreenerSuggestions(opts: {
         if (io.current.run !== run) return;
         setPhase("ready");
         setQuote({ senders, credits });
-        const noSuggestion = kind === "new"
-          ? "suggest.nothing"
-          : n < from.length ? "suggest.nothingAgainSelected" : "suggest.nothingAgain";
+        const noSuggestion =
+          kind === "new"
+            ? "suggest.nothing"
+            : n < from.length
+              ? "suggest.nothingAgainSelected"
+              : "suggest.nothingAgain";
         setNotice(senders === 0 ? t(noSuggestion) : null);
       })();
     };
@@ -1386,17 +1474,31 @@ export function useScreenerSuggestions(opts: {
               const maySend = () => io.current.run === run && canRequest(permissionVersion);
               const buy = (senders: string[], maxCredits: number, proof: string) => {
                 const idempotencyKey = newKey();
-                return suggestWithBackoff(() => wire.suggest(senders, {
-                  idempotencyKey, relayGrant, maySend, maxCredits, quoteGrant: proof,
-                }), maySend);
+                return suggestWithBackoff(
+                  () =>
+                    wire.suggest(senders, {
+                      idempotencyKey,
+                      relayGrant,
+                      maySend,
+                      maxCredits,
+                      quoteGrant: proof,
+                    }),
+                  maySend,
+                );
               };
               try {
                 res = await buy(chunk, ceiling, grant.proof);
               } catch (err) {
                 if (!quoteChanged(err) || !maySend()) throw err;
-                const repriced = await repriceApprovedChunk(chunk, grant, ceiling,
-                  (senders) => wire.suggest(senders, { dryRun: true, relayGrant, maySend }), maySend)
-                  .catch(() => { throw err; });
+                const repriced = await repriceApprovedChunk(
+                  chunk,
+                  grant,
+                  ceiling,
+                  (senders) => wire.suggest(senders, { dryRun: true, relayGrant, maySend }),
+                  maySend,
+                ).catch(() => {
+                  throw err;
+                });
                 if (!repriced) continue;
                 res = await buy(repriced.senders, repriced.ceiling, repriced.grant.proof);
               } finally {
@@ -1425,17 +1527,21 @@ export function useScreenerSuggestions(opts: {
               if (charged > 0) announceSpend();
               if (gotSuggestions.length > 0) {
                 setNotice(t("suggest.stoppedAt", { done: completed.size, total, reason: why }));
-                toast(summarize(
-                  {
-                    suggestions: gotSuggestions, charged, skipped: gotSkipped,
-                    // Whatever the last chunk that ANSWERED reported. The chunk that threw said
-                    // nothing about the balance, and a run that stopped part-way is exactly when
-                    // "how much is left" is worth stating.
-                    ...(typeof remainingCredits === "number" ? { remainingCredits } : {}),
-                  },
-                  t,
-                  metered,
-                ));
+                toast(
+                  summarize(
+                    {
+                      suggestions: gotSuggestions,
+                      charged,
+                      skipped: gotSkipped,
+                      // Whatever the last chunk that ANSWERED reported. The chunk that threw said
+                      // nothing about the balance, and a run that stopped part-way is exactly when
+                      // "how much is left" is worth stating.
+                      ...(typeof remainingCredits === "number" ? { remainingCredits } : {}),
+                    },
+                    t,
+                    metered,
+                  ),
+                );
               } else {
                 // ARMED ONLY WHERE THE REFUSAL IS THE WHOLE LINE. The branch above says
                 // "Suggested 10 of 12" first, and an access read lifting the refusal is no
@@ -1487,14 +1593,19 @@ export function useScreenerSuggestions(opts: {
           // nobody had time to read. Guarded on `charged`, so a run the gate refused outright
           // (nothing bought, nothing debited) does not send every listener to the server.
           if (charged > 0) announceSpend();
-          toast(summarize(
-            {
-              suggestions: gotSuggestions, charged, ...(stopped ? { stopped } : {}), skipped: gotSkipped,
-              ...(typeof remainingCredits === "number" ? { remainingCredits } : {}),
-            },
-            t,
-            metered,
-          ));
+          toast(
+            summarize(
+              {
+                suggestions: gotSuggestions,
+                charged,
+                ...(stopped ? { stopped } : {}),
+                skipped: gotSkipped,
+                ...(typeof remainingCredits === "number" ? { remainingCredits } : {}),
+              },
+              t,
+              metered,
+            ),
+          );
         })();
       },
     };
@@ -1526,7 +1637,9 @@ export function useScreenerSuggestions(opts: {
       void (async () => {
         try {
           const res = await wire.suggest(set, {
-            dryRun: true, automatic: true, relayGrant,
+            dryRun: true,
+            automatic: true,
+            relayGrant,
             maySend: () => io.current.optInRun === run && canRequest(permissionVersion),
           });
           if (io.current.optInRun !== run || !canRequest(permissionVersion)) return;
@@ -1573,7 +1686,13 @@ export function useScreenerSuggestions(opts: {
 
   // `merge` is the whole of `absorb`, exposed rather than reimplemented — see the interface.
   return {
-    suggestions, absorb: merge, forSenders, autoOptIn, outstandingDecisions: outstanding, standing, inFlight,
+    suggestions,
+    absorb: merge,
+    forSenders,
+    autoOptIn,
+    outstandingDecisions: outstanding,
+    standing,
+    inFlight,
     absorbStanding,
   };
 }
@@ -1612,7 +1731,7 @@ export function batchSizes(available: number, maxPerRequest: number): number[] {
  * label this table does not know.
  */
 const VIEW_DEST: Record<string, SenderSuggestion["dest"]> = {
-  "INBOX": "ohbox",
+  INBOX: "ohbox",
   "ohmail/News": "reads",
   // The News pile's pre-0.22 spelling, still on stored suggestions — same pile.
   [LEGACY_NEWS_FOLDER]: "reads",
@@ -1627,10 +1746,19 @@ const VIEW_DEST: Record<string, SenderSuggestion["dest"]> = {
  * value to be silently declined into "Screened", which is the defect the switch below records.
  */
 export function toSuggestion(a: {
-  decision: "yes" | "no" | "hold"; destination?: string; confidence: number; rationale: string;
-  id?: string; learnedReason?: "webinar";
-  reasonCode?: string; reasonBrand?: string; reasonCount?: number; failed?: true;
+  decision: "yes" | "no" | "hold";
+  destination?: string;
+  confidence: number;
+  rationale: string;
+  id?: string;
+  learnedReason?: "webinar";
+  reasonCode?: string;
+  reasonBrand?: string;
+  reasonCount?: number;
+  failed?: true;
   modelSpam?: boolean;
+  modelConfidence?: number;
+  holdReason?: ScreenerHoldReason;
 }): SenderSuggestion {
   if (a.failed) return { dest: "screener", confidence: 0, rationale: "", noAnswer: "model_unavailable" };
   // The reason travels with the answer and is never invented here: an unknown code is dropped
@@ -1647,6 +1775,8 @@ export function toSuggestion(a: {
   // destination is never consulted. Letting a folder outrank the hold is how the surface would
   // start naming a pile for a sender the model explicitly declined to place.
   const evidence = {
+    ...(a.holdReason ? { holdReason: a.holdReason } : {}),
+    ...(a.modelConfidence !== undefined ? { modelConfidence: a.modelConfidence } : {}),
     ...(a.modelSpam ? { modelSpam: true } : {}),
     ...(a.id ? { id: a.id } : {}),
     ...(a.learnedReason === "webinar" ? { learnedReason: a.learnedReason } : {}),
@@ -1659,8 +1789,7 @@ export function toSuggestion(a: {
   // is the two-way reading this function used to be — never a guessed folder. A client that filled
   // in "Reads" because the server said "no" would be inventing advice nobody bought.
   const named = a.destination ? VIEW_DEST[a.destination] : undefined;
-  const dest: SenderSuggestion["dest"] = named
-    ?? (a.decision === "yes" ? "ohbox" : "screened");
+  const dest: SenderSuggestion["dest"] = named ?? (a.decision === "yes" ? "ohbox" : "screened");
   return { dest, confidence: a.confidence, rationale: a.rationale, ...why, ...evidence };
 }
 
@@ -1682,7 +1811,11 @@ export function toSuggestion(a: {
  */
 export function toStopped(
   asked: readonly string[],
-  res: { suggestions: Array<{ sender: string }>; skipped: Array<{ sender: string }>; stopped?: SuggestSkipShown },
+  res: {
+    suggestions: Array<{ sender: string }>;
+    skipped: Array<{ sender: string }>;
+    stopped?: SuggestSkipShown;
+  },
 ) {
   if (!res.stopped) return [];
   const answered = new Set<string>([
@@ -1704,7 +1837,9 @@ export function toSkips(skipped: Array<{ sender: string; reason: ScreenerSkipRea
     .map((s) => ({
       address: s.sender,
       suggestion: {
-        dest: "screener" as const, confidence: 0, rationale: "",
+        dest: "screener" as const,
+        confidence: 0,
+        rationale: "",
         noAnswer: s.reason as SuggestSkipShown,
       },
     }));
@@ -1738,9 +1873,7 @@ function summarize(
     // derives it — a client that computed `known - charged` would be keeping a second ledger
     // that goes wrong on a renewal, a refund, an expiry or a second tab. The side that moves
     // the money is the side that names it.
-    typeof res.remainingCredits === "number"
-      ? t("suggest.remaining", { count: res.remainingCredits })
-      : null,
+    typeof res.remainingCredits === "number" ? t("suggest.remaining", { count: res.remainingCredits }) : null,
     res.stopped === "out_of_credits" ? t("suggest.stoppedCredits") : null,
     // The QUOTE's own stop, and it is not a money refusal: the account is funded and the run
     // reached the number the person pressed. Saying "credits ran out" here would be a bill
@@ -1805,14 +1938,17 @@ export function disarmsAutoSuggest(err: unknown): boolean {
   return !madeOnThisSide(err) && !isBusyDatabase(err);
 }
 
-function isBusyDatabase(err: unknown): err is { status: 503; code: "db_busy"; retryAfterMs?: number; retryable?: boolean } {
+function isBusyDatabase(
+  err: unknown,
+): err is { status: 503; code: "db_busy"; retryAfterMs?: number; retryable?: boolean } {
   const refusal = err as { status?: unknown; code?: unknown } | null;
   return refusal?.status === 503 && refusal.code === "db_busy";
 }
 
 /** Retry a busy pool under the same key while the original consent still holds. */
 async function suggestWithBackoff(
-  send: () => Promise<ScreenerSuggestWire>, maySend: () => boolean,
+  send: () => Promise<ScreenerSuggestWire>,
+  maySend: () => boolean,
 ): Promise<ScreenerSuggestWire> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -1836,21 +1972,31 @@ export function standingOfRefusal(err: unknown): SuggestStanding | null {
   if (!disarmsAutoSuggest(err)) return null;
   if (typeof (err as { status?: unknown } | null | undefined)?.status !== "number") return null;
   switch (aiRefusalKey(err)) {
-    case "insufficientCredits": return "no_budget";
-    case "aiDisabled": return "ai_disabled";
-    case "aiUnavailable": return "ai_unavailable";
-    case "noModel": return "no_model";
-    default: return "refused";
+    case "insufficientCredits":
+      return "no_budget";
+    case "aiDisabled":
+      return "ai_disabled";
+    case "aiUnavailable":
+      return "ai_unavailable";
+    case "noModel":
+      return "no_model";
+    default:
+      return "refused";
   }
 }
 
 /** Mark `senders` as being bought, or no longer: {@link ScreenerSuggestions.inFlight}'s one writer. */
 function flying(
-  set: (f: (prev: ReadonlySet<string>) => ReadonlySet<string>) => void, senders: readonly string[], on: boolean,
+  set: (f: (prev: ReadonlySet<string>) => ReadonlySet<string>) => void,
+  senders: readonly string[],
+  on: boolean,
 ): void {
   set((prev) => {
     const next = new Set(prev);
-    for (const s of senders) { if (on) next.add(senderKey(s)); else next.delete(senderKey(s)); }
+    for (const s of senders) {
+      if (on) next.add(senderKey(s));
+      else next.delete(senderKey(s));
+    }
     return next;
   });
 }

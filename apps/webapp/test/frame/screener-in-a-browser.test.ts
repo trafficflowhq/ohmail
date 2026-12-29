@@ -109,7 +109,7 @@ for (const safari of [false, true]) {
   for (const language of ["en", "de"]) {
     it(`keeps one line of spaced choices clear of the sender in ${language}, WebKit ${safari}`, async () => {
       const { p, height } = await visit(safari, "screener", 1280, language);
-      // Exercise multiple whole alternatives at every viewport with room for the subject too.
+      // The choices share the sender line. The suggestion and menu keep the second line.
       await listWidth(p, 540);
       const waiting = rows(p).nth(1).locator("..");
       for (const width of [900, 1024, 1280, 1440, 1600]) {
@@ -133,17 +133,19 @@ for (const safari of [false, true]) {
             .filter((el) => getComputedStyle(el).visibility === "visible" && el.getClientRects().length);
           const pills = visible.map((el) => el.getBoundingClientRect())
             .sort((a, b) => a.left - b.left);
-          const controls = [...pills, word, arrow];
+          const controls = [word, arrow];
           return {
             height: row.height,
             sender: name.width > 0 && address.width > 0,
-            clear: controls.every((box) => box.top >= Math.max(name.bottom, address.bottom)),
+            clear: controls.every((box) => box.top >= Math.max(name.bottom, address.bottom, ...pills.map(pill => pill.bottom))) &&
+              pills.every(box => box.left >= Math.max(name.right, address.right) && box.right <= row.right),
             // Name and address share one line: the name is whole, the address beside it gives way first.
             whole: Array.from(slot.querySelectorAll(".oh-row .oh-row-who"))
               .every((part) => part.clientWidth > 0 && part.scrollWidth <= part.clientWidth + 1),
             line: Math.abs(name.top + name.height / 2 - (address.top + address.height / 2)) <= 3,
-            spaced: gap > 0 && pills.every((box, i) => controls[i + 1]!.left - box.right >= gap),
-            aligned: controls.every((box) => box.top === word.top && box.bottom === word.bottom),
+            spaced: gap > 0 && pills.slice(1).every((box, i) => box.left - pills[i]!.right >= gap),
+            aligned: controls.every((box) => box.top === word.top && box.bottom === word.bottom) &&
+              pills.every(box => box.top === pills[0]!.top && box.bottom === pills[0]!.bottom),
             split: word.right <= arrow.left && arrow.right <= row.right,
             round: visible.every((el) => parseFloat(getComputedStyle(el).borderRadius) >= word.height / 2),
             choices: pills.length,
@@ -152,8 +154,7 @@ for (const safari of [false, true]) {
         expect(geometry, String(width)).toMatchObject({
           height, sender: true, whole: true, line: true, clear: true, spaced: true, aligned: true, split: true, round: true,
         });
-        expect(geometry.choices).toBeGreaterThan(width === 900 ? 0 : 1);
-        expect(geometry.choices).toBeLessThan(4);
+        expect(geometry.choices).toBe(5);
         await p.keyboard.press("Tab");
         for (const button of await place.locator("button:visible").all()) {
           await button.focus();
@@ -168,7 +169,7 @@ for (const safari of [false, true]) {
         }
       }
       const all = await waiting
-        .locator(".oh-row-beside :is(.oh-row-place-word, .oh-row-place-option)")
+        .locator(".oh-row-beside .oh-row-place-option")
         .allTextContents();
       expect(all).toHaveLength(5);
       await waiting.locator(".oh-row-beside .oh-row-place-more").click();
@@ -186,8 +187,8 @@ for (const safari of [false, true]) {
       const available = choices.filter((_, i) => destinations[i] !== section);
       const name = section === "waiting" ? "Ohbox" : section === "spam" ? "Spam" : "Screened out";
       expect(await split(p).locator(".oh-row-place-word").textContent()).toBe(name);
-      expect(await alternatives(p).count()).toBe(4);
-      expect(await alternatives(p).first().isVisible()).toBe(false);
+      expect(await alternatives(p).allTextContents()).toEqual(words.filter((_, i) => destinations[i] !== section));
+      expect(await alternatives(p).first().isVisible()).toBe(await slot(p).evaluate(el => el.hasAttribute("data-open")));
       await slot(p).hover({position:{x:80,y:5}});
       await expect.poll(() => alternatives(p).first().isVisible()).toBe(true);
       await p.mouse.move(0,0);
@@ -215,7 +216,7 @@ for (const safari of [false, true]) {
           if (method === "keyboard") for (const step of chord(key)) await p.keyboard.press(step);
           else {
             await slot(p).hover({position:{x:80,y:5}});
-            const button = split(p).locator("button", { hasText: words[choices.indexOf(key)] });
+            const button = alternatives(p).filter({ hasText: words[choices.indexOf(key)] });
             // Widen the list for direct presses that usually live in the menu.
             if (!(await button.isVisible())) {
               await listWidth(p, 760);
@@ -426,7 +427,7 @@ for (const language of ["en", "de"]) {
           canvas.font = getComputedStyle(subject).font;
           const first = Math.min(...[...el.parentElement!.querySelectorAll(".oh-row-beside button")]
             .filter(button => getComputedStyle(button).visibility === "visible" && button.getClientRects().length)
-            .map(button => button.getBoundingClientRect().left));
+            .map(button => button.getBoundingClientRect()).filter(box => box.bottom > line.top).map(box => box.left));
           return {
             sender: name.width > 0 && address.width > 0 && name.right <= address.left,
             offset: Math.abs(name.top + name.height / 2 - address.top - address.height / 2),
@@ -530,4 +531,38 @@ it("lets a click reach the Screener menu where it crosses the column divider", a
   expect(await news.evaluate((el, point) => el.contains(document.elementFromPoint(point.x, point.y)), { x, y })).toBe(true);
   await p.mouse.click(x, y);
   await expect.poll(() => undo(p).isVisible()).toBe(true);
+});
+
+it("puts the reason for review inside the suggestion panel", async () => {
+  const { p } = await visit(false, "screener", 1280, "hold");
+  await rows(p).nth(1).click({position:{x:65,y:8}});
+  await p.getByText("Needs you", {exact:true}).waitFor();
+  expect(await p.locator(".sc-suggestion").allTextContents()).toEqual([expect.stringMatching(/Needs you.+/u)]);
+});
+
+it("keeps the place's back no wider than its button under a finger", async () => {
+  const { p } = await visit(false, "screener", 390, "hold");
+  await rows(p).first().waitFor();
+  const faces = await p.locator(".oh-row-place[data-two]").evaluateAll((all) =>
+    all.map((el) => [parseFloat(getComputedStyle(el, "::before").width), el.getBoundingClientRect().width]));
+  expect(faces.length).toBeGreaterThan(0);
+  for (const [back, button] of faces) expect(back).toBeLessThanOrEqual(button! + 1);
+});
+
+it("keeps all five named choices beside the sender in a narrow list", async () => {
+  const { p } = await visit(false, "screener", 1280, "hold");
+  await listWidth(p, 365);
+  const row = rows(p).nth(1).locator("..");
+  await row.hover({position:{x:75,y:8}});
+  const buttons = row.locator(".oh-row-place-options button:visible");
+  await buttons.first().waitFor();
+  expect(await buttons.allTextContents()).toEqual(words);
+  expect(await buttons.locator(".oh-icon:visible").count()).toBe(5);
+  expect(await buttons.evaluateAll(all => all.every(el => el.getAttribute("aria-label") === el.getAttribute("data-tip") && el.hasAttribute("data-tip")))).toBe(true);
+  await rows(p).nth(1).click({position:{x:65,y:8}});
+  await p.mouse.move(0,0);
+  expect(await buttons.count()).toBe(5);
+  await listWidth(p, 720);
+  await expect.poll(() => buttons.locator(".oh-icon:visible").count()).toBe(0);
+  expect(await buttons.allTextContents()).toEqual(words);
 });

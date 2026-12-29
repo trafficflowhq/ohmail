@@ -172,6 +172,8 @@ export interface SenderSignals {
   soleRecipient?: true;
   newCompanyDomain?: true;
   protectedSender?: true;
+  /** The protection rests on something checked about the sender, not only on how this letter reads. */
+  familiarSender?: true;
   /** A service relayed a share, or a new sender sent little besides a document link. */
   shareLink?: true;
   /** A claimed reply, follow-up or promotion unsupported by any earlier exchange. */
@@ -1237,8 +1239,8 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
       }
       const personal = !bulk && ((!company && !pitch) || PERSONAL_NOTE.test(opening));
       if (authenticatedBrand || exchange || evidence.senderHistory || (!bulk && evidence.domainInOhbox) ||
-          (h.listId && evidence.previouslyRead && (evidence.listPost || !h.listUnsubscribe)) || forward || personal || evidence.calendar ||
-          INVITATION.test(title) || transactional) {
+          (h.listId && evidence.previouslyRead && (evidence.listPost || !h.listUnsubscribe))) out.familiarSender = true;
+      if (out.familiarSender || forward || personal || evidence.calendar || INVITATION.test(title) || transactional) {
         out.protectedSender = true;
       } else if (!evidence.previouslyRead && !evidence.readFromDomain) {
         if (senderMailing(h)) out.unsolicitedMailing = true;
@@ -1450,7 +1452,7 @@ export function guardScreenerSuggestion(
     return { destination: "INBOX", confidence: CAP_CONFIDENCE, rationale: "", spam: false };
   }
   if (storedReason === MODEL_IMPERSONATION_REASON && proposedSpam) {
-    return canFileBrandClaim(s) && model.confidence >= CAP_CONFIDENCE ? model : holdSpam();
+    return canFileBrandClaim(s) && model.confidence >= CAP_CONFIDENCE ? model : holdSpam(model);
   }
   if ((s.providerSpam && (proposedSpam || !shareNeedsReview(s))) || s.auth === "fail" || s.urgentBrandImpersonation ||
       s.billingImpersonation === "spoofing" || s.campaign || storedReason === "campaign") return model;
@@ -1463,7 +1465,7 @@ export function guardScreenerSuggestion(
       return {
         destination: "ohmail/Quarantine",
         confidence: proposedSpam ? Math.max(model.confidence, CAP_CONFIDENCE) : CAP_CONFIDENCE,
-        rationale: "",
+        rationale: proposedSpam ? model.rationale : "",
         spam: true,
         campaignAppeal: true,
       };
@@ -1511,7 +1513,7 @@ export function guardScreenerSuggestion(
     return { ...model, confidence: Math.min(model.confidence, SOFT_CEILING), reasonCode, advisory: true };
   }
   if (!proposedSpam) return model;
-  return holdSpam();
+  return holdSpam(model);
 }
 
 /** Somebody this account wrote to, or who takes part in what it accepted, unless this very letter failed its check. */
@@ -1524,8 +1526,8 @@ function canFileBrandClaim(s: SenderSignals): boolean {
     !s.conversation && !s.billingImpersonation;
 }
 
-function holdSpam(): CheckedSuggestion {
-  return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true, spamHold: true };
+function holdSpam(model: CheckedSuggestion): CheckedSuggestion {
+  return { destination: "ohmail/Screener", confidence: 0, rationale: model.rationale, spam: false, advisory: true, spamHold: true };
 }
 
 /** Bound the proposed destination, confidence and rationale with the checked sender facts. */
@@ -1567,13 +1569,13 @@ export function capSuggestion(
   if (proposedSpam && automaticFiling && !wasImpersonation && s.impersonation &&
       (reason === "brand_mismatch" || reason === "auth_fail")) {
     if (!canFileBrandClaim(s) || model.confidence < CAP_CONFIDENCE) {
-      return shareNeedsReview(s) ? guardScreenerSuggestion(model, s) : holdSpam();
+      return shareNeedsReview(s) ? guardScreenerSuggestion(model, s) : holdSpam(model);
     }
     return { ...model, destination: "ohmail/Quarantine", spam: true, reasonCode: "brand_mismatch", letterOnly: true };
   }
   if (proposedSpam && !shareNeedsReview(s) && (s.billingImpersonation === "unverified" || softKnownClaim ||
     (wasImpersonation && !s.urgentBrandImpersonation && reason !== "auth_fail"))) {
-    return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true };
+    return { destination: "ohmail/Screener", confidence: 0, rationale: model.rationale, spam: false, advisory: true };
   }
   const guarded = guardScreenerSuggestion(model, s, storedReason, automaticFiling);
   if (guarded !== model) return guarded;

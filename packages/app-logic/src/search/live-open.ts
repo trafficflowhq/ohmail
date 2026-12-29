@@ -10,10 +10,13 @@ export function useSearchOpen(
   fromMirror: (id: string) => EngineMessage | undefined,
   isGone: (id: string) => boolean,
   carry: (message: EngineMessage) => void,
+  /** Told the words before the address takes them. */
+  wrote?: (words: PlaceLiveArgs["route"]["words"]) => void,
 ): (hit: SearchHit, words: Readonly<Record<string, string>>, entered?: boolean) => void {
   return useStableCallback((hit, words, entered = true) => {
     const message = readerMessageFor(hit.message.id, fromMirror, hit.message, isGone);
     if (message === null || message === "gone") return;
+    wrote?.(words);
     // The result returns to the query that opened it, including after a reload of that list entry.
     if (args.route.open === null) args.commands.go({ ...args.route, words }, { replace: true });
     carry(message);

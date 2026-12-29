@@ -1344,6 +1344,11 @@ export interface ReplyEditorMeta {
   envelope?: LaneEnvelope;
   /** The recipient fields exactly as the editor showed them, including a half-typed address. */
   envelopeText?: { to: string; cc: string; bcc: string };
+  /**
+   * The tab this envelope is from (`composerId`) and the words it was written under (`replyContentMarker`). Tabs share a lane: a
+   * reload opens neither another tab's words as its own, nor one letter's words to another one's people.
+   */
+  by?: { tab: string; words: string };
   /** The keys of the creates the lane claims (`draft-creates.ts`), at most eight: keys only, never words. */
   creates?: string[];
   /** A forward lane's kept files once one was removed (`forward-files.ts`); absent: every file. */
@@ -1509,6 +1514,9 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
       ...(typeof parsed.subject === "string" ? { subject: parsed.subject } : {}),
       ...(envelope !== null ? { envelope } : {}),
       ...(envelopeText !== undefined ? { envelopeText } : {}),
+      ...(typeof parsed.by?.tab === "string" && typeof parsed.by.words === "string"
+        ? { by: { tab: parsed.by.tab, words: parsed.by.words } }
+        : {}),
       ...(Array.isArray(parts) && parts.length <= 100 && parts.every((id) => typeof id === "string")
         ? { forwardParts: [...parts] }
         : {}),
