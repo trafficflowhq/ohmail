@@ -11,13 +11,17 @@ type Progress = { start: number; quietAt: number; prepared: boolean; running?: P
 const progress = new WeakMap<HostContract["engine"], Progress>();
 
 async function firstPass(host: HostContract, served: boolean) {
-  if (served) {
-    const { calendar, places } = host.features;
-    if (calendar !== NONE) calendar.preload?.();
-    if (places.settings !== NONE) places.settings.rail?.preload?.();
-    preloadSection(host, "ai");
+  // Reading and answering first: a line that drops soon after the start must leave these two.
+  try {
+    await prepareWriting();
+  } finally {
+    if (served) {
+      const { calendar, places } = host.features;
+      if (calendar !== NONE) calendar.preload?.();
+      if (places.settings !== NONE) places.settings.rail?.preload?.();
+      preloadSection(host, "ai");
+    }
   }
-  await prepareWriting();
 }
 
 /** Background tabs can outlive a release too. Let the browser throttle

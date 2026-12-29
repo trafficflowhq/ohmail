@@ -1,5 +1,6 @@
 "use client";
 
+import { subscribeBrowserNetwork } from "@ohmail/app-logic/session/browser-online";
 import { reportError } from "@ohmail/app-logic/session/report-events";
 import {
   Component,
@@ -110,6 +111,11 @@ export function lazyView<T extends ComponentType<any>>(
   function LazyView(props: ComponentProps<T>): ReactElement {
     const remedy = useContext(ChunkLoadContext);
     const arrived = useSyncExternalStore(subscribe, loaded, loaded);
+    /* The line is back: ask again behind the failure, which stands with its focus until the code is here. */
+    useEffect(() => {
+      const again = () => void (ready ? undefined : loadOnce().catch(() => undefined));
+      return arrived ? undefined : subscribeBrowserNetwork(again, () => undefined);
+    }, [arrived]);
     /* `current` is read inside the boundary's render, so a retry renders the replacement. The
        Suspense sits INSIDE the boundary: a retry that suspended at one above it was never
        committed, and the failure after it went past this boundary to the view's crash card. */

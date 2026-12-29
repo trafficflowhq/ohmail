@@ -13,7 +13,8 @@ import {
 } from "@ohmail/app-logic/reader";
 import { sharedFileService, senderCheckFact } from "@ohmail/app-logic/screener";
 import { headSenderCheck } from "./head-sender-check.js";
-import { firstNames, whole } from "./head-names.js";
+import { firstNames } from "./head-names.js";
+import { detailLines } from "./head-details.js";
 import { protectionMark } from "./head-protection-mark.js";
 import { forwardedToNames, recipientRows, type RecipientRows } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
@@ -52,6 +53,8 @@ export interface LetterHeadProps {
   card: string | null;
   preview?: boolean;
   pending?: boolean;
+  /** An outgoing card's own send phase: its audience line stands only once that phase is `sent`. */
+  sendPhase?: string;
   sendControls?: ReactNode;
   markUnread?: (id: string) => void;
   selection?: MessageHeadProps["selection"];
@@ -223,7 +226,8 @@ function useLetterHead(props: LetterHeadProps) {
       cardId: slot === `${message.id} from` ? senderCard : undefined,
     });
   };
-  const forwardTo = isForwardedByUs(message) && message.to?.length ? forwardedToNames(message) : null;
+  const went = !pending || props.sendPhase === "sent";
+  const forwardTo = went && isForwardedByUs(message) && message.to?.length ? forwardedToNames(message) : null;
   const compact = useFrame().plan.device !== "desktop" && !preview && !streamCard && !details;
   const groups = recipientGroups(message, recipients, { t, card, preview, pending, name, person, compact });
   /* The mounted panes' clock where one hangs below them: a head left open overnight moves with the day, never by its own. */
@@ -365,36 +369,4 @@ function recipientGroups(
     return [{ word: groups[0].word, people }];
   }
   return showRecipients ? groups : undefined;
-}
-
-/* When, who, to whom with every address whole, and where it is: its place, and its mailbox where there are several. */
-function detailLines({
-  message,
-  bcc,
-  location,
-  mailbox,
-  t,
-  date,
-}: {
-  message: EngineMessage;
-  bcc: RecipientRows["bcc"];
-  location: string;
-  mailbox: string | null;
-  t: Text;
-  date: string;
-}) {
-  const to = message.to ?? [];
-  const cc = message.cc ?? [];
-  const inFolder = mailbox ? t("detail.where", { place: location, mailbox }) : location;
-  const [writer, own] = [nameOf(message.from), message.from.address];
-  return [
-    ...(date ? [{ term: t("sent"), value: date }] : []),
-    message.authors
-      ? { term: t("from"), value: message.authors.map(whole).join(", ") }
-      : { term: t("from"), value: writer, note: writer === own ? undefined : own },
-    ...(to.length > 0 ? [{ term: t("detail.to"), value: to.map(whole).join(", ") }] : []),
-    ...(cc.length > 0 ? [{ term: t("detail.cc"), value: cc.map(whole).join(", ") }] : []),
-    ...(bcc.length > 0 ? [{ term: t("detail.bcc"), value: bcc.map(whole).join(", ") }] : []),
-    ...(message.physicalFolder ? [{ term: t("detail.in"), value: inFolder }] : []),
-  ];
 }
