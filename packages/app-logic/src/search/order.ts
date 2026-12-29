@@ -7,19 +7,12 @@
 import { useDisplayChoice } from "../consent/consent-row.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useMemo } from "react";
-import { SERVER_SEARCH_SORTS, type SearchHit, type ServerSearchSort } from "@ohmail/client-engine";
+import { arrivalMs, SERVER_SEARCH_SORTS, type SearchHit, type ServerSearchSort } from "@ohmail/client-engine";
 import type { StorageScope } from "../storage/scope.js";
 import { searchSortKey, usePersistedChoice } from "../storage/persisted-ui.js";
 
 type SortRank = ReadonlyMap<string, number>;
 const NO_RANK: SortRank = new Map();
-
-/** Millis for ordering; a message with no `Date:` header sorts last in both directions. */
-function stampOf(m: EngineMessage): number | null {
-  if (!m.date) return null;
-  const t = Date.parse(m.date);
-  return Number.isFinite(t) ? t : null;
-}
 
 /** The displayed order for one sort. `relevance` returns the device's own ranking UNTOUCHED. */
 export function orderHits(
@@ -36,7 +29,7 @@ export function orderHits(
       return {
         hit,
         id: message.id,
-        at: stampOf(message) ?? (dir === -1 ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY),
+        at: arrivalMs(message) ?? (dir === -1 ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY),
       };
     });
     decorated.sort((x, y) => {
@@ -53,7 +46,7 @@ export function orderHits(
         hit,
         key: message.from.address.toLowerCase(),
         id: message.id,
-        at: stampOf(message) ?? Number.NEGATIVE_INFINITY,
+        at: arrivalMs(message) ?? Number.NEGATIVE_INFINITY,
       };
     });
     decorated.sort((x, y) => {
@@ -70,7 +63,7 @@ export function orderHits(
   const decorated = items.map((hit) => ({
     hit,
     rank: mailboxRank.get(hit.message.mailboxId) ?? Number.MAX_SAFE_INTEGER,
-    at: stampOf(hit.message) ?? Number.NEGATIVE_INFINITY,
+    at: arrivalMs(hit.message) ?? Number.NEGATIVE_INFINITY,
   }));
   // Undated pairs subtract to NaN and still fall to the id, newest id first, as before.
   decorated.sort(

@@ -1,8 +1,16 @@
+import type { MessageStateDTO } from "@ohmail/wire";
 import type { MutationEffect } from "../mutations.js";
 import type { StorePageCache } from "../store-pages.js";
 import type { EntityReader, MirrorStore } from "../store.js";
 
 type Entry<T = unknown> = { id: string; entity: T; seq: number };
+
+/**
+ * THE LETTER A TRIAGE EFFECT SPEAKS OF. The server keys a letter's state by a row id of its own; an act on a letter the
+ * mirror holds no state of stands under the letter's id (`stateRecordIdOf`). Both are the one state of one letter.
+ */
+const letterOf = (e: { id: string; entity: unknown }): string =>
+  (e.entity as Partial<MessageStateDTO> | null)?.messageId ?? e.id;
 
 /** Read-through view: the mirror with the optimistic overlay applied on top. */
 class OverlayReader implements EntityReader {
@@ -30,6 +38,9 @@ class OverlayReader implements EntityReader {
   }
 
   get<T = unknown>(type: string, id: string): T | undefined {
+    // One letter has one state, under whichever id: what the list shows is what a single record answers.
+    const states = type === "message_state" ? this.mergedEntries<T>(type) : undefined;
+    if (states !== undefined) return states.find((e) => e.id === id)?.entity;
     const o = this.overlayFor(type, id);
     if (o) return o.entity === null ? undefined : (o.entity as T);
     return this.store.get<T>(type, id);
@@ -63,9 +74,17 @@ class OverlayReader implements EntityReader {
     // prune reads the store directly anyway.
     const byId = new Map<string, Entry<T>>();
     for (const e of this.store.entries<T>(type)) byId.set(e.id, e);
+    // A row the feed brings while an act on its letter is on its way stays under that act, whatever id it has.
+    const stateOf = new Map<string, string>();
+    if (type === "message_state") for (const e of byId.values()) stateOf.set(letterOf(e), e.id);
     for (const group of effects) {
       for (const e of group) {
         if (e.type !== type) continue;
+        if (type === "message_state") {
+          const other = stateOf.get(letterOf(e));
+          if (other !== undefined && other !== e.id) byId.delete(other);
+          stateOf.set(letterOf(e), e.id);
+        }
         if (e.entity === null) byId.delete(e.id);
         else byId.set(e.id, { id: e.id, entity: e.entity as T, seq: byId.get(e.id)?.seq ?? 0 });
       }

@@ -207,9 +207,16 @@ function hayOf(m: EngineMessage, extra: string): string {
   const kept = folded.get(m);
   if (kept !== undefined && kept.extra === extra) return kept.hay;
   const hay = foldWords(
-    [said(m.from), ...m.to.map(said), ...m.cc.map(said), m.subject, m.snippet, m.amount ?? "", extra].join(
-      "\n",
-    ),
+    // A row an older app stored may lack its recipients.
+    [
+      said(m.from),
+      ...(m.to ?? []).map(said),
+      ...(m.cc ?? []).map(said),
+      m.subject,
+      m.snippet,
+      m.amount ?? "",
+      extra,
+    ].join("\n"),
   );
   folded.set(m, { extra, hay });
   return hay;

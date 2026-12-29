@@ -220,7 +220,9 @@ describe("the cost of the fix", () => {
     await Promise.all([a, b, c]);
     await poll;
 
-    // bootstrap + the poll + ONE shared follow-up. Not one per mutation.
+    // bootstrap + the poll + ONE shared follow-up. Not one per mutation. These presses do not wait for it.
+    await expect.poll(() => h.syncCount()).toBe(before + 2);
+    await tick();
     expect(h.syncCount()).toBe(before + 2);
   });
 
@@ -500,6 +502,8 @@ describe("the property the scheduler depends on, and the kinds that reach this p
       await poll;
 
       expect(res.status).toBe("confirmed");
+      // A letter put off is done on the server's word and its follow-up runs behind it; every other kind waits for it.
+      if (name === "triage_set") await expect.poll(() => h.syncCount()).toBe(before + 2);
       // bootstrap + the stale poll + the follow-up this mutation required.
       expect(h.syncCount()).toBe(before + 2);
     });

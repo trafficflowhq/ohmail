@@ -425,6 +425,7 @@
   /* Leave room for both the place and the sender when text is enlarged. */
   .oh-row-first:has(> .oh-where) {
     --oh-row-place-gap: max(0px, calc(var(--s1) - 0.15em));
+    --oh-row-time-gap: calc(var(--s2) - var(--oh-row-place-gap));
 
     column-gap: var(--oh-row-place-gap);
   }
@@ -441,6 +442,7 @@
     flex-shrink: var(--oh-row-address-yield);
   }
 
+  /* Between the place and the time stands the row's own gap, or the two read as one word. */
   .oh-row-first > .oh-where {
     display: flex;
     flex: 0 1000 auto;
@@ -448,6 +450,7 @@
     overflow: clip;
     height: 1lh;
     min-width: 0;
+    margin-inline-end: var(--oh-row-time-gap);
   }
 
   /* As with the address, a word that cannot fit wraps whole below the visible line. */
