@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
-import { useSaidOnArrival } from "@ohmail/ui/base";
+import { useSaidOnArrival } from "@ohmail/ui/said-on-arrival";
 import type { PdfLook } from "../../reader/look/FilePreview.js";
 import { useText } from "../../text/index.js";
 
