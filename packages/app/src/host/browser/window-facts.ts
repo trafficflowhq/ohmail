@@ -2,7 +2,7 @@
  * THE BROWSER'S WINDOW, AS A SIGNAL: what a browser shell hands the frame as `device.window`. The frame never reads
  * `window` itself; a shell that is not a browser answers the key its own way.
  */
-import { cssViewport } from "@ohmail/app-logic/geometry";
+import { cssViewport, watchViewport } from "@ohmail/app-logic/geometry";
 import type { Pointer, WindowFacts } from "../device.js";
 import type { Signal } from "../signals.js";
 
@@ -38,25 +38,6 @@ const same = (a: WindowFacts, b: WindowFacts): boolean =>
   a.pointer === b.pointer &&
   a.posture === b.posture &&
   a.reducedMotion === b.reducedMotion;
-
-/** Window signals that mark a changed view: a resize, a cached page returned, and a parked tab made visible. */
-export function watchViewport(win: Window, refresh: () => void): () => void {
-  const restored = (event: PageTransitionEvent): void => {
-    if (event.persisted) refresh();
-  };
-  const doc = win.document;
-  const seen = (): void => {
-    if (doc?.visibilityState === "visible") refresh();
-  };
-  win.addEventListener("resize", refresh);
-  win.addEventListener("pageshow", restored);
-  doc?.addEventListener("visibilitychange", seen);
-  return () => {
-    win.removeEventListener("resize", refresh);
-    win.removeEventListener("pageshow", restored);
-    doc?.removeEventListener("visibilitychange", seen);
-  };
-}
 
 /** The window's facts, read again on a resize and on a change of pointer or motion; one object while nothing moved. */
 export function browserWindowFacts(win: Window): Signal<WindowFacts> {

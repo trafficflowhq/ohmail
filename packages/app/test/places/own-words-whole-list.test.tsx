@@ -162,8 +162,9 @@ it("a folder has the field saying its name, and its words find a letter the devi
   await waitFor(() => expect(rows()).toHaveLength(10));
   type("Search Projects", "rose");
   await waitFor(() => expect(rows()).toEqual(["Ben Kiln: The rose, smaller"]));
-  // The head keeps saying what the folder holds, as every list's count stands while it is searched.
-  expect(screen.getByText("10 messages")).toBeTruthy();
+  // The head says what the folder is known to hold under words: the device's ten plus the one
+  // hit the server brings that the device does not hold.
+  expect(screen.getByText("11 messages")).toBeTruthy();
   expect(listOlder).toHaveBeenCalledWith(
     "folder",
     expect.objectContaining({ folderId: "projects", q: "rose" }),

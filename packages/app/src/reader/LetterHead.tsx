@@ -53,7 +53,7 @@ export interface LetterHeadProps {
   card: string | null;
   preview?: boolean;
   pending?: boolean;
-  /** An outgoing card's own send phase: its audience line stands only once that phase is `sent`. */
+  /** An outgoing card's own send phase: where the letter has not gone, its audience line would say it has. */
   sendPhase?: string;
   sendControls?: ReactNode;
   markUnread?: (id: string) => void;
@@ -186,6 +186,15 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
   };
 }
 
+/**
+ * Whom a forward of ours went to. It stands from the press on (coming only once the letter has gone, it would push the
+ * letters below down a line) and not where the send was stopped.
+ */
+function forwardedTo(message: EngineMessage, phase?: string) {
+  if (["failed", "held", "offline"].includes(phase ?? "")) return null;
+  return isForwardedByUs(message) && message.to?.length ? forwardedToNames(message) : null;
+}
+
 function useLetterHead(props: LetterHeadProps) {
   const { message, copy, onPerson, card } = props;
   const { preview = false, streamCard, pending, detailsState } = props;
@@ -226,8 +235,7 @@ function useLetterHead(props: LetterHeadProps) {
       cardId: slot === `${message.id} from` ? senderCard : undefined,
     });
   };
-  const went = !pending || props.sendPhase === "sent";
-  const forwardTo = went && isForwardedByUs(message) && message.to?.length ? forwardedToNames(message) : null;
+  const forwardTo = forwardedTo(message, pending ? props.sendPhase : undefined);
   const compact = useFrame().plan.device !== "desktop" && !preview && !streamCard && !details;
   const groups = recipientGroups(message, recipients, { t, card, preview, pending, name, person, compact });
   /* The mounted panes' clock where one hangs below them: a head left open overnight moves with the day, never by its own. */

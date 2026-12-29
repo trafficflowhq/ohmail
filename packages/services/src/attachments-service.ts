@@ -543,8 +543,9 @@ export class AttachmentsService {
     // Older rows may predate the inline-cid backfill. A body reference is authoritative
     // for this read, so those pictures are withheld from the attachment strip at once.
     // Read the body only when a row could still be a picture the html names.
-    const [body] = !rows.some((row) => !row.inline && row.contentId) ? [] : await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
-      // scoped-by: assertMessage above checks this message id against the signed-in account.
+    const mayNamePictures = rows.some((row) => !row.inline && row.contentId);
+    // scoped-by: assertMessage above checks this message id against the signed-in account.
+    const [body] = !mayNamePictures ? [] : await ctx.db.select({ html: messageBodies.html }).from(messageBodies)
       .where(eq(messageBodies.messageId, messageId)).limit(1);
     return inLetterOrder(rows).map((row) => toDTO({
       ...row,

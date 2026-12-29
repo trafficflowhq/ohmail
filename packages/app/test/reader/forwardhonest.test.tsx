@@ -1,6 +1,6 @@
 /**
  * A FAILED FORWARD DOES NOT SAY IT WENT: the local outgoing copy already opens "Fwd:" and carries its audience, so
- * the head must not announce "Forwarded to …" while the send has not gone. Only the phase the send says moves that
+ * the head must not announce "Forwarded to …" where the send was stopped. Only the phase the send says moves that
  * line; the refusal, the recipients and the stored letters keep their places.
  */
 /** @vitest-environment jsdom */
@@ -170,14 +170,14 @@ describe("a failed forward does not say it went", () => {
     },
   );
 
-  it("holds the audience line out through sending, offline and held, and shows it once when sent", async () => {
+  it("stands from the press on, so nothing moves when the letter has gone, and is away while it is stopped", async () => {
     const message = outgoingForward();
     const view = render(card("en", message, sendCard("sending", null)));
-    expect(screen.queryByText(AUDIENCE.en)).toBeNull();
-    view.rerender(card("en", message, sendCard("offline", null)));
-    expect(screen.queryByText(AUDIENCE.en)).toBeNull();
-    view.rerender(card("en", message, sendCard("held", null)));
-    expect(screen.queryByText(AUDIENCE.en)).toBeNull();
+    expect(screen.getAllByText(AUDIENCE.en)).toHaveLength(1);
+    for (const stopped of ["offline", "held", "failed"]) {
+      view.rerender(card("en", message, sendCard(stopped, null)));
+      expect(screen.queryByText(AUDIENCE.en), stopped).toBeNull();
+    }
     view.rerender(card("en", message, sendCard("sent", null)));
     await vi.waitFor(() => expect(screen.getAllByText(AUDIENCE.en)).toHaveLength(1));
   });

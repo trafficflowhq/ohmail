@@ -51,7 +51,12 @@ function writeFragment(
     if (mark === "closed") rest.ohmailReaderClosed = true;
     if (mark === "preview" && ohmailPreviewFrom !== undefined) rest.ohmailPreviewFrom = ohmailPreviewFrom;
     window.history.replaceState({ ...pageMarks(window), ...rest }, "", next);
-  } else window.history.replaceState(state, "", next);
+  } else {
+    // An entry made from outside (a pasted link) has no words of the page. Written bare, the page's router takes the
+    // address for its own and puts it back a moment later, over whatever was opened meanwhile.
+    const words = { ...pageMarks(window), ...state };
+    window.history.replaceState(Object.keys(words).length > 0 ? words : state, "", next);
+  }
   position.returned(current);
   return current;
 }
@@ -62,6 +67,8 @@ function subscribeToFragment(
   captureDeparting: () => void,
   changed: () => void,
 ) {
+  // The page's words are read while its own entry stands: one made from outside has none to read.
+  pageMarks(window);
   let last = read();
   const notify = () => {
     const selected = read();

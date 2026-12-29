@@ -7,17 +7,26 @@ import { useLayoutEffect, type KeyboardEvent, type RefObject } from "react";
 import { isComposingKey } from "@ohmail/ui/base";
 import type { OnboardingStep } from "@ohmail/app-logic/doors/onboarding";
 
+type Pressed = Pick<globalThis.KeyboardEvent, "key" | "defaultPrevented" | "repeat" | "preventDefault">;
+
 /**
  * Escape ASKS rather than acts, heard in a field too: a form you cannot leave is a trap. A composing character's own
- * Escape belongs to the input method; a held repeat only widens a list and must not act. True means: take the key,
- * and act once.
+ * Escape belongs to the input method; a key some handler already took is never taken again; a held repeat only widens
+ * a list and must not act. True means: take the key, and act once.
  */
-export function takeSetupEscape(event: KeyboardEvent<HTMLElement>): boolean {
+function takeEscape(event: Pressed, native: globalThis.KeyboardEvent): boolean {
   if (event.key !== "Escape" || event.defaultPrevented) return false;
-  if (isComposingKey(event.nativeEvent)) return false;
+  if (isComposingKey(native)) return false;
   event.preventDefault();
   return !event.repeat;
 }
+
+/** The step's own page hears it. */
+export const takeSetupEscape = (event: KeyboardEvent<HTMLElement>): boolean =>
+  takeEscape(event, event.nativeEvent);
+
+/** The stage around the page hears it, where the keys can rest as well. */
+export const takeStageEscape = (event: globalThis.KeyboardEvent): boolean => takeEscape(event, event);
 
 /** Where ↵ belongs as a step opens. */
 const STEP_ENTRY =

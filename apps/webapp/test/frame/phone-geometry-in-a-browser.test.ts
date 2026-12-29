@@ -158,6 +158,9 @@ it("keeps the iPad reader panel close to a short message", async () => {
   const article = page.locator(".rd-column [data-reader-card]").last();
   const bar = page.locator(".rd-column .oh-actionpanel-bar");
   await bar.waitFor();
+  // The bar follows the message once the root knows the device and the column its actions: measured before, it is still
+  // at the foot of the empty column.
+  await page.locator(":root[data-device][data-touch] [data-reader-actions]").first().waitFor();
   await capture(page, "reader-action-gap-1032");
   const paper = (await article.boundingBox())!;
   const panel = (await bar.boundingBox())!;

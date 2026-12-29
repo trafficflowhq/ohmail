@@ -70,12 +70,18 @@ export function useDock(
       const line = parseFloat(win.getComputedStyle(text).lineHeight) || 27;
       /* The conversation runs on under the dock's top edge: what of it stands over the reply is what is kept. */
       const dock = sheet.querySelector<HTMLElement>(":scope > .oh-sheet-dock");
+      /* Only the jump button in the foot reads the dock's height: write it there, on the foot alone. Every letter
+         sits on the sheet, and a variable written there restyles them all. */
+      const foot = sheet.querySelector<HTMLElement>(":scope > .oh-sheet-foot");
       const under = dock ? Math.max(0, -parseFloat(win.getComputedStyle(dock).marginTop) || 0) : 0;
-      /* The way to the latest letter stands over the dock, not over the reply's foot. */
-      if (dock) sheet.style.setProperty("--oh-sheet-dock-h", `${dock.offsetHeight}px`);
-      /* Everything of the column that is neither the conversation nor the text. */
-      const chrome = pane - (thread.clientHeight - under) - text.clientHeight;
+      /* Everything of the column that is neither the conversation nor the text, all read before the write below. */
+      const dockH = dock ? dock.offsetHeight : 0;
+      const threadH = thread.clientHeight;
+      const textH = text.clientHeight;
+      const chrome = pane - (threadH - under) - textH;
       const room = dockRoom({ pane, chrome, line }, small, small && landscape);
+      /* The way to the latest letter stands over the dock, not over the reply's foot. */
+      if (dock && foot) foot.style.setProperty("--oh-sheet-dock-h", `${dockH}px`);
       el.style.setProperty("--oh-dock-min", String(room.lines));
       el.style.setProperty("--oh-dock-cap", `${room.cap}px`);
       el.style.setProperty("--oh-dock-wide", `${room.wide}px`);

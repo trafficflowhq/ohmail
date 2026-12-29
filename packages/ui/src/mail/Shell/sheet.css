@@ -235,7 +235,7 @@
   }
 
   /* A filled transform would count the pane offset twice for a viewport-positioned help card. */
-  :root .oh-sheet-run > :has(.oh-gloss-pop:not([hidden])) {
+  :root .oh-sheet-run > :has([aria-expanded="true"] + .oh-gloss-pop) {
     animation-name: none;
   }
 
@@ -406,6 +406,25 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+  }
+
+  /* The hidden reservation at the row's end gives up its width when the bar is tight, so a large type size still
+     reads whole words of the subject; with room to spare it keeps all of it. The subject keeps at least a word's
+     worth while the reservation stands, so the pair is what yields. */
+  :root[data-device="phone"]
+    .oh-sheet:not([data-writing-compact], :has(> .oh-sheet-dock .oh-composer))
+    > .oh-sheet-top[data-titled]:has(> .oh-readsquares[data-reserve-pair])
+    > .oh-sheet-title {
+    min-width: min(10ch, 50%);
+  }
+
+  :root[data-device="phone"]
+    .oh-sheet:not([data-writing-compact], :has(> .oh-sheet-dock .oh-composer))
+    > .oh-sheet-top[data-titled]
+    > .oh-readsquares[data-reserve-pair] {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: clip;
   }
 
   /* The way back: the place it returns to, a capsule of the sheet's own tone, first in the bar. It is whole up to

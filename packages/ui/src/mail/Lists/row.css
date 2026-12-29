@@ -692,7 +692,7 @@
   /* The whole sentence has a line of its own under a finger, while it fits; on a computer's two lines, and where it
      does not fit, its short form stands (row-warning-room.ts). */
   .oh-row-warning-words[data-short],
-  :is(:root[data-touch="0"], [data-warning-short]) .oh-row-warning-words:has(~ [data-short]) {
+  :is(:root[data-touch="0"], [data-warning-short]) .oh-row-warning-words:not(:last-child) {
     display: none;
   }
 

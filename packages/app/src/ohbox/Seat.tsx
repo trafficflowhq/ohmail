@@ -12,6 +12,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useOhboxLive, type ListAnswer, type OhboxLiveOwn, type RowAsk } from "@ohmail/app-logic/ohbox";
+import { isTypingTarget } from "@ohmail/app-logic/keys";
 import { wordsOver } from "@ohmail/app-logic/reader";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useScreenerAcknowledgements } from "@ohmail/app-logic/consent";
@@ -82,7 +83,15 @@ function useKeyboardToEnteredLetter(
   useEffect(() => {
     const id = entered.current;
     if (id === null || open !== id) return;
-    const column = scrollerOf(page()?.querySelector("section.fr-reading") ?? null);
+    const doc = page();
+    const section = doc?.querySelector("section.fr-reading") ?? null;
+    /* A reply being written keeps the keyboard: the window folded around it, and nothing was entered. */
+    const held = doc?.activeElement ?? null;
+    if (isTypingTarget(held) && section !== null && section.contains(held)) {
+      entered.current = null;
+      return;
+    }
+    const column = scrollerOf(section);
     if (column === null) return;
     entered.current = null;
     column.focus({ preventScroll: true });

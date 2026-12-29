@@ -6,7 +6,7 @@
  * store's, over the whole match set. Every pass ends in one of three verdicts. Guesses keep their own tier
  * (`search-rank`). No markup: a screen draws the model this hands back.
  */
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { SearchHit, StoreSearchWalker } from "@ohmail/client-engine";
 import { substringOpen } from "@trafficflow/core/search-rank";
@@ -140,7 +140,8 @@ export function useSearchList(input: SearchListInput): SearchListModel {
       onQuery(typed);
     },
     submit: () => {
-      if ((trimmed || isNarrowed) && store.available) store.retry();
+      // After this press: Enter opens the hit that stands, and asking again takes it off the list first.
+      if ((trimmed || isNarrowed) && store.available) startTransition(store.retry);
     },
   };
 }

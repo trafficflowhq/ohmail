@@ -273,7 +273,7 @@ function caretRangeAt(doc: Document, x: number, y: number): Range | null {
   return range;
 }
 
-/** Prefer the text at the reading line, or the first visible line below a picture. */
+/** The text at the reading line, or the first visible line below a picture; none while a loading frame has no page. */
 function frameTextAt(
   letter: HTMLElement,
   scroller: HTMLElement,
@@ -282,13 +282,14 @@ function frameTextAt(
 ): ReadingAnchor["text"] {
   const frame = letter.querySelector<HTMLIFrameElement>("iframe.mb-frame");
   const doc = frame?.contentDocument;
-  if (!frame || !doc || (!doc.caretRangeFromPoint && !doc.caretPositionFromPoint)) return null;
+  const root = doc?.documentElement as HTMLElement | null | undefined;
+  if (!frame || !doc || !root || (!doc.caretRangeFromPoint && !doc.caretPositionFromPoint)) return null;
   // The frame document has its own viewport. Convert the outer boxes to the CSS pixels
   // used by the scroller and the frame document before finding the caret.
   const bounds = cssRect(frame);
   const offset = bounds.top - cssRect(scroller).top;
   const start = Math.max(0, line - offset);
-  const x = Math.min(bounds.width, doc.documentElement.clientWidth) / 2;
+  const x = Math.min(bounds.width, root.clientWidth) / 2;
   const end = Math.min(bounds.height, view - offset);
   let y = start;
   for (let probes = 0; probes < 12 && y < end; probes++) {

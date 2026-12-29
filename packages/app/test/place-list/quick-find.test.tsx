@@ -319,6 +319,29 @@ describe("a list's own field", () => {
     );
   });
 
+  it("ArrowDown reaches a letter that is only elsewhere, the arrows walk on, and Enter opens it", () => {
+    const world = ohbox({ newForYou: [], previouslySeen: [] }, { engine: outside });
+    field().focus();
+    type("glaze");
+    act(() => {
+      fireEvent.keyDown(field(), { key: "Enter" });
+    });
+    const [first, second] = within(screen.getByRole("list", { name: "Elsewhere" })).getAllByRole("button");
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(second);
+    /* The last one keeps the key: the list above has no say in it. */
+    expect(fireEvent.keyDown(second!, { key: "ArrowDown" })).toBe(false);
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first!, { key: "Enter" });
+    expect(world.address.writes.map((w) => w.next)).toContainEqual(
+      expect.stringMatching(/^#\/search\/.*glaze/),
+    );
+  });
+
   it("on a phone the keyboard's search key widens in place and draws no key glyph", () => {
     ohbox(rows(), { engine, plan: PHONE });
     field().focus();

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import {
   firstOfMonth,
@@ -17,6 +17,7 @@ import { fragmentOf } from "../frame/route.js";
 import { isCalendarPlace } from "../frame/product.js";
 import { useText, useTimeZone, type Text } from "../text/index.js";
 import { useMonthDraftRange } from "../month/MonthRunScope.js";
+import { useCalendarLoading } from "./CalendarFirstStep.js";
 import { NONE } from "../host/index.js";
 
 import { draftAgendaWord } from "./use-agenda-panel.js";
@@ -50,11 +51,10 @@ export function useNewEvent(seed?: CalendarDraftSeed, accountsFallback = false, 
     },
     () => false,
   );
-  if (!canOpen) {
-    if (!accountsFallback || port === NONE) return null;
-    return () => commands.go({ place: "calsettings" });
-  }
-  return (day?: string, from?: number | string, to?: number) => {
+  const loading = useCalendarLoading();
+  const keep = useRef<{ at: string; with: [string?, (number | string)?, number?] } | null>(null);
+  const standing = [route.place, route.open, route.stage?.id, route.words?.panel].join(" ");
+  const open = (day?: string, from?: number | string, to?: number) => {
     if (detached && fromMessage && windows) {
       void windows.open({ kind: "cal", id: fromMessage });
       return;
@@ -95,6 +95,26 @@ export function useNewEvent(seed?: CalendarDraftSeed, accountsFallback = false, 
     commands.go(target, { history: "open-dialog" });
     if (draftSeed && host.device.address.read() !== fragmentOf(target)) draftSeed.current = null;
   };
+  // A press made while the calendars are still being read waits for a calendar that can be written, or for the end of
+  // the reading. Whoever goes elsewhere meanwhile takes the press back.
+  useEffect(() => {
+    const kept = keep.current;
+    if (kept !== null && kept.at !== standing) keep.current = null;
+    if (keep.current === null || (loading && !canOpen)) return;
+    keep.current = null;
+    if (canOpen) open(...kept!.with);
+    else if (accountsFallback && port !== NONE) commands.go({ place: "calsettings" });
+  });
+  if (!canOpen) {
+    if (port === NONE || !accountsFallback) return null;
+    if (loading) {
+      return (...given: [string?, (number | string)?, number?]) => {
+        keep.current ??= { at: standing, with: given };
+      };
+    }
+    return () => commands.go({ place: "calsettings" });
+  }
+  return open;
 }
 
 export function letterEventSeed(letter: EngineMessage, own: readonly string[]): CalendarDraftSeed {
