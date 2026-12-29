@@ -1,7 +1,5 @@
 Subject: [production] ohmail: 2 alerts firing
 
-[production] ohmail: 2 alerts firing
-
 Observed by the api alert pass.
 
 [critical] Sync worker (shard 0) is not running

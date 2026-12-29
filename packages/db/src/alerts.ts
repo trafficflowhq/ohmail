@@ -19,7 +19,7 @@ import type {
 import {
   DIGEST_INTERVAL_MS, DIGEST_POLICY_KEY, MAIL_CLOCK_SKEW_MS, MAIL_POLICY_ROW_KIND,
   SYNC_LAG_PAGE_ACCOUNTS, mailCooldownMs, mailVerdictOf, productionMailDelayMs,
-  policyKeyOf, renderDigestInput, severityRankOf, storedRankOf,
+  digestOnlyRepeats, policyKeyOf, renderDigestInput, severityRankOf, storedRankOf,
   type AlertDigest, type MailVerdict,
 } from "./alert-mail-policy.js";
 import {
@@ -2266,7 +2266,7 @@ export async function evaluateAlertsWithScope(
         key: `signal_source_dark:${s.provider}:${s.project}`,
         kind: "signal_source_dark",
         severity: "warning",
-        title: `No platform signals for ${s.project} in ${humanAge(darkSeconds)}`,
+        title: `The error rate of ${s.project} has not been measured for ${humanAge(darkSeconds)}`,
         detail:
           `The newest ${s.provider} reading for ${s.project} was fetched ${humanAge(darkSeconds)} ago ` +
           `(threshold ${humanAge(Math.round(t.signalSourceDarkMs / 1000))}), so api_5xx_rate is ` +
@@ -3617,7 +3617,8 @@ async function settlePolicyRow(
 
 /**
  * The daily digest: one claim on `mail:digest`, due 24 h after the last digest a mail sink
- * accepted, refused on an empty window. Returns what was sent, or null.
+ * accepted, refused on an empty window and, for a week, on one that only repeats the last. Returns
+ * what was sent, or null.
  */
 async function sendDigest(
   db: Tx, sinks: readonly AlertSink[], ctx: AlertNotifyContext, leaseUntil: Date,
@@ -3637,8 +3638,9 @@ async function sendDigest(
     const since = last ?? new Date(now.getTime() - DIGEST_INTERVAL_MS);
     const rows = await selectDigestRows(tx, since);
     if (rows.length === 0) return null;
+    if (last !== null && digestOnlyRepeats(rows, last, now)) return null;
     await claimPolicyRow(tx, DIGEST_POLICY_KEY, leaseUntil, now);
-    return renderDigestInput(rows, since);
+    return renderDigestInput(rows, since, now);
   });
   if (digest === null) return { digest: null, outcomes: [] };
   // Each attempt is accounted like a page's, so an arm that refuses only digests still shows.

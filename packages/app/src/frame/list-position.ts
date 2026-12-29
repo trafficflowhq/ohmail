@@ -25,6 +25,33 @@ function holdGestures(target: EventTarget, hold: () => void): () => void {
   };
 }
 
+/** One increment to repeat an owed restore when a resize gives the pane its height. */
+function useHeightWait(): [RefObject<boolean>, () => void] {
+  const restored = useRef(false);
+  const [, setUnfold] = useState(0);
+  return [restored, () => setUnfold((count) => count + 1)];
+}
+
+/** A ready pane at zero height waits on its size, not on a render. */
+function waitHeight(
+  list: HTMLElement,
+  ready: boolean,
+  cancel: () => void,
+  restored: RefObject<boolean>,
+  unfold: () => void,
+): () => void {
+  const release = holdGestures(list, cancel);
+  if (!ready || typeof ResizeObserver !== "function") return release;
+  const sizes = new ResizeObserver(() => {
+    if (!restored.current && list.clientHeight) unfold();
+  });
+  sizes.observe(list);
+  return () => {
+    sizes.disconnect();
+    release();
+  };
+}
+
 /** A virtual list can ask to mount a saved row before measuring its offset. */
 export function useListPosition({
   name,
@@ -52,7 +79,7 @@ export function useListPosition({
     const position = storage?.read();
     return enabled && position?.key === key ? position : undefined;
   });
-  const restored = useRef(false);
+  const [restored, unfold] = useHeightWait();
   const requested = useRef<string | null>(null);
   const finish = useRef<(() => void) | null>(null);
   useLayoutEffect(() => () => finish.current?.(), [enabled]);
@@ -66,7 +93,7 @@ export function useListPosition({
     const cancelRestore = () => {
       restored.current = true;
     };
-    if (!ready || !list.clientHeight) return holdGestures(list, cancelRestore);
+    if (!ready || !list.clientHeight) return waitHeight(list, ready, cancelRestore, restored, unfold);
     const id = saved.id;
     const anchor = () =>
       id === null
@@ -142,7 +169,7 @@ export function useListPosition({
       };
     };
     return storage.watch(take);
-  }, [enabled, footerSelector, fragment, key, ready, rowSelector, saved, scroller, storage]);
+  }, [enabled, footerSelector, fragment, key, ready, restored, rowSelector, saved, scroller, storage]);
 
   return enabled && saved !== undefined;
 }

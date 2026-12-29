@@ -54,6 +54,7 @@ import { Button, isComposingKey, MenuItem, useOpenLayer } from "@ohmail/ui/base"
 import { usePileNames } from "../../shell/decision-copy";
 import { avatarHue, initialsOf, placeLabel } from "../../shell/format";
 import { displayAddress, displayAddressee, displayDomain } from "@ohmail/app-logic/text/idn";
+import { ruleConditionNote } from "@ohmail/app-logic/press/rule-list";
 import { useOverlayFit } from "../../screening/overlay-clamp";
 import type { useScreenerAcknowledgements } from "@ohmail/app-logic/consent/consent-row";
 import type { ContactMoving } from "@ohmail/app-logic/press";
@@ -367,17 +368,12 @@ export function SenderMenu({
     return view && view in piles ? piles[view as ScreeningDest] : view === "screener" ? t("placeScreener") : placeLabel(folder);
   };
   /** What a rule claims — all of an address's mail, a subject or text term, or a whole domain. */
-  const conditionOf = (r: RuleDTO): string => {
-    if (r.kind === "domain") return t("scopeDomain", { domain: displayDomain(r.match) });
-    const subjectTerm = (r.subjectContains ?? "").trim();
-    const bodyTerm = (r.bodyContains ?? "").trim();
-    const term = subjectTerm ? t("ruleSubject", { term: subjectTerm })
-      : bodyTerm ? t("ruleBody", { term: bodyTerm }) : "";
-    // At domain scope an address rule is somebody's own: named by the address it is about,
-    // and the condition follows so the note does not claim all of the address's mail.
-    if (scope === "domain") return [displayAddress(r.match), term].filter((s) => s !== "").join(" · ");
-    return term || t("ruleAll");
-  };
+  const conditionOf = (r: RuleDTO): string =>
+    ruleConditionNote(r, t, r.kind === "domain"
+      ? t("scopeDomain", { domain: displayDomain(r.match) })
+      // At domain scope an address rule is somebody's own: named by the address it is about,
+      // and the condition follows so the note does not claim all of the address's mail.
+      : scope === "domain" ? displayAddress(r.match) : "");
 
   /**
    * Committing goes through `planScreeningChange` — the SAME function `AppShell` will call —
