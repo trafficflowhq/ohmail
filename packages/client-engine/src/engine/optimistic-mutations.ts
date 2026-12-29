@@ -366,6 +366,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const superseded = this.supersedeQueued(enriched, id, key);
     superseded.narrowed.push(...this.carriedBy(enriched, true));
     this.retireShadowsUnder(effects);
+    for (const gone of this.pressedOver.keys()) if (!this.overlays.has(gone)) this.pressedOver.delete(gone);
+    const under = [...this.overlays].filter(([, theirs]) => theirs.some((e) => effects.some((x) => x.type === e.type && x.id === e.id)));
+    if (under.length > 0) this.pressedOver.set(id, under.map(([other]) => other));
     this.overlays.set(id, effects);
     this.overlayRev++;
     this.endHoldActedAway(effects);

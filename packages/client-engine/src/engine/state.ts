@@ -108,6 +108,9 @@ export abstract class EngineState {
    * (bounded, backed-off) cadence, so no new retry loop exists here.
    */
   protected readonly awaitingEcho = new Map<string, { epoch: number; m: EngineMutation; shadow: boolean; copyEcho?: number }>();
+  /** The acts that stood on screen when an act was pressed: its rows hold what they did. Gone with its overlay. */
+  protected readonly pressedOver = new Map<string, readonly string[]>();
+
   /**
    * CONFIRMED VERBS WHOSE ROWS THE MIRROR HAS NOT SHOWN YET — overlay id → the rows it masks
    * (`shadow.ts`). A successful drain is not proof: a door can answer /sync from a copy behind the
