@@ -4,12 +4,14 @@ import { ROUTE_PLACES } from "../../reader/contact/route-sender.js";
 import {
   acceptDestOf,
   DECISION_CHORD,
+  isSharedDomain,
   PILE_KEY,
   PILE_VERB_KEY,
   viewSender,
   viewRowId,
   type ScreenerView,
 } from "@ohmail/app-logic/screener";
+import { displayDomainLabel } from "@ohmail/app-logic/text/idn";
 import type { useScreener } from "../contract.js";
 import type { Text } from "../../text/index.js";
 
@@ -50,15 +52,23 @@ export function rowPlace(
     const sender = viewSender(row);
     const waiting = view.segment === "waiting";
     const suggested = waiting ? acceptDestOf(sender) : null;
-    const claim = waiting && !sender.conversation ? model.unsubClaimOf(sender, view.scopeOf(sender)) : "none";
+    const scope = waiting && !sender.conversation ? view.scopeOf(sender) : "sender";
+    const claim = waiting && !sender.conversation ? model.unsubClaimOf(sender, scope) : "none";
+    /* Where the decision reaches the whole domain, the labels must name whose mail it is about. */
+    const condition =
+      scope === "domain" && !sender.share && !sender.conversationRest && !isSharedDomain(sender.from.address)
+        ? screening("scopeDomain", { domain: displayDomainLabel(sender.from.address) })
+        : undefined;
     const choices = places
       .filter(({ dest }) => dest !== view.segment)
       .map(({ dest, icon }) => {
         const word = t(PILE_VERB_KEY[dest]);
         const unsubscribe = (dest === "screened" || dest === "spam") && claim !== "none";
-        const move = screening("moveSenderTo", { place: t(PILE_KEY[dest]) });
+        const move = condition
+          ? screening("ruleLine", { condition, place: t(PILE_KEY[dest]) })
+          : screening("moveSenderTo", { place: t(PILE_KEY[dest]) });
         const label =
-          dest === suggested
+          dest === suggested && !condition
             ? unsubscribe
               ? t(`place.unsub.${dest}${claim === "may_send" ? "Maybe" : ""}`)
               : word

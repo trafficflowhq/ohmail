@@ -29,15 +29,28 @@ export function liveBodyLoaded(raw: unknown): LiveBodyOutcome {
 /** The API's codes for a mail server that was reached and said no. */
 const SERVER_ANSWERED: ReadonlySet<unknown> = new Set(["mail_server_busy", "mail_server_login_refused"]);
 
-/** A refused read by its status (and, for 424, the code the API names): gone, too large, throttled, unreachable. */
+/** A refused read by its status (and the code the API names, on 424 and 429): gone, too large, throttled, unreachable. */
 export function liveBodyRefused(status: number, code?: unknown): LiveBodyOutcome {
-  const reason: LiveBodyRefusal = status === 404 || status === 410 ? "gone"
-    : status === 413 ? "too_large"
-      : status === 429 ? "busy"
-        : status === 424
-          ? SERVER_ANSWERED.has(code) ? "failed" : "unreachable"
-          : status === 503 || status === 504 || status === 0 ? "unreachable"
-            : "failed";
+  const reason: LiveBodyRefusal = (() => {
+    switch (status) {
+      case 404:
+      case 410:
+        return "gone";
+      case 413:
+        return "too_large";
+      // A mailbox whose connections are busy is a retry now, not the hourly limit: failed, not busy.
+      case 429:
+        return code === "mailbox_busy" ? "failed" : "busy";
+      case 424:
+        return SERVER_ANSWERED.has(code) ? "failed" : "unreachable";
+      case 503:
+      case 504:
+      case 0:
+        return "unreachable";
+      default:
+        return "failed";
+    }
+  })();
   return { kind: "refused", reason };
 }
 
@@ -51,8 +64,8 @@ export function liveBodyVia(fetcher: (path: string) => Promise<Response>): LiveB
       return liveBodyRefused(0);
     }
     if (!res.ok) {
-      if (res.status !== 424) return liveBodyRefused(res.status);
-      // The API names its refusals with a code on 424; read it, never its text.
+      if (res.status !== 424 && res.status !== 429) return liveBodyRefused(res.status);
+      // The API names its refusals with a code on 424 and 429; read it, never its text.
       let code: unknown;
       try {
         const body = (await res.json()) as { error?: { code?: unknown } } | null;

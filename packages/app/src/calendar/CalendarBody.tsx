@@ -34,7 +34,7 @@ import { ProposalQuestion } from "./use-event-proposals.js";
 import { openFace } from "./open-face.js";
 import { useCalendarCanvas } from "./use-calendar-canvas.js";
 import { useTodayPulse, type TodayVisit } from "./use-today-pulse.js";
-import { asLetterSays } from "./later-letters.js";
+import { useDrawnEvents } from "./later-letters.js";
 import { SlotMenu } from "./event-menu-trigger.js";
 import { CalendarMenus } from "./CalendarMenus.js";
 import { useCalendarConnectionNotice } from "./connection-notice.js";
@@ -210,7 +210,6 @@ function CalendarProgress() {
     </div>
   );
 }
-
 function CalendarSurface(props: CalendarSurfaceProps) {
   const { route, plan, keysHere, port, zones, settings, where, found, beside } = props;
   const { sources, agendaPanel, monthRun, todayVisit, onToday, openAgendaRow } = props;
@@ -230,6 +229,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
     plan.device === "phone" && route.words.panel === "invitations" && selected !== invitation;
   const opened = insideSheet ? undefined : selected;
   const canvas = useCalendarCanvas(props, commands, selected, view);
+  const panelEvents = useDrawnEvents(beside?.events ?? [], null, null);
   const { actions, input, edge, go, clipboard } = canvas;
   useProposeFromLetter(pending, opened, actions.proposal, route.words.invitation);
   const compact = useCompactInvitation(
@@ -315,7 +315,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
               route={route}
               plan={plan}
               keysHere={keysHere}
-              input={beside ? { ...input, events: beside.events.map(asLetterSays) } : input}
+              input={beside ? { ...input, events: panelEvents } : input}
               acts={canvas.acts}
               edge={beside ? { ...beside.edge, load: port.load, provider: edge.provider } : edge}
               agendaPanel={agendaPanel}

@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { Button, Field } from "../../base/index.js";
+import { isComposingKey } from "../../base/Overlays/composing-key.js";
 import "./add-panel.css";
 
 export interface AddPanelProps {
@@ -27,7 +28,7 @@ export function AddPanel({ label, add, onEscape, lead, ...field }: AddPanelProps
     <div
       className="oh-addpanel"
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.nativeEvent.isComposing || !onEscape || !field.value) return;
+        if (event.key !== "Escape" || isComposingKey(event.nativeEvent) || !onEscape || !field.value) return;
         event.stopPropagation();
         onEscape();
       }}

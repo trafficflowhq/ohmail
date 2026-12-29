@@ -141,7 +141,6 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, { all, model, fil
     oneColumn,
     reader: { open: senderOpen, setOpen: setSenderOpen },
   });
-  const cursor = junkOn && !quarantine ? null : view.openId;
   const entered = useEntered();
   useEffect(() => {
     const id = entered.letter;
@@ -196,7 +195,7 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, { all, model, fil
     go,
     phoneWindow,
     listScroller,
-    cursor,
+    cursor: walked === junkView ? junkView.openKey : view.openId,
     setShelfPicked,
     view,
     junk: junkOn ? junk : null,

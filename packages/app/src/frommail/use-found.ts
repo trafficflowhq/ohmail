@@ -22,6 +22,7 @@ import { useText, useTimeZone } from "../text/index.js";
 import { useResultText } from "../text/use-result-text.js";
 import { useCalendarDevice } from "../calsettings/device.js";
 import { useCalendarSettings } from "../calsettings/settings-read.js";
+import { calendarOwners } from "../calendar/calendar-owners.js";
 import { useSources } from "../calendar/where.js";
 
 export function useFound(port: CalendarPort | typeof NONE) {
@@ -57,6 +58,12 @@ export function useFound(port: CalendarPort | typeof NONE) {
       zones,
     });
     const target = targetCalendarOf(sources.calendars, sources.connections, preferred);
+    const choices = foundCalendarsOf(sources.calendars, sources.connections);
+    /* Where a calendar name repeats, the connection's label says which account will receive the pick. */
+    const owners =
+      choices.length < 2
+        ? undefined
+        : calendarOwners(choices, (connectionId) => sources.connections.get(connectionId)?.label);
     const toneOf = (id: string | null) => (id === null ? null : (sources.tones.get(id) ?? null));
     /* One lazy map for the whole calculation: the first linked row walks the events once, the rest look up. */
     let calendarOf: Map<string, string> | undefined;
@@ -76,7 +83,8 @@ export function useFound(port: CalendarPort | typeof NONE) {
       pending: rows.filter((row) => row.alreadyOn === null).length,
       today,
       target,
-      choices: foundCalendarsOf(sources.calendars, sources.connections),
+      choices,
+      owners,
       toneOf,
       onCalendar,
     };

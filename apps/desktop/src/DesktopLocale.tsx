@@ -6,12 +6,14 @@ import { tellShellLanguage } from "./shell-language.js";
 import { LocaleContext, useAppLocale, useSystemTimeZone, type LocaleControls } from "../../webapp/app/shell/LocaleContext.js";
 import {
   DEFAULT_LOCALE,
+  LOCALE_STORAGE_KEY,
   LOCALES,
   readStoredLocale,
   rememberLocale,
   setActiveCatalog,
   type AppLocale,
 } from "../../webapp/app/shell/locale.js";
+import { onLocalStorageChanged } from "@ohmail/app-logic/storage/durable";
 
 // Two labels embedded in each entry, available even if both chunk reads fail.
 declare const __OHMAIL_LANGUAGE_RECOVERY__: Record<AppLocale, { title: string; action: string }>;
@@ -112,6 +114,35 @@ function LoadedLocale({ initial, children }: {
     // Automatic adoption has no caller to display a failure. Keep the installed language.
     await apply(next, true).catch(() => undefined);
   }, [apply]);
+
+  /* ANOTHER WINDOW'S CHANGE FOLLOWS. A reader opened in its own window never saw the press; the
+     storage event is its only news. Nothing is stored, adopted or announced here — the window that
+     stored already did that; this one only paints what is there now. A press made in the meantime
+     moves `request`, so this answer gives way to it. */
+  useEffect(() => {
+    let active = true;
+    const stop = onLocalStorageChanged((key) => {
+      if (key !== LOCALE_STORAGE_KEY) return;
+      const next = readStoredLocale();
+      if (next === null || next === locale) return;
+      const taken = request.current;
+      void loadWholeCatalog(next).then(
+        (messages) => {
+          if (!active || request.current !== taken) return;
+          if (readStoredLocale() !== next) return;
+          holds.current = true;
+          setCatalogue({ locale: next, messages });
+        },
+        () => {
+          /* The catalogue stays as it stands: a failed read is not a language change. */
+        },
+      );
+    });
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [locale]);
 
   const controls = useMemo<LocaleControls>(
     () => ({

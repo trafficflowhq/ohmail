@@ -6773,7 +6773,7 @@
       },
       "behind": {
         "title": "Catching up",
-        "asOf": "Syncing changes since {time, date, ::HHmm}"
+        "asOf": "Syncing changes since {time}"
       },
       "serviceUpdating": {
         "title": "ohmail is updating",

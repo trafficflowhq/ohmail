@@ -9,6 +9,7 @@ import type { RowAsk } from "@ohmail/app-logic/ohbox";
 import { MOVE_TARGETS } from "@ohmail/app-logic/press/actions";
 import { EndDot, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import { MovePickerFolders } from "@ohmail/ui/mail";
+import { DialogChoices } from "../frame/DialogChoices.js";
 import { useConversationMovePicker } from "../folder/move-into.js";
 import { useText } from "../text/index.js";
 
@@ -51,17 +52,19 @@ export function OhboxRowAsk({
         label={t("moveLabel")}
         title={t("moveLabel")}
       >
-        {MOVE_TARGETS.filter((to) => to !== "ohbox").map((to) => (
-          <MenuItem key={to} icon={ICON[to]} onPress={answer(() => ask?.act(`move:${to}`))}>
-            {places(to)}
-          </MenuItem>
-        ))}
-        {folders ? (
-          <>
-            <MenuRule />
-            <MovePickerFolders find={folders.find} folders={folders.folders} onMove={folders.choose} />
-          </>
-        ) : null}
+        <DialogChoices label={t("moveLabel")}>
+          {MOVE_TARGETS.filter((to) => to !== "ohbox").map((to) => (
+            <MenuItem key={to} icon={ICON[to]} onPress={answer(() => ask?.act(`move:${to}`))}>
+              {places(to)}
+            </MenuItem>
+          ))}
+          {folders ? (
+            <>
+              <MenuRule />
+              <MovePickerFolders find={folders.find} folders={folders.folders} onMove={folders.choose} />
+            </>
+          ) : null}
+        </DialogChoices>
       </Menu>
       <Menu
         open={ask?.kind === "delete"}

@@ -4,13 +4,14 @@
  * host hands it); Mark all read where the list shows unread mail; the place's own verbs (Rename and Delete on a tag);
  * Keyboard shortcuts last, on a window. With nothing to offer, no button stands.
  */
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { Button, guardRepeatPress, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
 import type { ListMenuItem } from "../frame/ContextMenu.js";
 import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
 import { useLocale, useText } from "../text/index.js";
 import { useLastMailCheckLabel, useListPull } from "./list-pull.js";
 import { useMarkAllRead } from "./mark-all-read.js";
+import { useMenuPress } from "./use-menu-press.js";
 
 export type { ListMenuItem } from "../frame/ContextMenu.js";
 
@@ -33,12 +34,12 @@ export function ListMenu({
   anchorRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const pull = useListPull(mail);
-  const [open, setOpen] = useState(false);
+  const { open, keyboard, close, toggle } = useMenuPress();
   const checked = useLastMailCheckLabel(open && pull !== null);
   const own = useRef<HTMLButtonElement>(null);
   const anchor = anchorRef ?? own;
   const markAll = useMarkAllItem(unread);
-  const shortcuts = useShortcutsMenu(() => setOpen(false));
+  const shortcuts = useShortcutsMenu(close);
   const all: ListMenuItem[] = [
     ...(pull
       ? [
@@ -55,7 +56,7 @@ export function ListMenu({
   ];
   // Nothing stands: the menu is gone, so it must not come back open.
   if (all.length === 0 && !shortcuts.item) {
-    if (open) setOpen(false);
+    if (open) close();
     return null;
   }
   return (
@@ -68,14 +69,15 @@ export function ListMenu({
         label={label}
         opens="menu"
         expanded={open}
-        onPress={() => setOpen((was) => !was)}
+        onPress={toggle}
       />
       <Menu
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={close}
         anchor={anchor}
         anchored={mail}
         right
+        initialFocusOnTouch={keyboard}
         label={label}
         title={checked}
         onKey={shortcuts.onKey}
@@ -91,7 +93,7 @@ export function ListMenu({
               disabled={item.disabled}
               onPress={(event) => {
                 if ((pull && index === 0) || item === markAll) guardRepeatPress(event);
-                setOpen(false);
+                close();
                 item.onPress();
               }}
             >

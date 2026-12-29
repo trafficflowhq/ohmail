@@ -5711,8 +5711,8 @@ it.each(["update", "native"] as const)(
     const toolbar = screen.getByRole("toolbar", { name: "Event actions" });
     expect(await cardDigest(card, toolbar)).toBe(
       kind === "update"
-        ? "b13e8482e076639576bafae8a4343febcb2ec29163e4f2c296279781b86a6ac4"
-        : "b06795150150a7718d1487f76916dad816ee982f1becc530908750ca237acf4b",
+        ? "8eaed071af0337644e0f743c0726846d4e1da9788856e3a78d19de03dafd2f7b"
+        : "897ff922c26c96d6bd2ec6b6d0df618cbe3ea080cd3313e3dec5579892e8946e",
     );
     expect(within(toolbar).getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(within(toolbar).getByRole("button", { name: "Edit" })).toBeTruthy();
@@ -5738,7 +5738,7 @@ it.each(["transfer", "stale"] as const)(
     const toolbar = screen.getByRole("toolbar", { name: "Event actions" });
     expect(await cardDigest(card, toolbar)).toBe(
       kind === "transfer"
-        ? "7354201cbdc0ff825da14f7c4844f0256b8545f23ab36691c5c4c380fc6a59b8"
+        ? "91f8b2291dbf41178455604955d0d16af8094178f4b79802b2cc5463dcf36b3e"
         : "10f229a7fda271f0c9bacea5cb6e398b94f90fdebf13bd582851f38511a46721",
     );
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();

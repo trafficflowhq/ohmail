@@ -132,6 +132,9 @@ export function Letter(props: LetterViewProps) {
         clip={clip}
         compactSubject={compactSubject}
         subject={sheetHeading(message.subject, subject, Boolean(clip || showSubject))}
+        printSubject={
+          current && !clip && !pendingSend && hasVisibleName(message.subject) ? message.subject : undefined
+        }
         amount={clip || streamCard ? message.amount : undefined}
         head={
           <LetterHead

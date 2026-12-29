@@ -8,12 +8,12 @@ export function previewWords(text: string): string {
       .replace(SEPARATOR, (match, symbol: string, offset: number) => {
         if (symbol !== "*" && symbol !== "•") return " ";
         const end = offset + match.length;
-        /* The run is kept when a letter, mark or number touches either end of the mask, so a partial reference
-           like a bullet glued to its tail survives. A mask that hides card digits is content too: a space
-           before its last four also keeps it. */
+        /* The run is kept when a letter, mark or number touches either end of the mask, or the sign of an address
+           follows it, so a masked recipient and a bullet glued to its tail survive. A mask that hides card digits
+           is content too: a space before its last four also keeps it. */
         const glued =
           /[\p{L}\p{M}\p{N}]$/u.test(text.slice(Math.max(0, offset - 2), offset)) ||
-          /^[\p{L}\p{M}\p{N}]/u.test(text.slice(end, end + 11)) ||
+          /^[\p{L}\p{M}\p{N}@]/u.test(text.slice(end, end + 11)) ||
           /^[\p{Zs}\t]\p{Nd}{4}(?!\p{Nd})/u.test(text.slice(end, end + 11));
         return glued ? match : " ";
       })

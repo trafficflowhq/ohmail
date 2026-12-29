@@ -124,7 +124,7 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
     messages: found.rows ?? messages,
     ...(found.rows === null ? { older, tail } : {}),
     find: found.find,
-    ...(found.rows === null ? {} : { wholeCount: surface.length }),
+    ...(found.rows === null ? {} : { wholeCount: found.surface.length }),
     settled: feed.settled,
     owed: feed.owed,
     stamp: useMemo(() => stampOver(now), [now]),

@@ -5,7 +5,7 @@
  */
 import { waitingShare, ShareNotice, ShareChoices } from "./Share.js";
 import type { ScreenerSenderDTO } from "@ohmail/wire";
-import { useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { RETRO_DEFAULT_ON } from "@ohmail/app-logic/press/sender-screening";
 import {
   DECISION_KEY,
@@ -26,6 +26,7 @@ import { useText } from "../../text/index.js";
 import { useNoAdvice, useScreener } from "../contract.js";
 import { useFrame } from "../../frame/commands.js";
 import { NONE } from "../../host/index.js";
+import { copyOnce } from "../../host/clipboard.js";
 import { IdentityNotice } from "./IdentityNotice.js";
 import { lookalikeBrand, whoOf } from "./Sentence.js";
 
@@ -82,6 +83,17 @@ function ShareCard({
   );
 }
 
+/** The refusal sentence under the sender notice, only when a copy is offered and one failed. */
+function CopyNotice({ failed, offered }: { failed: boolean; offered: boolean }) {
+  const message = useText("message");
+  if (!offered) return null;
+  return (
+    <div className="oh-text" role="status">
+      {failed ? message("copyAddressFailed") : null}
+    </div>
+  );
+}
+
 function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
   const t = useText("screener");
   const screening = useText("screening");
@@ -111,6 +123,12 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
   const close = () => view.show(null);
   const address = sender.from.address;
   const claim = lookalikeBrand(sender);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const pendingCopy = useRef<{ text: string } | null>(null);
+  useLayoutEffect(() => {
+    setCopyFailed(false);
+    return () => void (pendingCopy.current = null);
+  }, [address]);
   return (
     <ContactCard
       open
@@ -127,12 +145,17 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
           : {
               label: message("copyAddress"),
               onPress: () => {
-                void clipboard(address).catch(() => false);
-                close();
+                setCopyFailed(false);
+                void copyOnce(pendingCopy, address, clipboard, (ok) => (ok ? close() : setCopyFailed(true)));
               },
             }
       }
-      notice={<SenderNotice sender={sender} claim={claim} shared={shared} />}
+      notice={
+        <>
+          <SenderNotice sender={sender} claim={claim} shared={shared} />
+          <CopyNotice failed={copyFailed} offered={clipboard !== NONE} />
+        </>
+      }
       scope={
         may && !shared
           ? {

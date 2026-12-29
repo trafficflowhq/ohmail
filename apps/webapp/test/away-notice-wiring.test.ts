@@ -31,6 +31,7 @@ describe("the shell wiring, pinned by source", () => {
   it("the Ohbox notice is gated on demo, support, and the responder actually being on", () => {
     expect(awayNotice).toContain("!demo && host.capabilities.awayRunsOn !== NONE");
     expect(awayNotice).toContain("if (!active || !row?.enabled || row === dismissed) return [];");
+    expect(awayNotice).toContain("if (ended || upcoming) return [];");
     expect(awayNotice).toContain("awayEffectivePiles(row.piles");
     expect(awayNotice).toContain("audience: row.audience");
     expect(awayNotice).toContain("throttle: row.throttle");

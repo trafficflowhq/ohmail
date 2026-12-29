@@ -80,7 +80,7 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
     const describedBy = `${idBase}-${index}`;
     return (
       <>
-        <HiddenLabel id={describedBy} text={label} />
+        <HiddenLabel id={describedBy} text={`${label}${accountSuffix(on, phone, calendar, found.owners)}`} />
         <HeldRow
           key={row.id}
           mark={on === null ? { kind: "found" } : { kind: "calendar", tone: toneOf(onCalendar(row)) }}
@@ -157,6 +157,17 @@ const destinationOf = (
   row: string,
   reading: NonNullable<ReturnType<typeof useFound>>,
 ) => reading.choices.find(({ id }) => id === selected.get(row)) ?? reading.target;
+
+/** Where names repeat, the hidden label also says which account receives the pick; the tail's two controls read it. */
+const accountSuffix = (
+  on: FoundRow["alreadyOn"],
+  phone: boolean,
+  calendar: { readonly id: string } | null,
+  owners: Map<string, string> | undefined,
+): string => {
+  const account = on === null && phone && calendar ? owners?.get(calendar.id) : undefined;
+  return account === undefined ? "" : ` · ${account}`;
+};
 
 function FoundEmpty({ create }: { create: ReturnType<typeof useNewEvent> }) {
   const t = useText("frommail");

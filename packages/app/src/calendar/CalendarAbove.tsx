@@ -5,6 +5,7 @@ import { CalendarSettingsScope, useSharedCalendarSettings } from "../calsettings
 import { useFrame } from "../frame/commands.js";
 import { MonthRunScope } from "../month/MonthRunScope.js";
 import { NONE } from "../host/index.js";
+import { useTimeZone } from "../text/index.js";
 import { CalendarCheckScope } from "./check.js";
 import { CalendarFirstStepScope } from "./CalendarFirstStep.js";
 import { CalendarAddressScope } from "./own-addresses.js";
@@ -12,7 +13,8 @@ import { CalendarKeys } from "./CalendarKeys.js";
 
 function CalendarBindings() {
   const enabled = useSharedCalendarSettings()?.said?.enabledAt !== null;
-  return enabled ? <CalendarKeys /> : null;
+  const zone = useTimeZone();
+  return enabled ? <CalendarKeys zone={zone} /> : null;
 }
 
 export function CalendarAbove({ children }: { children: ReactNode }) {
@@ -26,8 +28,10 @@ export function CalendarAbove({ children }: { children: ReactNode }) {
         <CalendarFirstStepScope port={port}>
           <CalendarAddressScope>
             <CalendarCheckScope>
-              <CalendarBindings />
-              <MonthRunScope>{children}</MonthRunScope>
+              <MonthRunScope>
+                <CalendarBindings />
+                {children}
+              </MonthRunScope>
             </CalendarCheckScope>
           </CalendarAddressScope>
         </CalendarFirstStepScope>

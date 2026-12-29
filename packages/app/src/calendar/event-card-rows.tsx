@@ -103,6 +103,6 @@ function rowsOf(
   }
   if (calendar?.access === "busy" || !stored) return rows;
   const confirmed = host.engine.store.get<CalendarEventRecord>("calendar_event", stored.record.id);
-  rows.push(...eventDetails(stored.record, confirmed, own, t, locale));
+  rows.push(...eventDetails(stored.record, confirmed, own, t, locale, event.start));
   return rows;
 }

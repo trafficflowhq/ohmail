@@ -17,6 +17,9 @@ export function NewMailPane({ model }: { readonly model: NewMailModel }) {
   const word = wakeSentenceKey(model.state, model.os);
   const warn = word === "noKey" || word === "refused" || word === "failed" || word === "rowRemains";
   const choices = model.os === "ios" ? [] : model.choices;
+  const canChoose = choices.length > 0;
+  // With nothing to choose, the choose-a-distributor sentence offers what does not exist.
+  const sayWord = word === "noDistributor" && !canChoose ? "ios" : word;
   const distributor = t("newMail.distributor");
   const options = choices.map(({ id, name }) => ({ value: id, label: name }));
   options.push({ value: NO_DISTRIBUTOR, label: t("newMail.none") });
@@ -29,9 +32,9 @@ export function NewMailPane({ model }: { readonly model: NewMailModel }) {
         hot={warn}
         aside={<Tag>{t(word === "on" ? "newMail.on" : "newMail.off")}</Tag>}
       >
-        <SettingNote warn={warn}>{t(`newMail.say.${word}`)}</SettingNote>
+        <SettingNote warn={warn}>{t(`newMail.say.${sayWord}`)}</SettingNote>
       </SettingsSheet>
-      {choices.length > 0 ? (
+      {canChoose ? (
         <SettingsSheet title={distributor}>
           <fieldset className="wake-choices" disabled={model.busy}>
             <RadioLines

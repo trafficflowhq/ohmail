@@ -163,7 +163,7 @@ interface EventLines {
   start?: ReturnType<typeof startOf>;
   end?: ContentLine;
   durationMs?: number;
-  stamp?: ContentLine;
+  stamp?: Date | null;
   organizer?: ContentLine;
   cancelled: boolean;
   attendeeLines: number;
@@ -230,7 +230,7 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
           if (parsed !== null) event.durationMs = parsed;
         }
         break;
-      case "DTSTAMP": event.stamp ??= line; break;
+      case "DTSTAMP": event.stamp ??= stampOf(line); break;
       case "ORGANIZER": event.organizer ??= line; break;
       case "STATUS": if (line.value.trim().toUpperCase() === "CANCELLED") event.cancelled = true; break;
       case "ATTENDEE":
@@ -279,8 +279,7 @@ const spellingOf = (line: ContentLine) => line.value.trim().toUpperCase();
  * A UTC stamp (DTSTAMP is UTC by the standard), to the second and the fraction after it: it orders a
  * person's answers, and two of them may fall within one minute. Null for anything else.
  */
-function stampOf(line: ContentLine | undefined): Date | null {
-  if (line === undefined) return null;
+function stampOf(line: ContentLine): Date | null {
   const stamp = STAMP_SECONDS.exec(spellingOf(line));
   if (stamp === null) return null;
   const [, minutes, seconds, fraction] = stamp;
@@ -354,7 +353,7 @@ function readPart(text: string): LetterInvitation | undefined {
     ? (first === undefined ? [] : [plainMailto(first.value)])
     : event.attendees.map((a) => plainMailto(a.value));
   const answer = method === "REPLY" && first !== undefined ? ANSWERS.get((first.params.get("PARTSTAT") ?? "").toUpperCase()) : undefined;
-  const stampedAt = stampOf(event.stamp);
+  const stampedAt = event.stamp ?? null;
   const proposal = method === "COUNTER" || method === "DECLINECOUNTER" ? proposedInterval(event) : null;
   const organizer = event.organizer === undefined ? null : plainMailto(event.organizer.value);
   if (method === "DECLINECOUNTER" && (event.attendeeLines !== 1 || !addresses[0] || !organizer || !stampedAt))

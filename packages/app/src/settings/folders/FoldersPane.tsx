@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@ohmail/ui/base";
 import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
+import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useText } from "../../text/index.js";
 import type { FoldersModel } from "./model.js";
 
@@ -53,7 +54,7 @@ export function FoldersPane({ model }: FoldersPaneProps) {
       {list?.map((mb) => (
         <SettingLine
           key={mb.id}
-          label={mb.address}
+          label={displayAddress(mb.address)}
           lead={<Avatar name={mb.address} address={mb.address} size="s" />}
           off={mbPending !== null}
           toggle={{ on: mb.on, onChange: (enabled) => writeMailbox(mb.id, enabled) }}

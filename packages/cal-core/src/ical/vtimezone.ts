@@ -107,8 +107,9 @@ function unescapeZoneName(name: string): string | null {
  * or semicolon gains one alias with just those escapes decoded, and one wrapped in a single pair of
  * outer double quotes gains its interior (and its escapes decoded), each sharing the same
  * observances, so an event may name the zone decoded or unquoted while the definition keeps the
- * text as written. An alias whose name is empty or already taken by a definition of the file is
- * skipped, so the literals keep precedence.
+ * text as written. An interior padded inside the quotes also gains the interior trimmed (and its
+ * escapes decoded), offered last. An alias whose name is empty or already taken by a definition of
+ * the file is skipped, so the literals keep precedence.
  */
 export const zoneDefinitionsOf = (calendar: Component): ZoneDefinition[] => {
   const originals = componentsOf(calendar, "VTIMEZONE").flatMap((c) => zoneDefinitionOf(c) ?? []);
@@ -119,6 +120,7 @@ export const zoneDefinitionsOf = (calendar: Component): ZoneDefinition[] => {
     taken.add(candidate);
     out.push({ tzid: candidate, observances: d.observances });
   };
+  const trimmed: { d: ZoneDefinition; interior: string }[] = [];
   for (const d of originals) addAlias(d, unescapeZoneName(d.tzid));
   for (const d of originals) {
     const name = d.tzid;
@@ -127,6 +129,12 @@ export const zoneDefinitionsOf = (calendar: Component): ZoneDefinition[] => {
     if (interior.includes('"')) continue;
     addAlias(d, interior);
     addAlias(d, unescapeZoneName(interior));
+    const cut = interior.trim();
+    if (cut !== "" && cut !== interior) trimmed.push({ d, interior: cut });
+  }
+  for (const t of trimmed) {
+    addAlias(t.d, t.interior);
+    addAlias(t.d, unescapeZoneName(t.interior));
   }
   return out;
 };

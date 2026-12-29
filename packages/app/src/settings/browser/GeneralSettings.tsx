@@ -5,7 +5,7 @@ import { mirrorOwnerOf } from "@ohmail/app-logic/session/sync-scheduler";
 import { useResolvedDemoMode } from "@ohmail/app-logic/engine";
 import { Button } from "@ohmail/ui/base";
 import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTheme } from "@ohmail/ui/theme";
 import { useFrame } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
@@ -20,16 +20,20 @@ import { useConsent } from "@ohmail/app-logic/consent";
 import {
   AFTER_VERB_CHOICES,
   DEFAULT_AFTER_VERB,
+  afterVerbKeyFor,
   readAfterVerb,
   writeAfterVerb,
 } from "@ohmail/app-logic/press/after-verb";
 import {
   DEFAULT_IMAGE_QUALITY_LEVEL,
   IMAGE_QUALITY_LEVELS,
+  imageQualityKeyFor,
   isImageQualityLevel,
+  legacyImageShrinkKeyFor,
   readImageQualityLevel,
   writeImageQualityLevel,
 } from "@ohmail/app-logic/write/image-quality";
+import { mailboxChipKey, subjectDisplayKey, watchStored } from "@ohmail/app-logic/storage/persisted-ui";
 import { useFaceSettings } from "./face-settings.js";
 import { useText } from "../../text/index.js";
 
@@ -126,51 +130,103 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
   );
 }
 
+/** A dial's value rereads from the jar on another tab's write or a restored tab; the ref holds what the jar last held. */
+function useRefreshableChoice<T>(
+  scope: string | null,
+  read: (scope: string | null) => T,
+  keysFor: (scope: string | null) => readonly string[],
+): { value: T; show: (next: T) => void } {
+  const [value, show] = useState<T>(() => read(scope));
+  const stored = useRef<T>(value);
+  useEffect(() => {
+    const fresh = read(scope);
+    stored.current = fresh;
+    show(fresh);
+    return watchStored(
+      (name: string) => keysFor(scope).includes(name),
+      () => {
+        const next = read(scope);
+        if (next !== stored.current) {
+          stored.current = next;
+          show(next);
+        }
+      },
+    );
+  }, [scope, read, keysFor]);
+  const setter = useCallback(
+    (next: T) => {
+      // The caller's write already ran; the jar may have refused it, so record what it holds and show what was asked.
+      stored.current = read(scope);
+      show(next);
+    },
+    [read, scope],
+  );
+  return { value, show: setter };
+}
+
+const readQualityChoice = (scope: string | null) =>
+  scope === null ? DEFAULT_IMAGE_QUALITY_LEVEL : readImageQualityLevel(scope);
+
+const readVerbChoice = (scope: string | null) => (scope === null ? DEFAULT_AFTER_VERB : readAfterVerb(scope));
+
+const qualityKeys = (scope: string | null): readonly string[] =>
+  scope === null
+    ? [imageQualityKeyFor(null), legacyImageShrinkKeyFor(null)]
+    : [
+        imageQualityKeyFor(scope),
+        imageQualityKeyFor(null),
+        legacyImageShrinkKeyFor(scope),
+        legacyImageShrinkKeyFor(null),
+      ];
+
+const verbKeys = (scope: string | null): readonly string[] =>
+  scope === null ? [afterVerbKeyFor(null)] : [afterVerbKeyFor(scope), afterVerbKeyFor(null)];
+
+const subjectKeys = (scope: string | null): readonly string[] => [subjectDisplayKey(scope)];
+
+const chipKeys = (scope: string | null): readonly string[] => [mailboxChipKey(scope)];
+
 export function useReadingChoices(
   scope: string | null,
 ): Pick<GeneralModel, "imageQuality" | "afterVerb" | "subject" | "threadOrder" | "mailboxChip"> {
   const consent = useConsent();
-  const [localQuality, showQuality] = useState(() =>
-    scope === null ? DEFAULT_IMAGE_QUALITY_LEVEL : readImageQualityLevel(scope),
-  );
-  const [localAfterVerb, showAfterVerb] = useState(() =>
-    scope === null ? DEFAULT_AFTER_VERB : readAfterVerb(scope),
-  );
-  const [localSubject, showSubject] = useState(() => readSubjectDisplay(scope));
+  const quality = useRefreshableChoice(scope, readQualityChoice, qualityKeys);
+  const verb = useRefreshableChoice(scope, readVerbChoice, verbKeys);
+  const subject = useRefreshableChoice(scope, readSubjectDisplay, subjectKeys);
   const [threadOrder, showThreadOrder] = useThreadOrder(scope);
-  const [localMailboxChip, showMailboxChip] = useState(() => readMailboxChip(scope));
-  const [quality, shareQuality] = useDisplayChoice("imageQuality", localQuality);
-  const [afterVerb, shareAfterVerb] = useDisplayChoice("afterVerb", localAfterVerb);
-  const [subject, shareSubject] = useDisplayChoice("subjectHeading", localSubject);
-  const [mailboxChip, shareMailboxChip] = useDisplayChoice("mailboxChip", localMailboxChip);
+  const chip = useRefreshableChoice(scope, readMailboxChip, chipKeys);
+  const [localQuality, shareQuality] = useDisplayChoice("imageQuality", quality.value);
+  const [localAfterVerb, shareAfterVerb] = useDisplayChoice("afterVerb", verb.value);
+  const [localSubject, shareSubject] = useDisplayChoice("subjectHeading", subject.value);
+  const [localMailboxChip, shareMailboxChip] = useDisplayChoice("mailboxChip", chip.value);
   return {
     imageQuality: {
-      value: quality,
+      value: localQuality,
       choices: IMAGE_QUALITY_LEVELS,
       set(next) {
-        if (!isImageQualityLevel(next) || quality === next) return;
+        if (!isImageQualityLevel(next) || localQuality === next) return;
         if (consent.preferences) shareQuality(next);
         else if (scope !== null) writeImageQualityLevel(next, scope);
-        showQuality(next);
+        quality.show(next);
       },
     },
     afterVerb: {
-      value: afterVerb,
+      value: localAfterVerb,
       choices: AFTER_VERB_CHOICES,
       set(next) {
         const choice = AFTER_VERB_CHOICES.find((offered) => offered === next);
-        if (!choice || choice === afterVerb) return;
+        if (!choice || choice === localAfterVerb) return;
         if (consent.preferences) shareAfterVerb(choice);
         else if (scope !== null) writeAfterVerb(choice, scope);
-        showAfterVerb(choice);
+        verb.show(choice);
       },
     },
     subject: {
-      value: subject,
+      value: localSubject,
       set(next) {
         if (consent.preferences) shareSubject(next);
         else writeSubjectDisplay(scope, next);
-        showSubject(next);
+        subject.show(next);
       },
     },
     threadOrder: {
@@ -178,11 +234,11 @@ export function useReadingChoices(
       set: showThreadOrder,
     },
     mailboxChip: {
-      value: mailboxChip,
+      value: localMailboxChip,
       set(next) {
         if (consent.preferences) shareMailboxChip(next);
         else writeMailboxChip(scope, next);
-        showMailboxChip(next);
+        chip.show(next);
       },
     },
   };

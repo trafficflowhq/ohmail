@@ -117,12 +117,18 @@ function metaCharset(bytes: Buffer): string | undefined {
     const end = tagEnd(head, from);
     if (end < 0) return undefined;
     const said = new Map<string, string>();
-    for (const [, name, double, single, bare] of head.slice(from, end).matchAll(
+    for (const match of head.slice(from, end).matchAll(
       /([^\s"'=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g,
     )) {
+      const [, name, double, single, bare] = match;
       const key = name!.toLowerCase();
       if (said.has(key)) return undefined;
-      said.set(key, double ?? single ?? bare ?? "");
+      // A bare value at the very tag end may carry the closing slash as markup.
+      const ends = match.index! + match[0].length === end - from;
+      const value = key === "charset" && ends && bare?.endsWith("/")
+        ? bare.slice(0, -1)
+        : (double ?? single ?? bare ?? "");
+      said.set(key, value);
     }
     const own = said.get("charset")?.trim();
     if (own !== undefined) return /^[\w.:-]+$/.test(own) ? own : undefined;
