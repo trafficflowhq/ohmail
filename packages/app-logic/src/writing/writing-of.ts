@@ -130,6 +130,16 @@ const begunOf = (compose: ShellCompose, row: string | null) => ({
   composeStored: row !== null,
 });
 
+/** The files of the letter and of the reply. */
+const filesOf = (compose: ShellCompose) => ({
+  composeAttached: compose.composeAttached,
+  composeFiles: compose.composeFiles,
+  replyFiles: compose.replyFiles,
+  replyAttachments: compose.replyAttachments,
+  replyAttachmentsNow: compose.replyAttachmentsNow,
+  setReplyAttachments: compose.setReplyAttachments,
+});
+
 /** The composition as `write` reads it: the record's own members, and the ones a caller derives of it. */
 export function writingOf(compose: ShellCompose, ctx: WritingContext) {
   const { engine, scope, t } = ctx;
@@ -158,8 +168,7 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
   return {
     compose: compose.compose,
     composeEpochNow: compose.composeEpochNow,
-    composeFiles: compose.composeFiles,
-    replyFiles: compose.replyFiles,
+    ...filesOf(compose),
     onComposeFields: compose.onComposeFields,
     onComposeFilesAccepted: compose.onComposeFilesAccepted,
     offeredDraft: offeredDraft?.inReplyToMessageId == null ? offeredDraft : undefined,
@@ -200,8 +209,6 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
     onReplySig: compose.onReplySig,
     replySubjectEdit: compose.replySubjectEdit,
     onReplySubject: compose.onReplySubject,
-    replyAttachments: compose.replyAttachments,
-    setReplyAttachments: compose.setReplyAttachments,
     replyForwardFiles: compose.replyForwardFiles,
     replyBook: compose.replyBook,
     replySendState: compose.replySendState,

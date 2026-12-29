@@ -39,3 +39,16 @@ export function usePickedFile(list: readonly ComposeAttachment[]) {
   const close = () => setPicked(null);
   return { active, setPicked, restore, close };
 }
+
+/** A number for each file as long as the letter stands: different files can share a name, and a tile stays with its own. */
+export function useAttachmentIdentity(): (file: ComposeAttachment) => number {
+  const [identity] = useState(() => {
+    const ids = new WeakMap<ComposeAttachment, number>();
+    let next = 0;
+    return (file: ComposeAttachment) => {
+      if (!ids.has(file)) ids.set(file, next++);
+      return ids.get(file)!;
+    };
+  });
+  return identity;
+}

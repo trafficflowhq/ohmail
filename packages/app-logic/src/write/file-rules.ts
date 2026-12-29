@@ -172,7 +172,8 @@ export function requalified(
   for (const a of latest) {
     const t = targetOf(a);
     const key = `${t.filename}\u0000${t.contentBase64}`;
-    if (seen.has(key)) continue;
+    // A file kept on the server has no bytes here: its name alone makes no twin.
+    if (t.contentBase64 !== "" && seen.has(key)) continue;
     seen.add(key);
     rows.push(a);
   }

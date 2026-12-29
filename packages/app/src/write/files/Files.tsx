@@ -22,7 +22,7 @@ import { useText } from "../../text/index.js";
 import type { Writing } from "../ports.js";
 import { useWriteBeside } from "../above.js";
 import { kindOf } from "./kind.js";
-import { usePickedFile, useRemovalFocus } from "./file-focus.js";
+import { useAttachmentIdentity, usePickedFile, useRemovalFocus } from "./file-focus.js";
 import { useFileBlob, useWithWaiting } from "./on-server.js";
 import { Quality } from "./Quality.js";
 
@@ -42,6 +42,8 @@ export interface FilesView {
 
 interface UseFilesOptions {
   list: readonly ComposeAttachment[];
+  /** The files as last set, ahead of the screen. */
+  now: () => readonly ComposeAttachment[];
   onList: (next: ComposeAttachment[]) => void;
   /** The shell's answer to an accepted pick, before its bytes are read — see `LetterFilesInput`. */
   onStart?: () => void;
@@ -56,18 +58,9 @@ interface UseFilesOptions {
   onServer?: Writing["composeFiles"];
 }
 
-// Different files can share a name. Keep each tile with its attachment as the list shrinks.
-function attachmentIdentity() {
-  const ids = new WeakMap<ComposeAttachment, number>();
-  let next = 0;
-  return (file: ComposeAttachment) => {
-    if (!ids.has(file)) ids.set(file, next++);
-    return ids.get(file)!;
-  };
-}
-
 export function useFiles({
   list,
+  now,
   onList,
   onStart,
   cap,
@@ -84,12 +77,15 @@ export function useFiles({
   const usePdf = useContext(PdfLookContext);
   const previewWords = useText("attachmentPreview");
   const { active, setPicked, restore, close } = usePickedFile(list);
-  const letterFiles = { list, onList, onStart, cap: cap.bytes, pictures: beside.pictures, letterEpochNow };
-  const model = useWithWaiting(useLetterFiles(letterFiles), onServer?.waiting);
+  const letter = { list, now, onList, onStart, letterEpochNow };
+  const model = useWithWaiting(
+    useLetterFiles({ ...letter, cap: cap.bytes, pictures: beside.pictures }),
+    onServer?.waiting,
+  );
   const said = fileNotes(model, (bytes) => beside.size(bytes), t);
   const hasPending = Boolean(messageSelection?.pending.length);
   const pickingLocked = locked || hasPending;
-  const [identity] = useState(attachmentIdentity);
+  const identity = useAttachmentIdentity();
   const removalFocus = useRemovalFocus(list, focusEditor);
   const pick = (files: readonly File[]): void => {
     if (!pickingLocked && active === null) void model.add(files);
@@ -174,17 +170,17 @@ export function useFiles({
       ),
     note: said.length > 0 ? said.join(" ") : null,
     onFiles: pickingLocked ? undefined : (files) => pick(files),
-    heldDrop:
-      pickingLocked || active !== null || pickFile === undefined || pickFile === "none"
-        ? undefined
-        : {
-            looksLikeDrag: pickFile.looksLikeDrag,
-            matchesDrop: pickFile.matchesDrop,
-            receive: () => {
-              void model.add(() => pickFile.take());
-            },
-          },
+    heldDrop: pickingLocked || active !== null ? undefined : heldDropOf(pickFile, model),
   };
+}
+
+function heldDropOf(
+  pickFile: ReturnType<typeof useWriteBeside>["pickFile"],
+  model: LetterFiles,
+): FilesView["heldDrop"] {
+  if (pickFile === undefined || pickFile === "none") return undefined;
+  const { looksLikeDrag, matchesDrop, take } = pickFile;
+  return { looksLikeDrag, matchesDrop, receive: () => void model.add(() => take()) };
 }
 
 function PendingOriginals({

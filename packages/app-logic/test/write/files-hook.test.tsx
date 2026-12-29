@@ -29,6 +29,7 @@ describe("letter file quality changes", () => {
     const h = renderHook(() =>
       useLetterFiles({
         list,
+        now: () => list,
         onList: (next) => {
           list = next;
           h.rerender();
