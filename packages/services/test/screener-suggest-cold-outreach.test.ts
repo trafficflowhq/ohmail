@@ -15,23 +15,7 @@ import { materializeScreenerSuggestion } from "../src/dto/screener-suggestion.js
 import { makeSuggestionCtx, seedMessage, FakeAdapter } from "./helpers.js";
 import { PLANE_PRICING } from "./helpers/plane-pricing.js";
 
-/**
- * A STRANGER'S SALES PITCH IS SPAM ADVICE, WHETHER IT CAME THROUGH A MAILING TOOL OR ONE TO ONE.
- *
- * The shape that was left at "Needs you": a personal-looking sender at a small company writes for
- * the first time, greets politely, introduces themselves and the team's service for companies,
- * points to examples on the website and to a link where the first step (an analysis of the
- * reader's company) can be started, and signs with a name. The model answers Spam, as its
- * instructions say for cold sales outreach. With an unsubscribe header the mailing signal let that
- * answer stand; without one (many pitches are sent one to one) the sender check held it. The
- * pitch's own shape, an offer of the sender's services together with a sales step aimed at the
- * reader's business, now lets the Spam answer stand as advice, below every automatic filing bar.
- *
- * The controls get the same Spam answer, the worst case: a first contact about a real matter, a
- * prospective client asking for the reader's services, a job application, a reply to the
- * account's own letter, a sender whose mail was read before, a mailing-list post and an invoice
- * stay as they were.
- */
+/** Only checked history or a protected letter can contradict a confident Spam verdict. */
 const NOW = new Date(Date.UTC(2026, 11, 14, 18));
 const SPAM: ClassifierResult = {
   destination: "ohmail/Quarantine", confidence: 0.92, spam: true, rationale: "A stranger's sales offer.",
@@ -139,8 +123,8 @@ describe("a stranger's sales pitch the model calls Spam", () => {
     await hold(w, letter);
     const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
     expect(res.suggestions[0]).toMatchObject(decided);
-    // Advice the person sees, never confident enough for automatic filing (0.9) or a sender rule.
-    expect(res.suggestions[0]!.confidence).toBeLessThan(0.9);
+    expect(res.suggestions[0]!.confidence).toBe(SPAM.confidence);
+    expect(await w.db.select().from(rules)).toHaveLength(0);
     const page = await w.svc.list(w.ctx, {});
     expect(page.items[0]!.aiSuggestion).toMatchObject(decided);
   });
@@ -153,7 +137,7 @@ describe("a stranger's sales pitch the model calls Spam", () => {
   });
 });
 
-describe("first contacts that still wait for the person when the model says Spam", () => {
+describe("first contacts when the model says Spam", () => {
   it.each([
     ["a stranger's question about a real matter", {
       from: "ruth.okafor@private-mail.example",
@@ -194,19 +178,21 @@ describe("first contacts that still wait for the person when the model says Spam
         + "in der ganzen Schweiz.\n\nFreundliche Grüsse",
       headers: UNSUBSCRIBE,
     }],
-  ])("%s is held", async (_label, letter: Letter) => {
+  ])("checks %s against the sender facts", async (_label, letter: Letter) => {
     const w = await world();
     await hold(w, letter);
     const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
-    expect(res.suggestions[0]).toMatchObject(held);
+    expect(res.suggestions[0]).toMatchObject(_label === "a supplier's invoice"
+      ? { ...held, holdReason: "protected" } : { ...decided, confidence: SPAM.confidence });
+    expect(await w.db.select().from(rules)).toHaveLength(0);
   });
 
-  it("a reply from a company the account wrote to reaches the Ohbox, sales words or not", async () => {
+  it("a reply from a company the account wrote to stays protected, sales words or not", async () => {
     const w = await world();
     await sent(w, GERMAN_PITCH.from, "Anfrage Erklärfilm");
     await hold(w, { ...GERMAN_PITCH, subject: "Re: Anfrage Erklärfilm" });
     const res = await w.svc.suggest(w.ctx, { senders: [GERMAN_PITCH.from] });
-    expect(res.suggestions[0]).toMatchObject({ decision: "yes", destination: "INBOX", reasonCode: "correspondent" });
+    expect(res.suggestions[0]).toMatchObject({ ...held, holdReason: "correspondent" });
   });
 
   it("a newsletter from a sender whose mail the person read before is held", async () => {
@@ -224,7 +210,7 @@ describe("first contacts that still wait for the person when the model says Spam
 /*
  * GENUINE FIRST CONTACTS THAT SAY WHAT THEIR OWN COMPANY DOES. Each describes its business and uses
  * an everyday step (a call, an appointment, "work with you", "get started"), but proposes nothing
- * aimed at the reader's own business. The model's Spam answer is held for them, as before.
+ * aimed at the reader's own business. The words alone cannot establish a relationship.
  */
 const EVERYDAY: Array<[string, Letter]> = [
   ["a client asking for an offer, describing its business", {
@@ -303,11 +289,13 @@ const EVERYDAY: Array<[string, Letter]> = [
 ];
 
 describe("genuine first contacts in a business's own words, when the model says Spam", () => {
-  it.each(EVERYDAY)("%s is held", async (_label, letter) => {
+  it.each(EVERYDAY)("checks %s before recommending Spam", async (_label, letter) => {
     const w = await world();
     await hold(w, letter);
     const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
-    expect(res.suggestions[0]).toMatchObject(held);
+    expect(res.suggestions[0]).toMatchObject(_label === "a welcome after a trial sign-up"
+      ? { ...held, holdReason: "protected" } : { ...decided, confidence: SPAM.confidence });
+    expect(await w.db.select().from(rules)).toHaveLength(0);
   });
 });
 
@@ -425,7 +413,7 @@ describe("the screening question and the advice that comes back", () => {
     expect.soft(res.suggestions[0]).toMatchObject(expected);
     const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
     expect.soft(readScreenerAdvice(row!.senderReason).snapshot).toMatchObject(expected);
-    expect.soft(row!.confidence).toBeLessThan(0.9);
+    expect.soft(row!.confidence).toBe(expected.spam ? 0.98 : 0.5);
     const page = await w.svc.list(w.ctx, {});
     expect.soft(page.items[0]!.aiSuggestion).toMatchObject(expected);
     expect.soft(await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id)).toMatchObject(expected);
@@ -473,7 +461,7 @@ describe("Spam from an authenticated sender", () => {
     await w.db.update(messages).set({ authVerdict: "pass" }).where(eq(messages.id, id));
     const result = await w.svc.suggest(w.ctx, { senders: [followUp.from] });
     const expected = known
-      ? { decision: "yes", destination: "INBOX", spam: false, reasonCode: "correspondent" }
+      ? { ...held, holdReason: "correspondent" }
       : { ...decided, confidence: answer.confidence };
     const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
     expect(readScreenerAdvice(row!.senderReason).snapshot).toMatchObject({ modelSpam: true, ...expected });
@@ -514,7 +502,7 @@ describe("Spam from an authenticated sender", () => {
 
   it.each(["shared provider", "company conversation", "same sender in Ohbox", "company in Ohbox", "cited letter"])(
     "keeps a protected note for confirmation: %s", async shape => {
-      // A short note from a public provider only reads like a personal one: the Spam answer is shown, and still files nothing.
+      // A short note from a public provider only reads like a personal one: the Spam answer stands for this letter.
       const known = shape !== "shared provider";
       const w = await world(answer);
       const from = shape === "shared provider" ? "note@shared.example" : "team@elmwood.example";
@@ -541,12 +529,12 @@ describe("Spam from an authenticated sender", () => {
       }
       const res = await w.svc.suggest(w.ctx, { senders: [from] });
       const waits = (shown: unknown): void => {
-        expect(shown).toMatchObject(known ? { ...held, holdReason: "protected" } : { decision: "hold", modelSpam: true });
+        expect(shown).toMatchObject(known ? { ...held, holdReason: "protected" } : { ...decided, modelConfidence: answer.confidence });
         expect(shown).not.toHaveProperty(known ? "modelSpam" : "holdReason");
       };
       waits(res.suggestions[0]);
       const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
-      expect(readScreenerAdvice(row!.senderReason)).toMatchObject({ senderReason: "spam_hold", snapshot: { modelSpam: true } });
+      expect(readScreenerAdvice(row!.senderReason)).toMatchObject({ senderReason: known ? "spam_hold" : "letter_only", snapshot: { modelSpam: true } });
       /* The row waits for its person and does not call a letter of somebody known spam. */
       for (const shown of [
         (await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion,

@@ -864,9 +864,9 @@ function aLiveMailboxIsOutsideTheWalk(accountId: string) {
  * copied from `sensitive-rescreen.ts#selectCandidates`. Candidates: the rule's {@link matchPredicate}
  * (the router decides), `folder_state.desired_folder <> rule.destination`, mailbox not `disabled`.
  * User-intent exclusions: `last_set_by` in `'us'`/`'peer'` only (`reconcileFolders` skips `!== "us"`);
- * no non-`none` `message_states`; no `drafts` reply; no DECIDED `approvals`; no same-thread
- * own-address reply; outside a release run, no placement somebody decided away from the gate
- * (`folder_state.decided_at`). READ is NOT excluded. `FOR UPDATE OF folder_state`; `rule-retro.pg.test.ts`.
+ * no non-`none` `message_states`; outside a Rules-page Change, no `drafts` reply and no DECIDED
+ * `approvals`; outside it and a release run, no same-thread own-address reply; outside a release run,
+ * no placement somebody decided away from the gate (`folder_state.decided_at`). READ is NOT excluded. `FOR UPDATE OF folder_state`; `rule-retro.pg.test.ts`.
  */
 async function selectCandidates(
   t: Tx,
@@ -969,16 +969,22 @@ async function selectCandidates(
       select 1 from ${messageStates} ms
        where ms.message_id = ${messages.id} and ms.state <> 'none'
     )`,
-    // 3 — the user is replying, or has replied, through ohmail.
-    sql`not exists (
-      select 1 from ${drafts} d where d.in_reply_to_message_id = ${messages.id}
-    )`,
-    // 4 — the user decided on an AI proposal about this message.
-    sql`not exists (
-      select 1 from ${approvals} a
-       where a.message_id = ${messages.id} and a.status <> 'pending'
-    )`,
   ];
+  /* A CHANGE ON THE RULES PAGE TAKES THE WHOLE PILE: the person said where these letters go and was
+     told how many, so a reply or an answered proposal keeps none of them behind (3, 4 and 5). */
+  if (!refile) {
+    filters.push(
+      // 3 — the user is replying, or has replied, through ohmail.
+      sql`not exists (
+        select 1 from ${drafts} d where d.in_reply_to_message_id = ${messages.id}
+      )`,
+      // 4 — the user decided on an AI proposal about this message.
+      sql`not exists (
+        select 1 from ${approvals} a
+         where a.message_id = ${messages.id} and a.status <> 'pending'
+      )`,
+    );
+  }
   /* 5 — THE USER ANSWERED THIS SENDER, through the one question its two siblings ask.
    * A machine's reply is not the person's, and neither is a reply they wrote to somebody else on
    * the thread — `weAnsweredThisSenderWhere` carries both narrowings and the reasoning.
@@ -989,14 +995,15 @@ async function selectCandidates(
    * the number that moves). The message-level exclusions above bind a release run unchanged.
    */
   if (!isReleaseRun(rule)) {
-    filters.push(
-      sql`not ${weAnsweredThisSenderWhere(d, {
-        accountId: messages.accountId as unknown as SQL,
-        threadId: messages.threadId as unknown as SQL,
-        fromAddress: messages.fromAddress as unknown as SQL,
-        ownAddresses: opts.ownAddresses,
-      })}`,
-    );
+    if (!refile)
+      filters.push(
+        sql`not ${weAnsweredThisSenderWhere(d, {
+          accountId: messages.accountId as unknown as SQL,
+          threadId: messages.threadId as unknown as SQL,
+          fromAddress: messages.fromAddress as unknown as SQL,
+          ownAddresses: opts.ownAddresses,
+        })}`,
+      );
     /* 7 — A PLACE SOMEBODY DECIDED (`decided_at`): the person's own filing, here or adopted from
        another client, and an answer the gate admitted for itself alone. A rule about the sender never
        moves it. A letter put back at the gate waits for a decision about its sender, and a rule the

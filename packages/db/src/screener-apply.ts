@@ -1,6 +1,7 @@
+import type { AccountRelations } from "./account-rows.js";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
-  accountSettings, auditLog, contacts, folderState, messageInstances, messages, rules as rulesTbl,
+  accountSettings, auditLog, contacts, routingDecisions, folderState, messageInstances, messageInvitations, messages, rules as rulesTbl,
 } from "./schema-mail.js";
 import { recordChanges, type ChangeInput, type LedgerTx, type Tx } from "./change-log.js";
 import { lockAccountMailboxes } from "./mailbox-row-order.js";
@@ -13,7 +14,7 @@ import { recordScreenerChoice } from "./screener-learning-choice.js";
 import { recordLearningSignal } from "./learning-signal.js";
 import { ruleMatchKey, ruleMatchKeySql, sharedProviderAllowRefusal, SharedProviderDomainError } from "./rule-match-sql.js";
 import { endOwedWalk, findRulesByKey, keptProvenance, lockAccountRuleKeys, writeRuleUnderKey, type RuleRowWrite } from "./rule-key.js";
-import { automaticThreadAdmissionRule, hasAdvisoryHoldReason, hasScreenerReason, hasQuarantinePattern } from "./screener-suggestion.js";
+import { SCREENER_SUGGESTION_PROVENANCE, automaticThreadAdmissionRule, hasAdvisoryHoldReason, hasScreenerReason, hasQuarantinePattern } from "./screener-suggestion.js";
 import { authScreensSql, storedAuthScreens, unconfirmedSql } from "./screening-verdicts.js";
 import { auditAction } from "./staff-channels.js";
 
@@ -445,9 +446,9 @@ export interface UnconfirmedRerouteResult {
  * locks. Files only to a deny destination; anything else throws before a statement.
  */
 export async function rerouteUnconfirmedHeld(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; only?: string; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; only?: string; admissionRuleId?: string; purchase?: SpamPurchase; billingPolicy?: BillingFilingPolicy },
 ): Promise<UnconfirmedRerouteResult> {
-  if (input.admissionRuleId !== undefined && input.only === undefined) {
+  if ((input.admissionRuleId !== undefined || input.purchase !== undefined) && input.only === undefined) {
     throw new Error("Advice after a thread admission must name one letter");
   }
   const unconfirmed = unconfirmedSql(sql`${messages.authVerdict}`);
@@ -464,17 +465,63 @@ export async function rerouteUnconfirmedHeld(
  * its undo, as {@link rerouteUnconfirmedHeld}. Leaves deleted letters, put-back letters, and sensitive mail in place.
  */
 export async function rerouteAdvisedLetter(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; messageId: string; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; messageId: string; admissionRuleId?: string; purchase?: SpamPurchase; billingPolicy?: BillingFilingPolicy },
 ): Promise<UnconfirmedRerouteResult> {
   return actFiling(tx, input, "rerouteAdvisedLetter",
     eq(messages.id, input.messageId), true);
 }
 
+interface SpamPurchase {
+  spellings?: string[];
+  id: string;
+  relations?: AccountRelations;
+  forged?: boolean;
+}
+
+/** A parsed request with an organizer stays for a reply. */
+export function screeningInvitation(accountId: string): SQL<boolean> {
+  return sql<boolean>`exists (
+    select 1 from ${messageInvitations} invitation where invitation.account_id = ${accountId}
+      and invitation.message_id = ${messages.id} and invitation.method = 'REQUEST'
+      and nullif(trim(invitation.organizer), '') is not null
+  )`;
+}
+
+/** A forged alert can move on its own. Codes and password resets always stay. */
+export function advisedLetterAdmits(forged?: boolean): SQL {
+  return forged ? and(eq(messages.senderCheck, "impersonation"), inArray(messages.sensitivityCategory, ["verification", "security_alert"]))!
+    : automaticFilingAdmits();
+}
+
+/** Probe the sender index first, then the placement by id. Row policies can block lower() on the table. */
+function currentSpamPurchase(accountId: string, address: string, purchase: SpamPurchase): SQL {
+  const source = purchase.relations?.through === "views" ? sql.raw(purchase.relations.messages) : messages;
+  return and(advisedLetterAdmits(purchase.forged), isNull(folderState.decidedAt), sql`not ${screeningInvitation(accountId)} and exists (
+    select 1 from ${routingDecisions} advice where advice.id = ${purchase.id}
+      and advice.account_id = ${accountId} and advice.message_id = ${messages.id}
+      and advice.input_provenance = ${SCREENER_SUGGESTION_PROVENANCE}
+  ) and exists (
+    select 1 from ${messageInstances} copy where copy.account_id = ${accountId} and copy.message_id = ${messages.id}
+  ) and not exists (
+    select 1 from ${source} prior
+    where prior.account_id = ${accountId} and ${inArray(sql`lower(prior.from_address)`, purchase.spellings ?? [address])}
+      and exists (
+        select 1 from ${folderState} placement
+        where placement.account_id = ${accountId} and placement.message_id = prior.id
+          and (placement.auto_filing_undone_at is not null or placement.decided_at is not null)
+        limit 1 offset 0
+      )
+  )`)!;
+}
+
 /** The act's two doors: a standing sender rule decides the address, and sensitive mail stays in place. */
 async function actFiling(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; admissionRuleId?: string; purchase?: SpamPurchase; billingPolicy?: BillingFilingPolicy },
   name: string, within: SQL, allowUrgentBilling: boolean,
 ): Promise<UnconfirmedRerouteResult> {
+  // This exception is bound to the exact visible purchase, never a sender-wide bag.
+  const clear = input.purchase && input.appliedFolder === "ohmail/Quarantine"
+    ? currentSpamPurchase(input.accountId, input.address, input.purchase) : undefined;
   const filed = await fileWithoutRule(tx, input, {
     name,
     within: input.admissionRuleId === undefined ? within : and(within, or(
@@ -484,8 +531,8 @@ async function actFiling(
           and ${rulesTbl.admittedThreadId} = ${messages.threadId}
       )`,
     ))!,
-    admits: automaticFilingAdmits(input.appliedFolder, allowUrgentBilling || !input.billingPolicy),
-    billingPolicy: input.billingPolicy,
+    admits: clear ?? automaticFilingAdmits(input.appliedFolder, allowUrgentBilling || !input.billingPolicy),
+    billingPolicy: clear ? undefined : input.billingPolicy,
     allowUrgentBilling,
     decided: async (address) => {
       const existing = await findRulesByKey(tx, input.accountId, {
@@ -602,7 +649,7 @@ export async function impersonationReturnedSenders(
 
 /**
  * "NOT SPAM", REMEMBERED — `folder_state.auto_filing_undone_at` as a person's move to `to` leaves it:
- * a letter claiming a company that a person takes out of Spam (not to delete it) is stamped like a
+ * a return from Spam to the Screener or a company claim taken out of Spam is stamped like a
  * Put back, so its sender is never filed by the impersonation pass again, also after the letter is
  * read and gone. Every other row keeps its value. For the `set` of an upsert on `folder_state`.
  */
@@ -612,7 +659,7 @@ export function notSpamStampSql(tx: Tx, to: string, at: Date): SQL {
       and ${folderState.desiredFolder} = ${IMPERSONATION_FILING_FOLDER}
       and exists (
         select 1 from messages claim join mailboxes box on box.id = claim.mailbox_id
-         where claim.id = ${folderState.messageId} and claim.sender_check = 'impersonation'
+         where claim.id = ${folderState.messageId} and (claim.sender_check = 'impersonation' or ${to} = 'ohmail/Screener')
            and ${to} not in (${IMPERSONATION_FILING_FOLDER}, 'ohmail/Screened')
            and ${to} is distinct from box.trash_folder and ${to} is distinct from box.junk_folder
       ) then ${d.ts(at)} else ${folderState.autoFilingUndoneAt} end`;
@@ -825,6 +872,7 @@ export interface ApplyScreenerDecisionInput {
   billingPolicy?: BillingFilingPolicy;
   /** May file this independently advised letter when billing mail prevents a standing rule. */
   advisedMessageId?: string;
+  purchase?: SpamPurchase;
   /**
    * Defaults `true`. The organizer's request drain never stamps `screening_baseline_at`, so it
    * passes `false`. `screening_baseline_at` gates which of an account's ALREADY-HELD mail counts
@@ -1066,6 +1114,9 @@ export async function applyScreenerDecision(
   /* A PASS NEVER FILES A SENSITIVE LETTER: its bag holding one (a code, a reset) leaves the sender
      whole for the person, before anything is written. A person's press still moves it. */
   if (automatic) {
+    if (input.purchase && !(await readHeld(currentSpamPurchase(accountId, pressed, input.purchase))).length) {
+      return { createdRuleId: null, retargetedRuleIds: [], rerouted: [], lastSeq: null, heldElsewhere: [], skipped: "unconfirmed" };
+    }
     const sensitive = await readHeld(sql`not ${automaticFilingAdmits()}`);
     if (sensitive.length > 0) {
       return { createdRuleId: null, retargetedRuleIds: [], rerouted: [], lastSeq: null, heldElsewhere: [], skipped: "sensitive" };

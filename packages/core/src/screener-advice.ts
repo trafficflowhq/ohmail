@@ -1,9 +1,9 @@
-import type { ScreenerHoldReason, SenderReasonCode } from "@ohmail/wire";
+import type { ScreenerHoldDetail, ScreenerHoldReason, SenderReasonCode } from "@ohmail/wire";
 import { canonicalDestination, type Destination } from "./types.js";
 import { CLASSIFY_DESTINATIONS, declineNeedsReview, rationaleHoldsAtGate } from "./classify-prompt.js";
 import type { OhboxPolicy } from "./rules.js";
 import {
-  BILLING_ADVISORY_REASON, capSuggestion, guardScreenerSuggestion, knownToTheAccount, SOFT_CEILING, SPAM_HOLD_REASON, type CheckedSuggestion,
+  BILLING_ADVISORY_REASON, CAP_CONFIDENCE, capSuggestion, guardScreenerSuggestion, SOFT_CEILING, SPAM_HOLD_REASON, type CheckedSuggestion,
   type SenderSignals,
 } from "./sender-check.js";
 
@@ -96,39 +96,100 @@ export function reasonDetail(signals: SenderSignals, reason = signals.reasonCode
 /** Choose the purchase's presentation once, alongside the verdict and its filing reason. */
 export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: SenderSignals, policy: OhboxPolicy, model?: CheckedSuggestion): {
   decision: ScreenDecision; destination: Destination; spam: boolean; confidence: number;
-  holdReason?: ScreenerHoldReason;
+  holdReason?: ScreenerHoldReason; holdDetail?: ScreenerHoldDetail;
   modelTopic?: CheckedSuggestion["topic"]; modelSpam?: boolean; modelConfidence?: number; modelDestination?: Destination;
   reasonCode?: SenderReasonCode; reasonBrand?: string; reasonCount?: number;
 } {
+  const answer = model && clearSpam(model, signals);
+  const excluded = exclusionHold(signals);
   return {
     ...suggestionAdvice(verdict.destination, verdict.spam, verdict.rationale,
       signals.ownDomainDestination ? "people_and_replied" : policy),
     confidence: verdict.confidence,
+    ...(answer?.decision === "hold" ? answer : excluded),
     ...(model?.topic ? { modelTopic: model.topic } : {}),
     ...(model ? { modelDestination: model.destination, modelConfidence: model.confidence, modelSpam: model.spam } : {}),
     ...(verdict.reasonCode ? { reasonCode: verdict.reasonCode, ...reasonDetail(signals, verdict.reasonCode) } : {}),
   };
 }
 
-function spamConflict(s: SenderSignals): ScreenerHoldReason | undefined {
-  if (s.ownDomainDestination) return "colleague";
-  if (s.shareLink) return "share";
-  if (!knownToTheAccount(s)) return undefined;
-  if (s.correspondent) return "correspondent";
-  if (s.conversation) return "conversation";
-  if (s.writtenToDomain) return "domain";
-  // A letter that only reads like a personal one, an invitation or a receipt says nothing certain about its sender.
-  return s.familiarSender ? "protected" : undefined;
+function spamConflict(s: SenderSignals): { holdReason: ScreenerHoldReason; holdDetail?: ScreenerHoldDetail } | undefined {
+  if (s.ownDomainDestination || s.ownDomain) return { holdReason: "colleague" };
+  if (s.protection) return { holdReason: "protected", holdDetail: s.protection };
+  if (s.writtenTo) return { holdReason: "correspondent" };
+  if (s.conversation?.via === "wrote") return { holdReason: "protected", holdDetail: "reply" };
+  if (s.conversation) return { holdReason: "conversation" };
+  if (s.correspondent) return { holdReason: "correspondent" };
+  if (s.writtenToDomain) return { holdReason: "domain" };
+  const exclusion = exclusionHold(s);
+  if (exclusion) return exclusion;
+  if (s.confirmedShare && !s.impersonation && !s.billingImpersonation) return { holdReason: "share" };
+  if (s.serviceNotice && !claimsIdentity(s)) return { holdReason: "protected", holdDetail: "notice" };
+  if (s.protectedAddress || s.familiarSender) return { holdReason: "protected" };
+  return undefined;
+}
+
+/** A false identity can imitate a credential notice. Never override a separate exclusion. */
+function exclusionHold(s: SenderSignals) {
+  if (!s.excluded || (s.impersonation && (s.excluded === "verification" || s.excluded === "security"))) return undefined;
+  return { decision: "hold", destination: "ohmail/Screener", spam: false, confidence: 0,
+    holdReason: "protected", holdDetail: s.excluded } as const;
+}
+
+type SavedAnswer = { decision: string; modelSpam?: boolean; modelDestination?: string; modelConfidence?: number };
+
+export function modelCalledSpam(answer: SavedAnswer | CheckedSuggestion): boolean {
+  return "decision" in answer ? answer.modelSpam === true || answer.modelDestination === "ohmail/Quarantine"
+    : answer.spam || answer.destination === "ohmail/Quarantine";
+}
+
+/** Only the original answer can qualify. A previous cap or an inferred score cannot. */
+export function clearSpamScore(answer: CheckedSuggestion | SavedAnswer) {
+  const confidence = "decision" in answer ? answer.modelConfidence : answer.confidence;
+  return modelCalledSpam(answer) && typeof confidence === "number" && confidence >= CAP_CONFIDENCE && confidence <= 1
+    ? confidence : undefined;
+}
+
+export function clearSpam(
+  answer: CheckedSuggestion | SavedAnswer,
+  signals: SenderSignals,
+) {
+  const confidence = clearSpamScore(answer);
+  if (confidence === undefined) return undefined;
+  const conflict = spamConflict(signals);
+  return conflict
+    ? { decision: "hold", destination: "ohmail/Screener", spam: false, confidence: 0, ...conflict } as const
+    : { decision: "no", destination: "ohmail/Quarantine", spam: true, confidence, modelConfidence: confidence } as const;
+}
+
+/** A sender check can support an address rule. An answer on its own covers only this letter. */
+export function screenerVerdict(model: CheckedSuggestion, signals: SenderSignals, automatic: boolean): CheckedSuggestion {
+  const checked = capSuggestion(model, signals, undefined, automatic);
+  const answer = clearSpam(model, signals);
+  if (!answer) return checked;
+  if (answer.decision === "hold") {
+    return { destination: answer.destination, confidence: 0, spam: false, rationale: model.rationale, advisory: true, spamHold: true };
+  }
+  if (checked.spam && !checked.advisory && checked.confidence >= CAP_CONFIDENCE) return checked;
+  return { ...model, destination: answer.destination, spam: true, letterOnly: true,
+    ...(signals.impersonation ? { reasonCode: "brand_mismatch" as const } : {}) };
 }
 
 /** Keep the filing verdict intact. The original score describes the Spam answer alone. */
-export function displayedScreenerAdvice(snapshot: ReturnType<typeof screenerAdviceSnapshot>, signals: SenderSignals) {
-  const { modelTopic: _topic, modelConfidence, modelDestination, modelSpam, ...display } = snapshot;
-  const spam = modelSpam || modelDestination === "ohmail/Quarantine";
+export function displayedScreenerAdvice(snapshot: ReturnType<typeof screenerAdviceSnapshot>, signals: SenderSignals): ReturnType<typeof screenerAdviceSnapshot> {
+  const { modelTopic: _topic, modelConfidence, modelDestination, modelSpam: _spam, holdReason: savedHold, holdDetail: savedDetail, ...display } = snapshot;
+  const clear = clearSpam(snapshot, signals);
+  if (clear) return clear.decision === "hold" ? clear : { ...display, ...clear };
+  const exclusion = exclusionHold(signals);
+  if (exclusion) return exclusion;
+  const spam = modelCalledSpam(snapshot);
   if (snapshot.decision === "hold") {
-    const holdReason = snapshot.holdReason ?? (spam ? spamConflict(signals)
-      : modelDestination === "ohmail/Screened" || snapshot.destination !== "ohmail/Screener" ? "asked" : undefined);
-    if (holdReason) return { ...display, holdReason };
+    if (savedHold) return { ...display, holdReason: savedHold, holdDetail: savedDetail };
+    const conflict = spam ? spamConflict(signals) : undefined;
+    if (conflict) return { ...display, ...conflict };
+    if (!spam && (modelDestination === "ohmail/Screened" || snapshot.destination !== "ohmail/Screener")) {
+      return { ...display, holdReason: "asked" };
+    }
     if (spam) return { ...display, modelSpam: true, modelConfidence };
   }
   return display.spam && modelConfidence !== undefined && (spam || modelDestination === undefined)
@@ -167,6 +228,7 @@ export function recheckScreenerSnapshot(
     ? { ...snapshot, modelSpam: true } : snapshot;
   const display = displayedScreenerAdvice(marked, signals);
   if (display.holdReason) return { ...display, rationale: "" };
+  if (display.spam && display.modelConfidence === display.confidence) return { ...display, rationale };
   if (held && snapshot.modelSpam !== false &&
       (signals.shareLink || signals.unsolicitedMailing || signals.salesPitch || signals.coldOutreach ||
         (storedReason === SPAM_HOLD_REASON && snapshot.modelSpam && (signals.bulkMailing || signals.newCompanyDomain || signals.strangerReply))) &&

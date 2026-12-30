@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { NO_RUN, suggestionWords } from "@ohmail/app-logic/screener";
 import { toSuggestion } from "@ohmail/app-logic/screener/screener-suggest";
 import {
-  capSuggestion,
+  screenerVerdict,
   classifierHeaderFacts,
   coerceScreeningResult,
   recheckScreenerSnapshot,
@@ -54,7 +54,7 @@ function advice(subject: string, destination: string, rationale: string) {
   });
   if (subject === "Re: Our lunch") signals.correspondent = { sentAt: "earlier" };
   const model = coerceScreeningResult({ destination, confidence: 0.96, rationale, topic: "other" });
-  const stored = capSuggestion(model, signals, undefined, true);
+  const stored = screenerVerdict(model, signals, true);
   const snapshot = screenerAdviceSnapshot(stored, signals, "people_and_replied", model);
   const senderReason = storedSuggestionReason(stored);
   const display = recheckScreenerSnapshot(snapshot, stored.rationale, signals, senderReason);
@@ -85,10 +85,8 @@ it.each(junk)("shows the Spam answer for %s", (subject) => {
     sure: 0.96,
     reason: { values: { why: rationale } },
   });
-  if (subject === junk[0]) {
-    expect(stored).toMatchObject({ destination: "ohmail/Screener", spam: false, confidence: 0 });
-    expect(plan).toBeNull();
-  }
+  expect(stored).toMatchObject({ destination: "ohmail/Quarantine", spam: true, confidence: 0.96 });
+  expect(plan).toMatchObject({ appliedFolder: "ohmail/Quarantine", messageId: "letter", standing: false });
 });
 
 it.each(welcome)("keeps legitimate mail out of Spam for %s", (subject) => {
@@ -99,7 +97,8 @@ it.each(welcome)("keeps legitimate mail out of Spam for %s", (subject) => {
     reply ? "ohmail/Quarantine" : bill ? "ohmail/Receipts" : "INBOX",
     "Personal mail.",
   );
-  expect(words.dest).toBe(bill ? "receipts" : "ohbox");
+  expect(words.dest).toBe(reply ? null : bill ? "receipts" : "ohbox");
+  if (reply) expect(words.reason).toMatchObject({ key: "aiHold.correspondent" });
   expect(plan).toBeNull();
 });
 
@@ -237,7 +236,12 @@ it.each(["spam_hold", "billing_advisory"])(
       [{ writtenToDomain: true }, "domain"],
       [{ ownDomainDestination: "INBOX" }, "colleague"],
       [{ protectedSender: true, familiarSender: true }, "protected"],
-      [{ shareLink: true }, "share"],
+      [{ shareLink: true, confirmedShare: true }, "share"],
+      [{ protection: "returned" }, "returned"],
+      [{ protection: "admitted" }, "admitted"],
+      [{ protection: "meeting" }, "meeting"],
+      [{ serviceNotice: true }, "notice"],
+      [{ excluded: "code" }, "code"],
     ] as const) {
       const advice = recheckScreenerSnapshot(snapshot, "A sales pitch.", { ...signals, ...fact }, reason);
       expect(advice).not.toHaveProperty("modelSpam");
@@ -248,8 +252,8 @@ it.each(["spam_hold", "billing_advisory"])(
         reason: { key: "aiHold." + holdReason },
       });
     }
-    // Reading like a personal letter is no fact about its sender: the answer stands, and nothing files by itself.
+    // Reading like a personal letter is no fact about its sender: the answer stands for this letter.
     const tone = recheckScreenerSnapshot(snapshot, "A sales pitch.", { ...signals, protectedSender: true }, reason);
-    expect(tone).toMatchObject({ decision: "hold", modelSpam: true, rationale: "A sales pitch." });
+    expect(tone).toMatchObject({ decision: "no", spam: true, confidence: 0.91, rationale: "A sales pitch." });
   },
 );

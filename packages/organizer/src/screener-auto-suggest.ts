@@ -71,6 +71,7 @@ import {
   silentLogger,
   storedSuggestionReason,
   screenerAdviceSnapshot,
+  screenerVerdict,
   resolveOhboxPolicy,
   type ClassifierPort,
   type Logger,
@@ -289,6 +290,7 @@ async function stillHeld(db: Tx, accountId: string, c: Candidate): Promise<boole
     advice.id !== c.legacyId ||
     !advice.snapshot ||
     advice.snapshot.modelSpam !== undefined ||
+    advice.snapshot.modelConfidence !== undefined ||
     !isHeldSpamAnswer(advice.snapshot, advice.senderReason)
   )
     return false;
@@ -702,7 +704,7 @@ export async function screenerAutoSuggestPass(
             : {}),
         };
         verdict = await sendScreeningQuestion(classifier, input, call);
-        if (personalized && settings.screenerAutoActAt) {
+        if (personalized && settings.screenerAutoActAt && verdict.destination === "ohmail/Screened") {
           try {
             filing = capSuggestion(
               await askScreeningQuestion(classifier, letter, {
@@ -749,12 +751,7 @@ export async function screenerAutoSuggestPass(
       }
 
       // Store the recommendation after applying the shared sender checks.
-      const capped = capSuggestion(
-        verdict,
-        checked,
-        undefined,
-        !personalized && !!settings.screenerAutoActAt,
-      );
+      const capped = screenerVerdict(verdict, checked, !personalized && !!settings.screenerAutoActAt);
       if (c.legacyId && !(await stillHeld(db, accountId, c))) continue;
       // A repair of older advice must never decide the newer letter beside it.
       const reasonFor = (answer: typeof capped) =>
@@ -983,6 +980,7 @@ async function selectCandidates(
         sql`${routingDecisions.createdAt} >= ${d.ts(new Date(Date.UTC(2026, 11, 10)))}`,
         sql`substr(${routingDecisions.senderReason}, 1, ${BILLING_ADVISORY_REASON.length + 1}) = ${BILLING_ADVISORY_REASON + "\n"}`,
         sql`${routingDecisions.senderReason} not like '%"modelSpam"%'`,
+        sql`${routingDecisions.senderReason} not like '%"modelConfidence"%'`,
       ),
     )
     .where(

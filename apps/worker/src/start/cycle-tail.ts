@@ -4,7 +4,7 @@ import { meter, byReason } from "../cost-meter.js";
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { type Tx, accounts, auditLog, passProgress, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
-  owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
+  accountRows, owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
   sweepDraftFiles, sweepExpiredStagingFor, reconcileStagingOrphansFor, StagingListingUnsupportedError,
 } from "@trafficflow/db/cloud";
 import { repairThreadAnchors, mailboxProviderAuthservIds } from "@trafficflow/core/adapters/drizzle-repo";
@@ -235,7 +235,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             // later so advice bought this serve is acted on this serve.
             const acted = await asDatabaseFault("cycle.screenerAutoActPass", () => screenerAutoActPass(
               scope.forAccount(accountId).db as unknown as Tx, {
-                accountId, log: scope.log, until: sliceUntil(), consent: screenerActConsentFrom(accountId),
+                accountId, log: scope.log, until: sliceUntil(), consent: screenerActConsentFrom(accountId), accountRows,
                 noteFault: scope.tailFaultNote("cycle.screenerAutoActPass"),
               }, new Date(),
             ));
@@ -809,7 +809,7 @@ export function cycleTailSection(scope: WorkerScope): void {
           await scope.runTailStage("cycle.screenerAutoActPass", "database", async () => {
             const acted = await screenerAutoActPass(
               scope.forAccount(accountId).db as unknown as Tx, {
-                accountId, log: scope.log, until: sliceUntil(), consent: screenerActConsentFrom(accountId),
+                accountId, log: scope.log, until: sliceUntil(), consent: screenerActConsentFrom(accountId), accountRows,
                 noteFault: scope.tailFaultNote("cycle.screenerAutoActPass"),
               }, new Date(),
             );

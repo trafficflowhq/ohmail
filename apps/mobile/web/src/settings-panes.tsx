@@ -20,6 +20,7 @@ import { NewMailPane } from "@ohmail/app/phone-settings/new-mail";
 import { YourNameSheet } from "@ohmail/app/phone-settings/your-name";
 import { BrowserGeneralPane, PairedScreenerSettings } from "@ohmail/app/settings/browser";
 import type { PaneBodyProps } from "@ohmail/app/settings";
+import { useFiledLetters } from "@ohmail/app/settings/screener";
 import { HelpContactPane } from "@ohmail/app/settings/help";
 import { useText } from "@ohmail/app/text";
 import { useWriting } from "@ohmail/app/write";
@@ -64,7 +65,8 @@ export function phoneGeneralPane(
 }
 
 export function PhoneScreenerPane() {
-  return <PairedScreenerSettings />;
+  const { host } = useFrame();
+  return <PairedScreenerSettings filed={useFiledLetters(host.wires.autoFiled)} />;
 }
 
 export function phoneHelpPane(os: ShellConfig["os"]) {

@@ -6,14 +6,15 @@
  * Each arm leaves through the frame's one seam, and its sentence follows the seam's answer.
  */
 import type { EngineMessage, OhmailView } from "@ohmail/wire";
-import { FOLDER_OF_VIEW, inverseMutations } from "@ohmail/client-engine";
+import { FOLDER_OF_VIEW, inverseMutations, placesOf } from "@ohmail/client-engine";
 import { readerMoveRefusal } from "../mail-state/mail-state.js";
 import { PLACE_LABEL, resurfaceLabel, tomorrowAt } from "../text/format.js";
 import type { MessageAction, MoveSubject } from "./actions.js";
 import { decidesAtGate, fileThroughRouting, planMoveToPlace } from "./move-to-place.js";
 import { pressMoveSet, removeSpending, resurfaceState, runBulkAction, triageSet } from "./selection-verbs.js";
 import { dispatchScreeningChange, moveSubjectIds, screeningToast } from "./sender-screening.js";
-import { rowOf, withRow, type MoveContext, type VerbContext } from "./verb-context.js";
+import { rowOf, setRead, withRow, type MoveContext, type VerbContext } from "./verb-context.js";
+import { rebook, wayBack } from "./way-back.js";
 
 /** Move one row to a place: the sender's routing, held for the Undo window, and the row's own letters moved now. */
 function moveToPlace(cx: MoveContext, m: EngineMessage, view: OhmailView, subject: MoveSubject): void {
@@ -167,13 +168,13 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
   const release = async (): Promise<void> => {
     /* Both halves' inverses, off the pre-press mirror: the deliberate read's (re-pin a spent pin, unread back) and
        the booking clear's (re-book at its own date). A row is pinned OR booked, never both. */
-    const pre = cx.engine.verbRead();
-    const inverses = [
-      ...inverseMutations(pre, { kind: "mark_seen", messageIds: [m.id], unread: false }),
-      ...(m.triage?.state === "bubbled_up"
+    const pre = setRead(cx);
+    const places = placesOf(pre, [m.id]);
+    const booking =
+      m.triage?.state === "bubbled_up"
         ? inverseMutations(pre, { kind: "triage_set", messageId: m.id, state: "none" })
-        : []),
-    ];
+        : [];
+    const read = inverseMutations(pre, { kind: "mark_seen", messageIds: [m.id], unread: false });
     if (
       m.triage?.state === "bubbled_up" &&
       !(await cx.press.mutateAndReport({ kind: "triage_set", messageId: m.id, state: "none" }, null))
@@ -188,10 +189,17 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
         (m.triage?.state as string | undefined) === "resurfaced"
           ? cx.t("ohbox.toastResurfaceDoneTop")
           : cx.t("ohbox.toastResurfaceDone", { count: 1 }),
-        inverses,
+        wayBack(cx, places, [...read, ...booking]),
         undefined,
         reservation?.claim,
       );
+      return;
+    }
+    // It was not read, so it keeps its booking; one the server would not take back is said, and offered again.
+    const lost = await rebook(cx, places, booking);
+    if (lost.length > 0) {
+      const again = wayBack(cx, places, lost);
+      cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceCleared"), again, undefined, reservation?.claim);
     } else reservation?.drop();
   };
   void release();
