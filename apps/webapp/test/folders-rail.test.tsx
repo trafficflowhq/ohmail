@@ -340,9 +340,9 @@ describe("the reach-past never lies beside the mirror", () => {
     // The latch is WRITTEN post-commit only (a discarded render must not move it) and READ
     // in the memo; anything but "show" stays out of the tail on its own verdict.
     expect(hook).toContain('if (verdict === "ban") p.banned.add(item.id);');
-    expect(hook).toContain('else if (verdict === "hide") p.banned.delete(item.id);');
-    expect(hook).toContain('if (verdict !== "show") return false;');
-    expect(hook).toContain('return !(latched?.has(item.id) ?? false);');
+    expect(hook).toContain('else if (verdict === "hide" || verdict === "here") p.banned.delete(item.id);');
+    expect(hook).toContain('return verdict === "here" || (verdict === "show" && !(banned?.has(id) ?? false));');
+    expect(hook).toContain('.filter((item) => drawn(item.id, latched))');
   });
 
   it("fetched rows beside an empty mirror suppress the empty claim", async () => {

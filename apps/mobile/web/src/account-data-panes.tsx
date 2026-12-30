@@ -244,8 +244,10 @@ function usePhoneStorageSummary() {
   const t = useText("settings");
   if (!storage || !Number.isSafeInteger(storage.usedBytes) || storage.usedBytes < 0 ||
       !Number.isSafeInteger(storage.limitBytes) || storage.limitBytes <= 0) return null;
+  const share = Math.floor((storage.usedBytes / storage.limitBytes) * 100) / 100;
   return {
-    value: new Intl.NumberFormat(locale, { style: "percent" }).format(storage.usedBytes / storage.limitBytes),
+    // Never 100 while there is room, as the Storage pane reads it.
+    value: new Intl.NumberFormat(locale, { style: "percent" }).format(storage.usedBytes < storage.limitBytes ? Math.min(share, 0.99) : share),
     detail: t("storageOf", { used: formatFileSize(storage.usedBytes, locale), limit: formatFileSize(storage.limitBytes, locale) }),
   };
 }
