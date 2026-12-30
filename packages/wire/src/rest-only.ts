@@ -126,11 +126,13 @@ export interface ProfileChangeWire {
 
 export interface AwayResponderRead extends AwayResponderDTO {
   change?: ProfileChangeWire;
+  /** What this install asked its organizer for and has no answer to yet, so a reload shows it again. */
+  asked?: AwayResponderEdit;
 }
 
-/** The 200 carries the written row; the 202 carries the unchanged row with the request's travel. */
+/** The 200 carries the written row; the 202 carries the responder still in force, what was asked and its travel. */
 export type AwayResponderSaveAnswer =
-  | (AwayResponderDTO & { pending?: never; travel?: RuleTravel; change?: never })
+  | (AwayResponderDTO & { pending?: never; travel?: RuleTravel; change?: never; asked?: never })
   | (AwayResponderRead & { pending: true; travel: RuleTravel });
 
 /** An older responder client can show a pending save without needing its per-mailbox travel detail. */

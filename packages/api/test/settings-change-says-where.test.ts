@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import {
-  mailboxes, organizerRequests, markRequestsRefused, markRequestsSent,
+  mailboxes, organizerRequests, markRequestsApplied, markRequestsRefused, markRequestsSent,
 } from "@trafficflow/db";
 import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
 
@@ -57,14 +57,18 @@ describe("the away responder on a reader", () => {
     expect(put.change).toEqual(ASKED);
     expect(put.enabled).toBe(false);
     expect(put.body).toBeNull();
+    const asked = { enabled: true, body: "Back Monday.", startsAt: null, endsAt: null, audience: "screened_in", throttle: "per_day", piles: ["INBOX"] };
+    expect(put.asked).toEqual(asked);
+    expect((await call(w, token, "GET", "/away-responder")).asked, "a reload forgot what was asked for").toEqual(asked);
     expect(put.travel).toEqual({
       appliedLocally: [],
       pending: [{ mailboxId, requestId: expect.any(String), holder: expect.objectContaining({ name: HOLDER }) }],
       refused: [],
     });
     await refuseNewest(w, accountId, "invalid_payload");
-    expect((await call(w, token, "GET", "/away-responder")).change, "the refusal reached no surface")
-      .toEqual(REFUSED);
+    const refused = await call(w, token, "GET", "/away-responder");
+    expect(refused.change, "the refusal reached no surface").toEqual(REFUSED);
+    expect(refused).not.toHaveProperty("asked");
   });
 
   it("a mixed account writes here and names the held mailbox in the 200 answer", async () => {
@@ -88,6 +92,22 @@ describe("the away responder on a reader", () => {
     expect(await call(w, token, "GET", "/away-responder", undefined, 200)).toEqual(row);
   });
 
+  it.each([
+    ["has stopped", { organizerState: "stopped" }],
+    ["takes no change", { organizerState: "held", organizedByCapabilities: "requests" }],
+  ])("a mixed account writes here, however long the words, where the other organizer %s", async (_why, other) => {
+    const { w, token, accountId, mailboxId } = await world("organizer");
+    await w.db.insert(mailboxes).values({
+      accountId, provider: "imap", address: "held@example.invalid", organizerRole: "reader",
+      organizedByKind: "local", organizedByName: HOLDER, ...other,
+    });
+    const body = "Back Monday. ".repeat(2_000).trim();
+    const put = await call(w, token, "PUT", "/away-responder", { enabled: true, body }, 200);
+    expect(put.travel).toMatchObject({ appliedLocally: [mailboxId], pending: [], refused: [{ holder: { name: HOLDER } }] });
+    expect((await call(w, token, "GET", "/away-responder")).body).toBe(body);
+    await call(w, token, "PATCH", "/consent/settings", { dormancyDays: 90 });
+  });
+
   it("CONTROL: an install that organizes answers without it", async () => {
     const { w, token } = await world("organizer");
     const put = await call(w, token, "PUT", "/away-responder", { enabled: true, body: "Back Monday." }, 200);
@@ -108,6 +128,20 @@ describe("the dormancy window on a reader", () => {
     expect(echo.dormancyChange, "the dial snapped back with nothing said").toEqual(ASKED);
     await refuseNewest(w, accountId, "invalid_payload");
     expect((await call(w, token, "GET", "/consent")).dormancyChange).toEqual(REFUSED);
+  });
+
+  it("a later read still names the organizer that takes no change, once the other one has answered", async () => {
+    const { w, token, accountId, mailboxId } = await world();
+    await w.db.insert(mailboxes).values({
+      accountId, provider: "imap", address: "second@lichtgrat.example",
+      organizerRole: "reader", organizerState: "held", organizedByCapabilities: "requests",
+      organizedByKind: "local", organizedByName: "studio-tower",
+    });
+    await call(w, token, "PATCH", "/consent/settings", { screeningScope: "all_time" });
+    const rows = await w.db.select().from(organizerRequests).where(eq(organizerRequests.mailboxId, mailboxId));
+    await w.db.transaction((tx) => markRequestsSent(tx, [rows[0]!.id], FIXED_NOW));
+    await w.db.transaction((tx) => markRequestsApplied(tx, [rows[0]!.id], FIXED_NOW));
+    expect((await call(w, token, "GET", "/consent")).dormancyChange).toEqual({ ...REFUSED, holder: "studio-tower" });
   });
 
   it("CONTROL: an install that organizes echoes only what it wrote", async () => {

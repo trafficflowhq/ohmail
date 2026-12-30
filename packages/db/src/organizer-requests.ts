@@ -87,6 +87,8 @@ export async function insertOrganizerRequest(tx: Tx, input: {
   id: string; accountId: string; mailboxId: string; kind: string; payload: unknown; decidedAt: Date;
   /** New decisions from a reader need admission. Handover records carry decisions already accepted. */
   requireOrganizerFolders?: boolean;
+  /** The organizer takes no request of this kind: the row is its refusal, by one of the closed reasons, and is never sent. */
+  refused?: string;
 }): Promise<OrganizerRequestRow> {
   /* THE FENCE, WITH THE MAILBOX IN IT. `reader-request.ts` already fenced before calling here and
      the row still landed: the fence was account-only while the erasure was of a MAILBOX, whose row
@@ -98,7 +100,10 @@ export async function insertOrganizerRequest(tx: Tx, input: {
   if (input.requireOrganizerFolders) await assertFolderRequestAllowed(tx, input);
   const [row] = await tx.insert(organizerRequests).values({
     id: input.id, accountId: input.accountId, mailboxId: input.mailboxId, kind: input.kind,
-    payload: input.payload, decidedAt: input.decidedAt, state: "pending",
+    payload: input.payload, decidedAt: input.decidedAt,
+    ...(input.refused === undefined
+      ? { state: "pending" }
+      : { state: "refused", refusedReason: input.refused, resolvedAt: input.decidedAt }),
   }).returning();
   return toRow(row!);
 }

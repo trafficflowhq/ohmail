@@ -626,9 +626,9 @@ describe("the away responder's `asked` state ends when the organizer applies the
     );
     await switchOn();
     await press("Save");          // request A: enabled true
-    /* THE 202 ECHOED THE UNCHANGED ROW, so the pane is showing OFF again — pressing the switch
-       here would ask for `true` a second time. Saving what the pane now holds is request B, and it
-       asks for `false`, which is what makes the two requests tell each other apart. */
+    /* The form stands on what request A asked for, so request B turns the switch off again: the two
+       ask for different things, which is what tells them apart. */
+    await switchOn();
     await press("Save");          // request B: enabled false — the live one
     expect(host.textContent).toContain(messages.away.asked);
 

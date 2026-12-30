@@ -4,6 +4,8 @@ export { AwaySettings, PhoneAwaySettings } from "./AwaySettings.js";
 export {
   AWAY_START,
   awayPileChoices,
+  awayEdited,
+  awayNews,
   awayPilesAfter,
   awayStep,
   awayUnsaved,

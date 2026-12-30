@@ -7,7 +7,7 @@ declare const responder: AnswerOf<AwayGet>;
 declare const save: AnswerOf<AwayPut>;
 
 export const read = answer<AwayGet>()(responder);
-const { change: _latest, ...storable } = responder;
+const { change: _latest, asked: _travelling, ...storable } = responder;
 export const localSave = answer<AwayPut>()(storable);
 export const body = responder.body;
 export const waiting = save.pending === true ? save.travel.pending : [];

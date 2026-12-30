@@ -5352,6 +5352,7 @@
     "unreachable": "Deine Abwesenheitseinstellungen konnten gerade nicht gelesen werden. Hier hat sich nichts geändert.",
     "unsavedStillOff": "Die Abwesenheitsantwort bleibt aus, bis du speicherst.",
     "unsavedStillOn": "Die gespeicherte Abwesenheitsantwort bleibt an, bis du speicherst.",
+    "unsavedWaiting": "Deine letzte Änderung ist noch unterwegs. Diese ist noch nicht gespeichert.",
     "leaveAsk": "Verlassen, ohne zu speichern?",
     "leaveDiscard": "Änderungen verwerfen",
     "leaveKeep": "Weiter bearbeiten",

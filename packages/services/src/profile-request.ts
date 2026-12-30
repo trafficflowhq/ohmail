@@ -166,5 +166,13 @@ export async function fanOutProfileEdit(
     });
     pending.push({ mailboxId: target.mailboxId, requestId: sent.requestId, holder: target.holder });
   }
+  // One that takes no change keeps a refused row of this one: whoever looks later is told, not only this answer.
+  for (const { mailboxId, holder, reason } of plan.refused) {
+    await writeReaderRequest(tx, ctx, {
+      mailboxId, kind: "profile.update", payload: wire, holder,
+      // A build that has no applier for it, or nobody there to take it in time.
+      refused: reason === "organizer_outdated" ? "unhandled_kind" : "stale",
+    });
+  }
   return { appliedLocally: plan.organized, pending, refused: plan.refused };
 }
