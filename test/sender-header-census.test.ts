@@ -157,7 +157,7 @@ const CLASSIFIED: Record<string, Row> = {
     terms: ["ccAddresses", "in-reply-to", "messageIdHeader", "references", "toAddresses"],
     classes: ["display", "dedup-content", "threading-corroborated", "presence-keeps"],
     why: "replays stored reply headers for conversation placement, writes the columns, serves `findByMessageIdHeader` account- and mailbox-scoped with each row's Date and Sent instance, and hands `isCorrespondent`'s and `citesOwnWriting`'s ids to the one predicate; "
-      + "`readScreeningEvidence` reads a held letter's In-Reply-To and References only to look for a letter of this account (or an id at one of its own domains) they cite, and a match only sets `threadPeer`, which KEEPS the letter out of automatic Spam (`sender-check.ts`'s `protectedSender`) — it never admits, teaches a rule, groups or ranks, so a forged id keeps a letter in the Screener for the person and never takes one",
+      + "`readScreeningEvidence` reads a held letter's In-Reply-To and References to check whether the account wrote the cited letter. Only a verified Sent copy keeps a reply out of automatic Spam here. References grant no admission",
   },
   "packages/core/src/adapters/blank-rows.ts": {
     terms: ["messageIdHeader", "toAddresses"], classes: ["dedup-content"],
@@ -420,7 +420,9 @@ const CALL_SITES: Record<string, Record<string, number>> = {
     "packages/core/src/correspondent.ts#sendersAnsweringOwnWriting": 1,
   },
   sendersAnsweringOwnWriting: {
-    "packages/organizer/src/screener-auto-act.ts#screenerAutoActPass": 1,
+    "packages/organizer/src/screener-auto-act.ts#planPage": 1,
+    // A reply since the page read can only prevent filing.
+    "packages/organizer/src/screener-auto-act.ts#nowKnown": 1,
     "packages/organizer/src/screener-correspondent-retro.ts#screenerCorrespondentRetroPass": 1,
     // The impersonation filing's ties, read once per page: an answer to the account's mail keeps a claim held.
     "packages/organizer/src/screener-impersonation.ts#readTies": 1,
@@ -444,7 +446,9 @@ const CALL_SITES: Record<string, Record<string, number>> = {
   },
   correspondentsAmong: {
     "packages/core/src/adapters/drizzle-repo.ts#isCorrespondent": 1,
-    "packages/organizer/src/screener-auto-act.ts#screenerAutoActPass": 1,
+    "packages/organizer/src/screener-auto-act.ts#planPage": 1,
+    // A reply since the page read can only prevent filing.
+    "packages/organizer/src/screener-auto-act.ts#nowKnown": 1,
     "packages/organizer/src/screener-auto-suggest.ts#screenerAutoSuggestPass": 1,
     "packages/organizer/src/screener-correspondent-retro.ts#screenerCorrespondentRetroPass": 1,
     "packages/organizer/src/screener-correspondent-retro.ts#retireAutoActRules": 1,

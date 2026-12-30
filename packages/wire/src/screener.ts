@@ -10,6 +10,19 @@ import type { OhmailView } from "./mirror.js";
 export type ScreenerHoldReason =
   "correspondent" | "conversation" | "domain" | "colleague" | "protected" | "share" | "asked";
 
+export type ScreenerHoldDetail =
+  | "admitted"
+  | "returned"
+  | "decided"
+  | "meeting"
+  | "notice"
+  | "reply"
+  | "code"
+  | "reset"
+  | "verification"
+  | "security"
+  | "excluded";
+
 export interface ShareNotice {
   service: string;
   address?: string;
@@ -88,6 +101,7 @@ export interface ScreenerItem {
     modelSpam?: boolean;
     modelConfidence?: number;
     holdReason?: ScreenerHoldReason;
+    holdDetail?: ScreenerHoldDetail;
   } | null; // null while unclassified / when AI is unavailable
   updatedAt: ISODateTime;
 }
@@ -123,6 +137,7 @@ export interface ScreenerSuggestionDTO {
   modelSpam?: boolean;
   modelConfidence?: number;
   holdReason?: ScreenerHoldReason;
+  holdDetail?: ScreenerHoldDetail;
   /** When the suggestion was bought (the stored row's creation). */
   boughtAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -164,6 +179,7 @@ export interface ScreenerSuggestionEntity {
   modelSpam?: boolean;
   modelConfidence?: number;
   holdReason?: ScreenerHoldReason;
+  holdDetail?: ScreenerHoldDetail;
   boughtAt: ISODateTime;
   updatedAt: ISODateTime;
   /**
@@ -347,6 +363,7 @@ export interface ScreenerSenderDTO {
     modelSpam?: boolean;
     modelConfidence?: number;
     holdReason?: ScreenerHoldReason;
+    holdDetail?: ScreenerHoldDetail;
     /** The act on suggestions tried to file this sender and was refused. */
     actRefused?: true;
   } | null;

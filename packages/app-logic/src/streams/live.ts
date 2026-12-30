@@ -150,10 +150,7 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
   useBodyStamp();
   const now = useDayClock(null, own.zone);
   const { t } = own;
-  const words = useMemo(
-    () => ({ done: (count: number) => t("markAll.done", { count }), undo: t("markAll.undo") }),
-    [t],
-  );
+  const words = useMemo(() => ({ done: (count: number) => t("markAll.done", { count }) }), [t]);
   const writes = useStreamWrites(engine, view, press, words);
   /* The pending glances leave with the tab, and with the place. */
   const { flush } = writes;

@@ -1027,6 +1027,8 @@ export function useScreenerState(
     runs: new Set<() => void>(),
     decidedHere: new Map<string, { sender: string }>(),
     unsubscribesLeft: null as { sentAt: number; dest: DecisionDestination; count: number } | null,
+    /** When a decision or an Undo was last pressed here: how many stayed of an earlier press is told no more after it. */
+    pressedAt: 0,
     out: new Set<string>(),
     pins: [] as ScreenerSenderDTO[],
     overrides: new Set<string>(),
@@ -2112,6 +2114,8 @@ export function useScreenerState(
       // Withhold the generic success sentence too when the confirmed account has changed.
       if (verdict === null || !mayReport()) return true;
       if (verdict === undefined || verdict.key === "none") return false;
+      // A rule that kept mail is news at any time. A count of an earlier press would cover the sentence of a later one.
+      if (d.at < s.pressedAt && verdict.key !== "kept" && verdict.key !== "keptMany") return true;
       const domain = d.scope === "domain" ? domainOfAddress(d.from.address) : null;
       const sender = domain === null ? displayAddress(d.from.address) : displayDomain(domain);
       toast(verdictSentence(ts, verdict, sender, piles[d.dest]));
@@ -2501,6 +2505,7 @@ export function useScreenerState(
 
   const undo = (ids: string[], press?: string) => {
     let restored = 0;
+    s.pressedAt = Date.now();
     for (const id of ids) if (cancelPending(id, press !== undefined)) restored++;
     if (press !== undefined) dropPress(press);
     // NOTHING RESTORED IS NOT AN UNDO, so it does not get the undo sentence. Every id
@@ -2769,6 +2774,7 @@ export function useScreenerState(
     const message = opts.quiet || collect !== undefined ? null : said;
     if (holds) {
       s.pending.set(id, entry);
+      s.pressedAt = entry.at;
       s.out.add(id);
       startTimers(id, entry);
     } else {

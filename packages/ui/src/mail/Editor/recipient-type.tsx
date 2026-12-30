@@ -126,7 +126,8 @@ export function RecipientType({
     const input = event.currentTarget;
     const start = input.selectionStart ?? line.typed.length;
     const end = input.selectionEnd ?? start;
-    onPaste(line.id, line.typed.slice(0, start) + text + line.typed.slice(end));
+    /* A tab at the end closes the pasted line: what is typed behind the caret is no cell of it. */
+    onPaste(line.id, line.typed.slice(0, start) + text.replace(/\t+$/, "\n") + line.typed.slice(end));
   };
   const field = offers
     ? suggestions.field

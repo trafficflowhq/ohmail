@@ -37,6 +37,7 @@ import { restoreDispatch, UNDO_MS, useDeleteIntentReplay, useDeleteUndo } from "
 import { useRoutingUndo } from "./routing-undo.js";
 import { usePressWatch, type PressWatch } from "./press-watch.js";
 import { useStableCallback } from "./stable-callback.js";
+import { markAllReadPress, type MarkAllReadPress, type OfferAtPress } from "./mark-all-read.js";
 import { createUndoDoor, type UndoClaim, type UndoToastFn } from "./undo-door.js";
 import { sayIfLate } from "./undo-window.js";
 import type { ScreenerReleaseWindow } from "./release-window.js";
@@ -171,6 +172,8 @@ export interface ShellDispatch {
     say: ((stood: number) => string | null) | null,
     options?: { undoPartial: boolean },
   ) => Promise<number>;
+  /** Mark all read, for every list that offers it. */
+  markAllRead: MarkAllReadPress;
   /** Where the Ohbox registers its answer to an Undo — see {@link UndoLink}. */
   undoLink: MutableRefObject<UndoLink | null>;
   /**
@@ -581,9 +584,9 @@ export function useShellDispatch({
             /* A letter another device filed on after the press answers its way back STALE: it did not
                come back, and the plain sentence would claim it did. The refusal tally's own sentence
                says what did not change, for every door that would say the plain one. */
-            const notBack = outs.filter((out) => !stands(out)).length;
-            if (notBack > 0) {
-              toast(t("ohbox.pressPartlyRefused", { count: notBack }));
+            const notBack = new Set(inverses.flatMap((mu, i) => (stands(outs[i]!) ? [] : messageIdsOf(mu))));
+            if (notBack.size > 0) {
+              toast(t("ohbox.pressPartlyRefused", { count: notBack.size }));
               return;
             }
             // The mail came back; a group that skipped a sender is not summed as "all back".
@@ -712,6 +715,13 @@ export function useShellDispatch({
       return true;
     };
   };
+  const offerAtPress = useStableCallback<OfferAtPress>((sentence, back, ready) =>
+    showFilingUndo(sentence, back, door.expect(), ready),
+  );
+  const markAllRead = useMemo(
+    () => markAllReadPress({ engine, t, toast, dispatchPress, refusalSentence, offerAtPress }),
+    [engine, t, toast, dispatchPress, refusalSentence, offerAtPress],
+  );
   /** The list already shows the letter where the press put it. */
   const showsPile = (mutation: EngineMutation, read: EntityReader): boolean =>
     mutation.kind === "triage_set" &&
@@ -943,6 +953,7 @@ export function useShellDispatch({
     mutateAndReport,
     mutateAndReportConfirmed,
     mutateSetAndReport,
+    markAllRead,
     undoLink,
     /* A delete is sent from its window, after it closed: the window's own record of what landed. */
     ownGone: { has: (id) => movedAway.has(id) || deleting.landedIds.includes(id) },

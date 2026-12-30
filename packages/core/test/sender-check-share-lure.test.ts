@@ -34,7 +34,7 @@ describe("a shared document from a stranger", () => {
     ["personal", check({ ...stranger, fromAddress: address("freemail.example") })],
     ["shared provider", check({ ...stranger, fromAddress: address("gmx.ch") })],
     ["lookalike", check({ ...stranger, fromName: "Adobe Acrobat" })],
-  ] as const)("bounds share advice and preserves independent Spam findings for %s", (_, signals) => {
+  ] as const)("bounds share advice and preserves independent Spam findings for %s", (kind, signals) => {
     expect(senderFacts(signals)).toContain("shared document");
     for (const model of [inbox, spam]) {
       for (const automatic of [false, true]) {
@@ -55,10 +55,19 @@ describe("a shared document from a stranger", () => {
         expect(isAdvisoryHoldReason(reason)).toBe(true);
         expect(denyMayRuleTheAddress(reason)).toBe(false);
         const snapshot = screenerAdviceSnapshot(result, signals, "people_and_replied", model);
-        expect(snapshot.decision).toBe(model.spam ? "no" : "yes");
-        expect(recheckScreenerSnapshot(snapshot, result.rationale, signals, reason)).toMatchObject({
-          decision: snapshot.decision, reasonCode: reason, confidence: 0.5,
-        });
+        const display = recheckScreenerSnapshot(snapshot, result.rationale, signals, reason);
+        if (!model.spam) {
+          expect(snapshot.decision).toBe("yes");
+          expect(display).toMatchObject({ decision: "yes", reasonCode: reason, confidence: 0.5 });
+        } else if (["service", "service without visible link", "other mail at the service", "unsubscribe"].includes(kind)) {
+          // The address belongs to the authenticated company, but is not its share notification address.
+          expect(snapshot.decision).toBe("hold");
+          expect(display).toMatchObject({ decision: "hold", holdReason: "protected", holdDetail: "notice", spam: false, confidence: 0 });
+        } else {
+          expect(snapshot.decision).toBe("no");
+          expect(display).toMatchObject({ decision: "no", spam: true, confidence: 0.95 });
+          expect(display).not.toHaveProperty("holdReason");
+        }
       }
     }
   });

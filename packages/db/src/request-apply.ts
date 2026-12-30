@@ -13,6 +13,7 @@ import {
 import { accountWritesHere } from "./organizer-role.js";
 import { clampPressInstant, placementDecidedAfter, pressIsAged } from "./press-floor.js";
 import { NEWS_FOLDER, RULE_PRIORITY_MAX, canonicalNewsSpelling, notSpamStampSql, ruleMatchKey } from "./screener-apply.js";
+import { refreshReturnedAdvice } from "./screener-suggestion.js";
 import { reviseScreenerDecision, reviseScreenerMessage } from "./screener-learning-choice.js";
 import { endGraduationOfRule } from "./learning-signal.js";
 import { ruleMatchKeySql, sharedProviderAllowRefusal, SharedProviderDomainError } from "./rule-match-sql.js";
@@ -75,6 +76,7 @@ export interface ValidatedMovePayload {
   pressedAt?: Date;
   /** The move of a press that also writes the sender's rule: filed as the rule files the rest, no decision of its own. */
   pressRule?: true;
+  putBackAutoFiling?: true;
 }
 
 /**
@@ -170,7 +172,9 @@ export function validateMovePayload(payload: unknown): ValidatedMovePayload | nu
   if (typeof destination !== "string" || !MOVE_DESTINATIONS.has(destination)) return null;
   // Optional, and refused when present and unreadable: our own API writes them, so they fail loud.
   if (o.pressRule !== undefined && o.pressRule !== true) return null;
-  const ruled = o.pressRule === true ? { pressRule: true as const } : {};
+  if (o.putBackAutoFiling !== undefined && (o.putBackAutoFiling !== true || destination !== "screener" || o.pressRule)) return null;
+  const ruled = o.pressRule === true ? { pressRule: true as const }
+    : o.putBackAutoFiling === true ? { putBackAutoFiling: true as const } : {};
   if (o.pressedAt === undefined) return { dedupKey, destination, ...ruled };
   const pressedAt = typeof o.pressedAt === "string" ? new Date(o.pressedAt) : null;
   if (pressedAt === null || Number.isNaN(pressedAt.getTime())) return null;
@@ -253,7 +257,7 @@ export async function applyMessageMove(
      an index definition. A tombstone may be a direct organizer delete whose move to the mailbox's
      Trash has settled. It can acknowledge that same placement without rewriting it. */
   const [msg] = await tx.select({
-    id: messages.id,
+    id: messages.id, fromAddress: messages.fromAddress,
     nativeLocator: messages.nativeLocator,
     deletedAt: messages.deletedAt,
   })
@@ -317,7 +321,8 @@ export async function applyMessageMove(
   const trashedFrom = toTrash && from !== to ? from : null;
   // As at the organizing door: a rule press's own letter follows the next decision about its sender.
   const ruled = "pressRule" in payload && payload.pressRule === true;
-  const decided = ruled ? {} : { decidedAt: pressed };
+  const putBack = "putBackAutoFiling" in payload && payload.putBackAutoFiling === true;
+  const decided = ruled ? {} : { decidedAt: pressed, ...(putBack ? { autoFilingUndoneAt: now } : {}) };
 
   // DESIRED ONLY, observed preserved on conflict. See the header.
   await tx.insert(folderState).values({
@@ -328,18 +333,21 @@ export async function applyMessageMove(
     // `observedFolder` deliberately omitted → preserved. The worker owns it.
     set: {
       desiredFolder: to, lastSetBy: "us", reconcileStatus: "pending", conflict: false, updatedAt: now, trashedFrom,
-      ...decided, autoFilingUndoneAt: notSpamStampSql(tx, to, now),
+      autoFilingUndoneAt: notSpamStampSql(tx, to, now), ...decided,
     },
   });
 
   const previous = fs?.desiredFolder ?? from;
+  if (to === "ohmail/Screener" && (putBack || previous === "ohmail/Quarantine")) {
+    await refreshReturnedAdvice(ledger(tx), accountId, msg.fromAddress);
+  }
   const lastSeq = await recordChange(ledger(tx), {
     accountId, entityType: "message", entityId: msg.id, op: "move",
     // Moves to a mailbox folder keep the observed source in their change record.
     meta: { from: input.folder === undefined ? previous : from, to },
   });
 
-  if (input.learnFromPress && !ruled && !toTrash && previous !== to) {
+  if (input.learnFromPress && !putBack && !ruled && !toTrash && previous !== to) {
     await reviseScreenerMessage(tx, { accountId, mailboxId }, msg.id, now,
       to === "ohmail/Screener" ? undefined : { previous, chosen: to, actionId: String(lastSeq) });
   }

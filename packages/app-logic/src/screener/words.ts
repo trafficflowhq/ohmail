@@ -97,7 +97,7 @@ export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): Sugge
   if (ai?.actRefused) lines.push({ key: "aiActRefused" });
   const spam = dest === "spam" && (ai?.modelSpam || ai?.modelConfidence !== undefined);
   let reason: WordsLine | null = null;
-  if (badge) reason = { key: ai?.holdReason ? `aiHold.${ai.holdReason}` : "aiHold.missing" };
+  if (badge) reason = { key: ai?.holdReason ? `aiHold.${ai.holdDetail ?? ai.holdReason}` : "aiHold.missing" };
   else if (ai && spam) reason = plainRationale(ai.rationale) ?? { key: "aiSpamLine" };
   else if (ai && sender.checked?.reason !== "impersonation") reason = reasonOf(ai);
   return {

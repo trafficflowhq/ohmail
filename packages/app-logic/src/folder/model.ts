@@ -126,7 +126,10 @@ export function useFolderList(input: FolderInput): FolderModel {
   else if (seen.current !== null && seen.current.id !== folderId) seen.current = null;
   const goneName =
     folder === null && seen.current !== null && seen.current.id === folderId ? seen.current.name : null;
-  const facts = { settled, count: list.rows.length, pending: owed };
+  /* The mail server read this folder to its end and it holds nothing: the rest of the mailbox may still be coming,
+     this folder's answer is in. */
+  const readEmpty = list.rows.length === 0 && input.older?.available === true && input.older.readToEnd;
+  const facts = { settled: settled || readEmpty, count: list.rows.length, pending: owed && !readEmpty };
   const surface = listSurface(facts);
   /* One pass over the name gives both arrays: each segment's label plus its exact ancestor
      name (slice at the match end), so a leading slash or a doubled one opens that spelling,

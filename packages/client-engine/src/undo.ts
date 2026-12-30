@@ -1,5 +1,6 @@
 import type { EngineMessage, EngineMutation, FeedView, Folder, FolderPath, MutationKind, WaterlineMeta } from "@ohmail/wire";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
+import { narrowRead } from "./mark-seen-chunk.js";
 import { movableInto, moveLanding } from "./mutations.js";
 import { filedOutOfOhbox, pinsSpentBy } from "./ohbox-rows.js";
 import type { EntityReader } from "./store.js";
@@ -182,6 +183,39 @@ export function inverseOfPress(reader: EntityReader, m: EngineMutation): EngineM
     if (inv.kind === "move") return isOrganizedFolder(inv.folder) ? { ...inv, from: pressFolder } : inv;
     const home = inv.kind === "triage_set" ? reader.get<EngineMessage>("message", inv.messageId)?.folder : undefined;
     return inv.kind === "triage_set" && home !== undefined && canonicalFolder(home) ? { ...inv, whileIn: home } : inv;
+  });
+}
+
+/** Where each letter lies at the press. Taken then: a reader is live, and later it answers with the new place. */
+export type Places = ReadonlyMap<string, Folder | FolderPath>;
+export const placesOf = (reader: EntityReader, ids: readonly string[]): Places =>
+  new Map(ids.flatMap((id) => {
+    const at = reader.get<EngineMessage>("message", id)?.folder;
+    return at === undefined ? [] : [[id, at] as const];
+  }));
+
+/**
+ * THE WAY BACK OF A READ AS IT IS STILL TRUE, asked when it is taken and not when it was offered. A pin or a booking the
+ * read ended goes back only on a letter that lies where it did and is in no pile since, and the server is told that
+ * place too (`whileIn`). A letter gone for good is left out (`gone`): one unknown id refuses the whole request. One this
+ * device merely holds no longer goes in a request of its own, so that it keeps no other from coming back.
+ */
+export function readBack(
+  places: Places, now: EntityReader, back: readonly EngineMutation[], gone: (id: string) => boolean,
+): EngineMutation[] {
+  return back.flatMap((m): EngineMutation[] => {
+    if (m.kind === "mark_seen") {
+      const left = m.messageIds.filter((id) => !gone(id));
+      const holds = (id: string) => now.get("message", id) != null;
+      return [left.filter(holds), left.filter((id) => !holds(id))].filter((ids) => ids.length > 0)
+        .map((ids) => (ids.length === m.messageIds.length ? m : narrowRead(m, ids)));
+    }
+    if (m.kind === "triage_set" && gone(m.messageId)) return [];
+    if (m.kind !== "triage_set" || m.state === "none") return [m];
+    const was = places.get(m.messageId);
+    const is = now.get<EngineMessage>("message", m.messageId);
+    if (was === undefined || is?.folder !== was || (is.triage?.state ?? "none") !== "none") return [];
+    return [canonicalFolder(was) ? { ...m, whileIn: was } : m];
   });
 }
 

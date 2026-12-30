@@ -242,6 +242,13 @@
     white-space: normal;
   }
 
+  /* A desktop pointer at a folded width still reads the whole name: the name asks for the room its words take, and
+     where the press no longer fits beside it, the wrapping row carries the press to the line below. A long name
+     still shrinks and ellipsizes; touch keeps its compact row untouched. */
+  :root:not(:is([data-touch="1"], [data-device="phone"])) .oh-recipients-names[data-asked] {
+    flex-basis: auto;
+  }
+
   .oh-recipients-line:has(> [data-asked]) {
     align-items: baseline;
   }

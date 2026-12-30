@@ -19,11 +19,21 @@ export type SignInFactor = "passkey" | "code" | "recovery";
 
 /**
  * Why a step was refused, as a word: the wrong email or password, the wrong code or passkey, the throttle's two
- * refusals (each its own sentence: the one thing to do next is to wait), or the server's own sentence for anything
- * this page has no word for.
+ * refusals (each its own sentence: the one thing to do next is to wait), a first step that no longer stands, a passkey
+ * as the only factor in a browser that has none, or the server's own sentence for anything this page has no word for.
  */
 export type SignInRefusal =
-  | { readonly word: "bad_credentials" | "bad_code" | "bad_recovery" | "bad_passkey" | "slowed" | "locked" }
+  | {
+      readonly word:
+        | "bad_credentials"
+        | "bad_code"
+        | "bad_recovery"
+        | "bad_passkey"
+        | "slowed"
+        | "locked"
+        | "expired"
+        | "no_passkey_here";
+    }
   | { readonly word: "said"; readonly said: string };
 
 /** The `login` sentence each refusal word is said with. */
@@ -34,6 +44,8 @@ export const SIGN_IN_REFUSAL_SAID: Readonly<Record<Exclude<SignInRefusal["word"]
   bad_passkey: "badPasskey",
   slowed: "signInSlowed",
   locked: "tooManyAttempts",
+  expired: "signInExpired",
+  no_passkey_here: "noPasskeyHere",
 };
 
 export type SignInState =

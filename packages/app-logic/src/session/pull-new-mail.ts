@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { mailboxCheckedAt } from "@ohmail/client-engine";
-import type { FirstReadProjection } from "@ohmail/wire";
+import { mailboxCheckedAt, VIEW_OF_FOLDER } from "@ohmail/client-engine";
+import type { EngineMessage, FirstReadProjection } from "@ohmail/wire";
 import { useBrowserOnline } from "./browser-online.js";
 import { useDemoMode, useEngine } from "../engine/context.js";
 import { mailboxErrorNeedsAction, serverUnreachable, type MailboxFacts } from "../mail-state/mail-state.js";
@@ -17,6 +17,39 @@ interface PullCheck {
   since: number;
   retryCount?: number;
   answer?: MailboxFacts;
+}
+
+type CheckedLetter = Pick<EngineMessage, "id" | "mailboxId" | "sortAt" | "date"> & { folder: string };
+
+/** New mail stands in the Ohbox, or where a rule put it at once: News, by either of its folder's names, or Receipts. */
+function isNewMailAt(folder: string): boolean {
+  const view = VIEW_OF_FOLDER[folder as keyof typeof VIEW_OF_FOLDER];
+  return view === "ohbox" || view === "reads" || view === "receipts";
+}
+
+/** How much older than the newest letter of its mailbox a letter may be that was only late on its way. */
+const LATE_ON_ITS_WAY_MS = 86_400_000;
+
+const timeOf = (letter: Pick<CheckedLetter, "sortAt" | "date">): number =>
+  Date.parse(letter.sortAt ?? letter.date ?? "");
+
+/**
+ * What a check brought, told from the letters that were there before it. A mailbox whose older mail is still being
+ * brought in gets letters from the past beside it: one much older than the newest already there did not just come. A
+ * mailbox without a letter, or whose newest names a day to come, is measured from `since`, when the check was asked.
+ */
+function newMailSince(letters: readonly { id: string; entity: CheckedLetter }[]) {
+  const before = new Set<string>();
+  const newest = new Map<string, number>();
+  for (const { id, entity: letter } of letters) {
+    before.add(id);
+    const at = timeOf(letter);
+    if (at > (newest.get(letter.mailboxId) ?? -Infinity)) newest.set(letter.mailboxId, at);
+  }
+  return (letter: CheckedLetter, since: number): boolean =>
+    !before.has(letter.id) &&
+    isNewMailAt(letter.folder) &&
+    !(timeOf(letter) < Math.min(newest.get(letter.mailboxId) ?? since, since) - LATE_ON_ITS_WAY_MS);
 }
 
 export function pullChecked(row: MailboxFacts, since: number) {
@@ -183,12 +216,7 @@ async function pullOnce(
   });
   const active = () => alive.current && !expired;
   const check = async (): Promise<Result> => {
-    const before = new Set(
-      engine
-        .read()
-        .entries("message")
-        .map((entry) => entry.id),
-    );
+    const isNew = newMailSince(engine.read().entries<CheckedLetter>("message"));
     // Show already stored mail even while the pull request is still in flight.
     void engine.syncOnce().catch(() => undefined);
     // The transport deadline can outlast the visible check.
@@ -248,8 +276,9 @@ async function pullOnce(
       }
       if (failure || !active()) return failure;
       let arrived = 0;
-      for (const letter of engine.read().list<{ id: string; mailboxId: string; folder: string }>("message")) {
-        if (!before.has(letter.id) && requested.has(letter.mailboxId) && letter.folder === "INBOX") arrived++;
+      for (const letter of engine.read().list<CheckedLetter>("message")) {
+        const asked = requested.get(letter.mailboxId);
+        if (asked && isNew(letter, asked.since)) arrived++;
       }
       return arrived ? { arrived } : { key: "pullCurrent" };
     }

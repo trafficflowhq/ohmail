@@ -81,7 +81,7 @@ export async function correspondentsAmong(db: Tx, args: {
   const senders = [...new Set(args.senders.map((s) => s.trim().toLowerCase()).filter(Boolean))];
   if (senders.length === 0) return out;
   const references = args.references === "held"
-    ? await heldReferences(db, args.accountId, senders)
+    ? await heldReferences(db, args.accountId, senders, args.relations)
     : args.references;
 
   const refsBySender = new Map<string, string[]>();
@@ -220,7 +220,7 @@ export const ANSWERING_HELD_PER_SENDER = 20;
  * messages to a bound of their own, so one address's flood buries no other.
  */
 export async function sendersAnsweringOwnWriting(
-  db: Tx, accountId: string, senders: readonly string[], opts: { claims?: boolean } = {},
+  db: Tx, accountId: string, senders: readonly string[], opts: { claims?: boolean; relations?: AccountRelations } = {},
 ): Promise<Map<string, CorrespondentEvidence>> {
   const out = new Map<string, CorrespondentEvidence>();
   const wanted = [...new Set(senders.map((s) => s.trim().toLowerCase()).filter(Boolean))];
@@ -240,7 +240,7 @@ export async function sendersAnsweringOwnWriting(
       isNull(messages.deletedAt),
       notFailedAuthSql(messages),
       opts.claims === true ? undefined : notAClaimSql(messages),
-      inArray(sender, wanted),
+      heldSenderWhere(accountId, wanted, opts.relations),
     ))
     .as("an_held");
   const rows = await db.select({ id: ranked.id, from: ranked.from }).from(ranked)
@@ -644,7 +644,7 @@ async function ownLettersAmong(
  * row per sender, never a whole bag.
  */
 async function heldReferences(
-  db: Tx, accountId: string, senders: readonly string[],
+  db: Tx, accountId: string, senders: readonly string[], relations?: AccountRelations,
 ): Promise<Map<string, string[]>> {
   const d = dialect(db);
   const sender = sql`lower(${messages.fromAddress})`;
@@ -662,7 +662,7 @@ async function heldReferences(
     .where(and(
       eq(messages.accountId, accountId),
       eq(folderState.desiredFolder, "ohmail/Screener"),
-      inArray(sender, [...senders]),
+      heldSenderWhere(accountId, [...senders], relations),
       notFailedAuthSql(messages),
       notAClaimSql(messages),
     ))
@@ -1308,13 +1308,23 @@ export async function lettersRulesClaim(
   return out;
 }
 
+/** Under row security, seek the sender through the account view before fetching the held ids. */
+function heldSenderWhere(accountId: string, senders: string[], relations?: AccountRelations) {
+  if (relations?.through !== "views") return inArray(sql`lower(${messages.fromAddress})`, senders);
+  return pgOnly(sql`${messages.id} in (
+    select id from ${sql.raw(relations.messages)} held_reply
+    where account_id = ${accountId} and ${inArray(sql`lower(held_reply.from_address)`, senders)}
+    offset 0
+  )`);
+}
+
 /**
  * Does this sender have any held letter the conversation would admit? The sender and thread indexes
  * narrow the candidates before reading their evidence. A page bounds the work per query, and an
  * empty result or the first qualifying letter ends the walk.
  */
 export async function hasHeldReplyIntoAccepted(
-  db: Tx, accountId: string, sender: string, readRules: () => Promise<readonly Rule[]>,
+  db: Tx, accountId: string, sender: string, readRules: () => Promise<readonly Rule[]>, relations?: AccountRelations,
 ): Promise<boolean> {
   const d = dialect(db);
   const pageSize = THREAD_ADMISSION_THREADS;
@@ -1326,7 +1336,7 @@ export async function hasHeldReplyIntoAccepted(
       .innerJoin(messageBodies, eq(messageBodies.messageId, messages.id))
       .where(and(
         eq(messages.accountId, accountId),
-        sql`lower(${messages.fromAddress}) = ${sender}`,
+        heldSenderWhere(accountId, [sender], relations),
         eq(folderState.desiredFolder, "ohmail/Screener"),
         isNull(messages.deletedAt),
         eq(messages.authVerdict, "pass"),

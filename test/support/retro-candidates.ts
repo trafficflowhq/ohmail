@@ -103,7 +103,7 @@ export const RETRO_ORDER_MOVES: readonly string[] =
  * A RULES-PAGE CHANGE RE-FILES THE RULE'S OWN PILE: the letters in the place it filed into (either
  * News spelling), moved to the new place; nothing anywhere else. `REFILE_MOVES` is what the server's
  * refile walk moves; `REFILE_COUNTED` what the client's `refileWouldMove` counts, which over-counts
- * the four exclusions only the server can see and a placement made after the press.
+ * a letter filed in another mail app, which only the server can see, and a placement made after the press.
  */
 export const REFILE_FROM = "ohmail/News";
 export const REFILE_TO = "ohmail/Receipts";
@@ -114,7 +114,7 @@ export interface RefileFixtureRow {
   triage: string | null;
   /** `folder_state.decided_at` before or after the Change; the wire says only `placeDecided`. */
   decided?: "before" | "after";
-  /** An exclusion the wire does not carry. */
+  /** A fact the wire does not carry. */
   serverOnly?: "external" | "draft" | "approval" | "answered";
   why: string;
 }
@@ -132,13 +132,13 @@ export const REFILE_FIXTURE: readonly RefileFixtureRow[] = [
   { id: "f-archive", folder: "Archive", triage: null, why: "a folder ohmail does not organize" },
   { id: "f-set-aside", folder: REFILE_FROM, triage: "set_aside", why: "set aside" },
   { id: "f-external", folder: REFILE_FROM, triage: null, serverOnly: "external", why: "filed in another mail app" },
-  { id: "f-draft", folder: REFILE_FROM, triage: null, serverOnly: "draft", why: "a reply is being written" },
-  { id: "f-approval", folder: REFILE_FROM, triage: null, serverOnly: "approval", why: "an AI proposal was decided" },
-  { id: "f-answered", folder: REFILE_FROM, triage: null, serverOnly: "answered", why: "the person replied to the sender" },
+  { id: "f-draft", folder: REFILE_FROM, triage: null, serverOnly: "draft", why: "a reply is being written: it goes with the pile" },
+  { id: "f-approval", folder: REFILE_FROM, triage: null, serverOnly: "approval", why: "an AI proposal was decided: it goes with the pile" },
+  { id: "f-answered", folder: REFILE_FROM, triage: null, serverOnly: "answered", why: "the person replied to the sender: it goes with the pile" },
 ];
 
-export const REFILE_MOVES: readonly string[] = ["f-pile", "f-legacy", "f-decided-before"];
-
-export const REFILE_COUNTED: readonly string[] = [
-  ...REFILE_MOVES, "f-decided-after", "f-external", "f-draft", "f-approval", "f-answered",
+export const REFILE_MOVES: readonly string[] = [
+  "f-pile", "f-legacy", "f-decided-before", "f-draft", "f-approval", "f-answered",
 ];
+
+export const REFILE_COUNTED: readonly string[] = [...REFILE_MOVES, "f-decided-after", "f-external"];

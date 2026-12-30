@@ -261,6 +261,10 @@ export function threadPictureCases() {
           async ({ width, height, device }) => {
             const page = await open(browser, { width, height }, `device=${device}&lat=0`);
             try {
+              // A busy browser frames the letter late: the watched time starts once it was drawn measured.
+              await expect
+                .poll(async () => (await painted(page)).some((p) => p.ready), { timeout: 15_000 })
+                .toBe(true);
               await page.waitForTimeout(3_000);
               const gaps = await painted(page);
               expect(gaps.length).toBeGreaterThan(10);

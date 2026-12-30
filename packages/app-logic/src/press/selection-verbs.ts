@@ -13,6 +13,7 @@ import {
   MARK_SEEN_CHUNK,
   chunkMarkSeen,
   inverseMutations,
+  placesOf,
   triageSubjectIds,
 } from "@ohmail/client-engine";
 import { readerMoveRefusal } from "../mail-state/mail-state.js";
@@ -26,6 +27,7 @@ import {
 } from "./move-to-place.js";
 import { dispatchScreeningChange, moveSubjectIds, type PressMove } from "./sender-screening.js";
 import { mailboxesOf, rowOf, setRead, type MoveContext, type VerbContext } from "./verb-context.js";
+import { rebook, wayBack } from "./way-back.js";
 
 /**
  * A DELETE WAITS OUT ITS WINDOW, and the engine spends a filed pin's row when the delete is sent; the row is spent at
@@ -57,6 +59,13 @@ export function removeSpending(
   return acted;
 }
 
+/** A set's ids as the reads that carry it, each within the route's cap. */
+function readChunks(ids: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += MARK_SEEN_CHUNK) chunks.push(ids.slice(i, i + MARK_SEEN_CHUNK));
+  return chunks;
+}
+
 /**
  * Read or unread over a set: one request per 200 ids (the route's cap), one intent, and the sentence waits for every
  * chunk's verdict. The inverse is read ONCE before the first dispatch and chunked alike, so Undo flips back exactly
@@ -73,8 +82,8 @@ function markSet(
   /* A folded row hands in every member: a read takes them all, and Mark unread leaves our own reply read beside its
      letter (own mail is ingested read). */
   const marked = unread ? triageSubjectIds(pre, ids) : ids;
-  const chunks: string[][] = [];
-  for (let i = 0; i < marked.length; i += MARK_SEEN_CHUNK) chunks.push(marked.slice(i, i + MARK_SEEN_CHUNK));
+  const chunks = readChunks(marked);
+  const places = placesOf(pre, marked);
   const inverses = chunks.map((c) =>
     chunkMarkSeen(inverseMutations(pre, { kind: "mark_seen", messageIds: c, unread, via })),
   );
@@ -96,7 +105,7 @@ function markSet(
               done,
               count: marked.length,
             }),
-      undo,
+      wayBack(cx, places, undo),
       undefined,
       reservation?.claim,
     );
@@ -107,7 +116,8 @@ function markSet(
 /**
  * THE CONVERSATION'S RELEASE: the row's Done, over every member carrying a pin. Two halves in order: the BOOKINGS go
  * first (a read left under a schedule is a message read out of a pile it is still in), then ONE deliberate read
- * over the whole set spends the pins. A refused clear stops the read: half a release is worse than none.
+ * over the whole set spends the pins, in requests of 200 ids as every read. Half a release is worse than none: a
+ * letter goes through both or neither, and one whose booking the server would not take back is said and offered again.
  */
 function releaseSet(cx: VerbContext, ids: string[]): boolean {
   const rows = ids.map((id) => rowOf(cx, id)).filter((m): m is EngineMessage => m != null);
@@ -116,12 +126,11 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
   void (async () => {
     /* Both halves' inverses off the pre-press mirror, so one Undo re-books the booked and re-pins the pinned. */
     const pre = setRead(cx);
-    const inverses = [
-      ...inverseMutations(pre, { kind: "mark_seen", messageIds: ids, unread: false }),
-      ...booked.flatMap((messageId) =>
-        inverseMutations(pre, { kind: "triage_set", messageId, state: "none" }),
-      ),
-    ];
+    const places = placesOf(pre, ids);
+    const booking = new Map(
+      booked.map((id) => [id, inverseMutations(pre, { kind: "triage_set", messageId: id, state: "none" })]),
+    );
+    const bookingsOf = (letters: readonly string[]) => letters.flatMap((id) => booking.get(id) ?? []);
     if (booked.length > 0) {
       // A clear queued to be sent again stands, as the single arm's does: the read follows it.
       const stood = await cx.press.mutateSetAndReport(
@@ -133,7 +142,32 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
         return;
       }
     }
-    if (await cx.markSeen(ids, false, undefined, ids[0])) {
+    /* A letter whose booking was not taken off is read no more than it was: it is still in that pile. */
+    const kept = new Set(booked.filter((id) => rowOf(cx, id)?.triage?.state === "bubbled_up"));
+    const chunks = readChunks(ids.filter((id) => !kept.has(id)));
+    const reads = chunks.map((c) =>
+      inverseMutations(pre, { kind: "mark_seen", messageIds: c, unread: false }),
+    );
+    const oks = await Promise.all(chunks.map((c) => cx.markSeen(c, false, undefined, ids[0])));
+    const taken = chunks.filter((_, i) => oks[i]).flat();
+    const done = taken.length;
+    /* And a letter that was not read keeps its booking. */
+    const lost = await rebook(cx, places, bookingsOf(chunks.filter((_, i) => !oks[i]).flat()));
+    if (done > 0) {
+      const inverses = wayBack(cx, places, [
+        ...reads.filter((_, i) => oks[i]).flat(),
+        ...bookingsOf(taken),
+        ...lost,
+      ]);
+      if (done < ids.length) {
+        cx.press.toastWithUndo(
+          cx.t("ohbox.toastBulkReadPartial", { done, count: ids.length }),
+          inverses,
+          undefined,
+          reservation?.claim,
+        );
+        return;
+      }
       // A spent pin places the row at the top of Earlier (2026-12-07).
       if (rows.some((m) => (m.triage?.state as string | undefined) === "resurfaced")) {
         cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDoneTop"), inverses, undefined, reservation?.claim);
@@ -145,6 +179,9 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
         undefined,
         reservation?.claim,
       );
+    } else if (lost.length > 0) {
+      const again = wayBack(cx, places, lost);
+      cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceCleared"), again, undefined, reservation?.claim);
     } else reservation?.drop();
   })();
   return true;

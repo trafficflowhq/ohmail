@@ -9,7 +9,7 @@ function openStream(view: "reads" | "receipts") {
   const engine = { tag: view } as never;
   const press = {
     mutateAndReport: vi.fn(async () => true),
-    undoToast: vi.fn(),
+    markAllRead: vi.fn(),
   };
   const { result } = renderHook(() => useStreamWrites(engine, view, press, {} as never));
   // The seam mirrors the live line's own mark-unread callback until writes says it itself.

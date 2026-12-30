@@ -625,6 +625,11 @@ describe("replyRecipients — the correspondent, not yourself", () => {
     expect(replyAllRecipients({ ...parent, cc: [addr("lena@atelier.example"), addr("ben@atelier.example")] }, MINE)).not.toBeNull();
   });
 
+  it("answers the people in copy of a note to oneself, and never oneself", () => {
+    const note = { from: addr("me@example.test"), to: [addr("alt@example.test")], cc: [addr("me@example.test"), addr("lena@atelier.example", "Lena")] };
+    expect(replyAllRecipients(note, MINE)).toEqual({ to: [addr("lena@atelier.example", "Lena")], cc: [] });
+  });
+
   it("returns null when the account's addresses cannot be seen (demo, Desktop, no provider)", () => {
     const parent = { from: addr("me@example.test"), to: [addr("lena@atelier.example")] };
     expect(replyRecipients(parent, [])).toBeNull();
