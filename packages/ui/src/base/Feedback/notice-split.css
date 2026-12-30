@@ -67,14 +67,168 @@
     border-radius: var(--av-r);
   }
 
+  /* THE STAMP: the press goes down like a stamp, springs back and leaves its outline, which breathes until the notice
+     moves on. The face and the outline are drawn beside the button, so the button itself keeps its size. */
   .oh-split-press {
-    background: var(--solid);
+    --oh-stamp-breath: 1120ms;
+    --oh-stamp-breaths: 18;
+
+    position: relative;
     color: var(--on-solid);
   }
 
-  .oh-split-press:hover {
-    background: var(--hot);
+  .oh-split-press::before,
+  .oh-split-press::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .oh-split-press::before {
+    background: var(--solid);
+  }
+
+  .oh-split-press::after {
+    border: var(--oh-hair) solid var(--hot);
+    opacity: 0;
+  }
+
+  .oh-split-press > .oh-icon {
+    position: relative;
+  }
+
+  .oh-split-press:is(:hover, [data-stamped]) {
     color: var(--on-hot);
+  }
+
+  .oh-split-press:is(:hover, [data-stamped])::before {
+    background: var(--hot);
+  }
+
+  .oh-split-press:active:not(:disabled, [aria-disabled="true"]) > .oh-icon {
+    opacity: 0.72;
+  }
+
+  .oh-split-press[data-stamped] > .oh-icon {
+    animation: oh-split-held calc(var(--oh-stamp-breath) * var(--oh-stamp-breaths));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-split-press {
+      --oh-stamp-soft: linear(
+        0,
+        0.022 2.8%,
+        0.097 6.2%,
+        0.192 9.5%,
+        0.506 19.2%,
+        0.686 26%,
+        0.812 32.5%,
+        0.903 39.5%,
+        0.965 48%,
+        0.997 58.5%,
+        1.006 72%,
+        1
+      );
+      --oh-stamp-lively: linear(
+        0,
+        0.007 1.2%,
+        0.027 2.5%,
+        0.113 5.5%,
+        0.222 8.2%,
+        0.585 16.5%,
+        0.69 19.2%,
+        0.78 22%,
+        0.856 24.8%,
+        0.916 27.5%,
+        0.963 30.2%,
+        0.999 33.2%,
+        1.035 38.5%,
+        1.046 44.5%,
+        1.003 72.8%,
+        1
+      );
+      --oh-stamp-spring: linear(
+        0,
+        0.008 1%,
+        0.031 2%,
+        0.076 3.2%,
+        0.137 4.5%,
+        0.273 6.8%,
+        0.692 13%,
+        0.809 15%,
+        0.909 17%,
+        0.99 19%,
+        1.052 21%,
+        1.096 23%,
+        1.124 25%,
+        1.14 27.8%,
+        1.134 31%,
+        1.017 44.8%,
+        0.983 53%,
+        0.981 59.5%,
+        1.002 79.8%,
+        1
+      );
+      --oh-stamp-back: 420ms;
+      --oh-stamp-print: 460ms;
+      --oh-stamp-time: 205ms;
+      --oh-stamp-curve: var(--oh-stamp-soft);
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press::before,
+    :root:not([data-rm="1"]) .oh-split-press > .oh-icon {
+      transition: transform var(--oh-stamp-time) var(--oh-stamp-curve);
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press::after {
+      transition: opacity var(--d-fade) var(--e-std);
+    }
+
+    @media (hover: hover) {
+      :root:not([data-rm="1"]) .oh-split-press:hover:not([data-stamped]) {
+        --oh-stamp-time: 280ms;
+        --oh-stamp-curve: var(--oh-stamp-lively);
+      }
+
+      :root:not([data-rm="1"]) .oh-split-press:hover:not([data-stamped])::before {
+        transform: scale(1.05);
+      }
+
+      :root:not([data-rm="1"]) .oh-split-press:hover:not([data-stamped]) > .oh-icon {
+        transform: translateY(-1px);
+      }
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press[data-stamped]::before {
+      animation: oh-split-back var(--oh-stamp-back) var(--oh-stamp-spring);
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press[data-stamped] > .oh-icon {
+      animation: oh-split-sign var(--oh-stamp-back) var(--oh-stamp-spring);
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press[data-stamped]::after {
+      animation:
+        oh-split-print var(--oh-stamp-print) var(--oh-stamp-soft) both,
+        oh-split-breathe var(--oh-stamp-breath) ease-in-out var(--oh-stamp-print) var(--oh-stamp-breaths)
+          alternate;
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press:active:not(:disabled, [aria-disabled="true"]) {
+      --oh-stamp-time: 115ms;
+      --oh-stamp-curve: var(--oh-stamp-soft);
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press:active:not(:disabled, [aria-disabled="true"])::before {
+      transform: scale(0.87);
+    }
+
+    :root:not([data-rm="1"]) .oh-split-press:active:not(:disabled, [aria-disabled="true"]) > .oh-icon {
+      opacity: 1;
+      transform: translateY(1.6px);
+    }
   }
 
   .oh-split-sign {
@@ -123,6 +277,50 @@
   @keyframes oh-split-pulse {
     50% {
       opacity: 0.7;
+    }
+  }
+
+  @keyframes oh-split-back {
+    from {
+      transform: scale(0.87);
+    }
+  }
+
+  @keyframes oh-split-sign {
+    from {
+      transform: translateY(1.6px);
+    }
+  }
+
+  @keyframes oh-split-print {
+    from {
+      transform: scale(1);
+      opacity: 0;
+    }
+
+    to {
+      transform: scale(1.2);
+      opacity: 0.64;
+    }
+  }
+
+  @keyframes oh-split-breathe {
+    from {
+      transform: scale(1.2);
+      opacity: 0.64;
+    }
+
+    to {
+      transform: scale(1.255);
+      opacity: 0.23;
+    }
+  }
+
+  /* Where nothing may move: the sign steps back a little and stays there as long. */
+  @keyframes oh-split-held {
+    from,
+    to {
+      opacity: 0.72;
     }
   }
 }
