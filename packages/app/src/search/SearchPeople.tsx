@@ -53,7 +53,7 @@ export function SearchPeople({
       });
   if (who.length === 0) return null;
   // The rows hold All themselves, so pressing it rerenders them alone, not the ranking above.
-  return <PeopleRows who={who} side={side} resting={resting} onPick={onPick} />;
+  return <PeopleRows who={who} side={side} resting={resting} narrowed={model.narrowed} onPick={onPick} />;
 }
 
 /** The rows and their All/Fewer toggle, over matches already built: the toggle never reads the book again. */
@@ -61,11 +61,14 @@ function PeopleRows({
   who,
   side,
   resting,
+  narrowed,
   onPick,
 }: {
   who: SearchListModel["restingPeople"];
   side: "from" | "to" | null;
   resting: boolean;
+  /** The question is narrowed by the days, unread or a facet: the lifetime count would answer another question. */
+  narrowed: boolean;
   onPick: (p: AddressBookEntry, dir: "any" | "from" | "to") => void;
 }) {
   const t = useText("search");
@@ -76,6 +79,7 @@ function PeopleRows({
   const few = resting || side !== null ? FEW : FEW_WITH_WORDS;
   // A typed match the overview never counted stays silent; the book's count is no directional total.
   const amountText = (from: number, to: number): string | undefined => {
+    if (narrowed) return undefined;
     if (from > 0 && to > 0) return t("peopleBoth", { from, to });
     if (from > 0) return t("peopleFrom", { count: from });
     if (to > 0) return t("peopleTo", { count: to });

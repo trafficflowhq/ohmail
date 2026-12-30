@@ -1,5 +1,5 @@
 import { Extension, createDocument, type CommandProps } from "@tiptap/react";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Fragment, Slice, type Mark, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
 import { htmlAsLines } from "./paste-html.js";
 
@@ -93,8 +93,10 @@ export type TextBlock = { kind: "lines"; lines: string[] } | { kind: "bullet" | 
  * list) or `1. ` / `1) ` lines (a numbered list). A numbered line starts a list only at 1 and
  * continues one only at the next number; any other (a date, a year) stays a line, since the
  * letter numbers every list from 1. A line indented two spaces or more right under an item
- * continues it, joined with one space; an empty line or any other line ends the list. One line
- * with no break is never a list. Where nothing follows the caret in its line (`atEnd`), the
+ * continues it, joined with one space. Empty lines between two items keep the list when the next
+ * line goes on with it (the next number, or a bullet after a bullet); any other line ends the
+ * list, and the empty lines stay in the letter. One line with no break is never a list.
+ * Where nothing follows the caret in its line (`atEnd`), the
  * breaks after the last words are no lines of their own (a paste leaves no empty last line);
  * before words they stay. A text of breaks only stays as it is.
  */
@@ -106,16 +108,22 @@ export function textBlocks(text: string, atEnd = true): TextBlock[] {
   const blocks: TextBlock[] = [];
   for (const line of lines) {
     const last = blocks[blocks.length - 1];
+    // Empty lines stand between two items: the block before them is the one a list item joins.
+    const gap = last !== undefined && last.kind === "lines" && last.lines.every((l) => l.trim() === "");
+    const before = gap ? blocks[blocks.length - 2] : last;
     const bullet = BULLET.exec(line);
     const number = bullet ? null : NUMBERED.exec(line);
     const n = number ? Number(number[1]) : 0;
-    const next = last && last.kind === "ordered" && n === last.items.length + 1;
+    const next = before !== undefined && before.kind === "ordered" && n === before.items.length + 1;
     const numbered = number && (n === 1 || next) ? number : null;
     if (bullet || numbered) {
       const kind = bullet ? "bullet" : "ordered";
       const item = bullet ? bullet[1] : numbered![2];
       if (last && last.kind === kind && (bullet || next)) last.items.push(item);
-      else blocks.push({ kind, items: [item] });
+      else if (gap && before !== undefined && before.kind === kind && (bullet || next)) {
+        blocks.pop();
+        before.items.push(item);
+      } else blocks.push({ kind, items: [item] });
     } else if (last && last.kind !== "lines" && CONTINUES.test(line)) {
       last.items[last.items.length - 1] += ` ${line.trimStart()}`;
     } else if (last && last.kind === "lines") last.lines.push(line);
@@ -147,6 +155,42 @@ export function textAsLines(text: string, schema: Schema, marks: readonly Mark[]
 }
 
 /* ── the extension ────────────────────────────────────────────────────────────────────────── */
+
+const isList = (node: ProseMirrorNode | null): boolean =>
+  node?.type.name === "bulletList" || node?.type.name === "orderedList";
+
+/**
+ * A paste that STARTS with a list, in a line with words: ProseMirror would pour the first item into the caret's line.
+ * The list goes in whole under it instead. A line of a letter is a part of its paragraph between two breaks, so the
+ * break beside the caret is the edge of the list and leaves no empty line. Words behind the caret go on under the
+ * list, or join a last line of the paste. An empty paragraph, a caret inside a list and the words of a single item are
+ * pasted as ProseMirror does it.
+ */
+function listUnderLine(state: EditorState, slice: Slice): Transaction | null {
+  const { $from, $to } = state.selection;
+  const { paragraph, hardBreak } = state.schema.nodes;
+  const line = $from.parent;
+  const first = slice.content.firstChild;
+  if (!$from.sameParent($to) || line.type !== paragraph || line.content.size === 0) return null;
+  if (!isList(first) || (slice.content.childCount === 1 && first!.childCount === 1)) return null;
+  for (let depth = $from.depth; depth > 0; depth -= 1) if (isList($from.node(depth))) return null;
+
+  const breakBefore = $from.nodeBefore?.type === hardBreak ? 1 : 0;
+  const breakAfter = $to.nodeAfter?.type === hardBreak ? 1 : 0;
+  const nodes: ProseMirrorNode[] = [];
+  slice.content.forEach((node) => nodes.push(node));
+  const last = nodes[nodes.length - 1];
+  const joins = last.type === paragraph;
+  if (joins) nodes[nodes.length - 1] = last.copy(last.content.append(line.content.cut($to.parentOffset)));
+  if ($from.parentOffset > 0) nodes.unshift(line.copy(line.content.cut(0, $from.parentOffset - breakBefore)));
+  const caret = $from.before() + nodes.reduce((size, node) => size + node.nodeSize, 0);
+  const rest = line.content.cut($to.parentOffset + breakAfter);
+  if (!joins && $to.parentOffset < line.content.size) nodes.push(line.copy(rest));
+
+  const tr = state.tr.replaceWith($from.before(), $from.after(), nodes);
+  const end = joins ? caret - 1 - (line.content.size - $to.parentOffset) : caret;
+  return tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
+}
 
 /**
  * The paste rule, and the reading a draft gets when it is put back. ProseMirror asks the text
@@ -189,13 +233,13 @@ export const PasteAsLines = Extension.create({
           // paste, from the slice read above; a link pasted over words is the link's, which runs first.
           handlePaste: (view, event, slice) => {
             const data = event.clipboardData;
-            if (
-              !data ||
-              !slice.size ||
-              data.getData("text/html").trim() ||
-              data.getData("vscode-editor-data")
-            )
-              return false;
+            if (!data || !slice.size || data.getData("vscode-editor-data")) return false;
+            const under = listUnderLine(view.state, slice);
+            if (under) {
+              view.dispatch(under.scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
+              return true;
+            }
+            if (data.getData("text/html").trim()) return false;
             const { content, openStart, openEnd } = slice;
             const node =
               openStart === 0 && openEnd === 0 && content.childCount === 1 ? content.firstChild : null;

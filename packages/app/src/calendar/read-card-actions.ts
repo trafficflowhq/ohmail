@@ -7,6 +7,7 @@ import { useFrame, useReport } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { isEmailAddress } from "@ohmail/app-logic/writing/compose";
+import { wireAddress } from "@ohmail/app-logic/text/idn";
 import { useText, useTimeZone } from "../text/index.js";
 import { useResultLookup } from "../text/reader.js";
 import { useOpenNewDraft } from "./draft-undo.js";
@@ -115,12 +116,17 @@ export function useCalendarEventMail(
     : outside && record.organizer
       ? [record.organizer, ...record.invitees]
       : record.invitees;
-  const addresses = new Set(own.map((address) => address.trim().toLowerCase()));
+  /* Every address is brought into the form it is mailed in before it is checked and handed on, and the
+     own addresses too, so one address is not written to in two spellings. Comparisons read it in low case. */
+  const wire = (address: string) => wireAddress(address.trim());
+  const keyOf = (address: string) => wire(address).toLowerCase();
+  const addresses = new Set(own.map(keyOf));
   const to = (catalogued ?? []).flatMap(({ address }) => {
-    const key = address.trim().toLowerCase();
-    if (addresses.has(key) || !isEmailAddress(address)) return [];
+    const mailed = wire(address);
+    const key = mailed.toLowerCase();
+    if (addresses.has(key) || !isEmailAddress(mailed)) return [];
     addresses.add(key);
-    return [address];
+    return [mailed];
   });
   if (!to.length) return undefined;
   return {

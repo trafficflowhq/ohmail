@@ -183,7 +183,9 @@ export function autolinkHref(stem: string): string | null {
  * Tiptap's autolink refuses a word that tokenizes to `[address, punctuation]` (`isValidLinkStructure`),
  * so `see https://example.com.` followed by a space linked NOTHING — measured on both engines. This
  * takes exactly that case: a space just typed, the word before it an address plus trailing
- * punctuation, no link or code on it yet — and links the address alone.
+ * punctuation, no link or code on it yet — and links the address alone. The word ends at a line
+ * break as it ends at a space, so an address on a line of its own links to itself, never to the
+ * word above.
  */
 export const AutolinkPunctuation = Extension.create({
   name: "autolinkPunctuation",
@@ -205,7 +207,8 @@ export const AutolinkPunctuation = Extension.create({
           }
           if (!typed || !$from.parent.isTextblock) return null;
           const upTo = $from.parentOffset - typed;
-          const text = $from.parent.textBetween(0, upTo, "￼");
+          // A leaf node — a line break, a picture — is read as whitespace, so it ends the word.
+          const text = $from.parent.textBetween(0, upTo, "￼", "\n");
           const word = text.slice(text.search(/\S+$/) >= 0 ? text.search(/\S+$/) : text.length);
           const m = TRAILING.exec(word);
           if (!m) return null;

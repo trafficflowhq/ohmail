@@ -61,9 +61,40 @@ export function splitRecipients(value: string): { chips: string[]; tail: string 
   return { chips: uniqueChips(parts.map((p) => p.text.trim()).filter(Boolean)), tail };
 }
 
+/** One cell of a pasted line: a single address with no name, and nothing invalid. */
+function plainAddressCell(cell: string): boolean {
+  const parsed = parseRecipients(cell);
+  return parsed.addresses.length === 1 && parsed.addresses[0]!.name === null && parsed.invalid.length === 0;
+}
+
+/** Quote a pasted name when a character in it would otherwise break the chip. */
+function quotedName(name: string): string {
+  return /[",;<>@()]/.test(name) ? `"${name.replace(/"/g, '\\"')}"` : name;
+}
+
+/**
+ * One line copied from a table: a name in one cell and an address in another. When exactly one
+ * cell is a bare address and the other holds plain text without an "@", they become one entry;
+ * every other line stays as it is.
+ */
+function pairedLine(line: string): string {
+  if (!line.includes("\t")) return line;
+  const cells = line
+    .split("\t")
+    .map((cell) => cell.trim())
+    .filter(Boolean);
+  if (cells.length !== 2) return line;
+  const [left, right] = cells;
+  if (left !== undefined && right !== undefined) {
+    if (plainAddressCell(left) && !right.includes("@")) return `${quotedName(right)} <${left}>`;
+    if (plainAddressCell(right) && !left.includes("@")) return `${quotedName(left)} <${right}>`;
+  }
+  return line;
+}
+
 /** Settle pasted people, leaving a partial address editable at the cursor. */
 export function pastedRecipients(value: string): { chips: string[]; tail: string } {
-  const parts = recipientParts(value, true);
+  const parts = recipientParts(value.split("\n").map(pairedLine).join("\n"), true);
   const chips = parts.map((part) => part.text.trim()).filter(Boolean);
   const last = chips.at(-1);
   const tail = last && !parts.at(-1)?.open && parseRecipients(last).invalid.length ? chips.pop()! : "";
