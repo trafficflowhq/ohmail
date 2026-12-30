@@ -9,6 +9,7 @@ export {
   chordPrefix,
   CURSOR_HINT_MS,
   cursorPlacementText,
+  cursorPlacedHereText,
   enterActivatesTarget,
   groupedBindings,
   isTypingTarget,

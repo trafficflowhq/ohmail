@@ -25,9 +25,15 @@ import { organizingNoticeOf } from "./organizing-notice.js";
 import { useOlderDestination } from "../lists/older-destination.js";
 import { arrivalMs, awaitsReplyCopy, storeInstantOf } from "@ohmail/client-engine";
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
-import { useMemo, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { useDemoMode, useEngine } from "../engine/context.js";
-import { CURSOR_HINT_MS, cursorPlacementText, useCursorPlacer, useKeyBindings } from "../keys/index.js";
+import {
+  CURSOR_HINT_MS,
+  cursorPlacementText,
+  cursorPlacedHereText,
+  useCursorPlacer,
+  useKeyBindings,
+} from "../keys/index.js";
 import { useZoneNav } from "../keys/zone-nav.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import type { NotOrganizingYet } from "../mail-state/mail-state.js";
@@ -50,6 +56,7 @@ import { useOhboxList } from "./ohbox-list.js";
 import { useReplyDone } from "../writing/reply-done.js";
 import type { ComposeLanding } from "../writing/send-landing.js";
 import type { OhboxListInput, OhboxListModel, TagMenuPoint } from "./types.js";
+import { keyboardRow } from "./walk.js";
 
 export type { ListAnswer };
 
@@ -193,11 +200,13 @@ function useOhboxKeys(
 }
 
 /**
- * THE PLACER: a letter's verb pressed while the list holds no cursor places the cursor on the first row, says so in
- * the frame's report, and does nothing else (`../keys/keymap.ts`, `CursorPlacer`): the second press acts. The placed
- * row is a selection as a person's own: beside the list its letter is shown, a preview that reads nothing; on one
- * column the cursor row alone moves. It declines where there is nothing to place on or a press would take a letter
- * away: a cursor that stands, a letter the address names, a list with no row, a first row the list has not mounted.
+ * THE PLACER: a letter's verb pressed while the list holds no cursor places the cursor, says so in the frame's
+ * report, and does nothing else (`../keys/keymap.ts`, `CursorPlacer`): the second press acts. Where it places: the
+ * row that has the keyboard (itself or one of its small buttons), else the letter last read or selected in this
+ * list while it still stands in it, else the first row — the other lists' order (`../place-list/walk.ts`). The
+ * placed row is a selection as a person's own: beside the list its letter is shown, a preview that reads nothing;
+ * on one column the cursor row alone moves. It declines where there is nothing to place on or a press would take a
+ * letter away: a cursor that stands, a letter the address names, a list with no row, a row the list has not mounted.
  */
 function useOhboxPlacer(
   args: PlaceLiveArgs,
@@ -205,16 +214,32 @@ function useOhboxPlacer(
   model: OhboxListModel,
   replacing: boolean,
 ): void {
+  /* The letter last read or selected here, kept for as long as the place stands, like the other lists' kept row:
+     after a letter is read and closed the verb's first press comes back to it, not to the list's top. */
+  const lastRead = useRef<string | null>(null);
+  if (model.selected !== null) lastRead.current = model.selected.id;
   useCursorPlacer((label) => {
     if (replacing) return false;
     const first = model.firstRow;
     if (model.selected !== null || args.route.open !== null) return false;
-    const row = first === null ? null : own.anchors.row(first);
-    if (first === null || row === null) return false;
-    model.selectByUser(first);
+    if (first === null) return false;
+    const order = model.navRows.map((row) => row.openTarget.id);
+    const held = keyboardRow(model.listScrollerRef.current);
+    const read = lastRead.current;
+    const chosen =
+      (held !== null && order.includes(held) ? held : null) ??
+      (read !== null && order.includes(read) ? read : null) ??
+      first;
+    const row = own.anchors.row(chosen);
+    if (row === null) return false;
+    model.selectByUser(chosen);
     /* The nudge a pressed row's selection gets: the placed row is on screen when the sentence names it. */
     row.scrollIntoView?.({ block: "nearest" });
-    args.report(cursorPlacementText(own.cursor, label), { duration: CURSOR_HINT_MS });
+    if (chosen === first) {
+      args.report(cursorPlacementText(own.cursor, label), { duration: CURSOR_HINT_MS });
+    } else {
+      args.report(cursorPlacedHereText(own.cursor, label), { duration: CURSOR_HINT_MS });
+    }
     return true;
   }, "view");
 }
