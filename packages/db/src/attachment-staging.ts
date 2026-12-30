@@ -485,8 +485,12 @@ export interface StagedObjectPage {
 
 /** The storage calls, as an injectable port so tests can drive the whole path with no network. */
 export interface AttachmentStagingStorage {
-  /** Mint a signed, single-object upload grant. */
-  signUpload(objectPath: string, contentType: string): Promise<{
+  /**
+   * Mint a signed, single-object upload grant. `again` lets it write over an object that is there: a send cut off
+   * between two of its files puts the first one up a second time. Asked for only with a declared digest, which the
+   * send holds the stored bytes to.
+   */
+  signUpload(objectPath: string, contentType: string, opts?: { again?: boolean }): Promise<{
     uploadUrl: string; uploadMethod: string; uploadHeaders: Record<string, string>;
   }>;
   /**
@@ -539,8 +543,8 @@ function stagedInstant(v: unknown): Date | null {
 /**
  * The Supabase Storage implementation. `signUpload` returns the token-bearing URL and the exact
  * headers the browser must present: the endpoint authenticates by the `token` query parameter, so
- * no credential of ours travels to the browser — and `x-upsert: false` makes a second upload to
- * the same path a refusal rather than a silent replacement of bytes a send may already have read.
+ * no credential of ours travels to the browser. The token itself says whether it may write over an
+ * object: without `again` a second upload to the same path is refused, and so is signing for one.
  * The wire is plain `fetch`: four HTTP calls do not justify a client library, and
  * `supabase-lockdown.ts` already reaches the same project the same way. VERIFY THIS ROUND TRIP ON
  * THE FIRST DEPLOY: one wrong shape is a mint that answers 200 with a URL that refuses the
@@ -558,10 +562,11 @@ export function makeSupabaseStagingStorage(
   const enc = (p: string): string => p.split("/").map(encodeURIComponent).join("/");
 
   return {
-    async signUpload(objectPath, contentType) {
+    async signUpload(objectPath, contentType, opts) {
+      const upsert = { "x-upsert": opts?.again === true ? "true" : "false" };
       const res = await fetchImpl(
         `${base}/object/upload/sign/${encodeURIComponent(cfg.bucket)}/${enc(objectPath)}`,
-        { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: "{}" },
+        { method: "POST", headers: { ...auth, "content-type": "application/json", ...upsert }, body: "{}" },
       );
       if (!res.ok) {
         throw new AttachmentStagingStorageError("sign", res.status, await res.text().catch(() => ""));
@@ -573,7 +578,7 @@ export function makeSupabaseStagingStorage(
         // The response's `url` is relative to the storage root and already carries `?token=`.
         uploadUrl: rel.startsWith("http") ? rel : `${base}${rel.startsWith("/") ? "" : "/"}${rel}`,
         uploadMethod: "PUT",
-        uploadHeaders: { "content-type": contentType, "x-upsert": "false" },
+        uploadHeaders: { "content-type": contentType, ...upsert },
       };
     },
 

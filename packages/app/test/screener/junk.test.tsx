@@ -116,6 +116,12 @@ describe("the third section with the mail server's Junk handed", () => {
     expect(screen.queryByText("Spammy Sender")).toBeNull();
   });
 
+  it("counts the letters it shows: one just freed is out of the number too", () => {
+    const { junk } = junkOf();
+    mountJunk({ ...junk, visible: junk.items.slice(1) });
+    expect(screen.getByRole("button", { name: "Spam 1" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("shows the first page of Junk without presenting its size as the total", () => {
     const { junk } = junkOf({ nextCursor: "c-1" });
     mountJunk(junk);

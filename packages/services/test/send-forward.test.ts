@@ -1409,6 +1409,23 @@ it("delivers a reply with the original attributed in both parts", async () => {
   expect(message.textBody).toMatch(/Noon works for me\.\n\nOn .+ wrote:\n> Here is the plan\.\n> Regards, Lena$/);
 });
 
+it.each([
+  [undefined, "06:00 UTC"],
+  ["Europe/Zurich", "08:00 GMT+2"],
+] as const)("dates a reply's quote on the clock %s", async (forwardZone, time) => {
+  const w = await world({ note: "Noon works for me." });
+  const [original] = await w.db.select().from(messages).where(eq(messages.id, w.originalId));
+  await w.db.update(messages).set({ date: new Date("2026-09-26T06:00:00.000Z") }).where(eq(messages.id, w.originalId));
+  await w.db.update(drafts).set({
+    inReplyToMessageId: w.originalId, to: [{ name: original!.fromName, address: original!.fromAddress }],
+  }).where(eq(drafts.id, w.draftId));
+  const send = sendSpy();
+  await sendService.send(w.ctx, w.draftId, "reply-on-a-clock", send, { ...(forwardZone ? { forwardZone } : {}) });
+  for (const part of [send.delivered[0]!.text, send.delivered[0]!.html]) {
+    expect(part).toMatch(new RegExp(`On Sat, Sep 26, 2026, ${time.replace("+", "\\+")}, .+ wrote:`));
+  }
+});
+
 it.each(["reply all", "reply to a sent letter", "German reply"] as const)(
   "delivers attributed history for %s",
   async (kind) => {

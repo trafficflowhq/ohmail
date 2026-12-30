@@ -3883,6 +3883,8 @@ export function useShellCompose({
         // rendering of the same markup rather than this client's second opinion.
         body: replyBody.text,
         html: replyBody.html ? replyBody.html : null,
+        // The quote names the original's date on the reader's clock, as a forward's does.
+        forwardClock: words.clock(),
         // OVERRIDE ENRICH ONLY TO CHANGE THE SENDER. `Engine.enrich` derives the parent's mailbox
         // (`engine.ts:1899`), so the ordinary reply attaches NOTHING and the envelope is unchanged
         // byte-for-byte. `mailboxId` rides only when the resolved sender is genuinely NOT the
