@@ -496,7 +496,8 @@ export class SessionLifecycle {
     const db = asTx(ctx);
     const rows = await db.select().from(sessions)
       .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
-      .orderBy(desc(sessions.createdAt));
+      // Last used first: the pane reads "last activity" off the first browser session of the list.
+      .orderBy(desc(sessions.lastSeenAt), desc(sessions.createdAt));
     const items: Device[] = [];
     for (const s of rows) {
       const dev = s.deviceId

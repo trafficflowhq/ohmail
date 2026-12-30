@@ -32,8 +32,9 @@ const formatCount = new Intl.NumberFormat("en").format;
  */
 const PIN_CHANGED =
   "This computer's identity has changed since you paired with it, so ohmail stopped rather than "
-  + "trusting it. If you reinstalled ohmail on that computer or restored it from a backup, open "
-  + "Settings → Devices there and pair this phone again with a new code. If you did not, "
+  + "trusting it. If you reinstalled ohmail on that computer or restored it from a backup, forget "
+  + "that computer under Servers on this phone, then pair again with a new code from Settings → "
+  + "Devices there. If you did not, "
   + "something on your network is answering for it.";
 
 const TABLE = {
