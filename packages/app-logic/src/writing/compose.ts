@@ -36,6 +36,7 @@ import {
   type ForwardSource,
 } from "./forward-selection.js";
 import { recipientParts } from "@trafficflow/core/mailto";
+import { displayDomain, wireAddress } from "../text/idn.js";
 import type { DraftVersions } from "./draft-reply-control.js";
 import { hasEditedQuotedHistory, isRichEmpty, type RichValue } from "./rich-text.js";
 
@@ -2097,9 +2098,10 @@ export function isEmailAddress(raw: string): boolean {
     if (label.startsWith("-") || label.endsWith("-")) return false;
     if (!/^[a-z0-9-]+$/i.test(label)) return false;
   }
-  // A TLD is letters. `user@host.1` is a typo every time, and an IP-literal domain would need
-  // the bracket form this parser refuses above.
-  return /^[a-z]{2,}$/i.test(labels[labels.length - 1]!);
+  // A TLD is letters, or an international one in its wire form. `user@host.1` is a typo every time,
+  // and an IP-literal domain would need the bracket form this parser refuses above.
+  const last = labels[labels.length - 1]!;
+  return /^[a-z]{2,}$/i.test(last) || displayDomain(last) !== last;
 }
 
 export interface RecipientParse {
@@ -2126,7 +2128,8 @@ export function parseRecipients(raw: string): RecipientParse {
     const entry = part.text.trim();
     if (entry === "") continue;
     const angled = /^(.*?)<([^<>]*)>$/.exec(entry);
-    const address = (angled ? angled[2]! : entry).trim();
+    // Typed as it is read, an international domain is stored and mailed in its wire form.
+    const address = wireAddress((angled ? angled[2]! : entry).trim());
     const display = angled
       ? angled[1]!
           .trim()

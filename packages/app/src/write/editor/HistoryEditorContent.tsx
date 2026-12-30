@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { EditorContent, type Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { useAfterComposerTextTarget } from "@ohmail/ui/mail";
 import type { QuotedHistoryControl } from "../text/history-ports.js";
+import { useVisibleCaret } from "./use-visible-caret.js";
 import { appendHistory, focusHistory, historyIn, originalHistory, resetHistory } from "./quoted-history.js";
 import "./history-style.css";
 
@@ -123,32 +124,4 @@ export function HistoryEditorContent({
       )}
     </>
   );
-}
-
-/**
- * A paste can wrap the draft action onto another row after the editor first reveals the caret. Only a resize that
- * follows an edit brings the caret back: one while the person reads the letters above leaves them there.
- */
-function useVisibleCaret(editor: Editor | null) {
-  useEffect(() => {
-    if (!editor || typeof ResizeObserver !== "function") return;
-    const port = editor.view.dom.closest(".oh-composer-scroll");
-    if (!port) return;
-    const win = port.ownerDocument.defaultView;
-    let edited = false;
-    /* The edit's own resize is observed in the frame that draws it; the mark ends with the next one. */
-    const onUpdate = (): void => {
-      edited = true;
-      win?.requestAnimationFrame(() => win.requestAnimationFrame(() => (edited = false)));
-    };
-    editor.on("update", onUpdate);
-    const watch = new ResizeObserver(() => {
-      if (edited && editor.isFocused && editor.state.selection.empty) editor.commands.scrollIntoView();
-    });
-    watch.observe(port);
-    return () => {
-      watch.disconnect();
-      editor.off("update", onUpdate);
-    };
-  }, [editor]);
 }
