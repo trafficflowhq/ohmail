@@ -40,7 +40,7 @@ import { useDayClock } from "../session/day-clock.js";
 import { beginSearch } from "../session/ui-vitals.js";
 import type { Translator } from "../text/translator.js";
 import { matchesFacet } from "./facets.js";
-import { filtersFromLink, narrowingFromLink } from "./link.js";
+import { filtersFromLink, heldByLink, narrowingFromLink } from "./link.js";
 import { narrowingMatch } from "./narrowing.js";
 import { useSearchOpen } from "./live-open.js";
 import { useSearchCollation } from "./place-inventory.js";
@@ -155,6 +155,83 @@ export function useConversationMarks(
   });
 }
 
+/** What the field shows: the typed words over the address they were typed on and over the ones we wrote ourselves;
+ * the words of any other address. */
+function fieldQuery(
+  routeWords: PlaceLiveArgs["route"]["words"],
+  typingFrom: PlaceLiveArgs["route"]["words"] | null,
+  written: readonly PlaceLiveArgs["route"]["words"][],
+  linkedQuery: string | undefined,
+  typed: string,
+): string {
+  if (typingFrom === routeWords || written.some((words) => heldByLink(words, routeWords))) return typed;
+  return linkedQuery ?? typed;
+}
+
+/** The field and the page's address: the field follows the keys, the address follows once they rest, and an address
+ * from elsewhere (a link, Back) wins over both. */
+function useSearchAddress(args: PlaceLiveArgs, rememberedQuery: SearchLiveOwn["rememberedQuery"]) {
+  const openId = args.route.open;
+  // A route made anew with the same words is the same address.
+  const [address, setAddress] = useState(args.route.words);
+  const moved = address !== args.route.words && !heldByLink(address, args.route.words);
+  if (moved) setAddress(args.route.words);
+  const routeWords = moved ? args.route.words : address;
+  const linkedQuery = routeWords.q ?? (Object.keys(routeWords).length > 0 ? "" : undefined);
+  const [typed, setQuery] = useState(() => linkedQuery ?? rememberedQuery.current);
+  // The field follows keystrokes while the browser unwinds the preview entry, and while the address catches up.
+  const typingFrom = useRef<PlaceLiveArgs["route"]["words"] | null>(null);
+  // Our own address writes the route has yet to bring back, oldest first.
+  const written = useRef<PlaceLiveArgs["route"]["words"][]>([]);
+  // Whether the field took a key the address does not hold: only then does a pause write it.
+  const unwritten = useRef(false);
+  const query = fieldQuery(routeWords, typingFrom.current, written.current, linkedQuery, typed);
+  useEffect(() => {
+    const answered = written.current.findIndex((words) => heldByLink(words, routeWords));
+    if (answered >= 0) {
+      // It answers that write and those before it; the field keeps what it took since.
+      written.current.splice(0, answered + 1);
+      typingFrom.current = routeWords;
+      return;
+    }
+    if (typingFrom.current === routeWords) return;
+    // An address from elsewhere: nothing typed before it is owed to it.
+    written.current = [];
+    unwritten.current = false;
+    if (linkedQuery === undefined) return;
+    rememberedQuery.current = linkedQuery;
+    setQuery(linkedQuery);
+  }, [routeWords, linkedQuery, rememberedQuery]);
+  const wrote = useStableCallback((words: PlaceLiveArgs["route"]["words"]) => {
+    if (!heldByLink(words, routeWords)) written.current.push(words);
+  });
+  const replaceWords = useStableCallback((words: PlaceLiveArgs["route"]["words"], open = openId) => {
+    wrote(words);
+    args.commands.go(
+      { ...args.route, words, open },
+      { replace: true, history: open !== null ? "preview" : openId !== null ? "dismiss-preview" : undefined },
+    );
+  });
+  const onQuery = useStableCallback((q: string) => {
+    beginSearch();
+    rememberedQuery.current = q;
+    // The field follows this key at once; the address takes the words once the typing pauses (link.ts settles).
+    typingFrom.current = routeWords;
+    unwritten.current = true;
+    setQuery(q);
+  });
+  const dismissPreview = useStableCallback(() => {
+    typingFrom.current = routeWords;
+    replaceWords(routeWords, null);
+  });
+  const refine = useStableCallback((words: PlaceLiveArgs["route"]["words"], open: string | null) => {
+    unwritten.current = false;
+    replaceWords(words, open);
+  });
+  const typedSince = useStableCallback(() => unwritten.current);
+  return { query, onQuery, routeWords, refine, typedSince, dismissPreview, wrote };
+}
+
 export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLive {
   const engine = useEngine();
   const demo = useDemoMode();
@@ -165,34 +242,10 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
   const now = useDayClock(null, own.zone);
   const tags = useSearchTags(engine, own.tagsEnabled);
   const openId = args.route.open;
-  const linkedQuery = args.route.words.q ?? (Object.keys(args.route.words).length > 0 ? "" : undefined);
-  const [typed, setQuery] = useState(() => linkedQuery ?? own.rememberedQuery.current);
-  // The field follows keystrokes while the browser unwinds the preview entry.
-  const typingFrom = useRef<PlaceLiveArgs["route"]["words"] | null>(null);
-  const query = typingFrom.current === args.route.words ? typed : (linkedQuery ?? typed);
-  useEffect(() => {
-    if (linkedQuery === undefined) return;
-    own.rememberedQuery.current = linkedQuery;
-    setQuery(linkedQuery);
-  }, [linkedQuery, own.rememberedQuery]);
-  const replaceWords = useStableCallback((words: PlaceLiveArgs["route"]["words"], open = openId) => {
-    args.commands.go(
-      { ...args.route, words, open },
-      { replace: true, history: open !== null ? "preview" : openId !== null ? "dismiss-preview" : undefined },
-    );
-  });
-  const onQuery = useStableCallback((q: string) => {
-    beginSearch();
-    own.rememberedQuery.current = q;
-    setQuery(q);
-    if (linkedQuery !== undefined || openId !== null) {
-      replaceWords({ ...args.route.words, q }, typingFrom.current === args.route.words ? null : openId);
-    }
-  });
-  const dismissPreview = useStableCallback(() => {
-    typingFrom.current = args.route.words;
-    replaceWords(args.route.words, null);
-  });
+  const { query, onQuery, routeWords, refine, typedSince, dismissPreview, wrote } = useSearchAddress(
+    args,
+    own.rememberedQuery,
+  );
   const placeOf = consentView?.placeOf ?? null;
   const [carried, carry] = useState<SearchHit["message"] | null>(null);
   useEffect(() => {
@@ -203,6 +256,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     (id) => presented.get<EngineMessage>("message", id),
     (id) => engine.messageIsGone(id),
     carry,
+    wrote,
   );
   const openResult = carried?.id === openId ? carried : null;
   /* The letter the reader shows: the mirror's current copy if one stands for this id, else the row as opened.
@@ -218,7 +272,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
           matchesFacet(message, facet),
       ) &&
       narrowingMatch(narrowingFromLink(words), openId)(message);
-    replaceWords(words, matches ? openId : null);
+    refine(words, matches ? openId : null);
   });
   const people = usePeople(presented, ownAddresses);
   const senders = useSenderDirectory(engine);
@@ -230,8 +284,9 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     onQuery,
     onOpen,
     onRefine,
+    typedSince,
     tags,
-    linkWords: args.route.words,
+    linkWords: routeWords,
     openId,
     resumeId: own.resumeId,
     openResult: openShown,

@@ -1346,6 +1346,7 @@ packages/app/test/frame/rail-digits-in-a-browser.test.tsx	source-text	through te
 packages/app/test/frame/reply-without-a-line.test.tsx	source-text	reads source as text (css): the reading sheet and the column, laid out in Chromium	layer 2	frame	
 packages/app/test/frame/rooms-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium	layer 2	frame	
 packages/app/test/frame/seam.test.ts	artifact	reads generated files (css): the seam sheets against what their script writes	layer 5	frame	
+packages/app/test/frame/search-row-place-and-time.test.tsx	source-text	reads source as text (css): the row and the search sheet, laid out in Chromium	layer 2	frame	
 packages/app/test/frame/short-window-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
 packages/app/test/frame/toast-in-a-browser.test.tsx	source-text	English and German reports with inline actions under the product styles in Chromium	layer 2	frame	
 packages/app/test/frame/toolbar-restyle-in-a-browser.test.ts	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium and traced	layer 2	frame	

@@ -180,49 +180,43 @@
     &:focus-within:not([data-open], [data-located]) {
       --oh-row-paint: var(--hover);
     }
-
-    &:has(.oh-row-place[data-two]) .oh-row-first {
-      --oh-row-actions: 0px;
-    }
   }
 
-  .oh-row-place-options {
-    display: flex;
-    order: -1;
-    visibility: hidden;
-    align-items: center;
-    gap: var(--oh-pick-gap);
-    font-size: var(--oh-pick-size);
-
-    &:has(> :not([data-overflow])) {
-      --oh-pick-pull: calc(-1 * var(--s2));
-
-      margin-inline-start: var(--oh-pick-pull);
-      padding-inline-start: var(--s2);
-      background: linear-gradient(to right, transparent, var(--oh-under) var(--s2));
-    }
-  }
-
-  .oh-row-place[data-two] > .oh-row-place-options:has(> :not([data-overflow])) {
-    margin-inline-end: var(--oh-pick-gap);
-  }
-
-  /* Leave the subject open below the alternatives when there is only a status and no split. */
+  /* Under a finger the split button paints its own back, so there it stays the frame of it. */
+  :root[data-touch="0"] .oh-row-beside .oh-row-place:has(> .oh-row-place-options),
   .oh-row-beside .oh-row-place:not([data-two]):has(> .oh-row-place-options) {
     position: static;
   }
 
-  .oh-row-place:not([data-two]) > .oh-row-place-options {
+  .oh-row-place-options {
     position: absolute;
     right: var(--oh-row-end);
     bottom: calc(50% + 2px);
-  }
-
-  /* Keep measuring folded words as fonts and list width change. */
-  .oh-row-place-option[data-overflow] {
-    position: absolute;
-    right: 0;
+    display: flex;
     visibility: hidden;
+    align-items: center;
+    gap: var(--oh-pick-gap);
+    font-size: var(--oh-pick-size);
+    padding-inline-start: var(--s2);
+    background: linear-gradient(to right, transparent, var(--oh-under) var(--s2));
+
+    &:not([data-signs]) .oh-icon {
+      display: none;
+    }
+
+    &[data-signs] .oh-row-place-option {
+      width: var(--oh-pick-h);
+
+      > .oh-icon {
+        flex: none;
+      }
+
+      > .oh-row-place-label {
+        position: absolute;
+        visibility: hidden;
+        width: max-content;
+      }
+    }
   }
 
   .oh-row-place > .oh-control:focus-visible {
@@ -239,26 +233,17 @@
     box-shadow: none;
   }
 
-  /* Replace the trailing details only while choices occupy the sender line. */
-  :root[data-touch="0"]
-    .oh-row-slot:is(:hover, :focus-within):has(.oh-row-place:not([data-two]) > .oh-row-place-options) {
+  :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within):has(.oh-row-place-options) {
     .oh-row-place-options {
       visibility: visible;
     }
 
-    &:has(.oh-row-place-option:not([data-overflow])) .oh-row-first > .oh-row-identity ~ * {
+    .oh-row-first > .oh-row-identity ~ * {
       visibility: hidden;
     }
-  }
 
-  /* At rest only the split button needs room. Keep the text clickable when entered from below. */
-  :root[data-touch="0"] .oh-row-slot:is(:focus-within, :hover:not(:has(> .oh-row > .oh-row-second:hover))) {
-    .oh-row-place[data-room][data-two] {
-      min-width: calc(var(--oh-row-actions, 0px) + var(--s2));
-    }
-
-    .oh-row-place[data-two] > .oh-row-place-options {
-      visibility: visible;
+    .oh-row-first .oh-row-identity {
+      max-width: calc(100% - var(--oh-row-actions, 0px) - var(--s2));
     }
   }
 
@@ -294,12 +279,6 @@
     container-type: inline-size;
   }
 
-  @container (width < 420px) {
-    .oh-row-place:not([data-two]) > .oh-row-place-options {
-      --oh-pick-pad: 3px;
-    }
-  }
-
   /* On a fold, use the outer insets before taking space from the subject. */
   :root[data-device="fold"] .oh-rows:has(.oh-row-place) {
     padding-inline: 0;
@@ -307,6 +286,10 @@
 
   :root[data-device="fold"] :is(.oh-row:has(.oh-row-place), .oh-row-beside) {
     padding-inline-end: var(--s1);
+  }
+
+  :root[data-device="fold"] .oh-row-place-options {
+    right: var(--s1);
   }
 
   :root[data-touch="1"] :is(.oh-row:has(.oh-row-place), .oh-row-beside) {

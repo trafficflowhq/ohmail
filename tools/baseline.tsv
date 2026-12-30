@@ -267,7 +267,6 @@ apps/sidecar/test/attachment-open-ceiling.e2e.test.ts	ohmail/declared-dependency
 apps/sidecar/test/away-one-door.e2e.test.ts	ohmail/declared-dependency	1	desktop-engine
 apps/sidecar/test/client-route-coverage.test.ts	ohmail/package-borders:apps/desktop	1	desktop-engine
 apps/sidecar/test/cloud-draft-formatting-cleared.test.ts	ohmail/package-borders:apps/desktop	1	desktop-engine
-apps/sidecar/test/cloud-hosted-filings.test.ts	ohmail/declared-dependency	1	desktop-engine
 apps/sidecar/test/cloud-mirror-fence-statements.test.ts	eslint:unused-directive	1	desktop-engine
 apps/sidecar/test/cloud-mirror-walled.test.ts	ohmail/package-borders:apps/desktop	1	desktop-engine
 apps/sidecar/test/connection-release.e2e.test.ts	ohmail/declared-dependency	1	desktop-engine
@@ -319,7 +318,6 @@ apps/sidecar/test/refused-session-keeps-the-write.test.ts	ohmail/package-borders
 apps/sidecar/test/request-key-agreement.test.ts	ohmail/package-borders:apps/worker	1	desktop-engine
 apps/sidecar/test/restart.e2e.test.ts	ohmail/declared-dependency	1	desktop-engine
 apps/sidecar/test/rigs/attachment-open-ceiling-setup.mjs	ohmail/declared-dependency	1	desktop-engine
-apps/sidecar/test/screener-claim-paired-desktop-parity.test.ts	ohmail/declared-dependency	1	desktop-engine
 apps/sidecar/test/screening-parity.e2e.test.ts	ohmail/declared-dependency	1	desktop-engine
 apps/sidecar/test/screening-parity.e2e.test.ts	ohmail/package-borders:apps/desktop	2	desktop-engine
 apps/sidecar/test/search-ahead-of-drain.test.ts	eslint:unused-directive	1	desktop-engine
@@ -548,7 +546,6 @@ packages/app-logic/src/screener/screener-state.ts	react-hooks/exhaustive-deps	10
 packages/app-logic/src/screener/screener-suggest.ts	max-lines	1	ruling:composition-lift
 packages/app-logic/src/screener/screener-suggest.ts	max-lines-per-function	3	ruling:composition-lift
 packages/app-logic/src/screener/screener-suggest.ts	no-restricted-globals	4	ruling:composition-lift
-packages/app-logic/src/screener/screener-suggest.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/session/access-window.ts	prettier	1	lift-a
 packages/app-logic/src/session/account-erased.ts	no-restricted-properties	1	ruling:scope-switch-global-this
 packages/app-logic/src/session/account-erased.ts	prettier	1	lift-a

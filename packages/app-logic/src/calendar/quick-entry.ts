@@ -1,9 +1,24 @@
 import { dayOfIso } from "./grid/days.js";
 import { addDays, weekdayOfDay, weekStartOf } from "./spans/days.js";
+import {
+  civil,
+  clockWord,
+  completeDotted,
+  dayNumber,
+  EVERY,
+  MONTHS,
+  NEXT,
+  numericDate,
+  PLACE,
+  RANGE,
+  stripOrdinals,
+  WEEKDAYS,
+} from "./quick-tokens.js";
 
 type Word = { text: string; key: string; from: number; to: number };
 type Part<T> = { size: number; value: T; keep?: boolean };
 type DatePart = { day: string; endDay?: string };
+type DateEnd = { day: string; month: number; year?: number };
 type ClockPart = { from: number; to?: number };
 type Reading = {
   title: string;
@@ -28,62 +43,10 @@ const RELATIVE = new Map([
   ["übermorgen", 2],
   ["uebermorgen", 2],
 ]);
-const WEEKDAYS = [
-  "monday mon montag mo",
-  "tuesday tue tues dienstag di",
-  "wednesday wed mittwoch mi",
-  "thursday thu thur thurs donnerstag do",
-  "friday fri freitag fr",
-  "saturday sat samstag sa",
-  "sunday sun sonntag so",
-].map((day) => day.split(" "));
-const MONTHS = [
-  "january january jan januar",
-  "february feb februar",
-  "march mar märz maerz mär mrz",
-  "april apr",
-  "may mai",
-  "june jun juni",
-  "july jul juli",
-  "august aug",
-  "september sep sept",
-  "october oct oktober okt",
-  "november nov",
-  "december dec dezember dez",
-].map((month) => month.split(" "));
-const RANGE = new Set(["-", "–", "—", "to", "bis"]);
-const PLACE = new Set(["in", "at", "@", "im", "bei"]);
-const NEXT = new Set(["next", "nächsten", "naechsten", "kommenden"]);
-const EVERY = new Set(["every", "jeden", "jede", "jedes"]);
-const clockWord = (word = ""): boolean => ["am", "pm", "uhr"].includes(word);
-const stripOrdinals = (word: string) => word.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, "$1");
-// a lone day.month only counts as a date when the final dot marks it as one
-const completeDotted = (token: string) => (/^\d{1,2}\.\d{1,2}$/.test(token) ? token + "." : token);
-const dayNumber = (word = "") => {
-  const plain = stripOrdinals(word);
-  return Number(/^\d{1,2}\.?$/.test(plain) ? plain.replace(".", "") : NaN);
-};
 const found = <T>(size: number, value: T, keep = false): Part<T> => ({ size, value, keep });
 const keyAt = (words: Word[], index: number): string => words[index]?.key ?? "";
 
-function civil(day: number, month: number, today: string, year?: number): string | undefined {
-  const at = (y: number) =>
-    [String(y).padStart(4, "0"), String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-");
-  const base = Number(today.slice(0, 4));
-  const current = at(year ?? base);
-  const first = year === undefined && current < today ? at(base + 1) : current;
-  return dayOfIso(first) ? first : undefined;
-}
-
-function numericDate(word: string, today: string): string | undefined {
-  if (dayOfIso(word)) return word;
-  const date = /^(\d{1,2})[/\.](\d{1,2})(?:(?:[/\.])(\d{2}|\d{4})|\.)?$/.exec(word);
-  if (!date || (!word.includes("/") && !word.endsWith(".") && !date[3])) return undefined;
-  const [, d, m, y] = date;
-  return civil(Number(d), Number(m), today, y ? Number(y.length === 2 ? "20" + y : y) : undefined);
-}
-
-function namedDate(words: Word[], at: number, today: string): Part<string> | undefined {
+function namedDate(words: Word[], at: number, today: string): Part<DateEnd> | undefined {
   const first = keyAt(words, at);
   // one trailing comma before the year separates month from day in either order
   const second = keyAt(words, at + 1).replace(/,$/, "");
@@ -96,7 +59,7 @@ function namedDate(words: Word[], at: number, today: string): Part<string> | und
   const yearWord = keyAt(words, at + 2);
   const year = /^\d{4}$/.test(yearWord) ? Number(yearWord) : undefined;
   const read = civil(day, month + 1, today, year);
-  return read ? found(year === undefined ? 2 : 3, read) : undefined;
+  return read ? found(year === undefined ? 2 : 3, { day: read, month, year }) : undefined;
 }
 
 function namedRange(words: Word[], at: number, today: string): Part<DatePart> | undefined {
@@ -111,12 +74,44 @@ function namedRange(words: Word[], at: number, today: string): Part<DatePart> | 
       ? found(year === undefined ? 2 : 3, { day, endDay })
       : undefined;
   }
+  // Two dotted day.month ends: the far one is read from the near one, so an earlier month rolls into the next year.
+  const near = numericDate(keyAt(words, at), today);
+  if (near && RANGE.has(keyAt(words, at + 1))) {
+    const word = keyAt(words, at + 2);
+    const named = namedDate(words, at + 2, near);
+    // A far end of a day alone ("bis 15.") lies in the near one's month; its dot tells it from an hour.
+    const alone = /^\d{1,2}\.$/.test(word) && !clockWord(keyAt(words, at + 3));
+    const far =
+      named?.value.day ??
+      numericDate(alone ? near.slice(0, 8) + word.slice(0, -1).padStart(2, "0") : word, near);
+    return far && far >= near ? found(2 + (named?.size ?? 1), { day: near, endDay: far }) : undefined;
+  }
   const first = namedDate(words, at, today);
   if (!first || !RANGE.has(keyAt(words, at + first.size))) return undefined;
-  const last = namedDate(words, at + first.size + 1, first.value);
-  return last && last.value >= first.value
-    ? found(first.size + 1 + last.size, { day: first.value, endDay: last.value })
+  const last = namedDate(words, at + first.size + 1, first.value.day);
+  if (last && last.value.day >= first.value.day)
+    return found(first.size + 1 + last.size, { day: first.value.day, endDay: last.value.day });
+  // A day number without a month of its own lies in the first one's month, behind it. A plain number is a day only where
+  // nothing but a place follows it: "12 Teilnehmer" are people.
+  const written = keyAt(words, at + first.size + 1);
+  const after = keyAt(words, at + first.size + 2);
+  const end = first.value.day.slice(0, 8) + String(dayNumber(written)).padStart(2, "0");
+  const alone = /^\d+$/.test(written)
+    ? after === "" || PLACE.has(after)
+    : !clockWord(after) && !RANGE.has(after) && !MONTHS.flat().includes(after);
+  return alone && dayOfIso(end) && end > first.value.day
+    ? found(first.size + 2, { day: first.value.day, endDay: end })
     : undefined;
+}
+
+/** A day number in front of the range takes the month of the named day behind it, and only when nothing but the date follows. */
+function bareRange(words: Word[], at: number, today: string): Part<DatePart> | undefined {
+  const bare = dayNumber(keyAt(words, at));
+  const named = namedDate(words, at + 2, today);
+  if (!Number.isFinite(bare) || !named || !RANGE.has(keyAt(words, at + 1))) return undefined;
+  if (/^\d/u.test(keyAt(words, at + 2 + named.size))) return undefined;
+  const day = civil(bare, named.value.month + 1, today, named.value.year);
+  return day && day <= named.value.day ? found(named.size + 2, { day, endDay: named.value.day }) : undefined;
 }
 
 function weekdayPart(words: Word[], at: number, today: string): Part<DatePart> | undefined {
@@ -125,8 +120,16 @@ function weekdayPart(words: Word[], at: number, today: string): Part<DatePart> |
   const i = at + Number(prefixed);
   const name = keyAt(words, i).replace(/\.$/, "");
   const weekday = WEEKDAYS.findIndex((names) => names.includes(name));
-  if (weekday < 0 || (!prefixed && name.length === 2 && (i === 0 || !/^[A-Z]/.test(words[i]?.text ?? ""))))
-    return undefined;
+  // A two-letter form is a weekday when it starts with a capital, or when a dot marks it at the start of the line.
+  const plain = name.length === 2 && !prefixed;
+  // "Fr." at the start is more often Frau than Friday: only a time or a date behind it makes it a day.
+  const lady = name === "fr" && !/^\d/.test(keyAt(words, i + 1));
+  // The day written out behind it goes first.
+  const next = keyAt(words, i + 1);
+  const dated = /^\d{1,2}\.$/.test(next) || !!(numericDate(next, today) ?? namedDate(words, i + 1, today));
+  const marked =
+    i === 0 ? words[i]?.text.endsWith(".") && !lady && !dated : /^[A-Z]/.test(words[i]?.text ?? "");
+  if (weekday < 0 || (plain && !marked)) return undefined;
   const before = keyAt(words, at - 1);
   if ((before === "the" && keyAt(words, i + 1) === "after") || ["first", "erste", "ersten"].includes(before))
     return undefined;
@@ -150,10 +153,10 @@ function dateAt(words: Word[], at: number, today: string, absoluteBase = today):
   }
   const prefixed = ["on", "am", "den", "vom", "von", "from"].includes(word);
   const i = at + Number(prefixed);
-  const range = namedRange(words, i, today);
+  const range = namedRange(words, i, today) ?? bareRange(words, i, today);
   if (range) return found(range.size + Number(prefixed), range.value);
   const named = namedDate(words, i, absoluteBase);
-  if (named) return found(named.size + Number(prefixed), { day: named.value });
+  if (named) return found(named.size + Number(prefixed), { day: named.value.day });
   // a year typed after a spaced dot-date belongs to it: one reading over both tokens
   const token = keyAt(words, i);
   const yearToken = keyAt(words, i + 1);

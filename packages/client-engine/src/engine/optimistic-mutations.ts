@@ -604,7 +604,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       if (out.result === null) return queued();
       // OFF THE CHAIN NOW, so concurrent verbs coalesce onto one drive exactly as they did before
       // this road was gated: `syncFresh` joins an in-flight drain rather than starting a second.
-      await this.settleReconcile(out.owed);
+      // A letter put off is often taken back at once, and Undo waits for this press's answer. The server took it, so
+      // its answer does not wait for the feed as well: the overlay stands until a drain has carried it.
+      await this.settleReconcile(out.owed !== null && pending.mutation.kind === "triage_set" ? "background" : out.owed);
       return out.result;
     }
   }

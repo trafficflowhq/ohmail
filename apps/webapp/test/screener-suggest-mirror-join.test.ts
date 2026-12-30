@@ -1,5 +1,6 @@
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
+import { suggestionMark } from "@ohmail/client-engine";
 import { joinSuggestion } from "@ohmail/app-logic/screener/screener-state";
 import type { SenderSuggestion, SuggestionOverlay } from "@ohmail/app-logic/screener/screener-suggest";
 
@@ -59,7 +60,7 @@ describe("joinSuggestion — the overlay onto the mirror-filled row", () => {
 
   it("the overlay still wins over the mirror suggestion it landed over (the control)", () => {
     const x = row({ ai: { ...advice("ohbox", 0.5), id: "s-1" } });
-    const joined = joinSuggestion(x, overlayOf("new@stranger.test", { ...advice("reads", 0.9), over: "s-1" }));
+    const joined = joinSuggestion(x, overlayOf("new@stranger.test", { ...advice("reads", 0.9), over: suggestionMark(x.ai) }));
     expect(joined.ai).toEqual({ dest: "reads", confidence: 0.9, rationale: "" });
   });
 
@@ -77,4 +78,21 @@ describe("joinSuggestion — the overlay onto the mirror-filled row", () => {
     const x = row({ derived: undefined, ai: advice("screened", 0.7) });
     expect(joinSuggestion(x, overlayOf("new@stranger.test", advice("reads", 0.9)))).toBe(x);
   });
+});
+
+it("keeps the sentence when sync delivers the same suggestion after the page", () => {
+  const from = ["team", "cedar.example"].join("@");
+  const ai = { ...advice("screener", 0), id: "same", modelSpam: true };
+  const x = row({ from: { address: from, name: null }, ai });
+  const rationale = "An unsolicited sales pitch.";
+  expect(joinSuggestion(x, overlayOf(from, { ...ai, over: null, rationale })).ai).toEqual({ ...ai, rationale });
+});
+
+it.each(["over nothing", "over the same purchase"])("lets a later check win over an answer that landed %s", (landed) => {
+  const before = { ...advice("screener", 0), id: "s-3", modelSpam: true };
+  const x = row({ ai: { ...advice("screener", 0), id: "s-3", holdReason: "correspondent" as const } });
+  const over = landed === "over nothing" ? null : suggestionMark(before);
+  const inHand = { ...before, modelConfidence: 0.9, rationale: "A sales pitch.", over };
+  expect(joinSuggestion(x, overlayOf("new@stranger.test", inHand))).toBe(x);
+  expect(joinSuggestion(row({ ai: before }), overlayOf("new@stranger.test", inHand)).ai?.rationale).toBe("A sales pitch.");
 });

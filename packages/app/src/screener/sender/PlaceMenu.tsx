@@ -71,7 +71,9 @@ export function PlaceMenu({
       title={card ? undefined : whoOf(sender)}
       onKey={cardKey}
     >
-      {waiting && words.badge === "aiHoldChip" ? <MenuNote>{t("aiReviewLine")}</MenuNote> : null}
+      {waiting && words.badge === "aiHoldChip" ? (
+        <MenuNote>{t(sender.ai?.holdReason && words.reason ? words.reason.key : "aiReviewLine")}</MenuNote>
+      ) : null}
       {DECISION_ORDER.filter((dest) => dest !== view.segment).map((dest) => {
         const note = [
           waiting && words.dest === dest && words.sure !== null

@@ -18,7 +18,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { useMemo } from "react";
 import {
   autoUnsubscribeConfirms,
-  mirrorSuggestionIdOf,
+  mirrorSuggestionMarkOf,
   screeningDegrade,
   senderKey,
 } from "@ohmail/client-engine";
@@ -162,7 +162,7 @@ export function useScreenerLive({
      nothing. */
   const suggestText = useMemo(() => ({ screener: text.screener, aiRefusal }), [text.screener, aiRefusal]);
   const mirrorSuggestionOf = useStableCallback((address: string) =>
-    mirrorSuggestionIdOf(engine.read(), address),
+    mirrorSuggestionMarkOf(engine.read(), address),
   );
   const withoutModel = suggestWire !== "none" && suggestWire.noModel === true;
   const run = useScreenerSuggestions({

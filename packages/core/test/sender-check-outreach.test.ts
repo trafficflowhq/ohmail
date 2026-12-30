@@ -157,9 +157,15 @@ it("a Spam answer held for a word becomes a plain hold once the account knows th
   const stranger = { senderDomain: "yearplan.example", urgency: false, newCompanyDomain: true } as const;
   const held = { decision: "hold", destination: "ohmail/Screener", spam: false, confidence: 0,
     modelConfidence: 0.97, modelSpam: true, modelTopic: "work", modelDestination: "ohmail/Quarantine" } as const;
-  for (const known of [{ correspondent: { sentAt: "2026-05-02" } }, { writtenToDomain: true }, { protectedSender: true }] as const) {
+  for (const known of [{ correspondent: { sentAt: "2026-05-02" } }, { writtenToDomain: true }, { protectedSender: true, familiarSender: true }] as const) {
     const now = recheckScreenerSnapshot(held, "", { ...stranger, ...known }, "spam_hold");
     expect(now).toMatchObject({ decision: "hold", confidence: 0 });
     expect(now).not.toHaveProperty("modelSpam");
   }
+});
+
+it.each(["Fwd: Invitation: Planning meeting", "WG: Deine Rechnung"])("a forwarded subject alone makes nobody familiar: %s", (subject) => {
+  const signals = check({ ...recap, subject });
+  expect(signals).toMatchObject({ protectedSender: true });
+  expect(signals).not.toHaveProperty("familiarSender");
 });

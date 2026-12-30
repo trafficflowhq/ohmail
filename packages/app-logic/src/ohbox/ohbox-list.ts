@@ -88,7 +88,16 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
   useReplyDoneRead(input.replyDone, placement.newOrder, held.allRef, held.markSeenRef);
 
   const { order, at } = useWalkOrder(navRows, rowIndexOf, selected);
-  const steps = walkSteps({ order, at, t, selectByUser, setLandedOn: held.setLandedOn, staged, rowIndexOf });
+  const steps = walkSteps({
+    order,
+    at,
+    t,
+    selectByUser,
+    setLandedOn: held.setLandedOn,
+    staged,
+    rowIndexOf,
+    listScrollerRef: view.model.listScrollerRef,
+  });
   const keys = ohboxKeys({
     ...pickSet,
     ...pickVerbs,

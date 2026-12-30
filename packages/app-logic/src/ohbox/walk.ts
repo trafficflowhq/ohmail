@@ -52,6 +52,8 @@ export interface WalkParts extends WalkOrder {
   /** The cursor shown ahead of the selection: a step walks on from it, and lands there first. */
   staged?: StagedCursor;
   rowIndexOf?: (id: string | null) => number;
+  /** The list's scroller: a step in from no cursor can hand the keyboard to the list with it. */
+  listScrollerRef?: RefObject<HTMLDivElement | null>;
 }
 
 export function walkSteps({
@@ -62,7 +64,17 @@ export function walkSteps({
   setLandedOn,
   staged,
   rowIndexOf,
+  listScrollerRef,
 }: WalkParts): Pick<OhboxListModel, "stepUp" | "stepDown"> {
+  /**
+   * A step in from no cursor gives the keyboard to the list, but only while the page body still holds it: any other
+   * control keeps its focus. The row the cursor landed on takes it from here (the seat's focus follower).
+   */
+  const listTakesIt = (): void => {
+    const scroller = listScrollerRef?.current;
+    if (scroller == null || scroller.ownerDocument.activeElement !== scroller.ownerDocument.body) return;
+    scroller.focus({ preventScroll: true });
+  };
   const land = (id: string): void => {
     selectByUser(id);
     setLandedOn(id);
@@ -92,7 +104,10 @@ export function walkSteps({
     disabled: at >= order.length - 1,
     run: () => {
       const from = here();
-      if (from < order.length - 1) landByKey(order[from + 1]!, 1);
+      if (from < order.length - 1) {
+        landByKey(order[from + 1]!, 1);
+        if (from < 0) listTakesIt();
+      }
     },
     label: t("keyNext"),
   };
@@ -100,8 +115,10 @@ export function walkSteps({
     disabled: order.length === 0 || at === 0,
     run: () => {
       const from = here();
-      if (from < 0) landByKey(order[order.length - 1]!, -1);
-      else if (from > 0) landByKey(order[from - 1]!, -1);
+      if (from < 0) {
+        landByKey(order[order.length - 1]!, -1);
+        listTakesIt();
+      } else if (from > 0) landByKey(order[from - 1]!, -1);
     },
     label: t("keyPrev"),
   };

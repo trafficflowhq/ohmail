@@ -659,10 +659,9 @@ for (const engine of [chromium, webkit]) {
       const id = await row.getAttribute("data-id");
       expect(id).toBeTruthy();
       expect(await row.getAttribute("data-open")).toBeNull();
-      // In the Ohbox the hover verbs stand over the end of line one, over the address as in 2.1.27: the name, at the
-      // line's start, stays clear and is where to aim. The Screener's choices share the subject line instead.
-      const aim = place === "ohbox" ? sender : address;
-      const before = (await aim.boundingBox())!;
+      // In both the choices stand over the end of line one, over the address: the name, at the line's start, stays
+      // clear and is where to aim.
+      const before = (await sender.boundingBox())!;
       expect(before.width).toBeGreaterThan(20);
       // Aim before the controls appear, then press the same spot once they are visible.
       const x = before.x + before.width / 2;
@@ -671,21 +670,15 @@ for (const engine of [chromium, webkit]) {
       const actions = slot.locator("button.oh-row-place-option:visible, button.oh-row-place-word:visible, .oh-row-quick > button:visible");
       await actions.first().waitFor();
       const edge = (await actions.first().boundingBox())!;
-      for (const part of place === "ohbox" ? [sender] : [sender, address]) {
-        const box = (await part.boundingBox())!;
-        if (place === "screener") {
-          // The choices share the subject line. The whole sender line must stay above them.
-          expect.soft(box.y + box.height).toBeLessThanOrEqual(edge.y);
-        } else {
-          expect.soft(box.x + box.width).toBeLessThanOrEqual(edge.x);
-        }
-      }
+      const after = (await sender.boundingBox())!;
+      expect(after.x + after.width).toBeLessThanOrEqual(edge.x);
       if (place === "screener") {
-        const after = (await address.boundingBox())!;
-        for (const axis of ["x", "y", "width", "height"] as const) {
-          expect(after[axis]).toBeCloseTo(before[axis], 0);
-        }
-        expect(before.x + before.width).toBeGreaterThan(edge.x);
+        // Whom the letter is from is what is decided on: the name does not move, and what is left of the address
+        // still belongs to the letter.
+        for (const axis of ["x", "y", "width", "height"] as const) expect(after[axis]).toBeCloseTo(before[axis], 0);
+        const rest = (await address.boundingBox())!;
+        expect(rest.width).toBeGreaterThan(20);
+        expect(rest.x + rest.width).toBeLessThanOrEqual(edge.x);
         expect(await address.evaluate((el) => {
           const box = el.getBoundingClientRect();
           const target = document.elementFromPoint(box.right - 2, box.top + box.height / 2);

@@ -90,21 +90,20 @@ const { host } = fakeHost({
   above: MailGround,
   places: mailPlaces(),
   reader: mailReader({ body: letterBody, look: "none" }),
-  mailboxes: async () => [
-    {
-      id: "primary",
-      address: ["writer", "example.invalid"].join("@"),
-      displayName: "Workshop Mail",
-      status: "connected",
+  mailboxes: async () =>
+    ["primary", ...(sessionStorage.getItem("secondMailbox") ? ["studio"] : [])].map((id) => ({
+      id,
+      address: [id === "primary" ? "writer" : id, "example.invalid"].join("@"),
+      displayName: id === "primary" ? "Workshop Mail" : "Studio Mail",
+      status: "connected" as const,
       lastSyncAt: date,
       firstImportDoneAt: date,
-      organizerRole: "organizer",
+      organizerRole: "organizer" as const,
       organizerChecked: true,
       organizeConsentedAt: date,
       createdAt: date,
       organizedBy: null,
-    },
-  ],
+    })),
 });
 // Hold collection while the mirror tells the shell the send left the queue.
 const flush = engine.flushPending.bind(engine);

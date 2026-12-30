@@ -15,6 +15,12 @@ vi.mock("@ohmail/app-logic/calendar", async (importOriginal) => {
     ({
       record: { id, myAnswer: "declined" },
       calendar: { id: "c" },
+      key: id,
+      day: "2026-11-16",
+      occurrence: {
+        start: { kind: "date", year: 2026, month: 11, day: 16 },
+        end: { kind: "date", year: 2026, month: 11, day: 17 },
+      },
       writes: { refusal },
     }) as unknown as ShownOccurrence;
   const stub = {

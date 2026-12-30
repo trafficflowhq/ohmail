@@ -251,7 +251,9 @@ describe("the engagement census: an auto-reply is not the person's engagement", 
 
     const drafting = FILES.find((f) => f.path === "packages/services/src/drafting-service.ts")!.text;
     expect(drafting).toMatch(/const autoReply = autoReplyByUsWhere\(/);
-    expect(drafting).toMatch(/writtenByOwner: and\(exists\(sentCopy\), not\(autoReply\)\)/);  });
+    expect(drafting).toMatch(/sent: and\(inSent\(ctx\.db\), not\(autoReply\)\)!\.mapWith\(Boolean\)/);
+    expect(drafting).toMatch(/writtenByOwner: sent && own/);
+  });
 
   it("the ONE flag consumer is the Ohbox view, and it reads the flag the compatible way", () => {
     // The READ-AS-A-DECISION form, and only that. `materialize.ts` carries
