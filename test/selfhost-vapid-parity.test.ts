@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -208,6 +208,14 @@ describe("an operator can find and generate the keypair", () => {
     expect(ENV_EXAMPLE).toContain("scripts/vapid-keygen.mjs");
     const where = DOCS.filter(([, body]) => body.includes("scripts/vapid-keygen.mjs")).map(([p]) => p);
     expect(where, "no self-host guide tells an operator how to generate a keypair").not.toEqual([]);
+  });
+
+  it("the command runs in the folder where the guide stands and the template lies", () => {
+    for (const text of [ENV_EXAMPLE, ...DOCS.map(([, body]) => body)]) {
+      const named = [...text.matchAll(/([./\w-]*)scripts\/vapid-keygen\.mjs/g)].map(([path]) => path);
+      expect(named.length).toBeGreaterThan(0);
+      for (const path of named) expect(existsSync(new URL(path, new URL("../deploy/selfhost/", import.meta.url))), path).toBe(true);
+    }
   });
 
   it("the template and the guides say the pair must be this install's OWN", () => {

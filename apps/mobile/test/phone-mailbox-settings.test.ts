@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { rowWord } from "@ohmail/app-logic/mailboxes/pane/rows";
 import { answerPhoneMailbox } from "../src/shell/phone-mailbox";
 import type { ServerProfile } from "../src/state/servers";
 
@@ -75,4 +76,21 @@ it("strips echoed credentials and withheld connection offers from an edit refusa
     } },
   });
   expect(JSON.stringify(answer)).not.toContain(request.patch.imap.pass);
+});
+
+it("lists a mailbox with the reason beside the time of its block, and since when its server is out of reach", async () => {
+  const { session, fetch } = fixture();
+  const at = "2026-01-05T09:00:00.000Z";
+  const items = [
+    { id: "limited", address: "one", status: "connected", syncBlockedSince: at, syncBlockedReason: "read_limited" },
+    { id: "full", address: "two", status: "connected", syncBlockedSince: at, syncBlockedReason: "mailbox_full" },
+    { id: "away", address: "three", status: "connected", unreachableSince: at },
+  ];
+  fetch.mockResolvedValueOnce(Response.json({ items }));
+  const answer = await answerPhoneMailbox({ do: "list", counts: false }, session, () => true, signal());
+  const rows = "rows" in answer ? answer.rows ?? [] : [];
+  expect(rows.map((row) => [row.id, row.syncBlockedReason, row.syncBlockedSince, row.unreachableSince ?? null])).toEqual([
+    ["limited", "read_limited", at, null], ["full", "mailbox_full", at, null], ["away", null, null, at],
+  ]);
+  expect(rows.map(rowWord)).toEqual(["status_connected", "status_full", "status_error"]);
 });

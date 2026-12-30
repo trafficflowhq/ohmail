@@ -13,6 +13,8 @@ export interface AccountRowProps {
   marks?: ReactNode;
   /** Its state as one word: Connected, In step. Beside the row with a pointer, before the facts under a finger. */
   state?: string;
+  /** The first fact already says the state in a sentence: under a finger, where both stand on one line, the word is left out. */
+  stateSaid?: boolean;
   /** Words for what the account carries: Mail, Calendar. */
   carries?: readonly string[];
   /**
@@ -29,7 +31,8 @@ export interface AccountRowProps {
 
 /** One account in Settings: who it is, what it carries, and its one action. */
 export function AccountRow(props: AccountRowProps) {
-  const { name, address, facts, marks, state, carries, offer, expanded, onToggle, children } = props;
+  const { name, address, facts, marks, state, stateSaid, carries, offer, expanded, onToggle, children } =
+    props;
   /* The inline state is hidden at desktop widths, so the state also rides a hidden node as the
      button's description: one telling of the state on focus, at either width. */
   const stateId = useId();
@@ -67,7 +70,7 @@ export function AccountRow(props: AccountRowProps) {
                             : "oh-accountrow-fact"
                         }
                       >
-                        {!i && state ? (
+                        {!i && state && !stateSaid ? (
                           <span className="oh-accountrow-state" aria-hidden="true">
                             {state}
                             {fact ? " · " : ""}

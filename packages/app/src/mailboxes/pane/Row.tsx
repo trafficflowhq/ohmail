@@ -3,7 +3,7 @@ import { AccountRow } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { isSignInError, mailboxErrorKey } from "@ohmail/app-logic/mail-state/mailbox-error-key";
 import { drawsTakeover } from "@ohmail/app-logic/mailboxes/pane/organizer";
-import { statusKey } from "@ohmail/app-logic/mailboxes/pane/rows";
+import { rowWord } from "@ohmail/app-logic/mailboxes/pane/rows";
 import { rowStateOf, standingOf } from "@ohmail/app-logic/mailboxes/pane/said";
 import type { MailboxRow } from "@ohmail/app-logic/mailboxes/pane/types";
 import type { PaneModel } from "@ohmail/app-logic/mailboxes/pane/use-pane";
@@ -91,15 +91,7 @@ export function Row(props: RowProps): ReactNode {
   ];
   const released = standing.standDown === "released" && verbs.organize && drawsTakeover(m);
   const name = displayAddress(m.address);
-  const stateKey = m.erasure
-    ? "status_erasing"
-    : m.syncBlockedReason === "mailbox_full"
-      ? "status_full"
-      : m.syncBlockedReason === "provider_unavailable" && m.status !== "error"
-        ? "status_provider"
-        : m.status === "error" && (m.errorCode === "auth" || m.errorCode === "imap_auth")
-          ? "status_auth"
-          : statusKey(m);
+  const stateKey = rowWord(m);
   const gate = model.gated.state;
   /* The take-over is under way after its own press; once the server took it, the press is spent until the row's role moves. */
   const running = gate.at === "trying" && gate.act.verb === "organize" && gate.act.id === m.id;
@@ -115,6 +107,7 @@ export function Row(props: RowProps): ReactNode {
       address={m.address}
       facts={facts}
       state={say({ key: stateKey })}
+      stateSaid={stateKey === "status_blocked" && state.kind !== "none" && facts[0] === state.text}
       {...(released ? { offer } : {})}
       expanded={props.open}
       onToggle={props.onToggle}

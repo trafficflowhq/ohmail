@@ -165,7 +165,13 @@ Two optional blocks worth deciding now:
   keypair:
 
   ```sh
-  node scripts/vapid-keygen.mjs
+  node ../../scripts/vapid-keygen.mjs
+  ```
+
+  Without Node on this machine, Docker runs the same file:
+
+  ```sh
+  docker run --rm -i node:22 node --input-type=module - < ../../scripts/vapid-keygen.mjs
   ```
 
   Paste `TF_VAPID_PUBLIC_KEY` and `TF_VAPID_PRIVATE_KEY` into `.env`. The app
@@ -177,7 +183,7 @@ Two optional blocks worth deciding now:
 
   Generate your own. Never copy another install's pair — whoever holds a
   private key can send wakes the matching phones accept. `node
-  scripts/vapid-keygen.mjs --check` verifies what you set, including whether
+  ../../scripts/vapid-keygen.mjs --check` verifies what you set, including whether
   the two halves are really a pair; a mismatch is the one failure nothing else
   reports, because phones register normally and simply never ring.
 
