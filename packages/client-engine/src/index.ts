@@ -887,6 +887,7 @@ export {
   STAGED_PREVIEWS_KEPT,
   type AheadPass,
   isRasterMime,
+  mayFetchUnasked,
   mimeEssence,
   DEFAULT_STORE_POLICY,
   type WakeSignalSource,
