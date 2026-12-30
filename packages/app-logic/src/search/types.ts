@@ -88,6 +88,8 @@ export interface SearchListInput {
   readonly onQuery: (q: string) => void;
   readonly onOpen: (hit: SearchHit, words: Readonly<Record<string, string>>, entered?: boolean) => void;
   readonly onRefine?: (words: Readonly<Record<string, string>>) => void;
+  /** Whether somebody typed since the address was last read or written: a pause writes nothing else into it. */
+  readonly typedSince?: () => boolean;
   /** Routing and deletes held for Undo by the shared reader. */
   readonly holds?: { readonly held: ReadonlySet<string>; readonly places: ReadonlyMap<string, Folder> };
   /** Account tags available for filtering the results. Absent while tags are off. */

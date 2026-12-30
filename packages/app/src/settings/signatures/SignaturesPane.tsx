@@ -30,7 +30,7 @@ export function SignaturesPane({ model, typed }: SignaturesPaneProps) {
   const [drafts, setDrafts] = useState<Readonly<Record<string, RichValue>>>(() =>
     typed ? { [typed.mailbox]: { text: typed.text, html: "" } } : {},
   );
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ id: string; value: RichValue } | null>(null);
   const [failed, setFailed] = useState<{ id: string; line: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const alive = useRef(true);
@@ -52,10 +52,17 @@ export function SignaturesPane({ model, typed }: SignaturesPaneProps) {
       return remaining;
     });
   }, [mailboxes]);
+  // A save under way holds a press only while it is the page's only unsaved edit and its draft has not moved since.
+  const saving =
+    pending !== null &&
+    drafts[pending.id] === pending.value &&
+    mailboxes.every((mb) => mb.id === pending.id || !isDirty(drafts[mb.id], mb.stored));
   const guard = useDraftLeave(
     mailboxes.some((mb) => isDirty(drafts[mb.id], mb.stored)),
     model.holdLeave,
     drafts,
+    failed,
+    saving,
   );
 
   const drop = (id: string, confirmed?: RichValue) =>
@@ -66,7 +73,7 @@ export function SignaturesPane({ model, typed }: SignaturesPaneProps) {
     });
   const save = (id: string, value: RichValue, takeoverAsked: boolean) => {
     if (pending !== null) return;
-    setPending(id);
+    setPending({ id, value });
     setFailed(null);
     model
       .write(id, ...signatureWrite(value))
@@ -90,7 +97,7 @@ export function SignaturesPane({ model, typed }: SignaturesPaneProps) {
           mb={mb}
           model={model}
           draft={drafts[mb.id]}
-          pending={pending}
+          pending={pending?.id ?? null}
           editing={editing === mb.id}
           onFocus={() => setEditing(mb.id)}
           failed={failed?.id === mb.id ? failed.line : null}

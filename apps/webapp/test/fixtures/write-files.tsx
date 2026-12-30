@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { composeAttachCap } from "@ohmail/client-engine";
 import { writeBesideOf } from "@ohmail/app-logic/writing/writing-of";
 import type { ComposeAttachment } from "@ohmail/wire";
@@ -33,9 +33,11 @@ export function WriteFilesFixture({ cap = composeAttachCap(null), locale = "en",
 
 function FileControls({ cap, onChange }: Pick<Required<WriteFilesFixtureProps>, "cap"> & Pick<WriteFilesFixtureProps, "onChange">) {
   const [list, setList] = useState<ComposeAttachment[]>([]);
+  const now = useRef(list);
   const controls = useFiles({
     list,
-    onList: (next) => { setList(next); onChange?.(next); },
+    now: () => now.current,
+    onList: (next) => { now.current = next; setList(next); onChange?.(next); },
     cap: { bytes: cap, binding: "mailbox" },
     locked: false,
     forward: false,

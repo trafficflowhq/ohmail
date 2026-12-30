@@ -433,11 +433,66 @@ const GATE_NAMED = /\bscreener\b/i;
  */
 const GATE_NEGATED = /\b(?:not|never|beyond|past|outside|no|without)\b[^.;:]{0,40}?\bscreener\b/i;
 
-// An invitation to decide is never a recommendation to decline.
-const ASKS_TO_DECIDE = /\b(?:confirm (?:who|whether|if|you know)|(?:await(?:ing)?|wait(?:ing)? for|pending) (?:your )?confirmation|unsure|uncertain|unclear|not sure|bestätigen?,? (?:bitte )?(?:wer|ob)|unklar|unsicher)\b/iu;
+// Keep the existing automatic filing boundary even when the person sees a clear decline.
+const FILING_CAUTION = /\b(?:confirm (?:who|whether|if|you know)|(?:await(?:ing)?|wait(?:ing)? for|pending) (?:your )?confirmation|unsure|uncertain|unclear|not sure|bestätigen?,? (?:bitte )?(?:wer|ob)|unklar|unsicher)\b/iu;
+
+/**
+ * A decline that leaves the decision to the reader: it hands it over outright, or it doubts what the READER knows. Read
+ * sentence by sentence, whatever the order of its words. A doubt about the sender ("it is unclear who they are") is a
+ * reason for the decline, and what the letter itself says or demands ("asks you to confirm whether") is the sender's word.
+ */
+const word = (of: string, flags = "iu"): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${of})(?![\\p{L}\\p{N}])`, flags);
+/* The German ones keep their capitals apart: "Sie" and "Ihnen" are the reader, "sie" and "ihnen" somebody else. */
+const RELATIVE = "(?:something|anything|someone|anyone|one|that|which|whom?|service|company|sender|person|newsletter|list|account|order) you";
+/** Whether the reader knows, expects or asked for it: a doubt in itself. */
+const WHETHER_READER = [
+  word(`whether (?:you|[^.;]*?${RELATIVE})`),
+  word("[Oo]b (?:du|dich|dir|ihr|Sie|Ihnen)|[Oo]b [^.;]*?(?:das|den|die|der|dem|was|wen) (?:du|Sie)", "u"),
+];
+/** The reader as the one who would know, which takes a word of doubt beside it. */
+const READER_KNOWS = [
+  word(`(?:if|sure|certain|clear|unclear|unsure)(?: that)? (?:you|[^.;]*?${RELATIVE})`),
+  word("\\p{L}+st du|(?:\\p{L}+en|[Ss]ind) Sie", "u"),
+];
+const READER = [word("you|your"), word("[Dd]u|[Dd]ich|[Dd]ir|[Dd]eine?[mnrs]?|Sie|Ihnen|Ihre?[mnrs]?", "u")];
+const DOUBTS = word(
+  "unsure|uncertain|unclear|not (?:\\p{L}+ )?(?:sure|certain|clear)|can(?:not|['’]t| not) (?:tell|say|judge|know)|" +
+  "I (?:do not|don['’]t) know|hard to (?:tell|say)|wonder|depends|confirm|check|verify|" +
+  "unklar|unsicher|fraglich|nicht (?:\\p{L}+ )?(?:sicher|klar|sagen|beurteilen|erkennen)|wei(?:ß|ss) (?:ich )?nicht|hängt davon ab|" +
+  "bestätig\\p{L}*|\\p{L}*prüf\\p{L}*");
+const HANDS_OVER = [
+  word("please (?:check|decide|review|confirm|verify|judge)|you (?:can |should |must |have to |need to )?(?:best )?decide|decide (?:for )?yourself"),
+  word("(?:is|it['’]s|remains) (?:entirely )?your (?:call|decision|choice)|up to you|(?:await(?:ing)?|wait(?:ing)? for|pending) your (?:confirmation|decision|answer)"),
+  word("(?:leav(?:e|ing)|left)(?: \\p{L}+){0,3} to you"),
+  /^\P{L}*(?:confirm (?:who|whether|if)|your (?:call|decision))(?!\p{L})/iu,
+  word("[Bb]itte (?:\\p{L}+ )?(?:(?:über)?prüfe|kontrolliere|entscheide|bestätige|schaue?|(?:(?:über)?prüfen|kontrollieren|entscheiden|bestätigen|schauen) Sie)", "u"),
+  /^\P{L}*(?:Prüfe|Entscheide|Bestätige|(?:Prüfen|Entscheiden|Bestätigen) Sie)(?!\p{L})/u,
+  word("[Ee]ntscheiden? (?:Sie )?(?:bitte )?selbst|selbst entscheiden|(?:ist|bleibt) (?:deine|Ihre) Entscheidung|liegt (?:ganz )?bei (?:dir|Ihnen)", "u"),
+  word("überl(?:ass|ieß|äss)\\p{L}*(?: \\p{L}+){0,3} (?:dir|euch|Ihnen)|(?:[Dd]ir|[Ee]uch|Ihnen)(?: \\p{L}+){0,3} überlassen|[Ww]art\\p{L}* auf (?:deine|Ihre) (?:Bestätigung|Entscheidung|Antwort)", "u"),
+];
+const LETTER_SAYS = word(
+  "ask(?:s|ed|ing)?|request(?:s|ed|ing)?|urg(?:es|ed|ing)|invit(?:es|ed|ing)|prompt(?:s|ed|ing)|want(?:s|ed|ing)|tell(?:s|ing)|" +
+  "say(?:s|ing)|claim(?:s|ed|ing)|demand(?:s|ed|ing)|press(?:es|ing)|" +
+  "fordert|bittet|verlangt|behauptet|sagt|schreibt|will|möchte|drängt|fragt|lädt");
+const QUOTED = /["“„«][^"“”„«»]*["”“»]/gu;
+const SENTENCES = /(?<=[.!?;])\s+|,?\s(?:but|though|although|however|aber|doch|jedoch|obwohl)\s/iu;
+const firstOf = (said: string, any: readonly RegExp[]): number =>
+  Math.min(...any.map((one) => said.search(one)).map((at) => (at < 0 ? Infinity : at)));
 
 export function declineNeedsReview(rationale: string): boolean {
-  return rationaleHoldsAtGate(rationale) || ASKS_TO_DECIDE.test(rationale);
+  if (rationaleHoldsAtGate(rationale)) return true;
+  return rationale.replace(QUOTED, " ").split(SENTENCES).some((said) => {
+    const at = Math.min(
+      firstOf(said, HANDS_OVER), firstOf(said, WHETHER_READER),
+      DOUBTS.test(said) ? firstOf(said, READER_KNOWS) : Infinity,
+      said.includes("?") ? firstOf(said, READER) : Infinity,
+    );
+    return at < Infinity && !LETTER_SAYS.test(said.slice(0, at));
+  });
+}
+
+export function declineBlocksFiling(rationale: string): boolean {
+  return declineNeedsReview(rationale) || FILING_CAUTION.test(rationale);
 }
 
 /** True ⇒ the rationale's own conclusion is "hold at the gate". See the block above. */

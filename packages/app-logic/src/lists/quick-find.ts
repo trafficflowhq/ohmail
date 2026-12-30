@@ -185,14 +185,44 @@ export function useQuickTyped(place: string): string {
   );
 }
 
-/** Lower case, without accents and the invisible line breaks: "Zürich" is found by "zurich". */
+/** Lower case, without accents, quotes and the invisible line breaks, ß as ss, the Greek s at a word's end as any other:
+ * "Zürich" is found by "zurich", "Sean O'Brien" by "obrien" and "Straße" by "strasse". */
 export function foldWords(text: string): string {
   /* Joined letters (U+FB00 to U+FB06) become their plain letters, so a pasted "Confirmation" spelling is found. */
   return withoutNameBreaks(text)
     .replace(/[\u{FB00}-\u{FB06}]/gu, (joined) => joined.normalize("NFKD"))
     .normalize("NFD")
-    .replace(/\p{Mn}/gu, "")
-    .toLowerCase();
+    .replace(/[\p{Mn}"“”„‟«»‹›'’‘‚‛ʼ`´]/gu, "")
+    .toLowerCase()
+    .replaceAll("ß", "ss")
+    .replaceAll("ς", "σ");
+}
+/** Where each term stands in a drawn text, read as {@link foldWords} reads it: start and end in the text as drawn. */
+export function termsAt(text: string, terms: readonly string[]): readonly (readonly [number, number])[] {
+  const whole = foldWords(text);
+  if (!terms.some((term) => whole.includes(term))) return [];
+  let words = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let at = 0;
+  for (const drawn of text) {
+    const read = foldWords(drawn);
+    const end = at + drawn.length;
+    // An accent written as a letter of its own belongs to the one before it.
+    if (read === "" && /\p{Mn}/u.test(drawn) && ends.at(-1) === at) ends[ends.length - 1] = end;
+    for (let i = 0; i < read.length; i += 1) {
+      starts.push(at);
+      ends.push(end);
+    }
+    words += read;
+    at = end;
+  }
+  const found: (readonly [number, number])[] = [];
+  // From letter to letter: a mark left out within a word can make two places of it overlap.
+  for (const term of terms)
+    for (let i = words.indexOf(term); term !== "" && i !== -1; i = words.indexOf(term, i + 1))
+      found.push([starts[i]!, ends[i + term.length - 1]!]);
+  return found;
 }
 export function quickTerms(words: string): readonly string[] {
   return foldWords(words)
@@ -207,9 +237,16 @@ function hayOf(m: EngineMessage, extra: string): string {
   const kept = folded.get(m);
   if (kept !== undefined && kept.extra === extra) return kept.hay;
   const hay = foldWords(
-    [said(m.from), ...m.to.map(said), ...m.cc.map(said), m.subject, m.snippet, m.amount ?? "", extra].join(
-      "\n",
-    ),
+    // A row an older app stored may lack its recipients.
+    [
+      said(m.from),
+      ...(m.to ?? []).map(said),
+      ...(m.cc ?? []).map(said),
+      m.subject,
+      m.snippet,
+      m.amount ?? "",
+      extra,
+    ].join("\n"),
   );
   folded.set(m, { extra, hay });
   return hay;

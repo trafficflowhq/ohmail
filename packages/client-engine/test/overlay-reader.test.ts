@@ -42,4 +42,43 @@ describe("optimistic message reads", () => {
     overlays.clear();
     expect(reader.list(type)).toEqual(["recent", "removed"]);
   });
+
+  it("holds one state for a letter, whatever id its rows have, in the list and record by record", async () => {
+    const said = (state: string) => ({ messageId: "letter", state, bubbleUpAt: null, setAt: null, updatedAt });
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const overlays = new Map<string, MutationEffect[]>();
+    const kept = new Map<string, { effects: MutationEffect[] }>();
+    let revision = 1;
+    const reader = new OverlayReader(store, overlays, () => revision, kept);
+    const states = () => reader.entries<{ state: string }>("message_state").map(({ id, entity }) => [id, entity.state]);
+    const each = () => ["letter", "row"].flatMap((id) => {
+      const one = reader.get<{ state: string }>("message_state", id);
+      return one === undefined ? [] : [[id, one.state]];
+    });
+    const both = (rows: string[][]) => { revision++; expect([states(), each()]).toEqual([rows, rows]); };
+
+    // Put off before the feed brought a row; then the row comes under the server's own id.
+    overlays.set("later", [{ type: "message_state", id: "letter", entity: said("reply_later") }]);
+    both([["letter", "reply_later"]]);
+    await store.applyChanges([{
+      type: "message_state", id: "row", op: "create", seq: 1, updatedAt, entity: said("resurfaced"),
+    }]);
+    both([["letter", "reply_later"]]);
+    // A newer act speaks of the same letter under the server's id.
+    overlays.set("read", [{ type: "message_state", id: "row", entity: said("none") }]);
+    both([["row", "none"]]);
+    // The same with the first one kept past its answer.
+    kept.set("later", { effects: overlays.get("later")! });
+    overlays.delete("later");
+    both([["row", "none"]]);
+    // Taken back under the letter's id: nothing is left of it, until the acts are over and the row speaks again.
+    overlays.clear();
+    overlays.set("back", [{ type: "message_state", id: "letter", entity: null }]);
+    both([]);
+    kept.clear();
+    both([]);
+    overlays.clear();
+    both([["row", "resurfaced"]]);
+  });
 });

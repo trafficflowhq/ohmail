@@ -2534,11 +2534,12 @@ export class ScreenerService extends ScreenerReadService {
         if (!gate) await recordAiUse(asTx(ctx), ctx.accountId, "screener");
         // DELIVERED, so the charge stands; the claim goes back at the door, after this write.
         chargedAttempt = null;
+        const display = displayedScreenerAdvice(snapshot, signals);
         answered[index] = {
           sender,
           messageId: r.messageId,
-          ...displayedScreenerAdvice(snapshot),
-          rationale: reason ? "" : shown.rationale,
+          ...display,
+          rationale: reason || display.holdReason ? "" : shown.rationale,
           id: suggestionId,
           ...(reason ? { learnedReason: reason } : {}),
         };

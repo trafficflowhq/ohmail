@@ -11,6 +11,7 @@ import {
   type RankedRow,
   type SearchTier,
 } from "@trafficflow/core/search-rank";
+import { arrivalMs } from "./selectors.js";
 import type { EntityReader } from "./store.js";
 import { folderLeaf, VIEW_OF_FOLDER } from "./types.js";
 
@@ -379,7 +380,7 @@ export class SearchIndex {
       rows.push({
         // score 0 and no matches — an equality has no relevance. See {@link AddressResult}.
         hit: { message, score: 0, matches: [] },
-        row: { score: 0, dateMs: stampOf(message), id: message.id },
+        row: { score: 0, dateMs: arrivalMs(message), id: message.id },
       });
     }
     rows.sort((a, b) => compareRanked(a.row, b.row));
@@ -624,7 +625,7 @@ export class SearchIndex {
           score += PHRASE_BONUS.from;
         }
       }
-      const row = { score, dateMs: stampOf(message), id };
+      const row = { score, dateMs: arrivalMs(message), id };
       // Keep a sorted first page. A custom order needs every candidate and passes the whole index size.
       if (bounded) {
         if (rows.length === limit) {
@@ -679,7 +680,7 @@ export class SearchIndex {
           ? FIELD_WEIGHT.from
           : 0;
       if (weight === 0 || leftOut?.(id) === true) continue;
-      rows.push({ score: weight, dateMs: stampOf(m), id });
+      rows.push({ score: weight, dateMs: arrivalMs(m), id });
     }
     rows.sort(compareRanked);
     const items: SearchHit[] = rows.slice(0, limit).map((r) => ({
@@ -774,13 +775,6 @@ const HELD_START_MIN = 4;
 function without<V>(hits: Map<string, V>, leftOut: ((id: string) => boolean) | null): Map<string, V> {
   if (leftOut !== null) for (const id of [...hits.keys()]) if (leftOut(id)) hits.delete(id);
   return hits;
-}
-
-/** `Date:` as millis for the tie-break, or `null` for a message that has none. */
-function stampOf(m: EngineMessage): number | null {
-  if (!m.date) return null;
-  const t = Date.parse(m.date);
-  return Number.isFinite(t) ? t : null;
 }
 
 /**

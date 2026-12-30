@@ -64,9 +64,9 @@ import {
   clearComposeDraft,
   clearEndedComposeCopies,
   composePlan,
-  composerId,
   moveComposeWindow,
   recoverClosedComposeRow,
+  composerId,
   composeSessionId,
   readComposeSession,
   EMPTY_COMPOSE,
@@ -934,7 +934,14 @@ export function useShellCompose({
    * The reply metadata keeps filenames so a reload can report which files need reattaching.
    */
   const [replyFromId, setReplyFromId] = useState<string | null>(null);
-  const [replyAttachments, setReplyAttachments] = useState<ComposeAttachment[]>([]);
+  const [replyAttachments, drawReplyAttachments] = useState<ComposeAttachment[]>([]);
+  /** The reply's files as last set, ahead of the screen: every change of them starts here. */
+  const replyFilesNow = useRef<ComposeAttachment[]>(replyAttachments);
+  const setReplyAttachments = useStableCallback((next: ComposeAttachment[]) => {
+    replyFilesNow.current = next;
+    drawReplyAttachments(next);
+  });
+  const replyAttachmentsNow = useStableCallback(() => replyFilesNow.current);
   /** The reply {@link replyAttachments} belong to. */
   const [replyFilesOf, setReplyFilesOf] = useState<string | null>(null);
   const [replyFilesInMemory, setReplyFilesInMemory] = useState<{
@@ -952,6 +959,9 @@ export function useShellCompose({
             : (readReplyMeta(replyFileLane, scope).recovery?.missingAttachmentNames ?? []),
           replyAttachments,
         );
+  /** The names still missing as of the last change, ahead of the screen like {@link replyFilesNow}. */
+  const missingReplyNow = useRef(missingReplyFiles);
+  missingReplyNow.current = missingReplyFiles;
   const keepReplyFileNames = useStableCallback((lane: string, names: readonly string[]) => {
     const meta = readReplyMeta(lane, scope);
     const versions = meta.recovery?.draftVersions;
@@ -978,21 +988,23 @@ export function useShellCompose({
     );
   });
   const onReplyAttachments = useStableCallback((next: ComposeAttachment[]) => {
+    const before = replyFilesNow.current;
     if (replyFileLane !== null) {
-      const picked = next.filter((file) => !replyAttachments.includes(file));
-      const missing = unmatchedFileNames(missingReplyFiles, picked);
+      const picked = next.filter((file) => !before.includes(file));
+      const missing = unmatchedFileNames(missingReplyNow.current, picked);
+      missingReplyNow.current = missing;
       keepReplyFileNames(replyFileLane, [...missing, ...next.map((file) => file.filename)]);
     }
     setReplyAttachments(next);
-    replyFiles.changed(replyAttachments, next);
+    replyFiles.changed(before, next);
   });
   const removeMissingReplyFiles = useStableCallback(() => {
     if (replyFileLane === null) return;
     keepReplyFileNames(
       replyFileLane,
-      replyAttachments.map((file) => file.filename),
+      replyFilesNow.current.map((file) => file.filename),
     );
-    setReplyAttachments([...replyAttachments]);
+    setReplyAttachments([...replyFilesNow.current]);
   });
   /**
    * THE REPLY'S SIGNATURE BLOCK STATE and ITS SUBJECT AS EDITED — both per-message, both
@@ -1957,7 +1969,11 @@ export function useShellCompose({
       // Another window may have written this lane since our last recipient change.
       if (laneEnvelope?.lane === lane && hasWords) {
         const { envelope, envelopeText } = laneEnvelope;
-        writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText }, scope);
+        writeReplyMeta(
+          lane,
+          { ...readReplyMeta(lane, scope), envelope, envelopeText, by: writtenHere(next) },
+          scope,
+        );
       }
     }
     // The person's own word is in the editor: the audience this save carries with the words
@@ -2720,6 +2736,24 @@ export function useShellCompose({
       fromId: parent !== null && d.mailboxId !== parent.mailboxId ? d.mailboxId : null,
     };
   };
+  /** The people and the sender this lane's words were written under, as the editor showed them. */
+  const adoptLaneEnvelope = (
+    lane: string,
+    envelope: LaneEnvelope,
+    envelopeText: ReplyEditorMeta["envelopeText"],
+    parent: EngineMessage,
+    mode: "reply" | "forward",
+  ): void => {
+    adoptedEdits.current = {
+      lane,
+      people: { to: envelope.to, cc: envelope.cc },
+      envelope:
+        mode === "forward"
+          ? (envelopeText ?? draftRecipientLines(envelope))
+          : localReplyEdit(envelope, envelopeText),
+      fromId: envelope.mailboxId !== parent.mailboxId ? envelope.mailboxId : null,
+    };
+  };
   /**
    * The audience a taken row leaves: the row's own, or this editor's unsaved recipient edits when
    * the lane's text won over the row's. Either way the lane marker drops, so the open's next
@@ -3462,14 +3496,14 @@ export function useShellCompose({
       replyFileLane !== null &&
       replyFilesOf === replyFileLane &&
       !SEND_IN_FLIGHT_PHASES.has(mailSend.stateOf(replyFileLane).phase),
-    add: (files) => onReplyAttachments([...replyAttachments, ...files]),
+    add: (files) => onReplyAttachments([...replyFilesNow.current, ...files]),
     drop: (files, missing) => {
-      const next = replyAttachments.filter((file) => !files.includes(file));
+      const next = replyFilesNow.current.filter((file) => !files.includes(file));
       if (missing) setReplyAttachments(next);
       else onReplyAttachments(next);
     },
     keptAfterAll: (file) => {
-      onReplyAttachments([...replyAttachments, file]);
+      onReplyAttachments([...replyFilesNow.current, file]);
       toast(t("compose.fileNotRemoved", { filename: file.filename }));
     },
   });
@@ -3630,7 +3664,8 @@ export function useShellCompose({
     // different words into this lane's store since, that version owns the envelope: it is left
     // alone, and this window keeps its own choice for its own save.
     if (!sameReplyWords(readReplyDraft(lane, scope), replyBodyRef.current)) return;
-    writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText }, scope);
+    const by = writtenHere(replyBodyRef.current);
+    writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText, by }, scope);
   }, [laneEnvelopeKey]);
 
   /**
@@ -3670,14 +3705,15 @@ export function useShellCompose({
   /* The one door both presses take: `andDone` is Send + Done's release, `null` a plain Send. */
   const sendReply = useStableCallback((messageId: string, andDone: SendAndDonePlan | null = null) => {
     const withDone = <T extends object>(o: T): T => (andDone !== null ? { ...o, andDone } : o);
-    if (messageId !== replyTo || missingReplyFiles.length > 0) return;
+    if (messageId !== replyTo || missingReplyNow.current.length > 0) return;
+    const files = replyFilesNow.current;
     if (
       replyMode !== "forward" &&
       sendNeedsContent({
         kind: "mail_send",
         inReplyTo: messageId,
         body: replyBody.text,
-        attachments: replyAttachments,
+        attachments: files,
       })
     )
       return;
@@ -3771,7 +3807,7 @@ export function useShellCompose({
             // same fallback (the reply editor), so the button and the wire agree everywhere the
             // facts are unreadable.
             mailboxId: from.mailboxId ?? parent.mailboxId,
-            ...(replyAttachments.length > 0 ? { attachments: replyAttachments } : {}),
+            ...(files.length > 0 ? { attachments: files } : {}),
             plan: fwdPlan,
             confirmed: fwdGate?.confirmed === true && parent.sensitivity?.no_forward === true,
             // The kept files, only once one was removed — the plan the dock's rows were drawn from.
@@ -3854,7 +3890,7 @@ export function useShellCompose({
           : {}),
         // FILES, when the user attached any — carried to the send request and stored nowhere
         // (`ComposeAttachment`). Absent on a plain reply, so the untouched mutation is unchanged.
-        ...(replyAttachments.length > 0 ? { attachments: replyAttachments } : {}),
+        ...(files.length > 0 ? { attachments: files } : {}),
         // THE SUBJECT, only when the reader retitled it — `null` attaches nothing, so the
         // untouched reply's mutation stays byte-identical and `Engine.enrich` derives the
         // `Re:` subject exactly as before. Threading never reads this text: the server sends
@@ -4689,6 +4725,24 @@ export function useShellCompose({
       });
     },
   );
+  const showInlineDraft = (
+    parent: EngineMessage,
+    mode: "reply" | "forward",
+    body: RichValue,
+    under?: ReaderDraftOpen,
+  ) => {
+    setReplyBody(body);
+    if (mode === "forward") {
+      prepareForward(parent, reader.get("message", parent.id) != null, forwardPress(parent).ask);
+    }
+    setReplyAll(false);
+    setReplyMode(mode);
+    setReplyFocusOnOpen(under === undefined);
+    if (under) {
+      setReplyTo(parent.id);
+      under.opened();
+    } else openWithReply(parent);
+  };
   /**
    * OPEN A DRAFT WHOSE TEXT IS KNOWN. `body` is a parameter and not read off the row, so the
    * type carries the invariant: this door cannot be reached with a body the mirror does not
@@ -4765,7 +4819,6 @@ export function useShellCompose({
           all: false,
           fromReader: under !== undefined,
         });
-        setReplyBody(adoption.body);
         if (adoption.adopted) {
           /* The lane's handed-off press comes back with its own refused row only. */
           const owed = handedPress.current.get(lane);
@@ -4792,22 +4845,13 @@ export function useShellCompose({
           }
           if (names.length) keepReplyFileNames(lane, names);
         }
-        if (mode === "forward") {
-          prepareForward(parent, reader.get("message", parent.id) != null, forwardPress(parent).ask);
-        }
-        setReplyAll(false);
-        setReplyMode(mode);
-        setReplyFocusOnOpen(under === undefined);
         if (mode === "reply") {
           // The reply's settlement drops an older seed only when it sends from a different row.
           if (!under && adoption.adopted && handle.kind === "row")
             replySeedDrafts.current.set(lane, handle.id);
           else replySeedDrafts.current.delete(lane);
         }
-        if (under) {
-          setReplyTo(parent.id);
-          under.opened();
-        } else openWithReply(parent);
+        showInlineDraft(parent, mode, adoption.body, under);
         return;
       }
       /* OVER A LETTER WHOSE SEND IS ON ITS WAY: its own row just shows it; another row opens only
@@ -5524,7 +5568,7 @@ export function useShellCompose({
     if (composeForward === null) return;
     const next = (compose.forwardParts ?? composeRowParts ?? composeForward.kept).filter((k) => k !== id);
     setComposeForwardSaid(false);
-    onComposeFields({ ...compose, forwardParts: next });
+    onComposeFields({ ...composeRef.current, forwardParts: next });
   });
   const takeOfferedDraft = useStableCallback(async (id: string) => {
     const draft = engine.read().get<EngineDraft>("draft", id);
@@ -5600,6 +5644,26 @@ export function useShellCompose({
     // The close's refusal was about the text as it stood; an edit makes it a stale sentence.
     setComposeCloseRefusal(null);
   });
+  /**
+   * The form's own edits: a typed word, a recipient, a sender. Each spreads the letter as the screen has it, so what
+   * its files became since is taken from the letter as it stands, or a word typed as a file lands would take it off.
+   */
+  const onComposeEdit = useStableCallback((input: ComposeFields) => {
+    const now = composeRef.current;
+    const next = { ...input };
+    if (now !== compose)
+      for (const field of FILE_FIELDS)
+        if (input[field] === compose[field]) Object.assign(next, { [field]: now[field] });
+    onComposeFields(next);
+  });
+  /** The letter's files, read and set over the letter as it stands, ahead of the screen. */
+  const composeAttached = useMemo(
+    () => ({
+      now: () => composeRef.current.attachments ?? NO_FILES,
+      set: (attachments: ComposeAttachment[]) => onComposeFields({ ...composeRef.current, attachments }),
+    }),
+    [onComposeFields],
+  );
   /** The letter's files on the account's server: one letter of this editor is one slot. */
   const composeFiles = useDraftFiles(engine, {
     slot: `compose:${autosave.editorEpochNow()}`,
@@ -6414,7 +6478,12 @@ export function useShellCompose({
     (
       opened: EngineMessage,
       messages: readonly EngineMessage[],
-      visit: { current: () => boolean; tryDraft: (row: EngineDraft) => boolean; opened: () => void },
+      visit: {
+        reloadedReply?: string;
+        current: () => boolean;
+        tryDraft: (row: EngineDraft) => boolean;
+        opened: () => void;
+      },
     ): void => {
       const active = replyToRef.current;
       if (active === opened.id || messages.some((message) => message.id === active)) {
@@ -6426,6 +6495,32 @@ export function useShellCompose({
         const reply = accountReplyRow(parent.id, parent);
         const forward = accountReplyRow(inlineForwardKey(parent.id), parent);
         const row = reply && (!forward || reply.updatedAt >= forward.updatedAt) ? reply : forward;
+        // Only this tab knows which editor was open before the first save.
+        const key = visit.reloadedReply;
+        const mode = key === parent.id ? "reply" : key === inlineForwardKey(parent.id) ? "forward" : null;
+        const kept = key && mode ? readReplyMeta(key, scope) : undefined;
+        if (
+          key &&
+          mode &&
+          !(mode === "reply" ? reply : forward) &&
+          heldReplyRow(key) === null &&
+          !kept?.row &&
+          replySendState(key).phase === "idle" &&
+          !sendPendingInOutbox(engine, key) &&
+          !sendPendingInDurableOutbox(engine, key)
+        ) {
+          const body = readReplyDraft(key, scope);
+          const here = writtenHere(body);
+          const ours = !kept?.by || (kept.by.tab === here.tab && kept.by.words === here.words);
+          if (!isRichEmpty(body) && ours) {
+            draftOriginal.current = reader.get("message", parent.id) == null ? parent : null;
+            replyAutosave.restore(key);
+            if (mode === "reply") restoreLocalReplyVersions(key, body);
+            if (kept?.envelope) adoptLaneEnvelope(key, kept.envelope, kept.envelopeText, parent, mode);
+            showInlineDraft(parent, mode, body, { original: parent, opened: visit.opened });
+            return;
+          }
+        }
         if (row === null) continue;
         if (visit.tryDraft(row)) {
           openDraft(row, undefined, () => visit.current() && !engine.messageIsGone(parent.id), {
@@ -6474,6 +6569,7 @@ export function useShellCompose({
     outgoingOf,
     compose,
     composeEpochNow: autosave.editorEpochNow,
+    composeAttached,
     composeFiles,
     replyFiles,
     composeHeldBySend,
@@ -6506,7 +6602,7 @@ export function useShellCompose({
     sendAgain,
     mailSend,
     showSend,
-    onComposeFields,
+    onComposeFields: onComposeEdit,
     onComposeFilesAccepted,
     takeOfferedDraft,
     onReplyBody,
@@ -6558,6 +6654,7 @@ export function useShellCompose({
           },
     replyForwardFiles,
     sendReply,
+    replyAttachmentsNow,
     setReplyAttachments: onReplyAttachments,
     setReplyEnvelope,
     setReplyFromId,
@@ -6580,6 +6677,9 @@ function unfinishedRecipients(envelope: ReplyEnvelopeEdit | null): Partial<Reply
 }
 
 /** A complete To/Cc audience can reopen folded. Keep blind, empty and unfinished rows visible. */
+/** This tab and these words, as the lane's notes keep them beside the envelope. */
+const writtenHere = (body: RichValue) => ({ tab: composerId(), words: replyContentMarker(body) });
+
 function localReplyEdit(envelope: LaneEnvelope, text?: ReplyEnvelopeEdit): ReplyEnvelopeEdit | null {
   if (!envelope.to.length || envelope.bcc.length || unfinishedRecipients(text ?? null))
     return text ?? draftRecipientLines(envelope);
@@ -6600,6 +6700,14 @@ function draftRecipientLines(
 /** Match one name for each available file, including when two picks have the same name. */
 /** No file missing: one value, so the composer's record stays the same while none is. */
 const NO_FILE_NAMES: readonly string[] = [];
+const NO_FILES: readonly ComposeAttachment[] = [];
+/** What a change of a letter's files sets. */
+const FILE_FIELDS = [
+  "attachments",
+  "forwardSources",
+  "missingAttachmentNames",
+  "holdMissingAttachments",
+] as const satisfies readonly (keyof ComposeFields)[];
 
 function unmatchedFileNames(
   names: readonly string[],

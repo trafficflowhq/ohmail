@@ -267,6 +267,17 @@
     "aiActRefused": "Dieser Absender wartet noch. Wähle {accept}, um die Mails einzusortieren.",
     "aiSpamChip": "Die KI sagt Spam",
     "aiHoldChip": "Braucht dich",
+    "aiSpamLine": "Die KI hält diese Nachricht für Spam.",
+    "aiHold": {
+      "correspondent": "Die KI hält das für Spam, aber du hast diesem Absender schon geschrieben.",
+      "conversation": "Die KI hält das für Spam, aber die Nachricht gehört zu einem Gespräch, das du angenommen hast.",
+      "domain": "Die KI hält das für Spam, aber du hast schon jemandem bei dieser Domain geschrieben.",
+      "colleague": "Die KI hält das für Spam, aber der Absender nutzt deine eigene Domain.",
+      "protected": "Die KI hält das für Spam, aber die Prüfung von ohmail spricht für diesen Absender.",
+      "share": "Die KI hält das für Spam, aber hier wurde ein Dokument für dich freigegeben.",
+      "asked": "Die KI bittet dich um eine Entscheidung.",
+      "missing": "Die KI hat keinen Vorschlag gemacht."
+    },
     "aiReviewLine": "Der Screener überlässt dir die Entscheidung über diese Nachricht.",
     "conversationPeople": "{count} Personen warten in dieser Unterhaltung.",
     "conversationLine": "{names} warten in einer Unterhaltung. Eine Entscheidung hier gilt für jede dieser Personen, nur für die Nachrichten dieser Unterhaltung.",

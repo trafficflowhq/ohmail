@@ -74,6 +74,17 @@ describe("requalified", () => {
     const r = requalified([a, twin], new Map([[twin, picked(file("x.png", 10, "x"))]]), 1000);
     expect(r.list).toEqual([a]);
   });
+
+  it("keeps two files of one name whose bytes are on the server", () => {
+    const [one, other] = [1, 2].map(() => ({ ...file("bill.pdf", 0, "b"), contentBase64: "" }));
+    const picture = file("x.jpg", 20, "x");
+    const r = requalified(
+      [one!, other!, picture],
+      new Map([[picture, picked(file("x.jpg", 10, "y"))]]),
+      1000,
+    );
+    expect(r.list).toHaveLength(3);
+  });
 });
 
 describe("letterCap", () => {

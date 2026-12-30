@@ -119,7 +119,7 @@ describe("Screener suggestion evidence", () => {
     );
   });
 
-  it("holds a weak Spam verdict on a shared free-mail domain without giving domain credit", async () => {
+  it("shows a weak Spam verdict on a shared free-mail domain, files nothing and gives no domain credit", async () => {
     const w = await setup("reader" + "@gmail.com");
     const sender = "stranger" + "@gmail.com";
     await w.seed(sender, "pass");
@@ -129,7 +129,8 @@ describe("Screener suggestion evidence", () => {
       decision: "hold",
       spam: false,
       confidence: 0,
-      rationale: "",
+      modelSpam: true,
+      rationale: spam.rationale,
     });
     expect(w.inputs[0]?.senderFacts ?? "").not.toContain("same custom domain");
   });
@@ -161,7 +162,7 @@ describe("Screener suggestion evidence", () => {
     });
   });
 
-  it("requires Spam evidence even when the model is almost certain", async () => {
+  it("shows a stranger's Spam answer and files nothing without evidence of its own", async () => {
     const w = await setup(mailbox, { ...spam, confidence: 0.99 });
     const stranger = "visitor" + "@partner.invalid";
     await w.seed(stranger, "pass", "Thursday meeting", "Can we meet after lunch?");
@@ -170,9 +171,9 @@ describe("Screener suggestion evidence", () => {
       destination: "ohmail/Screener",
       spam: false,
       decision: "hold",
-      confidence: 0,
-      rationale: "",
+      modelSpam: true,
     });
+    expect(fresh.suggestions[0]).not.toHaveProperty("holdReason");
   });
 
   it("rechecks previously bought high-confidence Spam without asking again", async () => {

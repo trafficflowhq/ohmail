@@ -73,6 +73,8 @@ export interface ValidatedMovePayload {
   destination: string;
   /** When the reader's press was made (mail 0145), on the reader API's clock; absent = not stated. */
   pressedAt?: Date;
+  /** The move of a press that also writes the sender's rule: filed as the rule files the rest, no decision of its own. */
+  pressRule?: true;
 }
 
 /**
@@ -166,11 +168,13 @@ export function validateMovePayload(payload: unknown): ValidatedMovePayload | nu
   const destination = o.destination;
   if (typeof dedupKey !== "string" || dedupKey.length === 0 || dedupKey.length > MOVE_DEDUP_KEY_MAX) return null;
   if (typeof destination !== "string" || !MOVE_DESTINATIONS.has(destination)) return null;
-  // Optional, and refused when present and unreadable: our own API writes it, so it fails loud.
-  if (o.pressedAt === undefined) return { dedupKey, destination };
+  // Optional, and refused when present and unreadable: our own API writes them, so they fail loud.
+  if (o.pressRule !== undefined && o.pressRule !== true) return null;
+  const ruled = o.pressRule === true ? { pressRule: true as const } : {};
+  if (o.pressedAt === undefined) return { dedupKey, destination, ...ruled };
   const pressedAt = typeof o.pressedAt === "string" ? new Date(o.pressedAt) : null;
   if (pressedAt === null || Number.isNaN(pressedAt.getTime())) return null;
-  return { dedupKey, destination, pressedAt };
+  return { dedupKey, destination, pressedAt, ...ruled };
 }
 
 /**
@@ -311,18 +315,20 @@ export async function applyMessageMove(
      the folder it came from still existed, and a forwarded move left a previous delete's origin
      for the next delete to inherit. Written on the conflict too, where the row already exists. */
   const trashedFrom = toTrash && from !== to ? from : null;
+  // As at the organizing door: a rule press's own letter follows the next decision about its sender.
+  const ruled = "pressRule" in payload && payload.pressRule === true;
+  const decided = ruled ? {} : { decidedAt: pressed };
 
   // DESIRED ONLY, observed preserved on conflict. See the header.
   await tx.insert(folderState).values({
     messageId: msg.id, accountId, desiredFolder: to, observedFolder: from,
-    lastSetBy: "us", reconcileStatus: "pending", conflict: false, trashedFrom,
-    decidedAt: pressed,
+    lastSetBy: "us", reconcileStatus: "pending", conflict: false, trashedFrom, ...decided,
   }).onConflictDoUpdate({
     target: folderState.messageId,
     // `observedFolder` deliberately omitted → preserved. The worker owns it.
     set: {
       desiredFolder: to, lastSetBy: "us", reconcileStatus: "pending", conflict: false, updatedAt: now, trashedFrom,
-      decidedAt: pressed, autoFilingUndoneAt: notSpamStampSql(tx, to, now),
+      ...decided, autoFilingUndoneAt: notSpamStampSql(tx, to, now),
     },
   });
 
@@ -333,7 +339,7 @@ export async function applyMessageMove(
     meta: { from: input.folder === undefined ? previous : from, to },
   });
 
-  if (input.learnFromPress && !toTrash && previous !== to) {
+  if (input.learnFromPress && !ruled && !toTrash && previous !== to) {
     await reviseScreenerMessage(tx, { accountId, mailboxId }, msg.id, now,
       to === "ohmail/Screener" ? undefined : { previous, chosen: to, actionId: String(lastSeq) });
   }

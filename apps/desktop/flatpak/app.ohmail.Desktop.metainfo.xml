@@ -78,6 +78,20 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.51" date="2026-12-30">
+      <description>
+        <ul>
+          <li>Small fixes in search and the calendar</li>
+          <li>A search stays, and Settings lets you go</li>
+          <li>A decision about a sender moves all of their letters</li>
+          <li>Undo answers at once after Later</li>
+          <li>The field above a list finds more of what you type</li>
+          <li>A reply is still open after a reload</li>
+          <li>The Screener says Spam when the AI says Spam</li>
+          <li>Files added one after the other all stay</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.50" date="2026-12-29">
       <description>
         <ul>
@@ -138,19 +152,6 @@
           <li>Pictures in letters open faster on the phone, and totals, trips and time zones are read the way people expect</li>
           <li>Screen readers say which letter, which time and which place</li>
           <li>Text of large old letters stays, meeting files are all kept, and lists keep the place you chose</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.46" date="2026-12-29">
-      <description>
-        <ul>
-          <li>Calendar search opens the day you picked, held keys open once, and problems are said once</li>
-          <li>Replies find their conversation in very large mailboxes</li>
-          <li>Meetings in letters are found and timed right, and a conversation counts the same people everywhere</li>
-          <li>News stays unread until you read it, and menus, drawer and drag end when your hand has moved on</li>
-          <li>Newsletters from the old alphabets are readable, and News stays where you put it</li>
-          <li>Search picks the address you typed, a stay fills every night, and News keeps your place</li>
-          <li>The keyboard stays where you left it, and menus, gestures and shortcuts end when you leave them</li>
         </ul>
       </description>
     </release>

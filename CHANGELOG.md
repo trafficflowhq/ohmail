@@ -21,6 +21,48 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.51] — 2026-12-30
+
+### Small fixes in search and the calendar
+
+- "Holiday July 1 to 15" and "Urlaub 1.7. bis 15.7." make an event over all its days, and "Mo. 9 Uhr Zahnarzt" lands on Monday.
+- Search results sorted by date stand in the order of the dates they show.
+- The place and the time in a search result no longer run together.
+- The search field of a list works again in a mailbox that holds letters stored by a much older ohmail.
+
+### A search stays, and Settings lets you go
+
+- A search and its filters are still there after you reload the page.
+- On the keyboard, j or k into the Ohbox takes the focus with it, so Tab goes on from the letter you are on.
+- In Settings you can open the next page while a signature is still being saved.
+
+### A decision about a sender moves all of their letters
+
+- When another computer or the Cloud organizes the mailbox, letters moved along with a decision about their sender no longer count as filed by hand: change your mind, and they move again with the rest.
+
+### Undo answers at once after Later
+
+- Undo after Later, Park or Resurface answers at once, also while ohmail is still fetching new mail.
+
+### The field above a list finds more of what you type
+
+Words in quotes no longer empty the list, a name is found with or without its apostrophe, and "strasse" finds "Straße" and the other way round.
+
+### A reply is still open after a reload
+
+- Reloading the page while a reply or a forward is open brings the editor back with its words, its recipients and the address it is sent from, also when the reload comes before the first save.
+
+### The Screener says Spam when the AI says Spam
+
+- A letter the AI calls Spam is suggested as Spam, with its reason and how sure it is. It no longer reads "AI: not sure". Nothing is filed by itself that was not before.
+- Where something speaks against the AI's answer, a panel above the letter says what it is, for example that you have written to this sender.
+- A sales pitch whose purpose is unclear is still suggested for Screen out.
+- The buttons on a row offer all five places, Spam too. A narrow list shows them as icons, so the sender's name stays readable.
+
+### Files added one after the other all stay
+
+Adding a second file to a letter while the first was still being read could drop the first one, and a file you took off in the meantime could come back. Every file you add now stays, and what you take off stays off. If a file is refused for its size, the note about it stays until the others are in.
+
 ## [2.2.50] — 2026-12-29
 
 ### Small things that keep quiet
@@ -26998,7 +27040,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.50...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.51...HEAD
+[2.2.51]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.51
 [2.2.50]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.50
 [2.2.49]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.49
 [2.2.48]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.48

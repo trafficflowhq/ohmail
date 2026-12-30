@@ -232,6 +232,11 @@ export interface Writing {
     (import("@ohmail/app-logic/writing/writing-of").ComposeLanding & { readonly body: MessageBody }) | null;
   /** The live binding changes when another letter takes the same composer. */
   readonly composeEpochNow?: () => number;
+  /** The new letter's files, read and set over the letter as it stands, ahead of the screen. */
+  readonly composeAttached: {
+    now(): readonly ComposeAttachment[];
+    set(next: ComposeAttachment[]): void;
+  };
   /** The files of the new letter, and of the open reply, on the account's server; absent where no composition holds any. */
   readonly composeFiles?: Pick<
     import("@ohmail/app-logic/writing/draft-files").DraftFilesHere,
@@ -292,6 +297,8 @@ export interface Writing {
   readonly replySubjectEdit: string | null;
   readonly onReplySubject: (subject: string) => void;
   readonly replyAttachments: readonly ComposeAttachment[];
+  /** The reply's files as last set, ahead of the screen. */
+  readonly replyAttachmentsNow: () => readonly ComposeAttachment[];
   readonly setReplyAttachments: (next: ComposeAttachment[]) => void;
   readonly replyForwardFiles: WriteForwardFiles | null;
   readonly replyBook: readonly { readonly name: string | null; readonly address: string }[];

@@ -114,17 +114,38 @@ export function searchLink(query: string, pressed: Pressed, narrowing: SearchNar
   };
 }
 
-/** A filter change updates a shareable question without adding an entry to Back. */
+/** How long the field must be quiet for the question to count as settled: a burst of letters is one pause. */
+const SETTLE_MS = 1000;
+
+/** Whether the address already holds these words: every link field compared, a missing one read as empty. */
+export function heldByLink(words: LinkWords, link: LinkWords | undefined): boolean {
+  return SEARCH_LINK_FIELDS.every((field) => (words[field] ?? "") === (link?.[field] ?? ""));
+}
+
+function writeSettled(
+  query: string,
+  pressed: Pressed,
+  narrowing: SearchNarrowing,
+  linkWords: LinkWords | undefined,
+  onRefine: SearchListInput["onRefine"],
+): void {
+  if (onRefine === undefined) return;
+  const words = searchLink(query, pressed, narrowing);
+  if (!heldByLink(words, linkWords)) onRefine(words);
+}
+
+/** The question reaches the address without adding an entry to Back: filters at once, the words once they settle. */
 export function useSearchFilterLink(
   {
     query,
     openId,
     linkWords,
     onRefine,
-  }: Pick<SearchListInput, "query" | "openId" | "linkWords" | "onRefine">,
+    typedSince,
+  }: Pick<SearchListInput, "query" | "openId" | "linkWords" | "onRefine" | "typedSince">,
   pressed: Pressed,
   narrowing: SearchNarrowing,
-): void {
+): () => void {
   const linkedTag = linkWords?.tag || undefined;
   const previous = useRef({ pressed, narrowing, linkedTag });
   useEffect(() => {
@@ -142,4 +163,11 @@ export function useSearchFilterLink(
       onRefine?.(searchLink(query, pressed, narrowing));
     }
   }, [pressed, narrowing, query, openId, linkWords, linkedTag, onRefine]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (typedSince?.() ?? true) writeSettled(query, pressed, narrowing, linkWords, onRefine);
+    }, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [query, pressed, narrowing, linkWords, onRefine, typedSince]);
+  return () => writeSettled(query, pressed, narrowing, linkWords, onRefine);
 }

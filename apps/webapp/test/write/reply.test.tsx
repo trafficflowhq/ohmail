@@ -1594,3 +1594,22 @@ describe("a refused reply", () => {
     expect(sends(w).at(-1)?.body).toBe("The answer.\n\nLena\nMakers Fest");
   });
 });
+
+it("counts both files a restored reply gets back before the screen has drawn the first, and sends them", async () => {
+  const names = ["one.pdf", "two.pdf"];
+  writeReplyMeta("m1", { recovery: { missingAttachmentNames: names, holdMissingAttachments: true } }, "acc-1");
+  const w = await mountWriting({ messages: [message("m1")], hash: "#/ohbox" });
+  await act(async () => w.now().openReply("m1"));
+  await rounds(5);
+  expect(w.now().missingReplyFiles).toEqual(names);
+  const files = names.map((filename) => ({ filename, contentType: "application/pdf", contentBase64: "b2xk" }));
+  await act(async () => {
+    w.now().setReplyAttachments(files.slice(0, 1));
+    w.now().setReplyAttachments(files);
+    w.now().sendReply("m1");
+  });
+  await rounds(6);
+  expect(w.now().missingReplyFiles).toEqual([]);
+  await waitFor(() => sends(w).length === 1, "the reply left");
+  expect(sends(w)[0]).toMatchObject({ attachments: files });
+});
