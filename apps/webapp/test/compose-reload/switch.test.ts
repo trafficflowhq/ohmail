@@ -1,3 +1,4 @@
+import { storeMessage } from "../_store-fixture.js";
 import { chromium, webkit, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { build } from "esbuild";
@@ -966,3 +967,141 @@ it("keeps a discarded create hidden under both identities during Undo and a dela
     }
   });
 }, 30000);
+
+it.each([
+  ["Reply", false],
+  ["Reply", true],
+  ["Reply all", false],
+  ["Forward", false],
+] as const)("returns to inline words after reload with %s, saved=%s", async (action, saved) => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(4000);
+    await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+    const message = storeMessage(1, new Date().toISOString(), {
+      mailboxId: "primary",
+      cc: [{ name: "Other guest", address: address("guest") }],
+    });
+    await page.addInitScript((entity) => {
+      Object.assign(window, {
+        seed: [{ type: "message", op: "create", seq: 1, updatedAt: entity.updatedAt, id: entity.id, entity }],
+      });
+    }, message);
+    let saves = 0;
+    await page.exposeFunction("submit", (m: EngineMutation) => {
+      if (m.kind !== "draft_save") return null;
+      saves++;
+      const change = changed({ ...m, draftId: "answer" }, 2, "saved");
+      return { changes: [{ ...change, op: "create" }], entityId: change.id, seq: 2, revision: "saved" };
+    });
+    await page.goto("https://switch.test/#/ohbox/m/" + message.id);
+    await page.getByRole("button", { name: action, exact: true }).first().click();
+    const editor = page.locator('[contenteditable="true"][role="textbox"]');
+    const words = "Friday before noon";
+    await editor.fill(words);
+    await page.waitForFunction((text) => Object.values(localStorage).some((v) => v.includes(text)), words);
+    if (saved)
+      await page.waitForFunction(() =>
+        (window as unknown as { engine: OhmailEngine }).engine.read().get("draft", "answer"),
+      );
+    expect(saves).toBe(saved ? 1 : 0);
+    await page.reload();
+    expect(await editor.textContent()).toContain(words);
+    if (action === "Reply all")
+      expect(await page.locator(".write-dock").filter({ has: editor }).innerText()).toContain("Other guest");
+  } finally {
+    await browser.close();
+  }
+}, 15000);
+
+/** Two tabs of one browser on the same letter, each able to store what the other reads. */
+async function onLetter(act: (open: () => Promise<Page>) => Promise<void>) {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext();
+    const message = storeMessage(1, new Date().toISOString(), { mailboxId: "primary" });
+    await context.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await context.addInitScript((entity) => {
+      sessionStorage.setItem("secondMailbox", "1");
+      Object.assign(window, {
+        seed: [{ type: "message", op: "create", seq: 1, updatedAt: entity.updatedAt, id: entity.id, entity }],
+      });
+    }, message);
+    await context.exposeFunction("submit", () => null);
+    await act(async () => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(4000);
+      await page.goto("https://switch.test/#/ohbox/m/" + message.id);
+      await page.getByRole("button", { name: "Reply", exact: true }).first().click();
+      return page;
+    });
+  } finally {
+    await browser.close();
+  }
+}
+const inline = (page: Page) => page.locator('[contenteditable="true"][role="textbox"]');
+const write = async (page: Page, words: string) => {
+  await inline(page).fill(words);
+  await page.waitForFunction((text) => Object.values(localStorage).some((v) => v.includes(text)), words);
+};
+
+it("keeps the chosen sender of an open reply through a reload", async () => {
+  await onLetter(async (open) => {
+    const page = await open();
+    const dock = page.locator(".write-dock");
+    const sender = (name: string) => dock.getByRole("button", { name: new RegExp("^From " + name + "@") });
+    await write(page, "Friday before noon");
+    await dock.getByRole("button", { name: "Change recipients" }).click();
+    await sender("writer").click();
+    await page.getByRole("menuitemradio", { name: /studio@/ }).click();
+    await sender("studio").waitFor();
+    await page.reload();
+    await inline(page).waitFor();
+    expect(await inline(page).textContent()).toContain("Friday before noon");
+    if ((await sender("studio").count()) === 0)
+      await dock.getByRole("button", { name: "Change recipients" }).click();
+    await sender("studio").waitFor();
+  });
+}, 15000);
+
+it("does not open the words of another tab after a reload", async () => {
+  await onLetter(async (open) => {
+    const [mine, other] = [await open(), await open()];
+    await write(mine, "Friday before noon");
+    await write(other, "Monday is better");
+    await mine.reload();
+    await mine.getByRole("button", { name: "Reply", exact: true }).first().waitFor();
+    await mine.waitForTimeout(400);
+    expect(await inline(mine).count()).toBe(0);
+    await other.reload();
+    await inline(other).waitFor();
+    expect(await inline(other).textContent()).toContain("Monday is better");
+  });
+}, 15000);
+
+it.each([
+  ["other words", "Monday is better"],
+  ["the same words, formatted", "Friday before noon"],
+])("does not send another tab's words to the people of this one: %s", async (_, theirs) => {
+  await onLetter(async (open) => {
+    const [mine, other] = [await open(), await open()];
+    await write(mine, "Friday before noon");
+    // The store takes the other tab's words and refuses the people beside them.
+    await other.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (this === localStorage && key.includes("replymeta")) throw new DOMException("full", "QuotaExceededError");
+        set.call(this, key, value);
+      };
+    });
+    await write(other, theirs);
+    await inline(other).press("ControlOrMeta+a");
+    await inline(other).press("ControlOrMeta+b");
+    await other.waitForFunction(() => Object.values(localStorage).some((v) => v.includes("strong")));
+    await mine.reload();
+    await mine.getByRole("button", { name: "Reply", exact: true }).first().waitFor();
+    await mine.waitForTimeout(400);
+    expect(await inline(mine).count()).toBe(0);
+  });
+}, 15000);

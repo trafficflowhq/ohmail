@@ -157,6 +157,7 @@ function ForwardWriter({ children }: { children: ReactNode }) {
     reply: forward === null ? null : { mode: "forward", messageId: forward },
     forwardAsk: forward === null ? null : "security_alert",
     draftReply: { offered: false },
+    replyBody: { text: "", html: "" },
     replySendState: () => ({ phase: "idle" }),
     closeReply: () => setForward(null),
     outgoing: () => null,

@@ -264,7 +264,7 @@ function readerEntryPosition(
         typeof held.square === "string" &&
         held.square !== "" &&
         Number.isFinite(held.offset)
-        ? { square: held.square, offset: held.offset }
+        ? { square: held.square, offset: held.offset, reply: held.reply }
         : null;
     },
     keepReaderPosition(scope, fragment, position: ReaderEntryPosition) {
@@ -275,6 +275,7 @@ function readerEntryPosition(
         held?.scope === scope &&
         held.fragment === fragment &&
         held.square === position.square &&
+        held.reply === position.reply &&
         held.offset === position.offset
       )
         return;
