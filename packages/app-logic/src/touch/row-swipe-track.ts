@@ -3,7 +3,7 @@
  * list's layer is wiring and the cases are data. The claim is judged in the window's px (the phone's rule was
  * written in points); the travel and the fire in the page's, which is what the row is drawn in.
  */
-import { swipeClaims, swipeOffset, SWIPE_FIRE_DX } from "./row-swipe.js";
+import { swipeClaims, SWIPE_FIRE_DX } from "./row-swipe.js";
 
 export interface SwipeTrack {
   /** Where the finger came down, in the window's px. */
@@ -41,10 +41,11 @@ export function swipeMove(track: SwipeTrack, x: number, y: number, travel: numbe
 
 const sideOf = (dx: number): "left" | "right" => (dx > 0 ? "right" : "left");
 
-/** How far the row is drawn now, in the page's px: 0 until claimed, and 0 toward a side with no verb. */
+/** How far the row is drawn now, in the page's px: the finger's own travel — the row eases it once itself — and
+ *  0 until claimed, and 0 toward a side with no verb. */
 export function swipeDrawn(track: SwipeTrack, has: SwipeSides = BOTH): number {
   if (!track.claimed || track.dx === 0 || !has[sideOf(track.dx)]) return 0;
-  return has.tray && track.dx > 0 ? track.dx : swipeOffset(track.dx);
+  return track.dx;
 }
 
 /** The finger let go (or the system took it): the verb it presses, or null. A cancel presses nothing. */
