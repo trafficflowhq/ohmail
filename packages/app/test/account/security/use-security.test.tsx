@@ -304,7 +304,10 @@ describe("the authenticator", () => {
   });
 
   it("a refused code keeps the key and what was typed, and says the refusal", async () => {
-    const { door, result } = await withKey({ activates: [said("That code is not right.")] });
+    const { door, result } = await withKey({
+      reads: [ok(ENROLLED.passkey), ok(ENROLLED.passkey)],
+      activates: [said("That code is not right.")],
+    });
     await settled(() => result.current.typeCode("000000"));
     await settled(() => result.current.activate());
     expect(result.current.authenticator).toEqual({ at: "key", key: KEY, code: "000000" });
@@ -312,7 +315,41 @@ describe("the authenticator", () => {
       with: "activate",
       why: { word: "said", said: "That code is not right." },
     });
-    expect(door.calls()).toEqual(["read", "startAuthenticator", "activate"]);
+    expect(door.calls()).toEqual(["read", "startAuthenticator", "activate", "read"]);
+  });
+
+  it("an activation whose answer was lost shows what stands at the next press that has a connection", async () => {
+    const { door, result } = await withKey({
+      reads: [ok(ENROLLED.nothing), said(""), ok(ENROLLED.authenticator)],
+      activates: [said(""), said("no TOTP enrollment in progress")],
+    });
+    await settled(() => result.current.typeCode("123456"));
+    await settled(() => result.current.activate());
+    expect(result.current.enrolled).toEqual({ at: "read", ...ENROLLED.nothing });
+    expect(result.current.authenticator).toEqual({ at: "key", key: KEY, code: "123456" });
+    expect(result.current.problem?.with).toBe("activate");
+    await settled(() => result.current.activate());
+    expect(door.calls()).toEqual(["read", "startAuthenticator", "activate", "read", "activate", "read"]);
+    expect(result.current.enrolled).toEqual({ at: "read", ...ENROLLED.authenticator });
+    // One set up in another window reads the same: the key and the code are still there to be put right.
+    expect(result.current.authenticator).toEqual({ at: "key", key: KEY, code: "123456" });
+    expect(result.current.problem?.with).toBe("activate");
+  });
+
+  it("a refused code can be put right at once, and the read asked beside it does not undo what was taken", async () => {
+    const slow = held<Answer<Enrolled>>();
+    const { result } = await withKey({
+      reads: [ok(ENROLLED.nothing), slow.promise, ok(ENROLLED.authenticator)],
+      activates: [said("That code is not right."), ok(null)],
+    });
+    await settled(() => result.current.typeCode("000000"));
+    await settled(() => result.current.activate());
+    expect(result.current.problem?.with).toBe("activate");
+    expect(result.current.working).toBeNull();
+    await settled(() => result.current.typeCode("123456"));
+    await settled(() => result.current.activate());
+    await settled(() => slow.settle(ok(ENROLLED.nothing)));
+    expect(result.current.enrolled).toEqual({ at: "read", ...ENROLLED.authenticator });
   });
 
   it("the factor sends the code that was typed at the press, once", async () => {

@@ -7,11 +7,17 @@ import { DoorForm, Said, SaidWith, SentenceBlank, WayButton } from "@ohmail/app/
 import { auth, codeOf } from "../../api-client";
 import { WebDoor } from "../door-device";
 
+/** The server sends one address one link in this time. */
+const ONE_LINK_MS = 5 * 60_000;
+
 export function ForgotPasswordRoute() {
   const t = useTranslations("passwordReset");
   const locale = useLocale();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<string | null>(null);
+  const sentAt = useRef(0);
+  /* "Send a new link" pressed within that time sends nothing, and the page says so. */
+  const [early, setEarly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /* The button that opens the line again leaves with its page: the line takes the focus over. */
@@ -38,6 +44,9 @@ export function ForgotPasswordRoute() {
     setRefusal(null);
     try {
       await auth.requestPasswordReset({ email: address, locale: locale === "de" ? "de" : "en" });
+      const soon = sent !== null && Date.now() - sentAt.current < ONE_LINK_MS;
+      if (!soon) sentAt.current = Date.now();
+      setEarly(soon);
       setSent(address);
       setToChange(null);
     } catch (error) {
@@ -83,7 +92,7 @@ export function ForgotPasswordRoute() {
         </DoorForm>
       ) : (
         <Page
-          line={t("expires")}
+          line={t(early ? "early" : "expires")}
           refusal={refusal ? [refusal] : undefined}
           back={signIn}
           acts={

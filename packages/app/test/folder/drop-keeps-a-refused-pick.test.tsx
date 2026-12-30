@@ -18,7 +18,10 @@ vi.mock("../../src/frame/commands.js", async () => {
         report: () => undefined,
         host: {
           engine: {
-            verbRead: () => ({ get: () => undefined, list: () => [] }),
+            verbRead: () => ({
+              get: (_kind: string, id: string) => ({ id, mailboxId: "desk" }),
+              list: () => [],
+            }),
             subscribe: () => () => undefined,
           },
         },
@@ -61,7 +64,7 @@ const clearPicked = () => {
 
 function Surface({ source }: { source: DragSource }) {
   const [picked, pick] = useState<ReadonlySet<string>>(new Set(source.selection ? source.ids : []));
-  const handle = useFolderDrop(() => undefined, { picked, clearPicked });
+  const handle = useFolderDrop(() => undefined, { picked, clearPicked, restorePicked: () => undefined });
   return (
     <>
       <button type="button" onClick={() => handle(folderTarget, source)}>

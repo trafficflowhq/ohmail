@@ -70,3 +70,23 @@ describe("a tap on the widget's event link", () => {
     expect(read("calendar")).toBe(1);
   });
 });
+describe("a reminder after the calendar refreshes", () => {
+  const selection = "a".repeat(64) + "/r/" + "b".repeat(64) + "/" + startMs;
+  const target = { event: event.id, startMs };
+
+  it("opens the meeting even after its half hour", async () => {
+    const opened = vi.fn();
+    await followWidget(selection, async () => target, async () => {}, mirror().store, "UTC", opened);
+    expect(opened).toHaveBeenCalledWith("#/cal/day/2026-11-16/e/meet");
+  });
+
+  it("opens the local day for a busy or missing occurrence, and nothing after losing admission", async () => {
+    for (const fresh of [{ event: null, startMs }, { event: "gone", startMs }, null]) {
+      const opened = vi.fn();
+      const resolve = vi.fn().mockResolvedValueOnce(target).mockResolvedValueOnce(fresh);
+      await followWidget(selection, resolve, async () => {}, mirror().store, "Pacific/Honolulu", opened);
+      expect(resolve).toHaveBeenCalledTimes(2);
+      expect(opened.mock.calls).toEqual(fresh ? [["#/cal/day/2026-11-15"]] : []);
+    }
+  });
+});

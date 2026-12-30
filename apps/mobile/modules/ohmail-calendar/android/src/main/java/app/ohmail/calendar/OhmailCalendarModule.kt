@@ -125,6 +125,8 @@ class OhmailCalendarModule : Module() {
     }
 
     Function("target") { pairing: String, generation: String ->
+      val parts = generation.split('/')
+      if (parts.getOrNull(1) == "r") return@Function context?.let { reminderTarget(it, pairing, parts) }
       val active = context?.let { CalendarLive.widgetTarget(it) } ?: return@Function null
       if (active.generation.pairing != pairing || active.generation.id != generation.substringBefore('/')) return@Function null
       val selection = generation.substringAfter('/', "")
@@ -134,5 +136,19 @@ class OhmailCalendarModule : Module() {
       if (event.label.word == "busy" || (event.endMs ?: event.startMs) < System.currentTimeMillis()) return@Function null
       mapOf("event" to event.eventId, "startMs" to event.startMs.toDouble())
     }
+  }
+
+  private fun reminderTarget(context: Context, pairing: String, parts: List<String>): Map<String, Any?>? = CalendarStore.locked {
+    if (parts.size != 4 || parts[0] != widgetAccountTag(pairing) ||
+      !CalendarLive.allows(pairing) || !WidgetProfiles.previewAllowed(context)) return@locked null
+    val start = parts[3].toLongOrNull() ?: return@locked null
+    val active = CalendarStore.active(context)
+    if (active != null && active.generation.pairing != pairing) return@locked null
+    val snapshot = active?.snapshot ?: return@locked mapOf("event" to null, "startMs" to start.toDouble())
+    fun matches(event: String, startMs: Long) = startMs == start && reminderTag(pairing, event, start) == parts[2]
+    val day = snapshot.days.flatMap { it.events }.firstOrNull { matches(it.eventId, it.startMs) }
+    val alert = snapshot.alerts.firstOrNull { matches(it.eventId, it.startMs) }
+    val event = if (day?.label?.word == "busy" || alert?.label?.word == "busy") null else day?.eventId ?: alert?.eventId
+    mapOf("event" to event, "startMs" to start.toDouble())
   }
 }

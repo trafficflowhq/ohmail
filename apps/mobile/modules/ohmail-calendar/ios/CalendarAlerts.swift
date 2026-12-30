@@ -47,6 +47,15 @@ enum CalendarAlerts {
     }
   }
 
+  static func reminderTag(_ pairing: String, _ event: String, _ start: Int64) -> String {
+    widgetAccountTag("\(pairing)/\(event)/\(start)")
+  }
+
+  private static func reminder(_ pairing: String, _ alert: CalAhead) -> String {
+    let tag = reminderTag(pairing, alert.eventId, alert.startMs)
+    return "\(widgetAccountTag(pairing))/r/\(tag)/\(alert.startMs)"
+  }
+
   static func arm(_ expected: CalendarStore.Generation, _ completed: @escaping (Bool) -> Void) {
     serialize { next in
       let center = UNUserNotificationCenter.current()
@@ -67,7 +76,7 @@ enum CalendarAlerts {
             let content = UNMutableNotificationContent()
             content.body = CalendarWords.widget("calendar")
             content.sound = .default
-            content.userInfo = ["generation": expected.id]
+            content.userInfo = ["generation": expected.id, "reminder": reminder(expected.pairing, alert)]
             let at = Date(timeIntervalSince1970: TimeInterval(alert.atMs) / 1000)
             var parts = Calendar(identifier: .gregorian).dateComponents(in: TimeZone(secondsFromGMT: 0)!, from: at)
             parts.nanosecond = nil

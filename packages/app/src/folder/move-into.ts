@@ -48,6 +48,8 @@ export interface FolderMoveOffer {
   readonly of: (
     ids: readonly string[],
   ) => { readonly mailbox: string; readonly stay: readonly string[] } | null;
+  /** Those of these letters that stand in another mailbox than this one, or cannot be read here: no move takes them. */
+  readonly outside: (ids: readonly string[], mailboxId: string) => readonly string[];
   /** One act: the letters of the folder's mailbox move there, with one sentence and one Undo. Answers whether the move stands. */
   readonly move: (
     ids: readonly string[],
@@ -94,7 +96,9 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
       const mailbox = facts?.find((f) => f.id === first?.mailboxId)?.address;
       return stay.length === 0 || mailbox === undefined ? null : { mailbox, stay };
     };
-    return { into, of, move };
+    const outside = (ids: readonly string[], mailboxId: string) =>
+      ids.filter((id) => engine.verbRead().get<EngineMessage>("message", id)?.mailboxId !== mailboxId);
+    return { into, of, outside, move };
   }, [frame, press, facts, words]);
 }
 
@@ -168,18 +172,32 @@ export function useConversationMovePicker(id: string | null, done: () => void) {
  */
 export function useFolderDrop(
   onDrop: (target: RailDropTarget, source: DragSource) => void,
-  { picked, clearPicked }: { readonly picked: ReadonlySet<string>; readonly clearPicked: () => void },
+  {
+    picked,
+    clearPicked,
+    restorePicked,
+  }: {
+    readonly picked: ReadonlySet<string>;
+    readonly clearPicked: () => void;
+    readonly restorePicked: (ids: readonly string[]) => void;
+  },
 ): (target: RailDropTarget, source: DragSource) => void {
   const folders = useFolderMoveOffer();
-  const letGo = useStableCallback((source: DragSource) => {
-    if (source.selection && [...picked].every((id) => source.ids.includes(id))) clearPicked();
+  /* What a drop left in another mailbox stays picked, as after the Move menu. */
+  const letGo = useStableCallback((source: DragSource, stay: readonly string[]) => {
+    if (!source.selection || ![...picked].every((id) => source.ids.includes(id))) return;
+    const left = stay.filter((id) => picked.has(id));
+    if (left.length > 0) restorePicked(left);
+    else clearPicked();
   });
   return (target, source) => {
     if (target.kind !== "folder") return onDrop(target, source);
+    if (folders === null) return;
+    const stay = folders.outside(source.ids, target.mailboxId);
     void folders
-      ?.move(source.ids, { mailboxId: target.mailboxId, name: target.name })
+      .move(source.ids, { mailboxId: target.mailboxId, name: target.name })
       .then((stands) => {
-        if (stands) letGo(source);
+        if (stands) letGo(source, stay);
       })
       .catch(() => undefined);
   };

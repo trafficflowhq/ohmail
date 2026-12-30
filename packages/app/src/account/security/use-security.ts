@@ -28,6 +28,8 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
   const held = useRef(SECURITY_START);
   const [state, setState] = useState(SECURITY_START);
   const alive = useRef(false);
+  /** How many verbs were sent: a read asked beside one says nothing once the next has gone out. */
+  const verbs = useRef(0);
 
   const send = useCallback(
     function step(event: SecurityEvent): void {
@@ -56,6 +58,7 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
       };
       /** The door's call for a verb, and what follows a verb that was taken. */
       const perform = async (act: SecurityAct): Promise<GatedAnswer> => {
+        const turn = ++verbs.current;
         switch (act.kind) {
           case "newCodes": {
             const made = await door.newCodes();
@@ -72,7 +75,16 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
           }
           case "activate": {
             const taken = await door.activate(act.code);
-            if (!taken.ok) return taken;
+            if (!taken.ok) {
+              /* It may have gone through and lost its answer, so what stands is asked beside the refusal, which waits
+                 for nothing. The key and the code stay: the read does not say whose authenticator it is. */
+              if ("said" in taken && alive.current)
+                void door.read().then(
+                  (now) => now.ok && turn === verbs.current && step({ kind: "read", answer: now }),
+                  () => undefined,
+                );
+              return taken;
+            }
             step({ kind: "activated" });
             await readAgain();
             return TAKEN;

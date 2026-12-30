@@ -206,12 +206,13 @@ function keepActivityIntent(source) {
   }
 `;
   if (source.includes(override)) return source;
-  const onCreate = /^  override fun onCreate\(/m;
+  const onCreate = /^  override fun onCreate\((\w+): Bundle\?\) \{\n/m;
   if (!onCreate.test(source) || source.includes("override fun onNewIntent(")) {
     throw new Error("calendar-native: could not retain the latest Android activity intent");
   }
   // A restored task can receive its widget tap before Expo is ready to dispatch a linking event.
-  return source.replace(onCreate, `${override}\n$&`);
+  // One restored after Android ended the app brings its last link along: a widget or a reminder was tapped once.
+  return source.replace(onCreate, `${override}\n$&    if ($1 != null && intent?.data?.host in setOf("calendar-widget", "mail-widget")) intent.data = null\n`);
 }
 
 function withCalendarNative(config) {

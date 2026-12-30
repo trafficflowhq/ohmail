@@ -6,7 +6,7 @@ import type { ComponentProps, MouseEvent } from "react";
 import { SelectionActions } from "../../src/place-list/SelectionFoot.js";
 
 vi.mock("../../src/frame/commands.js", () => ({ useSelectionBar: () => undefined }));
-vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key }));
+vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key, useLocale: () => "en" }));
 vi.mock("@ohmail/ui/mail", async () => {
   const { useLayoutEffect } = await import("react");
   interface BarStub {
