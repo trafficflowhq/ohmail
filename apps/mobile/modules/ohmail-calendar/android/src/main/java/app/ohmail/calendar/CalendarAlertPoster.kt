@@ -2,7 +2,6 @@ package app.ohmail.calendar
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -30,8 +29,7 @@ internal object CalendarAlertPoster {
     if (!manager.areNotificationsEnabled()) return false
     ensureChannel(context)
     val id = idOf(alert)
-    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-    val tap = launch?.let { PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE) }
+    val tap = CalendarWidgets.reminder(context, pairing, alert)
     val calendar = context.getString(R.string.ohcal_alert_channel)
     val hidden = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(context.applicationInfo.icon)

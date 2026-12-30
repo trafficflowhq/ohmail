@@ -185,6 +185,8 @@ public final class OhmailCalendarModule: Module {
 
     Function("target") { (pairing: String, generation: String) -> [String: Any]? in
       guard self.admitted == pairing, !WidgetAccounts.appLockEnabled() else { return nil }
+      let reminder = generation.split(separator: "/", omittingEmptySubsequences: false)
+      if reminder.count == 4, reminder[1] == "r" { return self.reminderTarget(pairing, reminder) }
       if let event = CalendarStore.widgetEvent(pairing, generation) {
         return ["event": event.id, "startMs": NSNumber(value: event.start)]
       }
@@ -202,6 +204,22 @@ public final class OhmailCalendarModule: Module {
 
     AsyncFunction("permission") { (promise: Promise) in CalendarAlerts.permission { promise.resolve($0) } }
     AsyncFunction("request") { (promise: Promise) in CalendarAlerts.request { promise.resolve($0) } }
+  }
+
+  private func reminderTarget(_ pairing: String, _ parts: [Substring]) -> [String: Any]? {
+    guard parts[0] == widgetAccountTag(pairing), let start = Int64(parts[3]) else { return nil }
+    let dayOnly: [String: Any] = ["event": NSNull(), "startMs": NSNumber(value: start)]
+    guard let active = CalendarStore.readLive() else { return dayOnly }
+    guard active.generation.pairing == pairing else { return nil }
+    let snapshot = active.snapshot
+    func matches(_ event: String, _ startMs: Int64) -> Bool {
+      startMs == start && CalendarAlerts.reminderTag(pairing, event, start) == parts[2]
+    }
+    let day = snapshot.days.flatMap { $0.events }.first { matches($0.eventId, $0.startMs) }
+    let alert = snapshot.alerts.first { matches($0.eventId, $0.startMs) }
+    if day?.label.word == "busy" || alert?.label.word == "busy" { return dayOnly }
+    guard let event = day?.eventId ?? alert?.eventId else { return dayOnly }
+    return ["event": event, "startMs": NSNumber(value: start)]
   }
 
   private func legacyWidgetRecord(_ pairing: String, _ id: String) -> CalSnapshot? {

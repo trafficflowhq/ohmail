@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { redirectSystemPath } from "../app/+native-intent";
 import { describe, expect, it } from "vitest";
-import { calendarWidgetSelection, mailWidgetSelection, readWidgetTarget, watchMailWidgetLinks, watchWidgetLinks, widgetGeneration } from "../src/calendar/opened";
+import { calendarWidgetSelection, captureInitialWidgetLink, mailWidgetSelection, readWidgetTarget, watchMailWidgetLinks, watchWidgetLinks, widgetGeneration } from "../src/calendar/opened";
 
 const MODULE = fileURLToPath(new URL("../modules/ohmail-calendar/", import.meta.url));
 const ANDROID = join(MODULE, "android/src/main");
@@ -519,6 +519,8 @@ it("makes the widget intent current before dispatching it into a restored Androi
 }`;
   const generated = plugin.keepActivityIntent(activity);
   expect(generated).toMatch(/onNewIntent\(intent: android\.content\.Intent\) \{\s*setIntent\(intent\)\s*super\.onNewIntent\(intent\)/);
+  // A restored activity forgets the tap it was once opened with, before anything reads its intent.
+  expect(generated).toMatch(/onCreate\(savedInstanceState: Bundle\?\) \{\s*if \(savedInstanceState != null && intent\?\.data\?\.host in setOf\("calendar-widget", "mail-widget"\)\) intent\.data = null\s*super\.onCreate/);
   expect(plugin.keepActivityIntent(generated)).toBe(generated);
   const recovery = read("src/calendar/calendar-native.ts");
   expect(recovery).toContain("calendarNative()?.widgetLaunchUrl?.() ?? linking?.getLinkingURL()");
@@ -797,4 +799,58 @@ it("keeps the installed calendar outbox act list on both phones", () => {
     const acts = source.slice(source.indexOf('"calendar_event_create"')).split(/[\])]/)[0]!;
     expect(acts.match(/calendar_\w+/g)).toEqual(expected);
   }
+});
+
+describe("a calendar reminder tap", () => {
+  it("uses the calendar link queue at launch and while open", () => {
+    const selection = "a".repeat(64) + "/r/" + "b".repeat(64) + "/1700000000000";
+    const received: string[] = [];
+    expect(captureInitialWidgetLink("ohcal://calendar-widget/" + selection)).toBe(true);
+    const stop = watchWidgetLinks((value) => { received.push(value); });
+    try {
+      expect(received).toEqual([selection]);
+      for (const scheme of ["ohcal", "ohcal-preview"]) {
+        const path = scheme + "://calendar-widget/" + selection;
+        expect(widgetGeneration(path, scheme)).toBe(selection);
+        expect(redirectSystemPath({ path, initial: false })).toBe("");
+      }
+      expect(received.slice(-2)).toEqual([selection, selection]);
+      expect(calendarWidgetSelection(selection + "/extra")).toBe(false);
+      expect(calendarWidgetSelection(selection.replace("b".repeat(64), "title"))).toBe(false);
+    } finally {
+      stop();
+    }
+  });
+
+  it("puts the occurrence in Android's explicit widget intent", () => {
+    expect(kotlin("CalendarAlertPoster.kt")).toContain("CalendarWidgets.reminder(context, pairing, alert)");
+    const widgets = kotlin("CalendarWidgets.kt");
+    expect(widgets).toContain('appendPath("r")');
+    expect(widgets).toContain("alert.startMs");
+    expect(widgets).toContain("alert.eventId");
+  });
+
+  it("hands only a default tap on our iPhone reminder to the app's URL delegate", () => {
+    expect(swift("CalendarAlerts.swift")).toContain('"reminder":');
+    const delegate = swift("CalendarNoticeSubscriber.swift");
+    expect(delegate).toContain("UNNotificationDefaultActionIdentifier");
+    expect(delegate).toContain("request.identifier.hasPrefix(CalendarAlerts.head)");
+    expect(delegate).toContain("app.delegate?.application?(app, open:");
+  });
+
+  it("checks the pairing, start and visibility in live days and alerts on both phones", () => {
+    const android = kotlin("OhmailCalendarModule.kt");
+    const iphone = swift("OhmailCalendarModule.swift");
+    expect(android).toContain("!CalendarLive.allows(pairing) || !WidgetProfiles.previewAllowed(context)");
+    expect(iphone).toContain("guard self.admitted == pairing, !WidgetAccounts.appLockEnabled() else { return nil }");
+    for (const code of [android, iphone]) {
+      const reminder = code.slice(code.search(/func? reminderTarget/));
+      expect(reminder).toContain("generation.pairing");
+      expect(reminder).toContain("snapshot.days");
+      expect(reminder).toContain("snapshot.alerts");
+      expect(reminder).toContain("startMs == start");
+      expect(reminder.replaceAll("?", "")).toContain('label.word == "busy"');
+      expect(reminder).toContain("widgetAccountTag(pairing)");
+    }
+  });
 });

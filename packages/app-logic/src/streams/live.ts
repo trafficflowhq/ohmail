@@ -158,7 +158,8 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
   useEffect(() => onPageHide(flush), [onPageHide, flush]);
   useEffect(() => flush, [flush]);
 
-  const top = partition.fresh[0]?.id ?? partition.seen[0]?.id ?? null;
+  /* Words in the field show a part of the pile: reading that part leaves the line where it stands. */
+  const top = partition === feed ? (feed.fresh[0]?.id ?? feed.seen[0]?.id ?? null) : null;
   const bodyFor = useStableCallback((id: string) => streamBody(engine, presented, id));
   const [, refreshPreview] = useState(0);
   const prefetch = useStableCallback((ids: readonly string[]) =>
