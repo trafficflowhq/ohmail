@@ -262,8 +262,8 @@ describe("a move into a folder the person just made", () => {
     expect(offered.map((o) => [o.folder.name, o.disabled])).toEqual([
       ["Failed", true],
       ["Old", true],
-      ["Travel/test", false],
       ["test", false],
+      ["Travel/test", false],
     ]);
   });
 

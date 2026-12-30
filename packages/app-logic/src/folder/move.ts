@@ -17,7 +17,7 @@ import {
   type MutationRejectedError,
   type PressVerdict,
 } from "@ohmail/client-engine";
-import { folderLeafOf } from "../lists/folders.js";
+import { folderLeafOf, folderTree } from "../lists/folders.js";
 import { isNothingOrganizes, organizerRefusalOf } from "../press/organizer-refusal.js";
 
 /** A folder the Move menu offers: disabled while a create, rename or delete stands on it. */
@@ -85,9 +85,10 @@ export function untilFolderMade(
 }
 
 /**
- * The folders of the letter's own mailbox it may be moved into, by their path: the one it is in left out, Junk and
- * everything under it left out by the mailbox's `junkFolder`, a folder a rename or delete stands on shown disabled. A
- * folder still being made is offered: the move waits for it.
+ * The folders of the letter's own mailbox it may be moved into, in the order the folder list shows them (`folderTree`,
+ * asked before any is left out): the one it is in left out, Junk and everything under it left out by the mailbox's
+ * `junkFolder`, a folder a rename or delete stands on shown disabled. A folder still being made is offered: the move
+ * waits for it.
  * Trash is the server's to refuse (422): the mailbox record names no Trash folder.
  */
 export function foldersToMoveInto(
@@ -99,17 +100,14 @@ export function foldersToMoveInto(
   const folders = reader.list<FolderEntity>("folder");
   /* One pass: the first row per name of this mailbox carries the op; a null op already proves movableInto. */
   const byName = new Map<string, FolderEntity>();
-  for (const f of folders) {
-    if (f.mailboxId === message.mailboxId && !byName.has(f.name)) byName.set(f.name, f);
-  }
-  return folders
+  const own = folders.filter((f) => f.mailboxId === message.mailboxId);
+  for (const f of own) if (!byName.has(f.name)) byName.set(f.name, f);
+  // A name held twice for a moment walks its branch twice: each folder counts once.
+  return [...new Set(folderTree(own).map((row) => row.folder))]
     .filter(
       (f) =>
-        f.mailboxId === message.mailboxId &&
-        f.name !== message.folder &&
-        (junk === null || (f.name !== junk && !f.name.startsWith(`${junk}/`))),
+        f.name !== message.folder && (junk === null || (f.name !== junk && !f.name.startsWith(`${junk}/`))),
     )
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((folder) => {
       const op = byName.get(folder.name)?.op;
       const disabled = op != null && (op.kind !== "create" || op.error !== undefined);

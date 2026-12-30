@@ -157,6 +157,18 @@ describe("what the rule does not touch", () => {
   });
 });
 
+describe("an own letter that an older version stored without its recipients", () => {
+  it("stops nothing: the letter beside it still waits at the gate, and the own one keeps its place", async () => {
+    const { to: _to, cc: _cc, ...stored } = msg({ id: "sent", from: OWN, folder: "Sent", unread: false });
+    const store = await mirrorOf([msg({ id: "them", from: STRANGER, folder: GATE }), stored as EngineMessage]);
+    const s = surfaces(store, opts);
+
+    expect(s.part.placeOf.get("them")).toBe(GATE);
+    expect(s.part.placeOf.get("sent")).toBe("Sent");
+    expect(s.waiting).toEqual([STRANGER]);
+  });
+});
+
 describe("a raw reader — no partition yet — is held out by the queue's grouping", () => {
   it("the grouping guard decides here, and minting resumes when nobody is own", async () => {
     const store = await mirrorOf([
