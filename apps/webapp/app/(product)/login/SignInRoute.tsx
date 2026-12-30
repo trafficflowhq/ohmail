@@ -11,12 +11,11 @@
 import { useTranslations } from "next-intl";
 import { signupPosture } from "@ohmail/app/doors";
 import { SignInPage, type SignInDoor, type SignInState } from "@ohmail/app/doors/sign-in";
-import { webauthnAvailable } from "../../api-client";
 import { SELF_HOST_BUILD } from "../../hello";
 import { WebDoor } from "../door-device";
 import { CALENDAR_ROUTE, MANAGE_ROUTE, type Continuation } from "./continuation";
 import { usePendingDoor } from "./use-pending-door";
-import { FACTOR_OF, METHOD_OF, useSignInDoor, type SignInCeremony } from "./use-sign-in-door";
+import { FACTOR_OF, METHOD_OF, usableHere, useSignInDoor, type SignInCeremony } from "./use-sign-in-door";
 
 /** The submit a form would carry: the page holds the press itself, and the ceremony reads its own blanks. */
 const PRESS = { preventDefault() {} };
@@ -24,7 +23,7 @@ const PRESS = { preventDefault() {} };
 function stateOf(c: SignInCeremony): SignInState {
   if (!c.configured) return { at: "unavailable" };
   if (c.stage === "password") return { at: "password", busy: c.busy, refusal: c.refusal };
-  const offered = c.methods.filter((m) => m !== "webauthn" || webauthnAvailable()).map((m) => FACTOR_OF[m]);
+  const offered = usableHere(c.methods).map((m) => FACTOR_OF[m]);
   return { at: "factor", factor: FACTOR_OF[c.method], offered, busy: c.busy, refusal: c.refusal };
 }
 

@@ -73,6 +73,8 @@
     "badCode": "Der Code hat nicht funktioniert. Codes laufen schnell ab — nimm den neuesten.",
     "badRecovery": "Dieser Wiederherstellungscode hat nicht funktioniert. Jeder Wiederherstellungscode ist nur einmal gültig. Versuche einen anderen aus deiner aktuellen Liste.",
     "badPasskey": "Der Passkey wurde nicht akzeptiert. Versuch es nochmal oder nimm eine andere Methode.",
+    "signInExpired": "Diese Anmeldung ist abgelaufen. Fang neu an und gib dein Passwort nochmal ein.",
+    "noPasskeyHere": "Dieser Browser kann keine Passkeys verwenden. Melde dich mit einem Browser oder Gerät an, das es kann.",
     "passkey": "Mit Passkey fortfahren",
     "totpLabel": "Sechsstelliger Code aus deiner Authenticator-App",
     "totpVerify": "Code prüfen",

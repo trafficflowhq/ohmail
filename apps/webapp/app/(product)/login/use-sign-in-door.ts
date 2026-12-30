@@ -55,13 +55,17 @@ const BAD_FACTOR = {
   passkey: "bad_passkey",
 } as const;
 
+/** What the server answers when the first step no longer stands (`AuthService.peekLoginToken`). */
+const STEP_EXPIRED = "login session expired";
+
 function loginRefusal(err: unknown, tried: FactorTried): SignInRefusal {
   // The throttle's refusals, each its own sentence: a client that renders them as "wrong
   // password" hides the one thing to do next, which is to wait.
   if (err instanceof ApiError && err.code === "sign_in_slowed") return { word: "slowed" };
   if (err instanceof ApiError && (err.code === "account_locked" || err.code === "rate_limited")) return { word: "locked" };
   if (err instanceof ApiError && err.status === 401) {
-    return { word: BAD_FACTOR[tried] };
+    // The step after the password was left too long, or used up elsewhere: no code of any kind works any more.
+    return { word: err.message === STEP_EXPIRED ? "expired" : BAD_FACTOR[tried] };
   }
   return { word: "said", said: messageOf(err) };
 }
@@ -69,6 +73,10 @@ function loginRefusal(err: unknown, tried: FactorTried): SignInRefusal {
 /** The factor as the page names it. */
 export const FACTOR_OF: Readonly<Record<Method, SignInFactor>> = { webauthn: "passkey", totp: "code", recovery_code: "recovery" };
 export const METHOD_OF: Readonly<Record<SignInFactor, Method>> = { passkey: "webauthn", code: "totp", recovery: "recovery_code" };
+
+/** The factors of an account that this browser can use: a passkey only where it can run the ceremony. */
+export const usableHere = (methods: readonly Method[]): readonly Method[] =>
+  methods.filter((method) => method !== "webauthn" || webauthnAvailable());
 
 /** What the sign-in's ceremony holds, and its acts. The login token never leaves it. */
 export interface SignInCeremony {
@@ -183,6 +191,8 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
    * now", which is the fact that actually matters, and it cannot be undone by a re-render.
    */
   const submittedRef = useRef(false);
+  /** How often this page started over: a refusal still out from before is no answer to the page as it stands. */
+  const startedOverRef = useRef(0);
 
   /**
    * Already signed in? Then this page is not what you wanted. `/login` is a plain credential page —
@@ -341,12 +351,14 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
   }, [challenge, challengedAccount, configured, router, next, handoff, freshJoinSignIn]);
 
   const run = async (fn: () => Promise<void>, tried: FactorTried): Promise<void> => {
+    const startedOver = startedOverRef.current;
     setBusy(true);
     setRefusal(null);
     try {
       await fn();
     } catch (err) {
-      setRefusal(loginRefusal(err, tried));
+      // An answer to a step the person has left since says nothing on the password step.
+      if (startedOver === startedOverRef.current) setRefusal(loginRefusal(err, tried));
     } finally {
       setBusy(false);
     }
@@ -406,12 +418,11 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
         return;
       }
       setChallenge(result);
-      // Prefer a passkey when the user has one AND this browser can do the ceremony;
-      // otherwise start on whatever they actually enrolled.
-      const preferred = result.methods.includes("webauthn") && webauthnAvailable()
-        ? "webauthn"
-        : result.methods.includes("totp") ? "totp" : result.methods[0]!;
-      setMethod(preferred);
+      // Prefer a passkey, then an authenticator, among what this browser can use: the page offers no other. With a passkey
+      // alone and no way to use it here, the step says so.
+      const usable = usableHere(result.methods);
+      setMethod((["webauthn", "totp"] as const).find((method) => usable.includes(method)) ?? usable[0] ?? result.methods[0]!);
+      if (usable.length === 0) setRefusal({ word: "no_passkey_here" });
       setStage("twofa");
     }, "primary");
   };
@@ -454,6 +465,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
    * spent — a "try again" that silently 401s is worse than starting over.
    */
   const restart = () => {
+    startedOverRef.current += 1;
     setChallenge(null);
     setCode("");
     setRefusal(null);

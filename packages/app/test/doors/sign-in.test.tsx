@@ -328,6 +328,8 @@ describe("the second factor", () => {
   it.each([
     ["refused", "code", { word: "bad_code" }, L.badCode],
     ["passkey", "passkey", { word: "bad_passkey" }, L.badPasskey],
+    ["too late", "recovery", { word: "expired" }, L.signInExpired],
+    ["no passkeys here", "passkey", { word: "no_passkey_here" }, L.noPasskeyHere],
   ] as const)("%s: the factor's refusal is said", (_id, f, refusal, said) => {
     draw(doorOf(factor(f, refusal)).door);
     expect(screen.getByRole("alert").textContent).toBe(said);
