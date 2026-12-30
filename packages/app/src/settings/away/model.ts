@@ -55,40 +55,70 @@ export interface AwayRules {
 }
 
 export interface AwayState {
-  /** The row as stored here; `null` until it is read. */
+  /** The responder in force; `null` until it is read. */
   readonly saved: AwayRow | null;
+  /** What was asked of the install that organizes and has no answer yet: the form stands on it meanwhile. */
+  readonly waiting: AwayRow | null;
   /** What the person is editing; `null` until the row is read. */
   readonly draft: AwayRow | null;
   /** The row could not be read: nothing is drawn but the sentence. */
   readonly unreachable: boolean;
   /** A save is in flight. */
   readonly pending: boolean;
+  /** What that save sends. */
+  readonly sending: AwayRow | null;
   readonly outcome: AwayOutcome | null;
-  /** What the last travelling save asked for, to tell "applied" from "changed elsewhere". */
+  /** What the change that travels asked for, to tell "applied" from "changed elsewhere"; `null` where it is not known. */
   readonly asked: AwayRow | null;
+  /** A change is on its way to the install that organizes, whether or not the server repeats what it asks for. */
+  readonly travels: boolean;
+  /** This server says how a change stands: once it says nothing of one, that one ended without an answer. */
+  readonly answers: boolean;
+  /** What the server said last: only something else is news. */
+  readonly told: AwayReading | null;
+}
+
+/** What one read of the server says. */
+export interface AwayReading {
+  /** The responder in force. */
+  readonly row: AwayRow;
+  /** When it last moved. */
+  readonly at?: string | null;
+  readonly refused: AwayRefusal | null;
+  /** Whether a change still waits for its answer; `null` from a server that does not say. */
+  readonly waits?: boolean | null;
+  /** What that change asks for. */
+  readonly asked?: AwayRow | null;
 }
 
 export type AwayEvent =
-  | { readonly kind: "loaded"; readonly row: AwayRow; readonly refused: AwayRefusal | null }
+  | ({ readonly kind: "loaded" } & AwayReading)
   | { readonly kind: "unreadable" }
   | { readonly kind: "edit"; readonly patch: Partial<AwayRow> }
   /** Save pressed at `now` (ms): refused here when on with no message or an end date already gone. */
   | { readonly kind: "save"; readonly now: number }
   /** The server answered the save: written here, or `travelled` to the install that organizes. */
-  | { readonly kind: "echoed"; readonly row: AwayRow; readonly travelled: boolean }
+  | ({ readonly kind: "echoed"; readonly travelled: boolean } & Omit<AwayReading, "refused"> & {
+        readonly refused?: AwayRefusal | null;
+      })
   | { readonly kind: "refusedWrite" }
-  /** A re-read while a change travels found the row moved, or the holder's refusal. */
-  | { readonly kind: "heard"; readonly row: AwayRow | null; readonly refused: AwayRefusal | null }
+  /** A re-read found the row moved, the answer to a change that travelled, or one asked for on another device. */
+  | ({ readonly kind: "heard" } & Omit<AwayReading, "row"> & { readonly row: AwayRow | null })
   /** The person chose to leave without saving. */
   | { readonly kind: "discard" };
 
 export const AWAY_START: AwayState = {
   saved: null,
+  waiting: null,
   draft: null,
   unreachable: false,
   pending: false,
   outcome: null,
+  sending: null,
   asked: null,
+  travels: false,
+  answers: false,
+  told: null,
 };
 
 const instant = (v: string | null): number | null => {
@@ -121,25 +151,125 @@ export function awayUnsaved(draft: AwayRow, saved: AwayRow, rules: AwayRules): b
   return !sameRow(asSent(saved), asSent(draft));
 }
 
+/** What the form stands on: the change still waiting for its answer, otherwise the responder in force. */
+export const awayBase = (state: Pick<AwayState, "saved" | "waiting">): AwayRow | null =>
+  state.waiting ?? state.saved;
+
+/** Whether the person changed something the form does not stand on yet. */
+export function awayEdited(state: AwayState, rules: AwayRules): boolean {
+  const base = awayBase(state);
+  return state.draft !== null && base !== null && awayUnsaved(state.draft, base, rules);
+}
+
+const sameAsk = (a: AwayRow | null, b: AwayRow | null): boolean =>
+  a === null || b === null ? a === b : sameRow(a, b);
+
+/** Whether a read says something else than the last one: a server may repeat a row the form knows better. */
+export function awayNews({ told }: Pick<AwayState, "told">, reading: AwayReading): boolean {
+  return (
+    told === null ||
+    !sameRow(told.row, reading.row) ||
+    (told.at ?? null) !== (reading.at ?? null) ||
+    (told.waits ?? null) !== (reading.waits ?? null) ||
+    !sameAsk(told.asked ?? null, reading.asked ?? null) ||
+    JSON.stringify(told.refused) !== JSON.stringify(reading.refused)
+  );
+}
+
+/** The responder in force after an answer: a server that repeats the row it told before has not learned what was applied. */
+const inForce = ({ told, saved }: AwayState, row: AwayRow): AwayRow =>
+  told !== null && saved !== null && sameRow(told.row, row) ? saved : row;
+
+type Heard = Extract<AwayEvent, { readonly kind: "heard" }>;
+
+/** A read while the form is open: the row moved, or the change that travels was answered. An edit made meanwhile stays. */
+function awayHeard(before: AwayState, event: Heard, rules: AwayRules): AwayState {
+  const edited = awayEdited(before, rules);
+  const { travels, asked, waiting: waited } = before;
+  const state: AwayState = {
+    ...before,
+    told: event.row === null ? before.told : { ...event, row: event.row },
+    answers: before.answers || typeof event.waits === "boolean",
+  };
+  const told = event.row && inForce(before, event.row);
+  const settled = { ...state, saved: told ?? state.saved, waiting: null, asked: null, travels: false };
+  if (event.refused) {
+    const kept = travels ? (asked ?? state.draft) : (told ?? state.draft);
+    return {
+      ...settled,
+      draft: edited ? state.draft : kept,
+      outcome: { kind: "refused", by: event.refused },
+    };
+  }
+  if (!told || !state.saved || !state.draft) return before;
+  if (event.waits) {
+    const waiting = event.asked && !(waited && sameRow(event.asked, waited)) ? event.asked : waited;
+    return {
+      ...state,
+      saved: told,
+      waiting,
+      travels: true,
+      asked: waiting ?? asked,
+      draft: edited ? state.draft : (waiting ?? told),
+      outcome: edited ? state.outcome : { kind: "asked" },
+    };
+  }
+  if (!travels) {
+    if (sameRow(told, state.saved)) return state;
+    return {
+      ...settled,
+      draft: edited ? state.draft : told,
+      outcome: { kind: "changedElsewhere" },
+    };
+  }
+  if (event.waits !== false && before.answers) {
+    // Nobody answered the change and it is no longer spoken of: it goes back to being an edit that is not saved.
+    return { ...settled, draft: edited ? state.draft : (waited ?? told), outcome: null };
+  }
+  /* A server that says "applied" and moved nothing does not know what is in force there: it is what was asked for. */
+  const untold = event.waits === false && event.at !== undefined && event.at === (before.told?.at ?? null);
+  const row = (untold && asked) || told;
+  const same = asked === null ? event.waits === false : sameRow(row, asked);
+  return {
+    ...settled,
+    saved: row,
+    draft: edited ? state.draft : row,
+    outcome: { kind: same ? "applied" : "changedElsewhere" },
+  };
+}
+
 /** One answer or press, applied, as the shipped pane holds them. */
 export function awayStep(state: AwayState, event: AwayEvent, rules: AwayRules): AwayState {
   switch (event.kind) {
-    case "loaded":
+    case "loaded": {
+      const waiting = (event.waits && event.asked) || null;
       return {
         ...state,
         saved: event.row,
-        draft: event.row,
+        waiting,
+        draft: waiting ?? event.row,
+        asked: waiting,
+        travels: event.waits === true,
+        answers: typeof event.waits === "boolean",
+        told: event,
         unreachable: false,
-        outcome: event.refused ? { kind: "refused", by: event.refused } : null,
+        outcome: event.refused
+          ? { kind: "refused", by: event.refused }
+          : event.waits
+            ? { kind: "asked" }
+            : null,
       };
+    }
     case "unreadable":
-      return { ...state, saved: null, draft: null, unreachable: true };
+      return { ...state, saved: null, waiting: null, travels: false, draft: null, unreachable: true };
     case "edit": {
       if (!state.draft) return state;
       const draft = { ...state.draft, ...event.patch };
       /* Narrowing the audience drops the Screener pile: the pair is refused at the write door. */
       const piles = event.patch.audience ? rules.effective(draft.piles, draft.audience) : draft.piles;
-      return { ...state, draft: { ...draft, piles }, outcome: null };
+      const next: AwayState = { ...state, draft: { ...draft, piles }, outcome: null };
+      // Typed and taken back: the form stands on the change that waits again, and says so.
+      return next.travels && !awayEdited(next, rules) ? { ...next, outcome: { kind: "asked" } } : next;
     }
     case "save": {
       const { draft } = state;
@@ -149,42 +279,39 @@ export function awayStep(state: AwayState, event: AwayEvent, rules: AwayRules): 
       const ends = instant(draft.endsAt);
       if (draft.enabled && ends !== null && ends < event.now)
         return { ...state, outcome: { kind: "expired" } };
-      return { ...state, pending: true, outcome: null, asked: draft };
+      return { ...state, pending: true, outcome: null, sending: draft };
     }
     case "echoed": {
+      const { sending } = state;
       const editedMeanwhile =
-        state.draft !== null && state.asked !== null && awayUnsaved(state.draft, state.asked, rules);
-      return {
+        state.draft !== null && sending !== null && awayUnsaved(state.draft, sending, rules);
+      const waiting = event.travelled ? (event.asked ?? sending) : null;
+      const told = { ...event, refused: event.refused ?? null };
+      const next: AwayState = {
         ...state,
-        saved: event.row,
-        draft: editedMeanwhile ? state.draft : event.row,
+        saved: event.travelled ? inForce(state, event.row) : event.row,
+        waiting,
+        asked: waiting,
+        sending: null,
+        travels: event.travelled,
+        answers: typeof event.waits === "boolean",
+        told,
+        draft: editedMeanwhile ? state.draft : (waiting ?? event.row),
         pending: false,
         outcome: { kind: event.travelled ? "asked" : "saved" },
       };
+      // The answer to a save can already say what became of it.
+      return event.travelled && (event.refused || event.waits === false)
+        ? awayHeard(next, { ...told, kind: "heard" }, rules)
+        : next;
     }
     case "refusedWrite":
-      return { ...state, pending: false, outcome: { kind: "failed" } };
-    case "heard": {
-      const edited =
-        state.draft !== null && state.saved !== null && awayUnsaved(state.draft, state.saved, rules);
-      if (event.refused) {
-        return {
-          ...state,
-          draft: edited ? state.draft : (state.asked ?? state.draft),
-          outcome: { kind: "refused", by: event.refused },
-        };
-      }
-      if (!event.row || !state.saved || !state.draft) return state;
-      const applied = state.asked !== null && sameRow(event.row, state.asked);
-      return {
-        ...state,
-        saved: event.row,
-        draft: edited ? state.draft : event.row,
-        outcome: { kind: applied ? "applied" : "changedElsewhere" },
-      };
-    }
+      // A change that travelled before this save still does, and its answer is measured by what it asked for.
+      return { ...state, pending: false, sending: null, outcome: { kind: "failed" } };
+    case "heard":
+      return awayHeard(state, event, rules);
     case "discard":
-      return { ...state, draft: state.saved, outcome: null };
+      return { ...state, draft: awayBase(state), outcome: state.travels ? { kind: "asked" } : null };
   }
 }
 

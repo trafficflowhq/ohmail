@@ -8,6 +8,9 @@ import { useAwaySchedule } from "./schedule.js";
 
 type AwayReading = Awaited<ReturnType<AwayWire["state"]>>;
 
+/** How long a read waits for a save that has not answered: one that hangs keeps no form shut. */
+export const SAVE_WAIT_MS = 5_000;
+
 /** One feed per confirmed account in this tab. A reply to an earlier read cannot undo a save. */
 export function awayFeedOver(transport: AwayWire) {
   const current = createFeed<AwayReading | null>(null);
@@ -15,6 +18,7 @@ export function awayFeedOver(transport: AwayWire) {
   let installed = 0;
   let started = false;
   let pending: Promise<AwayReading> | null = null;
+  let saving: Promise<unknown> | null = null;
   function remember(next: AwayReading | null, at: number) {
     if (at < installed) return;
     installed = at;
@@ -31,11 +35,14 @@ export function awayFeedOver(transport: AwayWire) {
   const wire: AwayWire = {
     snapshot: current,
     async state() {
+      // A read begun during a save asks after it: the form opened again meanwhile stands on what was saved.
+      if (saving !== null) await Promise.race([saving, new Promise((go) => setTimeout(go, SAVE_WAIT_MS))]);
       const at = ++serial;
       try {
         const row = await transport.state();
         remember(row, at);
-        return row;
+        // Whoever asked earlier is answered with what a later answer already said.
+        return (at < installed ? current.read() : null) ?? row;
       } catch (error) {
         remember(null, at);
         throw error;
@@ -43,10 +50,18 @@ export function awayFeedOver(transport: AwayWire) {
     },
     initialState,
     async save(next) {
-      const row = await transport.save(next);
-      pending = null;
-      remember(row, ++serial);
-      return row;
+      const sent = transport.save(next).then((row) => {
+        pending = null;
+        remember(row, ++serial);
+        return row;
+      });
+      const over: Promise<unknown> = sent
+        .catch(() => undefined)
+        .then(() => {
+          if (saving === over) saving = null;
+        });
+      saving = over;
+      return sent;
     },
   };
   return {

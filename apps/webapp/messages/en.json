@@ -5352,6 +5352,7 @@
     "unreachable": "Your away settings could not be read just now. Nothing here has changed.",
     "unsavedStillOff": "The responder stays off until you save.",
     "unsavedStillOn": "The saved responder stays on until you save.",
+    "unsavedWaiting": "Your last change is still on its way. This one is not saved yet.",
     "leaveAsk": "Leave without saving?",
     "leaveDiscard": "Discard changes",
     "leaveKeep": "Keep editing",

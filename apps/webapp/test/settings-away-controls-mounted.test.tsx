@@ -213,7 +213,7 @@ it("uses the German nav, date field and saved end-date sentence", async () => {
   expect(s.text()).toContain("An bis 14.09.2036.");
 });
 
-it("shows the waiting sentence over the stored row, then takes the applied values", async () => {
+it("shows what was asked for with the waiting sentence, then takes the applied values", async () => {
   const s = await mount({ save: travelled() });
   await press(s.toggle());
   await s.save();
@@ -221,7 +221,10 @@ it("shows the waiting sentence over the stored row, then takes the applied value
   expect(s.text()).toContain(A.asked);
   expect(s.text()).not.toContain(A.applied);
   expect(s.text()).not.toContain(A.saved);
-  expect(s.toggle().getAttribute("aria-checked")).toBe("false");
+  expect(s.toggle().getAttribute("aria-checked")).toBe("true");
+  // The switch stands on what was asked; the note beneath it still says what is in force.
+  expect(s.text()).toContain(A.off);
+  expect(s.text()).not.toContain(A.unsavedStillOff);
   const before = s.reads();
   s.answer(APPLIED);
   await nextPoll();
@@ -276,6 +279,7 @@ it("polls once for the later request and never reports the earlier one as applie
   const s = await mount({ save: travelled() });
   await press(s.toggle());
   await s.save();
+  await press(s.toggle());
   await s.save();
   expect(s.writes.map((w) => w.enabled)).toEqual([true, false]);
   expect(s.text()).toContain(A.asked);
@@ -300,6 +304,23 @@ it("keeps words typed during the wait and asks before leaving with them", async 
   await s.goOhbox();
   expect(s.text()).toContain(A.leaveAsk);
   expect(location.hash).toBe("#/settings/away");
+});
+
+it("shows a change asked for before the page was opened, and its answer when it comes", async () => {
+  const asked = { ...WAITING, enabled: true };
+  const s = await mount({ row: { change: { state: "asked", holder: null, refusal: null }, asked } });
+  expect(s.toggle().getAttribute("aria-checked")).toBe("true");
+  expect(s.text()).toContain(A.asked);
+  // The switch stands on what was asked; the note beneath it still says what is in force.
+  expect(s.text()).toContain(A.off);
+  expect(s.text()).not.toContain(A.unsavedStillOff);
+  await nextPoll();
+  expect(s.text()).toContain(A.asked);
+  s.answer({ ...APPLIED, change: { state: "applied", holder: null, refusal: null } });
+  await nextPoll();
+  expect(s.text()).toContain(A.applied);
+  expect(s.text()).toContain(A.on);
+  expect(s.toggle().getAttribute("aria-checked")).toBe("true");
 });
 
 it("reports an ordinary save and never starts a watcher", async () => {

@@ -6,6 +6,8 @@ import {
   AWAY_STATE_PILES,
   AWAY_STATE_RULES as RULES,
   AwayPane,
+  awayEdited,
+  awayNews,
   awayPileChoices,
   awayStates,
   awayStep,
@@ -63,10 +65,56 @@ describe("the responder's rules, as the shipped pane holds them", () => {
   it("says Saved for a write here, and not saved here for a change that travelled", () => {
     const on = { ...ROW, enabled: true };
     const asking = run(loaded, { kind: "edit", patch: { enabled: true } }, { kind: "save", now: NOW });
-    expect(asking).toMatchObject({ pending: true, asked: on });
+    expect(asking).toMatchObject({ pending: true, sending: on });
     expect(run(asking, { kind: "echoed", row: on, travelled: false }).outcome).toEqual({ kind: "saved" });
     const travelled = run(asking, { kind: "echoed", row: ROW, travelled: true });
-    expect(travelled).toMatchObject({ outcome: { kind: "asked" }, saved: ROW, draft: ROW });
+    expect(travelled).toMatchObject({ outcome: { kind: "asked" }, saved: ROW, waiting: on, draft: on });
+    expect(awayEdited(travelled, RULES)).toBe(false);
+  });
+
+  it("keeps what was asked for while it waits, whatever else is read, and takes a discard back to it", () => {
+    const on = { ...ROW, enabled: true };
+    const waiting = run(AWAY_START, { kind: "loaded", row: ROW, refused: null, waits: true, asked: on });
+    expect(waiting).toMatchObject({ outcome: { kind: "asked" }, saved: ROW, waiting: on, draft: on });
+    const other = { ...ROW, throttle: "per_week" as const };
+    const moved = run(waiting, { kind: "heard", row: other, refused: null, waits: true, asked: on });
+    expect(moved).toMatchObject({ outcome: { kind: "asked" }, saved: other, waiting: on, draft: on });
+    const typed = run(moved, { kind: "edit", patch: { body: "Mine." } });
+    expect(awayEdited(typed, RULES)).toBe(true);
+    expect(run(typed, { kind: "heard", row: ROW, refused: null, waits: true, asked: on }).draft?.body).toBe(
+      "Mine.",
+    );
+    expect(run(typed, { kind: "discard" })).toMatchObject({ outcome: { kind: "asked" }, draft: on });
+    expect(run(moved, { kind: "heard", row: on, refused: null, waits: false, asked: null })).toMatchObject({
+      outcome: { kind: "applied" },
+      saved: on,
+      waiting: null,
+      draft: on,
+    });
+  });
+
+  it("keeps the refused words as an edit, and says nothing waits any more", () => {
+    const on = { ...ROW, enabled: true };
+    const by = { holder: "the laptop", refusal: "other" as const };
+    const refused = run(
+      AWAY_START,
+      { kind: "loaded", row: ROW, refused: null, waits: true, asked: on },
+      { kind: "heard", row: ROW, refused: by, waits: false, asked: null },
+    );
+    expect(refused).toMatchObject({ outcome: { kind: "refused", by }, saved: ROW, waiting: null, draft: on });
+    expect(awayEdited(refused, RULES)).toBe(true);
+  });
+
+  it("hears a request another device made, its answer, and no second time what it stands on", () => {
+    const on = { ...ROW, enabled: true };
+    const asked = { row: ROW, refused: null, waits: true, asked: on };
+    expect(awayNews(loaded, { row: ROW, refused: null, waits: null, asked: null })).toBe(false);
+    expect(awayNews(loaded, { row: { ...ROW, body: "Other." }, refused: null })).toBe(true);
+    expect(awayNews(loaded, asked)).toBe(true);
+    const waiting = run(loaded, { kind: "heard", ...asked });
+    expect(waiting).toMatchObject({ outcome: { kind: "asked" }, waiting: on, draft: on });
+    expect(awayNews(waiting, asked)).toBe(false);
+    expect(awayNews(waiting, { ...asked, waits: false, asked: null })).toBe(true);
   });
 
   it("keeps a typed message when the write is refused, and says the stored responder", () => {
@@ -103,6 +151,116 @@ describe("the responder's rules, as the shipped pane holds them", () => {
     );
     expect(editing.draft?.body).toBe("Mine.");
     expect(editing.saved).toEqual(on);
+  });
+
+  it("shows what was asked for as applied where the server says so and does not know the row", () => {
+    const on = { ...ROW, enabled: true, body: "Back on Tuesday." };
+    const at = "2026-11-10T08:00:00.000Z";
+    const travelled = run(
+      run(AWAY_START, { kind: "loaded", row: ROW, at, refused: null }),
+      { kind: "edit", patch: { enabled: true, body: "Back on Tuesday." } },
+      { kind: "save", now: NOW },
+      { kind: "echoed", row: ROW, at, waits: true, travelled: true },
+    );
+    const answer = { row: ROW, at, refused: null, waits: false };
+    expect(awayNews(travelled, answer)).toBe(true);
+    expect(run(travelled, { kind: "heard", ...answer })).toMatchObject({
+      outcome: { kind: "applied" },
+      saved: on,
+      draft: on,
+      travels: false,
+    });
+    // CONTROL: the row's instant moved, so the server says what is in force.
+    expect(run(travelled, { kind: "heard", ...answer, at: "2026-11-16T09:01:00.000Z" })).toMatchObject({
+      outcome: { kind: "changedElsewhere" },
+      saved: ROW,
+      draft: ROW,
+    });
+  });
+
+  it("takes a change nobody answered and nobody speaks of any more back to an unsaved edit", () => {
+    const on = { ...ROW, enabled: true };
+    const waiting = run(AWAY_START, {
+      kind: "loaded",
+      row: ROW,
+      at: null,
+      refused: null,
+      waits: true,
+      asked: on,
+    });
+    const silent = { row: ROW, at: null, refused: null, waits: null, asked: null };
+    expect(awayNews(waiting, silent)).toBe(true);
+    const lapsed = run(waiting, { kind: "heard", ...silent });
+    expect(lapsed).toMatchObject({ waiting: null, travels: false, saved: ROW, draft: on, outcome: null });
+    expect(awayEdited(lapsed, RULES)).toBe(true);
+    expect(awayNews(lapsed, silent)).toBe(false);
+    // CONTROL: a server that never says how a change stands is waited for until the row's instant moves.
+    const older = run(
+      loaded,
+      { kind: "edit", patch: { enabled: true } },
+      { kind: "save", now: NOW },
+      { kind: "echoed", row: ROW, at: null, travelled: true },
+    );
+    expect(awayNews(older, silent)).toBe(false);
+    expect(awayNews(older, { ...silent, row: on, at: "2026-11-16T09:01:00.000Z" })).toBe(true);
+  });
+
+  it("does not call a change applied that the server no longer speaks of, even where the row says the same", () => {
+    const on = { ...ROW, enabled: true };
+    const waiting = run(AWAY_START, { kind: "loaded", row: ROW, refused: null, waits: true, asked: on });
+    const lapsed = run(waiting, { kind: "heard", row: on, refused: null, waits: null });
+    expect(lapsed).toMatchObject({ outcome: null, travels: false, saved: on, draft: on });
+  });
+
+  it("keeps the polling's change the same object while the server repeats it", () => {
+    const on = { ...ROW, enabled: true };
+    const waiting = run(AWAY_START, { kind: "loaded", row: ROW, refused: null, waits: true, asked: on });
+    const again = run(waiting, {
+      kind: "heard",
+      row: { ...ROW, body: "Other." },
+      refused: null,
+      waits: true,
+      asked: { ...on },
+    });
+    expect(again.saved?.body).toBe("Other.");
+    expect(again.asked).toBe(waiting.asked);
+  });
+
+  it("says again that the change waits once an edit is taken back", () => {
+    const on = { ...ROW, enabled: true };
+    const waiting = run(loaded, { kind: "heard", row: on, refused: null, waits: true, asked: ROW });
+    const typed = run(waiting, { kind: "edit", patch: { body: "Mine." } });
+    expect(typed.outcome).toBeNull();
+    expect(run(typed, { kind: "edit", patch: { body: ROW.body } }).outcome).toEqual({ kind: "asked" });
+  });
+
+  it("measures an answer by the change that travels, not by a later save that failed", () => {
+    const on = { ...ROW, enabled: true };
+    const failed = run(
+      AWAY_START,
+      { kind: "loaded", row: ROW, refused: null, waits: true, asked: on },
+      { kind: "edit", patch: { body: "Later words." } },
+      { kind: "save", now: NOW },
+      { kind: "refusedWrite" },
+    );
+    expect(failed).toMatchObject({ outcome: { kind: "failed" }, travels: true, waiting: on });
+    expect(run(failed, { kind: "heard", row: on, refused: null, waits: false })).toMatchObject({
+      outcome: { kind: "applied" },
+      saved: on,
+      draft: { body: "Later words." },
+    });
+  });
+
+  it("says a refusal the save's own answer already carries", () => {
+    const by = { holder: "the laptop", refusal: "other" as const };
+    const refused = run(
+      loaded,
+      { kind: "edit", patch: { enabled: true } },
+      { kind: "save", now: NOW },
+      { kind: "echoed", row: ROW, waits: false, refused: by, travelled: true },
+    );
+    expect(refused).toMatchObject({ outcome: { kind: "refused", by }, travels: false, pending: false });
+    expect(refused.draft?.enabled).toBe(true);
   });
 
   it("says the holder's refusal, read at load or while the change travels", () => {
@@ -146,6 +304,32 @@ describe("the piles the control offers", () => {
 
 describe("the Away pane", () => {
   const model = (more: Partial<AwayModel>): AwayModel => ({ ...STATES.rest.model, ...more });
+
+  it("shows the change that waits for its answer, and beneath the switch what is in force until then", () => {
+    drawn(<AwayPane model={STATES.asked.model} rules={RULES} />);
+    expect(screen.getByRole("switch", { name: away("title") }).getAttribute("aria-checked")).toBe("true");
+    expect(seen(away("asked"))).toBe(true);
+    expect(seen(away("off"))).toBe(true);
+    expect(seen(away("unsavedStillOff"))).toBe(false);
+  });
+
+  it("never says replies are off while Off still waits and something else is typed", () => {
+    const { state } = STATES.asked.model;
+    const off = { ...state.waiting!, enabled: false };
+    const typing = {
+      ...state,
+      saved: state.waiting,
+      waiting: off,
+      asked: off,
+      draft: { ...off, body: "One more word." },
+      outcome: null,
+    };
+    drawn(<AwayPane model={model({ state: typing })} rules={RULES} />);
+    expect(seen(away("on"))).toBe(true);
+    expect(seen(away("unsavedWaiting"))).toBe(true);
+    expect(seen(away("unsavedStillOff"))).toBe(false);
+    expect(seen(away("off"))).toBe(false);
+  });
 
   it("edits on a press of the switch, never saves, and says the stored responder is off until Save", () => {
     const edit = vi.fn();

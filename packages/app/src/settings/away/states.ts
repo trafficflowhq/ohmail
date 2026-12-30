@@ -69,7 +69,10 @@ export function awayStates(world: { readonly body: string; readonly date: string
     },
     local: { address: "screen=settings&sec=away&state=local", model: at({}, { runsOn: "thisComputer" }) },
     host: { address: "screen=settings&sec=away&state=host", model: at({}, { runsOn: { host: world.host } }) },
-    asked: { address: "screen=settings&sec=away&state=asked", model: at({ outcome: { kind: "asked" } }) },
+    asked: {
+      address: "screen=settings&sec=away&state=asked",
+      model: at({ waiting: on, asked: on, travels: true, draft: on, outcome: { kind: "asked" } }),
+    },
     applied: {
       address: "screen=settings&sec=away&state=applied",
       model: at({ saved: on, draft: on, outcome: { kind: "applied" } }),
