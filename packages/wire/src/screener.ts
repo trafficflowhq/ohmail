@@ -7,6 +7,9 @@ import type { BodyState, WithheldMarker } from "./bodies.js";
 import type { SenderCheckDTO } from "./mail.js";
 import type { OhmailView } from "./mirror.js";
 
+export type ScreenerHoldReason =
+  "correspondent" | "conversation" | "domain" | "colleague" | "protected" | "share" | "asked";
+
 export interface ShareNotice {
   service: string;
   address?: string;
@@ -83,6 +86,8 @@ export interface ScreenerItem {
     /** How many unrelated senders carried this subject, for `campaign`. Absent otherwise. */
     reasonCount?: number;
     modelSpam?: boolean;
+    modelConfidence?: number;
+    holdReason?: ScreenerHoldReason;
   } | null; // null while unclassified / when AI is unavailable
   updatedAt: ISODateTime;
 }
@@ -116,6 +121,8 @@ export interface ScreenerSuggestionDTO {
   reasonBrand?: string;
   reasonCount?: number;
   modelSpam?: boolean;
+  modelConfidence?: number;
+  holdReason?: ScreenerHoldReason;
   /** When the suggestion was bought (the stored row's creation). */
   boughtAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -155,6 +162,8 @@ export interface ScreenerSuggestionEntity {
   reasonBrand?: string;
   reasonCount?: number;
   modelSpam?: boolean;
+  modelConfidence?: number;
+  holdReason?: ScreenerHoldReason;
   boughtAt: ISODateTime;
   updatedAt: ISODateTime;
   /**
@@ -336,6 +345,8 @@ export interface ScreenerSenderDTO {
     /** How many unrelated senders carried this subject, for `campaign`. */
     reasonCount?: number;
     modelSpam?: boolean;
+    modelConfidence?: number;
+    holdReason?: ScreenerHoldReason;
     /** The act on suggestions tried to file this sender and was refused. */
     actRefused?: true;
   } | null;

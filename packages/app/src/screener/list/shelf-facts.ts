@@ -1,9 +1,10 @@
 import type { RefObject } from "react";
 import type { RowPlace } from "@ohmail/ui/mail";
-import { ROUTE_PLACES } from "../../reader/contact/route-sender.js";
+import { DECISION_ICON } from "../words.js";
 import {
   acceptDestOf,
   DECISION_CHORD,
+  DECISION_ORDER,
   isSharedDomain,
   PILE_KEY,
   PILE_VERB_KEY,
@@ -35,8 +36,6 @@ export function shelfFacts(
   return { labels, spoken: labels.join(" · ") || undefined };
 }
 
-const places = [...ROUTE_PLACES, { dest: "spam", icon: "spam" }] as const;
-
 export function rowPlace(
   deciding: boolean,
   view: ScreenerView,
@@ -59,32 +58,32 @@ export function rowPlace(
       scope === "domain" && !sender.share && !sender.conversationRest && !isSharedDomain(sender.from.address)
         ? screening("scopeDomain", { domain: displayDomainLabel(sender.from.address) })
         : undefined;
-    const choices = places
-      .filter(({ dest }) => dest !== view.segment)
-      .map(({ dest, icon }) => {
-        const word = t(PILE_VERB_KEY[dest]);
-        const unsubscribe = (dest === "screened" || dest === "spam") && claim !== "none";
-        const move = condition
-          ? screening("ruleLine", { condition, place: t(PILE_KEY[dest]) })
-          : screening("moveSenderTo", { place: t(PILE_KEY[dest]) });
-        const label =
-          dest === suggested && !condition
-            ? unsubscribe
-              ? t(`place.unsub.${dest}${claim === "may_send" ? "Maybe" : ""}`)
-              : word
-            : unsubscribe
-              ? [move, t(claim === "may_send" ? "place.plusUnsubMaybe" : "place.plusUnsub")].join(" · ")
-              : move;
-        return {
-          word,
-          icon,
-          /* A key pressed in two steps has no spelling in aria-keyshortcuts. */
-          shortcut: DECISION_CHORD[dest].includes(" ") ? undefined : DECISION_CHORD[dest],
-          suggested: dest === suggested,
-          label,
-          onPress: () => view.choose(row, dest),
-        };
-      });
+    const choices = DECISION_ORDER.filter((dest) => dest !== view.segment).map((dest) => {
+      const word = t(PILE_VERB_KEY[dest]);
+      const unsubscribe = (dest === "screened" || dest === "spam") && claim !== "none";
+      const move = condition
+        ? screening("ruleLine", { condition, place: t(PILE_KEY[dest]) })
+        : screening("moveSenderTo", { place: t(PILE_KEY[dest]) });
+      const tip = unsubscribe
+        ? [move, t(claim === "may_send" ? "place.plusUnsubMaybe" : "place.plusUnsub")].join(" · ")
+        : move;
+      const label =
+        dest === suggested && !condition
+          ? unsubscribe
+            ? t(`place.unsub.${dest}${claim === "may_send" ? "Maybe" : ""}`)
+            : word
+          : tip;
+      return {
+        word,
+        icon: DECISION_ICON[dest],
+        /* A key pressed in two steps has no spelling in aria-keyshortcuts. */
+        shortcut: DECISION_CHORD[dest].includes(" ") ? undefined : DECISION_CHORD[dest],
+        suggested: dest === suggested,
+        label,
+        tip,
+        onPress: () => view.choose(row, dest),
+      };
+    });
     const accept = choices.find((choice) => choice.suggested);
     const review = waiting && !accept && sender.ai?.dest === "screener" && !sender.ai.noAnswer;
     const choose = {

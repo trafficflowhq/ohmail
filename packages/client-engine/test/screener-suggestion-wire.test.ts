@@ -195,6 +195,20 @@ describe("a suggestion applied from the delta fills the waiting row's ai", () =>
     expect(waitingOf(store)[0]!.ai).toEqual({ dest: "ohbox", confidence: 0.8, rationale: "", id: "sg-1" });
   });
 
+  it("the same suggestion with its instant unchanged and another answer redraws the row", async () => {
+    const undecided = suggestion({ decision: "hold", destination: "ohmail/Screener", confidence: 0 });
+    const store = await mirror([
+      change("message", "m-1", "create", msg("m-1", "stranger@corp.test", "ohmail/Screener")),
+      change("screener_suggestion", "sg-1", "create", undecided),
+    ]);
+    expect(waitingOf(store)[0]!.ai).not.toHaveProperty("modelSpam");
+    await store.applyChanges([change("screener_suggestion", "sg-1", "update", { ...undecided, modelSpam: true, modelConfidence: 0.86 })]);
+    expect(waitingOf(store)[0]!.ai).toMatchObject({ dest: "screener", modelSpam: true, modelConfidence: 0.86 });
+    await store.applyChanges([change("screener_suggestion", "sg-1", "update", { ...undecided, holdReason: "correspondent" })]);
+    expect(waitingOf(store)[0]!.ai).toMatchObject({ holdReason: "correspondent" });
+    expect(waitingOf(store)[0]!.ai).not.toHaveProperty("modelSpam");
+  });
+
   it("only the waiting shelf carries the fill — a screened-out row's ai stays null", async () => {
     const store = await mirror([
       change("message", "m-1", "create", msg("m-1", "stranger@corp.test", "ohmail/Screened")),

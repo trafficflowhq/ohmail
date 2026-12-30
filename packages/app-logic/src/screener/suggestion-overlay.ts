@@ -1,7 +1,7 @@
 import type { ScreenerSenderDTO } from "@ohmail/wire";
 
 /**
- * A suggestion bought this session, as the Screener's rows take it: the mirror's own suggestion shape, plus the id of
+ * A suggestion bought this session, as the Screener's rows take it: the mirror's own suggestion shape, plus the mark of
  * the mirror suggestion it landed over (`null` for none). The purchase itself is the shell's; the rows only read it.
  */
 export type OverlaidSuggestion = NonNullable<ScreenerSenderDTO["ai"]> & { over?: string | null };

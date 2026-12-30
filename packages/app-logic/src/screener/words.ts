@@ -95,13 +95,18 @@ export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): Sugge
     if (key !== null) lines.push({ key });
   }
   if (ai?.actRefused) lines.push({ key: "aiActRefused" });
+  const spam = dest === "spam" && (ai?.modelSpam || ai?.modelConfidence !== undefined);
+  let reason: WordsLine | null = null;
+  if (badge) reason = { key: ai?.holdReason ? `aiHold.${ai.holdReason}` : "aiHold.missing" };
+  else if (ai && spam) reason = plainRationale(ai.rationale) ?? { key: "aiSpamLine" };
+  else if (ai && sender.checked?.reason !== "impersonation") reason = reasonOf(ai);
   return {
     dest,
-    // A held Spam answer was stored without a score: none is shown.
-    sure: dest !== null && ai && ai.dest !== "screener" ? ai.confidence : null,
+    sure:
+      dest !== null && ai ? (ai.modelConfidence ?? (ai.dest === "screener" ? null : ai.confidence)) : null,
     badge,
-    reason: ai && badge === null && sender.checked?.reason !== "impersonation" ? reasonOf(ai) : null,
-    why: ai && badge === null && sender.checked?.reason !== "impersonation" ? whyOf(ai) : null,
+    reason,
+    why: ai && !spam && badge === null && sender.checked?.reason !== "impersonation" ? whyOf(ai) : null,
     lines,
   };
 }

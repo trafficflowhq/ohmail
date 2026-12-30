@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@ohmail/app": "*",
+    "@ohmail/app-logic": "*",
     "@ohmail/client-engine": "*"
   }
 }

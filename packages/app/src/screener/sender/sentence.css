@@ -1,5 +1,4 @@
-.sc-identity,
-.sc-advice {
+.sc-identity {
   display: flex;
   align-items: center;
   gap: var(--s2);
@@ -10,18 +9,14 @@
   --oh-button-padding: 0;
 }
 
-.sc-advice {
-  margin-block-start: var(--s1);
-}
-
-.sc-shelf-advice,
-.sc-advice {
+.sc-shelf-advice {
   color: var(--ink2);
   font-size: var(--t-meta);
 }
 
 .sc-suggestion {
   max-width: 62ch;
+  margin-inline-start: var(--sheet-pad);
   margin-top: var(--s3);
   background: var(--sheet);
   border-radius: var(--r-row);
@@ -30,6 +25,10 @@
   font-size: var(--t-meta);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+:root[data-device="phone"] .sc-suggestion {
+  margin-inline-start: 0;
 }
 
 .sc-compact,
@@ -50,6 +49,7 @@
 
 .sc-suggestion-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
   font-weight: var(--w-bold);

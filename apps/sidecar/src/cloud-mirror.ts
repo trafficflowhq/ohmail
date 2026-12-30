@@ -22,7 +22,7 @@ import { closeSync, fsyncSync, openSync, readFileSync, rmSync, writeFileSync, wr
 import { dirname, join } from "node:path";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
-import { recordChange, recordChanges, recordRuleDelta, accountSettings, CAPABILITY_REQUESTS,
+import { encodeScreenerAdvice, recordChange, recordChanges, recordRuleDelta, accountSettings, CAPABILITY_REQUESTS,
   SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_LEARNED_SUGGESTION_STATUS,
   // The erasure fence's own reads — the replay writes rows the ACCOUNT owns and rows one
   // MAILBOX owns, and SKIPS rather than throws on either stamp; see the folder arm for why a
@@ -414,6 +414,8 @@ interface CursorState {
    * which reads `false` — exactly the mirrors holding the responder's replies unflagged.
    */
   autoReplyRepair: boolean;
+  /** Set once the suggestions an older build stored without the AI's own answer were read again: `repairSuggestions`. */
+  suggestionRepair: boolean;
   /**
    * Set once the one-time cap-marker repair has been CONSIDERED — see {@link repairCapMarkers}.
    * Absent from every cursor file written before that repair existed, which reads as `false`, and
@@ -834,6 +836,7 @@ interface CursorFile {
   draftDetailsRepair?: unknown;
   draftSourcesRepair?: unknown;
   autoReplyRepair?: unknown;
+  suggestionRepair?: unknown;
   capMarkerRepair?: unknown;
   capRefillRepair?: unknown;
   /** ISO instant of the last completed pull; absent on every file from before the freshen. */
@@ -925,6 +928,7 @@ function readCursor(path: string): CursorState {
       draftDetailsRepair: j.draftDetailsRepair === true,
       draftSourcesRepair: j.draftSourcesRepair === true,
       autoReplyRepair: j.autoReplyRepair === true,
+      suggestionRepair: j.suggestionRepair === true,
       // `=== true`, never `?? true`: an absent key must read FALSE. The inverse would silently
       // exempt every install that HAS the defect and leave only fresh ones correct.
       capMarkerRepair: j.capMarkerRepair === true,
@@ -956,6 +960,7 @@ function readCursor(path: string): CursorState {
       draftSourcesRepair: true,
       // And its message arm carries the away-reply flag from its first row.
       autoReplyRepair: true,
+      suggestionRepair: true,
       // A fresh install has no pre-marker rows and its walk writes markers from the start.
       capMarkerRepair: true,
       // And its message arm re-owes a cap husk on its message's change from the start.
@@ -987,6 +992,7 @@ function writeCursor(path: string, state: CursorState): void {
     draftDetailsRepair: state.draftDetailsRepair,
     draftSourcesRepair: state.draftSourcesRepair,
     autoReplyRepair: state.autoReplyRepair,
+    suggestionRepair: state.suggestionRepair,
     capMarkerRepair: state.capMarkerRepair,
     capRefillRepair: state.capRefillRepair,
     ...(state.lastDrainAt !== null ? { lastDrainAt: state.lastDrainAt } : {}),
@@ -2325,6 +2331,13 @@ async function applyUpsert(
         destination: s.destination,
         confidence: s.confidence ?? null,
         screenerTopic: s.topic ?? null,
+        // Keep the verdict beside the filing fields when serving the device feed again.
+        senderReason: encodeScreenerAdvice(s.modelSpam ? "spam_hold" : s.reasonCode ?? "none", {
+          decision: s.decision, destination: s.destination, spam: s.spam, confidence: s.confidence,
+          modelSpam: s.modelSpam ?? (s.spam && s.modelConfidence !== undefined ? true : undefined),
+          modelConfidence: s.modelConfidence, holdReason: s.holdReason,
+          reasonCode: s.reasonCode, reasonBrand: s.reasonBrand, reasonCount: s.reasonCount,
+        }),
         rationale: s.learnedReason === "webinar" ? "You usually screen out webinar invitations" : null,
         spam: !!s.spam,
         status: s.review ? SCREENER_REVIEW_STATUS : s.failed ? SCREENER_SUGGESTION_FAILED
@@ -4449,6 +4462,54 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
   };
 
   /**
+   * The one-time suggestion repair. An older build kept a suggestion without the AI's own answer, so a letter it
+   * called Spam stood there undecided, and no delta re-delivers a suggestion nobody buys again. The feed asked for
+   * this one type from its start carries each as it stands now; those this copy holds land again, and the feed's own
+   * cursor stays where it is. The rows say whether anything is owed: a bootstrap an older build began holds its pages.
+   */
+  const repairSuggestions = async (): Promise<void> => {
+    if (cursor.suggestionRepair) return;
+    const held = await cfg.db.select({ id: routingDecisions.id }).from(routingDecisions).where(and(
+      eq(routingDecisions.accountId, cfg.world.accountId),
+      eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
+      sql`coalesce(${routingDecisions.senderReason}, '') not like '%"decision"%'`,
+    ));
+    const pending = new Set(held.map((row) => row.id));
+    let since = "0";
+    while (pending.size > 0) {
+      if (aborted) return;
+      let body: SyncResponse;
+      try {
+        const q = new URLSearchParams({ since, limit: String(pageLimit), types: "screener_suggestion" });
+        const res = await fetchCloud(`/sync?${q.toString()}`);
+        if (!res.ok) throw await refusal(res, `the hosted /sync answered HTTP ${res.status} to the suggestion repair`);
+        body = (await res.json()) as SyncResponse;
+      } catch (err) {
+        if (err instanceof CloudAccountErased) throw err;
+        cfg.log?.("cloud_suggestion_repair_deferred", {
+          err, reason: "the suggestion repair could not read the feed and will retry on the next pull",
+        });
+        return;
+      }
+      const updates = [...body.changes.creates, ...body.changes.updates]
+        .filter((ch) => ch.type === "screener_suggestion" && pending.delete(ch.id))
+        .map((ch) => ({ ...ch, op: "update" as const }));
+      if (updates.length) {
+        await landPage({
+          changes: { creates: [], updates, moves: [], deletes: [] },
+          cursor: cursor.sync, hasMore: false, serverTime: now().toISOString(),
+        }, null);
+      }
+      if (!body.hasMore) break;
+      // A page that goes nowhere answered nothing: asked again on the next pull.
+      if (body.cursor === since) return;
+      since = body.cursor;
+    }
+    cursor.suggestionRepair = true;
+    writeCursor(cfg.cursorPath, cursor);
+  };
+
+  /**
    * The one-time away-reply repair — `repairRuleInstants`' shape. A pre-fix build mirrored every
    * message without the hosted `autoReplyByUs`, and no delta re-delivers a reply nobody edits. Only
    * the account's OWN rows can carry it, so the newest of those are re-read from Cloud (bounded),
@@ -4941,6 +5002,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       await repairProfiles();
       await repairDraftDetails();
       await repairAutoReplies(sweep !== null && sweep !== undefined);
+      await repairSuggestions();
       /* THE QUARANTINE'S WAY BACK IN — after the drain and the sweep (whose generation never
          marked these rows), before the body pass (a healed message gets its body this same pull).
          The drain that just ran may have landed the holders the held rows were refused for, so

@@ -237,11 +237,12 @@ function SenderDecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
             .replace(/[\uD800-\uDBFF]$/, "")
             .replace(/\s+\S*$/u, "") + "…");
   }
-  const summary = words.dest !== null && (
+  const title = words.badge ?? (words.dest !== null ? PILE_KEY[words.dest] : null);
+  const summary = title && (
     <>
       <span className="sc-suggestion-top">
         <Icon name="spark" size={18} />
-        <b>{t(PILE_KEY[words.dest])}</b>
+        <b>{t(title)}</b>
         {words.sure !== null ? (
           <span className="sc-confidence" title={t("place.confidence")}>
             {t("place.sure", { sure: words.sure })}
@@ -254,12 +255,7 @@ function SenderDecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
   );
   return (
     <>
-      {words.badge ? (
-        <p className="oh-text sc-advice">
-          <Icon name="spark" size={18} />
-          <Tag>{t(words.badge)}</Tag>
-        </p>
-      ) : summary && explanation ? (
+      {summary && explanation ? (
         <details
           onToggle={(event) => setExpanded(event.currentTarget.open ? sender.id : null)}
           className="sc-suggestion"
@@ -272,7 +268,6 @@ function SenderDecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
       ) : summary ? (
         <div className="sc-suggestion sc-compact">{summary}</div>
       ) : null}
-      {words.badge === "aiHoldChip" ? <p className="oh-text">{t("aiReviewLine")}</p> : null}
       {words.lines.map((line) => (
         <p key={line.key} className="oh-text">
           {line.key === "aiActRefused"
