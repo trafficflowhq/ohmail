@@ -3562,7 +3562,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
       const host = REMOTE_URL.test(href) ? hostOfUrl(href) : "";
       if (host) {
         node.setAttribute("data-ohmail-host", host);
-        node.setAttribute("title", `Goes to ${host}`);
+        node.setAttribute("title", BODY_TEXT_COPY.linkTitle(host));
         // Judged after the pass, when the sheets match the document the frame gets.
         hosted.push(node);
         linkEnds.push(lastElementIn(node));

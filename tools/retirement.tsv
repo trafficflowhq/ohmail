@@ -1845,6 +1845,7 @@ test/organizer-kind-closed-set.test.ts	source-text	reads source as text (ts)	lay
 test/organizer-lease-seam-registry.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/organizer-window-one-per-mailbox.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/outer-handle-in-transaction-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
+test/password-ceiling-copy.test.ts	data	reads data files (json): the password lengths a refusal names	none	unassigned	
 test/perf-budgets.test.ts	source-text	reads source as text (mjs, rs)	layer 5	unassigned	
 test/perf-smoke-check.test.ts	source-text	reads source as text (mjs, rs, ts)	layer 5	unassigned	
 test/perf-smoke-summary.test.ts	data	reads data files (yml)	none	unassigned	
@@ -1894,6 +1895,7 @@ test/selfhost-smoke.test.ts	data	reads data files (env, example, json, sh, yml)	
 test/selfhost-store-upgrade.test.ts	source-text	reads source as text (mjs)	layer 5	unassigned	
 test/selfhost-trusted-proxies-compose.test.ts	data	reads data files (caddy, sh, yml)	none	unassigned	
 test/selfhost-vapid-parity.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
+test/selfhost-worker-settings-parity.test.ts	data	reads data files (json, md, yml): the worker settings the guide names and the compose file hands on	none	unassigned	
 test/sender-header-census.test.ts	source-text	an import census: reads source as text (mjs, ts)	ohmail/package-borders	tools	
 test/server-images-cap-the-malloc-arenas.test.ts	data	reads data files (selfhost)	none	unassigned	
 test/service-gate-ci.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	

@@ -291,6 +291,56 @@ describe("the ceremony — one submit drives redeem, then register with the mint
     expect(blank(c, W.tokenLabel)).not.toBeNull();
   });
 
+  it("a code that ran out before the account was made asks for a fresh token, and that token starts again", async () => {
+    const minted = (code: string) => ({
+      status: 200,
+      body: { grant: "invite", invite: { code, email: "operator@family.example", expiresAt: "2026-01-01T00:00:00.000Z" } },
+    });
+    const send = async (c: HTMLElement) => {
+      await act(async () => {
+        c.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        await Promise.resolve();
+      });
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    };
+    answers["/api/pair/redeem"] = minted("OHMAIL-AAAA-BBBB-CCCC");
+    answers["/api/auth/register"] = coded(403, "invite_expired", "This invite has expired.");
+    const c = await mountSetup();
+    await fillAndSubmit(c);
+    const alert = c.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("server log");
+    expect(alert.textContent, "nobody mailed an invite here").not.toContain("invite mail");
+
+    answers["/api/pair/redeem"] = minted("OHMAIL-DDDD-EEEE-FFFF");
+    await type(blank(c, W.tokenLabel)!, "a-fresh-token-from-the-log");
+    await send(c);
+    const redeems = calls.filter((r) => r.url.includes("/pair/redeem"));
+    expect(redeems.map((r) => (r.body as { token?: string }).token).at(-1)).toBe("a-fresh-token-from-the-log");
+    expect(redeems).toHaveLength(2);
+    const registers = calls.filter((r) => r.url.includes("/auth/register"));
+    expect((registers.at(-1)!.body as { inviteCode?: string }).inviteCode).toBe("OHMAIL-DDDD-EEEE-FFFF");
+  });
+
+  it("a fresh token with another address is redeemed, though a code of the first one is still held", async () => {
+    answers["/api/pair/redeem"] = {
+      status: 200,
+      body: { grant: "invite", invite: { code: "OHMAIL-AAAA-BBBB-CCCC", email: "operator@family.example", expiresAt: "2026-01-01T00:00:00.000Z" } },
+    };
+    answers["/api/auth/register"] = coded(500, "internal", "no");
+    const c = await mountSetup();
+    await fillAndSubmit(c);
+    await type(blank(c, W.tokenLabel)!, "a-fresh-token-from-the-log");
+    await type(blank(c, W.emailLabel)!, "lena@family.example");
+    await act(async () => {
+      c.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const redeems = calls.filter((one) => one.url.includes("/pair/redeem")).map((one) => one.body as { token?: string; email?: string });
+    expect(redeems.at(-1)).toMatchObject({ token: "a-fresh-token-from-the-log", email: "lena@family.example" });
+    expect(redeems).toHaveLength(2);
+  });
+
   it("a register refusal AFTER a successful redeem keeps the minted code — the retry must not re-burn the token", async () => {
     answers["/api/pair/redeem"] = {
       status: 200,
@@ -314,6 +364,8 @@ describe("the ceremony — one submit drives redeem, then register with the mint
       },
     };
     await type(blank(c, W.passwordLabel)!, "a much longer correct password");
+    // The server reads an address without its capitals: typed differently it is still the one the code is for.
+    await type(blank(c, W.emailLabel)!, "Operator@Family.example");
     await act(async () => {
       c.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       await Promise.resolve();

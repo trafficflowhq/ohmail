@@ -557,6 +557,8 @@
     "status_full": "Full",
     "status_provider": "Provider down",
     "status_erasing": "Erasing",
+    "status_blocked": "Not syncing",
+    "status_signin": "Sign-in ended",
     "lineProvider": "Provider",
     "upToDate": "Up to date",
     "details": "Details",
