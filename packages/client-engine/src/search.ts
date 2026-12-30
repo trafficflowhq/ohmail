@@ -144,9 +144,16 @@ const ZERO_CLOCK = (): number => 0;
  */
 const PHRASE_BONUS = { subject: 2, from: 1 } as const;
 
-/** Pasted text mixes the composed and the decomposed umlaut spelling; one spelling, so index and query agree. */
-function canon(text: string): string {
-  return text.normalize("NFC");
+/** Hebrew and Arabic vowel signs, which people leave out when they type. No composed letter holds them. */
+const VOWEL_SIGNS = /(?=[\u0591-\u06ed])\p{Mn}/gu;
+
+/**
+ * The one spelling the index, the query and the marked word are read in: pasted text mixes the composed and the
+ * decomposed umlaut, and Hebrew and Arabic come with and without vowel signs.
+ */
+export function searchSpelling(text: string): string {
+  const composed = text.normalize("NFC");
+  return /[\u0591-\u06ed]/.test(composed) ? composed.replace(VOWEL_SIGNS, "") : composed;
 }
 
 /**
@@ -155,7 +162,7 @@ function canon(text: string): string {
  * through the same function. Compounds come first so `matches[0]` is the form the subject shows.
  */
 function tokenize(text: string): string[] {
-  const lower = canon(text).toLowerCase();
+  const lower = searchSpelling(text).toLowerCase();
   const words = (lower.match(/[\p{L}\p{N}]+/gu) ?? []).filter((t) => t.length >= 2);
   const forms = compoundForms(lower);
   if (forms.length === 0) return words;
@@ -526,13 +533,13 @@ export class SearchIndex {
     for (const id of this.literalHits(prefix.anchor).keys()) {
       const m = this.messages.get(id)!;
       // Subject first: when it carries the compound, the recipient strings are never built.
-      if (pattern.test(canon(m.subject))) {
+      if (pattern.test(searchSpelling(m.subject))) {
         hits.set(id, { score: FIELD_WEIGHT.subject * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
         continue;
       }
       const people = [m.from, ...(m.to ?? []), ...(m.cc ?? [])].map(personWords).join(" ");
       for (const [value, weight] of [[people, FIELD_WEIGHT.from], [m.snippet, FIELD_WEIGHT.text]] as const) {
-        if (!pattern.test(canon(value))) continue;
+        if (!pattern.test(searchSpelling(value))) continue;
         hits.set(id, { score: weight * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
         break;
       }
@@ -671,10 +678,10 @@ export class SearchIndex {
     const rows: RankedRow[] = [];
     // One predicate for every person on a letter: same words, same case folding as the index posted.
     const holdsNeedle = (person: EmailAddress): boolean =>
-      canon(personWords(person)).toLowerCase().includes(needle);
+      searchSpelling(personWords(person)).toLowerCase().includes(needle);
     for (const [id, m] of this.messages) {
       // Subject first, so a letter that matches more than one field scores as the strongest one.
-      const weight = canon(m.subject).toLowerCase().includes(needle)
+      const weight = searchSpelling(m.subject).toLowerCase().includes(needle)
         ? FIELD_WEIGHT.subject
         : holdsNeedle(m.from) || m.to?.some(holdsNeedle) || m.cc?.some(holdsNeedle)
           ? FIELD_WEIGHT.from
@@ -699,7 +706,7 @@ export class SearchIndex {
   search(query: string, opts: { limit?: number; accept?: (message: EngineMessage) => boolean; compare?: (a: EngineMessage, b: EngineMessage) => number } = {}): LocalSearchResult {
     // AN EXCLUDED WORD ONLY LEAVES LETTERS OUT, as in the stores: the words asked are searched, and
     // a letter holding an excluded word is left out of both tiers. Excluded words alone paint nothing.
-    const typed = canon(query);
+    const typed = searchSpelling(query);
     const asked = positiveText(typed);
     const excluded = this.holding(excludedOperands(typed));
     const { accept, compare } = opts;
@@ -782,7 +789,7 @@ function without<V>(hits: Map<string, V>, leftOut: ((id: string) => boolean) | n
  * evening " is not found in "unglazed evenings".
  */
 function phraseField(text: string): string {
-  return ` ${(canon(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
+  return ` ${(searchSpelling(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
 }
 
 /**

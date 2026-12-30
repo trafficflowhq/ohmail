@@ -601,6 +601,7 @@
     "sendRefused": "The link could not be requested. Try again in a moment.",
     "sent": "If {email} has an ohmail account, a link is on its way.",
     "expires": "It works for 30 minutes.",
+    "early": "A new link can be sent five minutes after the last one. Look in your spam folder too.",
     "sendAgain": "Send a new link",
     "changeAddress": "Change the address",
     "checkingLink": "Your reset link is being checked.",
