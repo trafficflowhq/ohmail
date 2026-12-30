@@ -1713,6 +1713,16 @@ export function startSyncScheduler(engine: OhmailEngine, options: SyncSchedulerO
     const missed = !fromStream && !bootstrapping && streamOpen ? stream?.missed : undefined;
     const started = missed ? performance.now() : 0;
     sawRows = false;
+    const underWay = fromStream ? engine.readUnderWay() : null;
+    if (underWay !== null) {
+      // An edit's own read may have looked before this news, so it is not joined. What it answers counts here
+      // like any other read: after a refusal nothing is asked again before its time.
+      await underWay;
+      if (stopped || standingDown || !identityHolds() || !canReachNetwork()) return;
+      // Whatever was told meanwhile is in the read that starts now.
+      pendingWake = false;
+      pendingStream = false;
+    }
     await engine.syncOnce();
     if (!stopped && missed && sawRows && generation === announcements && !unannounced) {
       unannounced = setTimeout(

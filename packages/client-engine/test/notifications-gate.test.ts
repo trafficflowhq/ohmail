@@ -96,7 +96,7 @@ describe("a rise is an event; a fall is somebody reading their mail", () => {
 describe("the content rule", () => {
   /** A sample that carries a letter's words under every name one has ever been handed by. */
   const wordy = {
-    ...sample({ ohboxUnread: 1, screenerWaiting: 1, devices: named(2), sends: sends(["failed-one", "failed"]) }),
+    ...sample({ ohboxUnread: 1, screenerWaiting: 1, devices: named(2), sends: sends(["sent-one", "sent"], ["failed-one", "failed"]) }),
     latestSender: "Petra Muhr", latestSubject: "Thursday", sender: "stranger@example.com", subject: "Re: hi",
     scheduledOutcomes: [{ id: "failed-one", outcome: "failed", reason: "no connection", subject: "Re: hi" }],
     pairingEvents: [{ id: "p", kind: "paired", device: "old laptop" }],
@@ -135,8 +135,13 @@ describe("scheduled sends — both outcomes, because silence reports one of them
       .toEqual([{ kind: "scheduled", outcome: "failed", count: 1 }]);
   });
 
-  it("reports a success too: the draft is among the unsent no more", () => {
-    expect(decideNotices(waiting, base, all(), "granted", EVERY)).toEqual([{ kind: "scheduled", outcome: "sent", count: 1 }]);
+  it("reports a success too: its row says that it went", () => {
+    expect(decideNotices(waiting, sample({ sends: sends(["s1", "sent"]) }), all(), "granted", EVERY))
+      .toEqual([{ kind: "scheduled", outcome: "sent", count: 1 }]);
+  });
+
+  it("says nothing of a letter thrown away before its time", () => {
+    expect(decideNotices(waiting, base, all(), "granted", EVERY)).toEqual([]);
   });
 
   it("says nothing while it still waits, or when the person made it a plain draft again", () => {
@@ -146,7 +151,7 @@ describe("scheduled sends — both outcomes, because silence reports one of them
 
   it("a draft that never waited is no scheduled send, whatever becomes of it", () => {
     const plain = sample({ sends: sends(["d1", "draft"], ["d2", "failed"]) });
-    expect(decideNotices(plain, base, all(), "granted", EVERY)).toEqual([]);
+    expect(decideNotices(plain, sample({ sends: sends(["d1", "sent"]) }), all(), "granted", EVERY)).toEqual([]);
     expect(decideNotices(plain, sample({ sends: sends(["d1", "failed"]) }), all(), "granted", EVERY)).toEqual([]);
   });
 });

@@ -301,6 +301,48 @@ describe("the one caller", () => {
     expect(r.posted, "a settle with nothing new draws nothing").toHaveLength(1);
   });
 
+  it("tells a letter sent at its time, and nothing of one thrown away before it", async () => {
+    const draft = (id: string, status: string | null, sendAt: string | null = AT): SyncChange =>
+      ({
+        type: "draft",
+        op: status === null ? "delete" : "update",
+        id,
+        seq: ++seq,
+        updatedAt: AT,
+        ...(status === null
+          ? {}
+          : {
+              entity: {
+                id,
+                accountId: "acct",
+                mailboxId: "mb",
+                status,
+                sendAt,
+                sendError: null,
+                to: [],
+                updatedAt: AT,
+              },
+            }),
+      }) as unknown as SyncChange;
+    const r = recording();
+    const caller = callerOf(r.emitter);
+    const store = await copyWith();
+    await store.applyChanges([
+      draft("thrown", "scheduled"),
+      draft("goes", "scheduled"),
+      draft("at-once", "sending", null),
+    ]);
+    caller.settle("acct-a", store);
+    await store.applyChanges([draft("thrown", null)]);
+    caller.settle("acct-a", store);
+    expect(r.posted, "a letter thrown away did not go").toEqual([]);
+    await store.applyChanges([draft("goes", "sending")]);
+    caller.settle("acct-a", store);
+    await store.applyChanges([draft("goes", "sent", null), draft("at-once", "sent", null)]);
+    caller.settle("acct-a", store);
+    expect(r.posted).toEqual([{ kind: "scheduled", outcome: "sent", count: 1 }]);
+  });
+
   it("calls the emitter for nothing while the kind's switch, the master or the platform says no", async () => {
     for (const over of [
       { choices: { ohbox: false } },

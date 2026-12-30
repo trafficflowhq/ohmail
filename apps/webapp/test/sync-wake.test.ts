@@ -71,6 +71,8 @@ class ScriptedAdapter implements EngineAdapter {
   concurrent = 0;
   maxConcurrent = 0;
   latencyMs = 0;
+  /** When the server looks: as the request ends, or as it comes, with the answer still to travel. */
+  answers: "late" | "early" = "late";
 
   constructor(private readonly answer: (params: SyncParams, n: number) => Page | Error) {}
 
@@ -85,10 +87,11 @@ class ScriptedAdapter implements EngineAdapter {
     this.concurrent += 1;
     this.maxConcurrent = Math.max(this.maxConcurrent, this.concurrent);
     try {
+      const early = this.answers === "early" ? this.answer(params, n) : null;
       if (this.latencyMs > 0) {
         await new Promise<void>((resolve) => setTimeout(resolve, this.latencyMs));
       }
-      const out = this.answer(params, n);
+      const out = early ?? this.answer(params, n);
       if (out instanceof Error) throw out;
       return responseOf(out);
     } finally {
@@ -328,6 +331,73 @@ describe("a `sync` frame is an immediate drain, and a burst coalesces", () => {
     expect(adapter.calls).toBe(before + 1);
 
     stop();
+  });
+
+  /** A settled, listening window whose edit is being read: the server has looked, the answer still travels. */
+  async function editBeingRead(answer: () => Page | Error) {
+    const adapter = new ScriptedAdapter(answer);
+    const { streams, factory } = wakeFactory();
+    const engine = engineWith(adapter);
+    const stop = startSyncScheduler(engine, {
+      ...quiet, visibility: fakeVisibility("visible"), online: fakeOnline(), wake: factory,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    streams[0]!.open();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const settled = adapter.calls;
+    return { adapter, engine, stop, stream: streams[0]!, since: () => adapter.calls - settled };
+  }
+
+  it("news that comes while an edit's own read is on its way is read after it, once, not lost with it", async () => {
+    let committed = 10;
+    const w = await editBeingRead(() => page(`c${committed}`, committed > 10 ? ["new"] : []));
+    w.adapter.answers = "early";
+    w.adapter.latencyMs = 3_000;
+    void w.engine.syncAfterExternalEdit();
+    await vi.advanceTimersByTimeAsync(100);
+    committed = 11;
+    w.adapter.latencyMs = 200;
+    for (let told = 0; told < 5; told++) {
+      w.stream.wake();
+      await vi.advanceTimersByTimeAsync(400);
+    }
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(w.engine.read().get("message", "new"), "the letter waits for the next poll").not.toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect([w.since(), w.adapter.maxConcurrent]).toEqual([2, 1]);
+    w.stop();
+  });
+
+  it.each([
+    ["a refusal", new MutationRejectedError("unauthorized", { status: 401, code: "unauthorized", retryable: false })],
+    ["a failure", new Error("offline")],
+  ])("%s of that read is not asked again at once", async (_what, refused) => {
+    let answer: Page | Error = page("c10", []);
+    const w = await editBeingRead(() => answer);
+    answer = refused;
+    w.adapter.latencyMs = 1_000;
+    void w.engine.syncAfterExternalEdit().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(100);
+    w.stream.wake();
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(w.since()).toBe(1);
+    w.stop();
+  });
+
+  it("nothing is asked after that read where the network went away meanwhile", async () => {
+    const w = await editBeingRead(() => page("c10", []));
+    w.adapter.latencyMs = 1_000;
+    void w.engine.syncAfterExternalEdit();
+    await vi.advanceTimersByTimeAsync(100);
+    w.stream.wake();
+    vi.stubGlobal("navigator", { onLine: false });
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(w.since()).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+      w.stop();
+    }
   });
 
   it("a file that waits for its next ask brings the next drain to that moment, a healthy stream or not", async () => {

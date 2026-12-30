@@ -274,6 +274,7 @@ it("keeps the poll floor before proof and coalesces a burst into at most two dra
   const syncOnce = vi.fn(async () => {});
   const engine = {
     syncOnce,
+    readUnderWay: () => null,
     hydrate: async () => {},
     prefetchRecentBodies: () => {},
     stopEagerBodies: () => {},

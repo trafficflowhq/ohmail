@@ -55,21 +55,27 @@ export function forgetBusyCalendarDetails(
     if (records.get(key) !== row) continue;
     const event = row.entity as CalendarEventRecord | null;
     if (event === null) continue;
-    const calendar = records.get(recordKey("calendar", event.calendarId))?.entity as CalendarRecord | null | undefined;
-    if (calendar?.access !== "busy") continue;
-    const { personalSeries, deleteMembers, deleteScopes, ...retained } = event;
-    if (event.title === "" && event.notes === null && event.place === null && event.callLink === null &&
-        event.organizer === null && event.myAnswer === null && !event.invitees?.length && !event.alarms?.length &&
-        !event.writes?.length && personalSeries === undefined && deleteMembers === undefined && deleteScopes === undefined) continue;
-    const next = {
-      ...row,
-      entity: {
-        ...retained, title: "", notes: null, place: null, callLink: null, organizer: null, myAnswer: null,
-        invitees: [], alarms: [], writes: [],
-      } satisfies CalendarEventRecord,
-    };
+    const next = withoutBusyDetail(row, records.get(recordKey("calendar", event.calendarId)));
+    if (next === null) continue;
     records.set(key, next);
     dirty.push(next);
   }
   return dirty;
+}
+
+/** An event's row without what a calendar shared as busy does not tell; `null` where there is nothing to forget. */
+export function withoutBusyDetail(row: MirrorRecord, calendar: MirrorRecord | undefined): MirrorRecord | null {
+  const event = row.entity as CalendarEventRecord | null;
+  if (event === null || (calendar?.entity as CalendarRecord | null | undefined)?.access !== "busy") return null;
+  const { personalSeries, deleteMembers, deleteScopes, ...retained } = event;
+  if (event.title === "" && event.notes === null && event.place === null && event.callLink === null &&
+      event.organizer === null && event.myAnswer === null && !event.invitees?.length && !event.alarms?.length &&
+      !event.writes?.length && personalSeries === undefined && deleteMembers === undefined && deleteScopes === undefined) return null;
+  return {
+    ...row,
+    entity: {
+      ...retained, title: "", notes: null, place: null, callLink: null, organizer: null, myAnswer: null,
+      invitees: [], alarms: [], writes: [],
+    } satisfies CalendarEventRecord,
+  };
 }

@@ -223,12 +223,16 @@ it("keeps the ordinary browser statement sequence through load, deletion and evi
   await store.load();
   const increments = store.version() - version;
   await store.applyChanges([{ type:"message", op:"delete", id:"remote", seq:1, updatedAt:new Date().toISOString(), entity:null }]);
+  await store.applyChanges([{ type:"message", op:"delete", id:"remote", seq:2, updatedAt:new Date().toISOString(), entity:null }]);
   await store.commitLocal([], [{type:"message",id:"local"}]);
   await store.prune([{type:"message",id:"window"}]);
   store.close();
   expect({calls,increments,stores:tx.mock.calls.map(([names])=>names)}).toEqual({
     calls: ["entities getAllKeys","entities getAll","meta getAllKeys","meta getAll",
-      "meta get __gen","entities put message:remote","meta get __gen","entities delete message:local","entities delete message:window"],
-    increments:2,stores:[["entities","meta"],["entities","meta"],["entities","meta"],["entities"]],
+      // A window alone on its disk leaves its mark with every page and looks for nobody else's rows.
+      "meta get __gen","meta get __writer","meta put __writer","entities put message:remote",
+      "meta get __gen","meta get __writer","meta put __writer","entities put message:remote",
+      "meta get __gen","entities delete message:local","entities delete message:window"],
+    increments:2,stores:[["entities","meta"],["entities","meta"],["entities","meta"],["entities","meta"],["entities"]],
   });
 });

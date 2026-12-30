@@ -278,6 +278,11 @@ export abstract class EngineLifecycle extends EngineTrash {
     return this.syncing;
   }
 
+  /** The read under way, ending as it ends. */
+  readUnderWay(): Promise<void> | null {
+    return this.syncing;
+  }
+
   /** When the latest drive started (epoch ms, 0 before the first): a push this soon after is its echo. */
   lastDriveAt(): number {
     return this.driveStartedAt;
