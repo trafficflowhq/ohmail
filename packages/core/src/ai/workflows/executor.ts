@@ -9,7 +9,7 @@ import {
   workflows as workflowsTbl,
   workflowRuns,
   fenceErased,
-  fencedAccountWrite, modelConsentGate, ModelConsentWithdrawn, readManagedModelConsent, readOwnAddresses, reverseCharge,
+  fencedAccountWrite, modelConsentGate, ModelConsentWithdrawn, readModelConsent, readOwnAddresses, reverseCharge,
   type AccessPort, type RefundObligationPort, type Tx,
 } from "@trafficflow/db";
 /**
@@ -267,7 +267,7 @@ const draftReplyTool: Tool = {
     const attemptKey = workflowAttemptKey(ctx.runId, ctx.stepIndex);
     const meta = { runId: ctx.runId, stepIndex: ctx.stepIndex, messageId };
     const consent = modelConsentGate(async () => {
-      if (ctx.access && !(await readManagedModelConsent(ctx.db, ctx.accountId, ctx.access))) return false;
+      if (!(await readModelConsent(ctx.db, ctx.accountId, ctx.access))) return false;
       const [row] = await ctx.db.select({ enabled: workflowsTbl.enabled }).from(workflowsTbl).where(and(
         eq(workflowsTbl.id, ctx.workflowId), eq(workflowsTbl.accountId, ctx.accountId), isNull(workflowsTbl.deletedAt),
       )).limit(1);

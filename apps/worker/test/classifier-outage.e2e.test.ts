@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vite
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { needsActionLetters, setNeedsAction, messageBodies, mailboxes, mailboxCredentials, messages, folderState, accounts, rules, contacts } from "@trafficflow/db";
-import { makeDb, workerHeartbeats } from "@trafficflow/db/cloud";
+import { makeDb, setAiEnabled, workerHeartbeats } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger, type ClassifierPort, type Logger } from "@trafficflow/core";
 import { needsActionPass } from "@ohmail/organizer/needs-action-pass";
 import { makeClassifierCircuit } from "../src/ai-circuit.js";
@@ -269,6 +269,41 @@ describe("a dead model degrades to rules-only routing and never breaks a mailbox
     expect(evts.some((e) => e.event === "sync_cycle_classifier_fault")).toBe(true);
     expect(evts.some((e) => e.event === "mailbox_quarantined")).toBe(false);
 
+  }, 40_000);
+
+  it("a letter of an account with AI switched off is filed by rules and no model reads it; switched on, the next one is read", async () => {
+    const db = makeDb(DB);
+    const { accountId, mailboxId } = await seedAccount(db);
+    await setAiEnabled(db as never, accountId, false);
+    const fleet = new FakeAdapterFleet();
+    const read: string[] = [];
+    const classifier: ClassifierPort = {
+      async classify(input) {
+        read.push(input.subject);
+        return { destination: null, confidence: 0, rationale: "nothing to say" } as never;
+      },
+    };
+    // The box holds what has arrived so far: the fake names a letter by its place in the list.
+    const box: Array<{ from: string; subject: string; messageId: string }> = [];
+    const arrive = (subject: string): void => {
+      box.push({ from: "bob@known.test", subject, messageId: `m-${randomUUID()}` });
+      fleet.behave(mailboxId, { deliver: [...box] });
+    };
+    const arrived = (subject: string): Promise<unknown> => until(`${subject} to be ingested`, async () => {
+      const [m] = await db.select().from(messages)
+        .where(and(eq(messages.mailboxId, mailboxId), eq(messages.subject, subject)));
+      return m ?? null;
+    });
+    arrive("Thursday plans");
+    const w = await startWorker(cfgFor(fleet, { classifier }));
+    closers.push(() => w.stop());
+    await arrived("Thursday plans");
+    expect(read, "AI is off").toEqual([]);
+
+    await setAiEnabled(db as never, accountId, true);
+    arrive("Friday plans");
+    await arrived("Friday plans");
+    expect(read, "AI is on again").toEqual(["Friday plans"]);
   }, 40_000);
 
   it("a mailbox whose FIRST sync faults on the model still attaches and serves", async () => {

@@ -8,7 +8,7 @@ import {
   pruneIdempotencyKeys, noticeSinkFor, setNoticeSink, accounts, accountSettings, mailboxCredentials, mailboxes,
   messages, folderState, junkSweepCandidateWhere, closeStoodDownAppointments,
   RELEASED_ORGANIZER_SEND_SENTENCE, capabilitiesColumn, exportPendingMovesOnStandDown,
-  UNMETERED, isMetered, AccountErasedError, readManagedModelConsent, type EntitlementsComposition,
+  UNMETERED, isMetered, AccountErasedError, readModelConsent, type EntitlementsComposition,
   type StandDownExport,
 } from "@trafficflow/db";
 import {
@@ -1290,11 +1290,12 @@ export async function startWorkerWithLock(
         // wrapper clears this mailbox's record on a success. Two different ids there, or one
         // omitted, is how a success for one mailbox forfeits another's refund.
         classifier: attributedIngest(classifierCircuit.port(mailboxId), accountId),
+        // On every host: a person who switched AI off is asked for before a model reads the letter.
+        readModelConsent: () => readModelConsent(binding.forAccount(accountId).db as unknown as Tx, accountId, spend),
         // The metered port is what teaches the circuit which ledger attempt it charged, so a
         // trip can refund the message it just abandoned. See `ai-circuit.ts`.
         ...(spend ? {
           credits: classifierCircuit.meter(mailboxId, spend),
-          readModelConsent: () => readManagedModelConsent(binding.forAccount(accountId).db as unknown as Tx, accountId, spend),
           consentRefunds: obligations,
         } : {}),
       };
