@@ -20,6 +20,8 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 
 const L = messages.login;
 let refusal: Error | null = null;
+/** While set, the answer to an authenticator code waits for it. */
+let verdict: Promise<void> | null = null;
 const verified: Array<{ how: string; body: unknown }> = [];
 /** Every sign-in that left for the server, with what it carried. */
 const logins: Array<{ email: string; password: string }> = [];
@@ -53,6 +55,7 @@ vi.mock("../app/api-client", () => ({
     },
     totpVerify: async (body: unknown) => {
       verified.push({ how: "totp", body });
+      await verdict;
       if (refusal) throw refusal;
       sessionAccount = accountFor(logins.at(-1)!.email);
     },
@@ -75,6 +78,7 @@ beforeEach(() => {
   router.replace.mockClear();
   document.cookie = "tf_owner=; Path=/; Max-Age=0";
   refusal = null;
+  verdict = null;
   logins.length = 0;
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
 });
@@ -225,6 +229,38 @@ describe("/login draws the sign-in's page over its ceremony", () => {
     await act(async () => { button(c, L.factorRecovery)!.click(); });
     await act(async () => { button(c, L.factorCode)!.click(); });
     expect(c.textContent).not.toContain("Each recovery code works once");
+  }, 20000);
+
+  it("the next code typed after a refused one takes its place", async () => {
+    refusal = new ApiError("Invalid authenticator code");
+    const c = await mount();
+    const code = await toCode(c);
+    await type(code, "123456");
+    button(c, L.totpVerify)!.focus();
+    await submit(c);
+    expect(c.textContent).toContain(L.badCode);
+    expect(document.activeElement).toBe(code);
+    expect([code.value, code.selectionStart, code.selectionEnd]).toEqual(["123456", 0, 6]);
+    // While it is typed the choice stays the person's own.
+    await type(code, "6");
+    code.setSelectionRange(1, 1);
+    await type(code, "65");
+    expect(code.selectionStart).toBe(code.selectionEnd);
+  }, 20000);
+
+  it("a refusal leaves the open list of ways its keys", async () => {
+    refusal = new ApiError("Invalid authenticator code");
+    let land = () => {};
+    verdict = new Promise((done) => { land = done; });
+    const c = await mount();
+    await type(await toCode(c), "123456");
+    await submit(c);
+    await act(async () => { button(c, L.factorCode)!.click(); });
+    const way = button(c, L.factorRecovery)!;
+    way.focus();
+    await act(async () => { land(); });
+    await waitFor(() => c.textContent!.includes(L.badCode), "the refusal");
+    expect(document.activeElement).toBe(way);
   }, 20000);
 
   it("switching factors clears the refusal from the code just tried", async () => {

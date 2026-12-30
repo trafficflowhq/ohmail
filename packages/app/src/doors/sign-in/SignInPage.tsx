@@ -13,6 +13,7 @@ import { useWanted } from "../stage/AccountSentence.js";
 import { DoorLine } from "../stage/DoorLine.js";
 import { SignOutAgain } from "../stage/pending.js";
 import { REASON_SAID } from "../stage/reasons.js";
+import { useSentCodeAnswered } from "../stage/spent-code.js";
 import { Said, SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
 import { WayButton } from "../stage/way.js";
@@ -218,9 +219,12 @@ function FactorStep(p: {
   useEffect(() => {
     codeField.current?.focus();
   }, [factor]);
+  const sentCode = useSentCodeAnswered(codeField, factor, state.refusal?.word ?? null);
   const finish = (e: FormEvent): void => {
     e.preventDefault();
-    if (!busy && code.trim() !== "") door.finish();
+    if (busy || code.trim() === "") return;
+    sentCode.sent();
+    door.finish();
   };
   const page = (
     <Page
@@ -258,7 +262,14 @@ function FactorStep(p: {
         parts={login.rich("confirmWith", {
           how: () =>
             offered.length > 1 ? (
-              <Slot ref={anchor} expanded={open} onPress={() => setOpen(!open)}>
+              <Slot
+                ref={anchor}
+                expanded={open}
+                onPress={() => {
+                  sentCode.touched();
+                  setOpen(!open);
+                }}
+              >
                 {login(FACTOR_WORD[factor])}
               </Slot>
             ) : (
@@ -292,7 +303,10 @@ function FactorStep(p: {
                 autoComplete="one-time-code"
                 inputMode={factor === "code" ? "numeric" : "text"}
                 value={code}
-                onChange={(v) => door.type("code", v)}
+                onChange={(v) => {
+                  sentCode.touched();
+                  door.type("code", v);
+                }}
               />
             ),
           })}
