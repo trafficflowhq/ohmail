@@ -159,7 +159,7 @@ final class Keeper {
   func kept(_ scope: String) -> [(String, String)]? {
     if calendarOnly { return [] }
     guard let h = db(scope) else { return nil }
-    return rowsOf(h, "SELECT key, value FROM words ORDER BY key", []).map { ($0[0], $0[1]) }
+    return rowsOf(h, "SELECT key, value FROM words ORDER BY key", [])?.map { ($0[0], $0[1]) }
   }
 
   private var calendarFences = Set<String>()
@@ -184,7 +184,8 @@ final class Keeper {
     if legacy && ok { ok = exec(h, "INSERT INTO calendar_import VALUES (1)", []) }
     if ok { ok = intOf(h, "SELECT count(*) FROM rows") <= Keeper.rowsMax }
     let ended = sqlite3_exec(h, ok ? "COMMIT" : "ROLLBACK", nil, nil, nil)
-    if calendarOnly && ended != SQLITE_OK {
+    // A full disk refuses the commit, not the writes before it: what is not on the disk is not said to be kept.
+    if ended != SQLITE_OK {
       sqlite3_exec(h, "ROLLBACK", nil, nil, nil)
       return false
     }
@@ -210,7 +211,7 @@ final class Keeper {
 
   func keptRows(_ scope: String) -> [Row]? {
     guard !calendarFences.contains(scope), !calendarErasureFences.contains(scope), let h = db(scope) else { return nil }
-    return rowsOf(h, "SELECT type, id, json FROM rows ORDER BY type, id", []).map { Row(type: $0[0], id: $0[1], json: $0[2]) }
+    return rowsOf(h, "SELECT type, id, json FROM rows ORDER BY type, id", [])?.map { Row(type: $0[0], id: $0[1], json: $0[2]) }
   }
 
   func scopes() -> [String] {
@@ -289,13 +290,25 @@ final class Keeper {
     return sqlite3_step(st) == SQLITE_ROW ? Int(sqlite3_column_int64(st, 0)) : -1
   }
 
-  private func rowsOf(_ h: OpaquePointer, _ sql: String, _ args: [String?]) -> [[String]] {
-    guard let st = prepare(h, sql, args) else { return [] }
+  /**
+   * Every row, or nil: a reading that broke off is no shorter list, or the letters behind it would be dropped. A
+   * damaged file reads the same at every start, so it gives what it still holds and the app opens.
+   */
+  private func rowsOf(_ h: OpaquePointer, _ sql: String, _ args: [String?]) -> [[String]]? {
+    let damaged = { (code: Int32) in [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xff) }
+    guard let st = prepare(h, sql, args) else { return damaged(sqlite3_errcode(h)) ? [] : nil }
     defer { sqlite3_finalize(st) }
     var out: [[String]] = []
-    while sqlite3_step(st) == SQLITE_ROW {
-      out.append((0..<sqlite3_column_count(st)).map { String(cString: sqlite3_column_text(st, $0)) })
+    while true {
+      let step = sqlite3_step(st)
+      if step == SQLITE_DONE || damaged(step) { return out }
+      guard step == SQLITE_ROW else { return nil }
+      var row: [String] = []
+      for i in 0..<sqlite3_column_count(st) {
+        guard let text = sqlite3_column_text(st, i) else { return nil }
+        row.append(String(cString: text))
+      }
+      out.append(row)
     }
-    return out
   }
 }

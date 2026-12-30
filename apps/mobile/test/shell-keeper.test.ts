@@ -6,6 +6,7 @@
  * with its queue. Every `localStorage` name of the registry is classed, kept or device.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange as FakeKeyRange } from "fake-indexeddb";
 import { STORED_KEYS } from "../../../packages/client-engine/src/stored-keys";
@@ -976,4 +977,13 @@ describe("the old copy, taken once by the page", () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(page.store.getCursor()).toBe("c-9");
   });
+});
+
+it("hands no kept text through Android's cursor, whose window refuses a row over two megabytes", () => {
+  const keeper = readFileSync(
+    new URL("../modules/ohmail-shell/android/src/main/java/app/ohmail/shell/Keeper.kt", import.meta.url), "utf8",
+  );
+  const cursors = [...keeper.matchAll(/rawQuery\("SELECT ([^"]*?) FROM/g)].map(([, columns]) => columns!);
+  expect(cursors).toContain("type, id");
+  expect(cursors.filter((columns) => /\b(json|value)\b/.test(columns.replace(/sum\(length\(value\)\)/, "")))).toEqual([]);
 });
