@@ -72,3 +72,15 @@ it("shares the phone's access read across Subscription, Storage and AI", async (
   expect(await page.findByText("Solo · Yearly · 30% · Off")).toBeTruthy();
   expect(reads).toBe(1);
 });
+
+it.each([
+  ["en", 12_844_000_000, "99%"], ["de", 12_844_000_000, "99 %"], ["en", 12_884_901_888, "100%"], ["en", 12_999_000_000, "100%"], ["en", 0, "0%"],
+] as const)("the Storage row in %s at %i bytes of 12 GB says %s: never full while there is room", async (locale, usedBytes, said) => {
+  const bridge = { request: async () => ({ status: 200, headers: [], body: { as: "text", text: JSON.stringify({
+    metered: true, access: "open", storage: { usedBytes, limitBytes: 12_884_901_888 },
+  }) } }) } as unknown as Bridge;
+  const parts = accountDataPanes(bridge, { setting: "managed", scope: "fixture" });
+  const Row = () => <div>{parts.useStorageSummary?.()?.value ?? ""}</div>;
+  const page = render(<TextProvider locale={locale} messages={locale === "de" ? de : en} timeZone="UTC"><parts.Above><Row /></parts.Above></TextProvider>);
+  expect((await page.findByText(/%/)).textContent?.replace(/\u00a0/g, " ")).toBe(said);
+});

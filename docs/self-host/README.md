@@ -239,7 +239,14 @@ mode until you have a week of evidence without disagreements across at least
 5000 eligible visits and 20 mailboxes per profile. Change one setting group
 at a time. In on mode, the worker checks a random one in twenty skips. An
 audit disagreement returns the affected rule to shadow until restart.
-Check `quietTripped` and `quietFullOverdue` in worker health before proceeding.
+Before proceeding, check that `quietTripped` and `quietFullOverdue` are `0` in
+the organizer's health. It shows its numbers only to a secret: set
+`TF_ORGANIZER_HEALTH_SECRET` in `.env` to at least 24 random characters (for
+example from `openssl rand -hex 32`), run `docker compose up -d organizer`, then:
+
+```sh
+docker compose exec organizer node -e "fetch('http://127.0.0.1:8080/health', { headers: { authorization: 'Bearer ' + process.env.TF_HEALTH_SECRET } }).then((r) => r.json()).then((h) => console.log(h.quietTripped, h.quietFullOverdue))"
+```
 
 ### Large mailboxes
 

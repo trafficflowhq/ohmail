@@ -11,7 +11,7 @@
  * own bytes — the object URL this window minted for the part (`blob:`), or a `data:` URI.
  */
 
-import { cssRect } from "@ohmail/app-logic/geometry";
+import { cssRect, type CssRect } from "@ohmail/app-logic/geometry";
 import DOMPurify from "dompurify";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -4417,6 +4417,75 @@ function measureInputs(frame: HTMLIFrameElement, doc: Document): MeasureInputs {
   };
 }
 
+/** The most a frame grows past its letter's own box: a last line or a margin that hangs out of it. */
+const GROW_MAX_PX = 240;
+
+/** A coloured box with words in it is a button or a line of a table up to this height, and a letter's ground above it. */
+const BUTTON_MAX_PX = 96;
+
+/** Every character a preview is padded with, beside white space: none of them can be read. */
+const READABLE = /[^\s\u00ad\u034f\u061c\u180e\u200b-\u200f\u2060-\u206f\ufeff]/;
+const PICTURES = "img, svg, canvas, video, hr, input, button, select, textarea";
+
+/**
+ * Whether anything to read or look at reaches below `edge`: a line, a picture, a small or empty box that draws
+ * something, a larger one's border or picture and, with `behind`, those of the letter's ground too. A larger box's
+ * colour is none: a letter as tall as its window ends in an empty strip of it. Read from the end; a letter too long to look
+ * through counts as one that has something there.
+ */
+function reachesBelow(doc: Document, edge: number, behind: boolean): boolean {
+  const { scrollTop, clientWidth } = doc.documentElement;
+  const below = (box: CssRect) => box.bottom + scrollTop > edge && box.right > 0 && box.left < clientWidth;
+  const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  while (walk.lastChild()) { /* descend to the last leaf */ }
+  const range = doc.createRange();
+  let left = MAX_FRAME_ELEMENTS * 2;
+  for (let node: Node | null = walk.currentNode; node && node !== doc.body; node = walk.previousNode()) {
+    if (--left < 0) return true;
+    const text = node.nodeType === Node.TEXT_NODE;
+    const el = text ? node.parentElement! : node as Element;
+    if (text) {
+      if (!READABLE.test(node.nodeValue!)) continue;
+      range.selectNodeContents(node);
+      if (!Array.from(range.getClientRects()).some(below)) continue;
+    } else if (!below(cssRect(el)) || !(el.matches(PICTURES) || draws(el, behind))) continue;
+    // Hidden, or in a closed section, whose lines keep their places. Words can be seen without a box around them.
+    if (el.getClientRects().length > 0 && el.checkVisibility?.({ checkVisibilityCSS: true }) === false) continue;
+    return true;
+  }
+  return false;
+}
+
+function draws(el: Element, behind: boolean): boolean {
+  const { height } = cssRect(el);
+  // A button, a barcode, a coloured band; and at the other end the letter's ground, as tall as its window.
+  const own = height < BUTTON_MAX_PX || (!READABLE.test(el.textContent ?? "") && !el.querySelector(PICTURES));
+  const ground = height >= el.ownerDocument.documentElement.clientHeight;
+  const style = getComputedStyle(el);
+  if (own && style.backgroundColor !== "rgba(0, 0, 0, 0)") return true;
+  return (behind || own || !ground) && (style.backgroundImage !== "none" || style.borderWidth !== "0px" || style.outlineStyle !== "none"
+    || ["::before", "::after"].some((part) => !["none", "normal", ""].includes(getComputedStyle(el, part).content)));
+}
+
+/**
+ * THE LETTER'S FRAME DOES NOT SCROLL BY ITSELF where a few pixels are all it could scroll by: on a phone such a frame
+ * takes the finger and the page stands still. With nothing to see below its edge it is clipped there; what hangs out by
+ * a little gets the room; anything more keeps the frame's own scrolling.
+ */
+function settleFrame(frame: HTMLIFrameElement, doc: Document): void {
+  const root = doc.documentElement;
+  const rest = root.scrollHeight - root.clientHeight;
+  if (rest <= 0 || !doc.body || root.hasAttribute("data-ohmail-fitclip")) return;
+  if (reachesBelow(doc, root.clientHeight, true)) {
+    const height = frame.clientHeight + rest;
+    if (rest > GROW_MAX_PX || height > MAX_FRAME_PX) return;
+    frame.style.height = `${height}px`;
+    // What a letter sizes by its window has grown with the frame and hangs out by as much again.
+    if (root.scrollHeight <= root.clientHeight || reachesBelow(doc, root.clientHeight, false)) return;
+  }
+  root.setAttribute("data-ohmail-fitclip", "");
+}
+
 function sameMeasureInputs(a: MeasureInputs | null, b: MeasureInputs): boolean {
   return a !== null && a.frame === b.frame && a.doc === b.doc && a.column === b.column
     && a.height === b.height && a.offsetHeight === b.offsetHeight
@@ -5230,16 +5299,7 @@ export function MessageBody({
 
     const restore = frame.style.height;
 
-    // ── THE PROBE READS THE MAIL AT ITS NATURAL SIZE, WHICH MEANS UNSCALED TOO ─────────
-    //
-    // The height probe pins the VIEWPORT to a constant so a sender's `vh` cannot move it. The
-    // fit needs the same treatment for the other axis, and for a sharper reason: the scale is
-    // applied to `body`, and a transformed body contributes its TRANSFORMED extent to the
-    // document's scrollable overflow — so measuring while the previous fit is still applied
-    // reads back the column width, computes a scale of 1, removes the transform, and finds the
-    // mail overflowing again on the next pass. That is an oscillation, not a measurement.
-    // Clearing the attribute first makes the reading a pure function of the content and the
-    // column, exactly like the height, and leaves no feedback edge for either axis.
+    // Read the unscaled letter at a fixed height so the previous fit cannot change the next one.
     root.removeAttribute("data-ohmail-scaled");
     /* Off for the probe alongside the scale, and for the same reason: the reading must be a pure
        function of the content, and a root that is not a scroll container is a root laid out
@@ -5300,6 +5360,11 @@ export function MessageBody({
     }
     // The next frame element carries this height while its document loads.
     frame.style.height = heightRef.current = h > 0 ? `${Math.min(h + bar, MAX_FRAME_PX)}px` : restore;
+
+    if (!clampedByCeiling && h > 0) {
+      settleFrame(frame, doc);
+      heightRef.current = frame.style.height;
+    }
 
     for (let i = 0; i < scrollers.length; i++) {
       if (scrollers[i]!.scrollTop !== tops[i]) scrollProgrammatically(scrollers[i]!, tops[i]!);
@@ -5543,6 +5608,10 @@ export function MessageBody({
       for (const en of entries) {
         const b = en.borderBoxSize?.[0];
         const width = contentWidths.get(en.target);
+        if (en.target.localName === "img") {
+          checkOverflow();
+          if (width === undefined) continue;
+        }
         if (width !== undefined) {
           const next = Math.round(b?.inlineSize ?? (en.target as HTMLElement).offsetWidth);
           if (next !== width) {
@@ -5558,7 +5627,7 @@ export function MessageBody({
           changed = true;
         }
       }
-      if (changed) measure();
+      if (changed && !pending) measure();
     });
     // The mail's own content, and the column it sits in. Deliberately NOT `frame`.
     ro.observe(doc.documentElement, { box: "border-box" });
@@ -5571,7 +5640,35 @@ export function MessageBody({
       }
     }
     if (shell) ro.observe(shell, { box: "border-box" });
+    // Content can grow inside a fixed box without resizing any observed ancestor.
+    let pending = 0;
+    const checkOverflow = () => {
+      if (pending) return;
+      pending = requestAnimationFrame(() => {
+        pending = 0;
+        // A hidden preview can keep the scroll height unchanged.
+        lastMeasure.current = null;
+        measure();
+      });
+    };
+    // WebKit suppresses events in script-free frames. Watch disclosures and pictures from outside.
+    for (const image of doc.images) ro.observe(image, { box: "border-box" });
+    const changes = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.attributeName === "open") checkOverflow();
+        for (const node of record.addedNodes) {
+          if (node.nodeName === "IMG") ro.observe(node as Element, { box: "border-box" });
+        }
+      }
+    });
+    if (doc.body) changes.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+    doc.addEventListener("load", checkOverflow, { capture: true, passive: true });
+    doc.addEventListener("toggle", checkOverflow, { capture: true, passive: true });
     return () => {
+      changes.disconnect();
+      doc.removeEventListener("load", checkOverflow, true);
+      doc.removeEventListener("toggle", checkOverflow, true);
+      if (pending) cancelAnimationFrame(pending);
       stopFonts();
       ro.disconnect();
     };
