@@ -3,9 +3,7 @@ export {
   SWIPE_CLAIM_DX,
   SWIPE_CLAIM_RATIO,
   SWIPE_FIRE_DX,
-  SWIPE_MAX_DX,
   swipeClaims,
-  swipeOffset,
   swipeVerbFor,
   type SwipeVerb,
 } from "./row-swipe.js";

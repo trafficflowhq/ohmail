@@ -209,7 +209,8 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
   ];
 }
 
-/** A pull at the list's top, read from touch events on the scroller: only they can keep the browser from panning. */
+/** A pull at the list's top, read from touch events on the scroller: only they can keep the browser from panning.
+ *  The finger is read in the page's px, the px the room it draws is drawn in. */
 function pullListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live: () => ListLive): Listen[] {
   const atTop = () => scroller.scrollTop <= 0;
   const syncTop = () => scroller.toggleAttribute(AT_TOP, atTop());
@@ -231,7 +232,7 @@ function pullListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live: 
     const finger = event.touches[0];
     const target = event.target as Element | null;
     if (!finger || event.touches.length !== 1 || live().off || target?.closest(PULL_CONTROLS)) return;
-    const track = pullStart(finger.clientX, finger.clientY, atTop());
+    const track = pullStart(cssPoint(finger).x, cssPoint(finger).y, atTop());
     if (track) press.pulling = { finger: finger.identifier, track };
   };
   const move = (event: TouchEvent) => {
@@ -250,7 +251,7 @@ function pullListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live: 
       end(true);
       return;
     }
-    const track = pullMove(p.track, finger.clientX, finger.clientY, atTop());
+    const track = pullMove(p.track, cssPoint(finger).x, cssPoint(finger).y, atTop());
     if (!track) {
       end(true);
       return;
@@ -265,7 +266,7 @@ function pullListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live: 
     const p = press.pulling;
     const finger = event.changedTouches?.[0];
     if (p?.track.claimed && finger?.identifier === p.finger) {
-      p.track = pullMove(p.track, finger.clientX, finger.clientY, atTop()) ?? p.track;
+      p.track = pullMove(p.track, cssPoint(finger).x, cssPoint(finger).y, atTop()) ?? p.track;
     }
     end(false);
   };

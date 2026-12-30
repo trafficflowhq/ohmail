@@ -56,7 +56,7 @@ describe("a finger resting on the other pane while a second finger swipes", () =
     const w = world();
     w.rowA.dispatchEvent(press("pointerdown", { x: 200, y: 40 }, 1, true));
     w.scroller.dispatchEvent(pointer("pointermove", { x: 100, y: 40 }, "touch", 1));
-    expect(w.store.pulledOf("a"), "the row moved to the far side").toBe(-84);
+    expect(w.store.pulledOf("a"), "the row moved to the far side").toBe(-100);
     w.scroller.dispatchEvent(pointer("pointerup", { x: 100, y: 40 }, "touch", 1));
     expect(w.firedA).toHaveBeenCalledTimes(1);
     expect(w.store.pulledOf("a")).toBe(0);

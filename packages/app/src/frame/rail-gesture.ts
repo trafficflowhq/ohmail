@@ -1,4 +1,5 @@
 import { motionEase, motionMs, motionReduced } from "@ohmail/ui/base";
+import { cssPoint, cssRect, cssViewport } from "@ohmail/app-logic/geometry";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
@@ -31,11 +32,12 @@ function primaryTouch(event: PointerEvent): event is PointerEvent & { target: El
   );
 }
 
+/** Where the finger came down, in the page's px: the travel is measured from here, in the px the panel moves in. */
 function startDrag(event: PointerEvent, open: boolean): Drag {
   return {
     id: event.pointerId,
-    x: event.clientX,
-    y: event.clientY,
+    x: cssPoint(event).x,
+    y: cssPoint(event).y,
     direction: open ? -1 : 1,
     time: event.timeStamp,
     velocity: 0,
@@ -47,7 +49,7 @@ function startDrag(event: PointerEvent, open: boolean): Drag {
 
 function snapDestination(drag: Drag, event: PointerEvent): boolean {
   // Judge the release where the finger let go; a slow last move must not hide it.
-  const travel = Math.max(0, Math.min(drag.width, (event.clientX - drag.x) * drag.direction));
+  const travel = Math.max(0, Math.min(drag.width, (cssPoint(event).x - drag.x) * drag.direction));
   // The flick counts only while the finger has not pulled back far since the last move.
   const flick =
     travel >= FLICK_TRAVEL &&
@@ -59,8 +61,8 @@ function snapDestination(drag: Drag, event: PointerEvent): boolean {
 }
 
 function trackDrag(drag: Drag, event: PointerEvent, width: () => number): "vertical" | "waiting" | "moving" {
-  const dx = (event.clientX - drag.x) * drag.direction;
-  const dy = Math.abs(event.clientY - drag.y);
+  const dx = (cssPoint(event).x - drag.x) * drag.direction;
+  const dy = Math.abs(cssPoint(event).y - drag.y);
   if (!drag.claimed) {
     if (dy >= INTENT && dy >= Math.abs(dx)) {
       return "vertical";
@@ -270,10 +272,9 @@ export function useRailGesture(
     const move = (event: PointerEvent): void => {
       if (!drag || event.pointerId !== drag.id) return;
       const claimed = drag.claimed;
-      const result = trackDrag(
-        drag,
-        event,
-        () => panel.current?.getBoundingClientRect().width ?? Math.min(300, win.innerWidth * 0.8),
+      const result = trackDrag(drag, event, () =>
+        // The panel's width in the page's px, as its travel: the shares between them hold at any text size.
+        panel.current ? cssRect(panel.current).width : Math.min(300, cssViewport(win).width * 0.8),
       );
       if (result === "vertical") drag = null;
       if (result !== "moving") return;

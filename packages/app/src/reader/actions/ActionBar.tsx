@@ -20,6 +20,7 @@ import { ActionMenus, useActionMenu, useReaderMore } from "./ActionMenus.js";
 import { usePlaceMenu } from "./PlaceMenu.js";
 import { useRowContact } from "../../place-list/use-row-contact.js";
 import { usePillGroups } from "./use-pill-groups.js";
+import { useKeyboardBack } from "./use-keyboard-back.js";
 import { useSendRepeatGuard } from "./use-send-repeat-guard.js";
 import { useVerbs, type Verbs } from "./use-verbs.js";
 
@@ -309,28 +310,6 @@ export function LetterActions({
       {contact.card}
     </>
   );
-}
-
-/**
- * When a reply's verbs give the panel back (it was sent, discarded or closed) and the press that did it took the
- * keyboard with it, the keyboard goes to the letter's Reply: the verb that opened it, standing where it stood.
- */
-function useKeyboardBack(replying: boolean, stop: RefObject<HTMLDivElement | null>): void {
-  const was = useRef(replying);
-  useLayoutEffect(() => {
-    const back = was.current && !replying;
-    was.current = replying;
-    const panel = stop.current;
-    if (!back || panel === null) return;
-    const page = panel.ownerDocument;
-    const at = page.activeElement;
-    if (at !== null && at !== page.body && at.isConnected) return;
-    const verb =
-      panel.querySelector<HTMLButtonElement>('button[data-id="reply"]:not([hidden])') ??
-      panel.querySelector<HTMLButtonElement>("button:not([hidden])");
-    /* No scroll of the column: scroll-to-read would count one under a resting pointer as the person's. */
-    verb?.focus({ preventScroll: true });
-  }, [replying, stop]);
 }
 
 function usePanelKeyboard({

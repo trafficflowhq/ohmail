@@ -52,19 +52,3 @@ export function swipeVerbFor(dx: number): SwipeVerb | null {
   if (Math.abs(dx) < SWIPE_FIRE_DX) return null;
   return dx > 0 ? "read" : "later";
 }
-
-/**
- * How far the row is drawn, given the finger — bounded, and with resistance past the firing
- * point. A row that follows a finger off the screen reads as a delete about to happen; stopping
- * it just past the point of commitment is what makes the gesture legible without a label.
- */
-export const SWIPE_MAX_DX = 112;
-
-export function swipeOffset(dx: number): number {
-  const h = Math.min(Math.abs(dx), SWIPE_MAX_DX);
-  if (h <= SWIPE_FIRE_DX) return dx > 0 ? h : -h;
-  /* Past the firing point the row keeps moving, at a third of the speed: enough to feel the
-     commitment, not enough to look like the row is leaving. */
-  const over = SWIPE_FIRE_DX + (h - SWIPE_FIRE_DX) / 3;
-  return dx > 0 ? over : -over;
-}
