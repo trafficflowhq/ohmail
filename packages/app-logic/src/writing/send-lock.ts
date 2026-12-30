@@ -851,6 +851,11 @@ export function sendRecordNames(
   return all.some((r) => r.lane === lane && (r.draftId === draftId || lockSubjects(r).some((n) => names.has(n))));
 }
 
+/** Whether a Send of this lane was pressed here and its end never heard, whatever row it named. Read only, as above. */
+export function sendRecordOnLane(lane: string, owner: StorageScope): boolean {
+  return load(owner, false)?.some((r) => r.lane === lane) ?? true;
+}
+
 /**
  * THE SENDS THIS BROWSER RECORDED FOR ONE MESSAGE — by row or by compose session — as their keys
  * and fingerprints (the sent one, and the buffer's {@link SendLock.bfp}) and whether each came back

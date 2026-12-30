@@ -97,7 +97,8 @@ const CALL_SITES: Array<[file: string, count: number, sites: string]> = [
   // TWELVE: a dock reads the row its lane last wrote, at its open and while open: one sent from another device ends the lane.
   // ELEVEN AGAIN: writeTo and the mailto seam became one door, `replaceComposer`, which Compose takes too.
   // TWELVE AGAIN: orphaned-lane promotion also checks the saved row it may reuse from another tab.
-  ["../../../../packages/app-logic/src/writing/shell-compose.ts", 14,
+  // ONE MORE: words a closed window kept become a row only where no free row answers their letter.
+  ["../../../../packages/app-logic/src/writing/shell-compose.ts", 15,
     "closed letter recovery (before saving to the account and before listing or opening), openDraft (above the reply arm, so a held reply takes the held view), replaceComposer (the "
     + "new-letter door: Compose, Write-to, a mail link), the Drafts list's Delete, replySendState (the reply editor's own lane, row "
     + "included), the orphaned-lane promotion (a dead parent's reply becoming a row), the "
@@ -106,12 +107,13 @@ const CALL_SITES: Array<[file: string, count: number, sites: string]> = [
     + "heldLaneRow (the row a promoted lane writes into rather than beside), dropPriorRow (the "
     + "older row a reply's send from its own create's row leaves), and sentElsewhereOf (the row a lane "
     + "last wrote, sent from another device: read when a dock opens and while one is open), and "
-    + "orphaned-lane promotion's shared saved row (before reusing it)"],
+    + "orphaned-lane promotion's shared saved row (before reusing it), and the words a closed window kept (before a row is "
+    + "made of them)"],
   [WRITING_PROJECTION, 1, "the projection that feeds the compose's send state"],
 ];
 
 /** The SUM, apart from the rows: a split that loses part of a count cannot pass on the rows alone. */
-const CALL_SITES_TOTAL = 22;
+const CALL_SITES_TOTAL = 23;
 
 describe("the send hold is answered in one place, and every write site asks", () => {
   it("(a) the call-site count per file", () => {
