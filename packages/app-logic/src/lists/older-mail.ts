@@ -57,6 +57,9 @@ export interface OlderMail {
   loadMore: () => void;
 }
 
+/** What a list says of one fetched row — see `suppress` on {@link useOlderMail}. */
+export type TailVerdict = "show" | "here" | "hide" | "ban" | "hold";
+
 interface Page {
   items: EngineMessage[];
   cursor: string | null;
@@ -138,7 +141,8 @@ export function useOlderMail(
    * this scope (the surface renders it; any latch clears); `"ban"` — the row has LEFT this scope:
    * the stale pre-move copy is latched out so a later hard-prune cannot revive it; `"hold"` — the
    * render cannot judge the scope (folder entity absent): row out, latch untouched — a defensive
-   * hide is not an observation; `"show"` — not in the mirror (evicted or older): renders unless latched.
+   * hide is not an observation; `"show"` — not in the mirror (evicted or older): renders unless latched; `"here"` —
+   * not in the mirror, and the store's last word has it in this scope: renders, and any latch clears.
    */
 
   /**
@@ -150,7 +154,7 @@ export function useOlderMail(
    * latch cannot close: a change applied and hard-pruned inside a single render tick of an open scope,
    * indistinguishable from eviction by any reader of the live mirror — named, not papered over.
    */
-  suppress?: (id: string) => "show" | "hide" | "ban" | "hold",
+  suppress?: (id: string) => TailVerdict,
   /**
    * The scope's epoch — bumped by the caller when the scope becomes judgeable again after a gap it
    * could not judge (the folder entity re-entering the mirror after a feature toggle). A bump is a
@@ -187,8 +191,12 @@ export function useOlderMail(
   }, [engine, coverage.state]);
 
   /** `suppress` behind a stable identity, so the memo's deps stay honest — consent-state's `link`. */
-  const suppressRef = useRef<((id: string) => "show" | "hide" | "ban" | "hold") | undefined>(suppress);
+  const suppressRef = useRef(suppress);
   suppressRef.current = suppress;
+  const drawn = (id: string, banned: ReadonlySet<string> | undefined): boolean => {
+    const verdict = suppressRef.current?.(id) ?? "show";
+    return verdict === "here" || (verdict === "show" && !(banned?.has(id) ?? false));
+  };
   const belongsRef = useRef(belongs);
   belongsRef.current = belongs;
   /** The scope this hook's page state belongs to — see the SYNCHRONOUS reset below. */
@@ -279,7 +287,7 @@ export function useOlderMail(
        past too, so a repeated row cannot spend a press without reaching new mail. */
     const visibleIds = new Set(items.map((m) => m.id));
     const shown = (items: readonly EngineMessage[]): boolean => {
-      const open = items.filter((m) => (suppressRef.current?.(m.id) ?? "show") === "show" && !p.banned.has(m.id));
+      const open = items.filter((m) => drawn(m.id, p.banned));
       const belong = open.length > 0 ? belongsRef.current?.(open) : undefined;
       const reader = engine.read();
       const kept = open.filter((m) => belong === undefined || belong.has(m.id));
@@ -373,7 +381,7 @@ export function useOlderMail(
     for (const item of page.items) {
       const verdict = suppressRef.current?.(item.id) ?? "show";
       if (verdict === "ban") p.banned.add(item.id);
-      else if (verdict === "hide") p.banned.delete(item.id);
+      else if (verdict === "hide" || verdict === "here") p.banned.delete(item.id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, page.items, version, scope]);
@@ -398,11 +406,7 @@ export function useOlderMail(
       // The per-render verdicts — see `suppress`: anything but "show" stays out of the tail
       // right now ("hide" because the surface renders it, "ban" because the mirror says it
       // left, "hold" because the scope is unreadable), and "show" still defers to the latch.
-      .filter((item) => {
-        const verdict = suppressRef.current?.(item.id) ?? "show";
-        if (verdict !== "show") return false;
-        return !(latched?.has(item.id) ?? false);
-      });
+      .filter((item) => drawn(item.id, latched));
     // And the list's own partition, over what is left: never latched, asked again every render.
     const belong = open.length > 0 ? belongsRef.current?.(open) : undefined;
     // The row as it stands now: the mirror's, else the page cache's (a pressed verb's effect, or

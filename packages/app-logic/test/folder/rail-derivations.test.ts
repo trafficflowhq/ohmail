@@ -77,6 +77,11 @@ describe("the pure derivations behind the rows", () => {
     expect(folderTailVerdict(elsewhere, "fd1", entity)).toBe("ban");
     // Same-name folder on ANOTHER mailbox never reads as this scope.
     expect(folderTailVerdict({ mailboxId: "mb2", folder: "Projects" } as never, "fd1", entity)).toBe("ban");
+    // Not held by the mirror, and the store's last word is known: that word, and the mirror's own goes before it.
+    expect(folderTailVerdict(undefined, "fd1", entity, inF)).toBe("here");
+    expect(folderTailVerdict(undefined, "fd1", entity, elsewhere)).toBe("ban");
+    expect(folderTailVerdict(undefined, "fd1", undefined, inF)).toBe("hold");
+    expect(folderTailVerdict(inF, "fd1", entity, elsewhere)).toBe("hide");
   });
 
   it("folderMatches is a substring of the full canonical path", () => {

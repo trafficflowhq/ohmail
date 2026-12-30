@@ -39,13 +39,29 @@ export function threadLettersOf(read: EntityReader, letter: EngineMessage): stri
 const FIND_AT = 8;
 
 export interface FolderMoveOffer {
-  /** The folders every one of these letters may go to, in the path's order. */
+  /**
+   * The folders these letters may go to, in the path's order. Letters of several mailboxes: those of the first one's
+   * mailbox, as a drop moves only the letters of the folder's own mailbox; `of` says which it is and what stays.
+   */
   readonly into: (ids: readonly string[]) => readonly FolderToMoveInto[];
+  /** Where the letters stand in several mailboxes: the address of the one the folders are of, and the others' letters. */
+  readonly of: (
+    ids: readonly string[],
+  ) => { readonly mailbox: string; readonly stay: readonly string[] } | null;
   /** One act: the letters of the folder's mailbox move there, with one sentence and one Undo. Answers whether the move stands. */
   readonly move: (
     ids: readonly string[],
     folder: Pick<FolderEntity, "mailboxId" | "name">,
   ) => Promise<boolean>;
+}
+
+/** The letters that stand in the first one's mailbox, and the ids of those that stand in another or cannot be read here. */
+function ofFirstMailbox(read: EntityReader, ids: readonly string[]) {
+  const letters = ids.flatMap((id) => read.get<EngineMessage>("message", id) ?? []);
+  const first = letters[0];
+  const own = letters.filter((m) => m.mailboxId === first?.mailboxId);
+  const taken = new Set(own.map((m) => m.id));
+  return { first, own, stay: ids.filter((id) => !taken.has(id)) };
 }
 
 export function useFolderMoveOffer(): FolderMoveOffer | null {
@@ -57,13 +73,12 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
     if (frame === null || press === null) return null;
     const { engine } = frame.host;
     const into = (ids: readonly string[]): FolderToMoveInto[] => {
-      /* Until the mailbox facts answer, the mailbox's word for its Junk is unknown: no folder is offered. */
-      if (facts === null) return [];
       const read = engine.verbRead();
-      const letters = ids.flatMap((id) => read.get<EngineMessage>("message", id) ?? []);
-      const first = letters[0];
-      if (first === undefined || letters.some((m) => m.mailboxId !== first.mailboxId)) return [];
-      const junkFolder = facts.find((f) => f.id === first.mailboxId)?.junkFolder ?? null;
+      const { first, own: letters } = ofFirstMailbox(read, ids);
+      /* Until the facts name this mailbox, its address and its word for its Junk are unknown: no folder is offered. */
+      const told = facts?.find((f) => f.id === first?.mailboxId);
+      if (first === undefined || told === undefined) return [];
+      const junkFolder = told.junkFolder ?? null;
       /* No folder is left out for being where one letter is: one some of them stand in still takes the others. */
       const anywhere = { mailboxId: first.mailboxId, folder: "" as EngineMessage["folder"] };
       return foldersToMoveInto(read, anywhere, { junkFolder }).filter(({ folder }) =>
@@ -74,15 +89,21 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
       moveLettersIntoFolder(press, engine.verbRead(), frame.report, ids, folder, words, (changed) =>
         engine.subscribe(changed),
       );
-    return { into, move };
+    const of = (ids: readonly string[]) => {
+      const { first, stay } = ofFirstMailbox(engine.verbRead(), ids);
+      const mailbox = facts?.find((f) => f.id === first?.mailboxId)?.address;
+      return stay.length === 0 || mailbox === undefined ? null : { mailbox, stay };
+    };
+    return { into, of, move };
   }, [frame, press, facts, words]);
 }
 
 /**
  * The folder half of a Move menu (the kit's `MovePicker`): the folders these letters may go to, a line to find one
- * once there are many, and the move a choice sends. Undefined where no folder can be offered.
+ * once there are many, and the move a choice sends. Undefined where no folder can be offered. Letters of several
+ * mailboxes: the folders of one, its address over them; `done` is told which letters the move leaves where they are.
  */
-export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
+export function useFolderMovePicker(ids: readonly string[], done?: (stay: readonly string[]) => void) {
   const offer = useFolderMoveOffer();
   const t = useText("folder");
   const [find, setFind] = useState<{ letters: string; value: string } | null>(null);
@@ -98,6 +119,7 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
   if (offer === null) return undefined;
   if (all.length === 0) return undefined;
   const looked = many ? typed.trim().toLowerCase() : "";
+  const of = offer.of(ids);
   const shown = looked === "" ? all.slice(0, many ? FIND_AT : all.length) : matchingFolders(all, looked);
   return {
     folders: shown.map(({ folder, disabled }) => ({
@@ -117,11 +139,12 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
           none: t("rail.none"),
         }
       : undefined,
+    mailbox: of?.mailbox,
     /** A folder was chosen: true where the id was one of these folders. */
     choose: (id: string): boolean => {
       const to = all.find(({ folder }) => folder.id === id);
       if (to === undefined) return false;
-      done?.();
+      done?.(of?.stay ?? []);
       if (!to.disabled) void offer.move(ids, to.folder);
       return true;
     },

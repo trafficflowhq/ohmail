@@ -9,6 +9,7 @@
  */
 
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
+import type { TailVerdict } from "./older-mail.js";
 import { activeFormatLocale } from "../text/format-words.js";
 
 /** The last path segment — what a tree row shows for its label. */
@@ -167,7 +168,8 @@ export function folderMatches(path: string, query: string): boolean {
 /**
  * THE FOLDER TAIL'S PER-ROW VERDICT — the reach-past's overlap predicate, pure so every branch is testable
  * (`older-mail.ts`'s `suppress` documents what each verdict does to the latch).
- * · the mirror does not hold the message → `"show"` (evicted, or genuinely older);
+ * · the mirror does not hold the message → `"show"` (evicted, or genuinely older); where the store's last word on it is
+ *   known, that word decides: in this folder `"here"`, elsewhere `"ban"`;
  */
 
 /**
@@ -188,7 +190,13 @@ export function folderTailVerdict(
   m: EngineMessage | undefined,
   folderId: string | undefined,
   entity: FolderEntity | undefined,
-): "show" | "hide" | "ban" | "hold" {
+  /** The row as the store last told it, where the mirror holds none. */
+  told?: EngineMessage,
+): TailVerdict {
+  if (m === undefined && told !== undefined) {
+    const verdict = folderTailVerdict(told, folderId, entity);
+    return verdict === "hide" ? "here" : verdict;
+  }
   if (m === undefined) return "show";
   if (!folderId || !entity) return "hold";
   return m.mailboxId === entity.mailboxId && m.folder === entity.name ? "hide" : "ban";
