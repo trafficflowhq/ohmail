@@ -19,14 +19,15 @@ import { useCalendarSettings } from "../calsettings/settings-read.js";
 import { RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
 import { useCalendarCheck } from "./check.js";
 import { RailCalendarMenu } from "./RailCalendarMenu.js";
-import { connectionName } from "./connection-notice.js";
+import { connectionName, offersSignIn } from "./connection-notice.js";
 import { calendarOwners } from "./calendar-owners.js";
 
 type RailCalendar = CalendarRailProps["calendars"]["accounts"][number]["calendars"][number];
 
 function accountWarning(connection: CalendarAccount["connection"], t: Text) {
   if (connection.status !== "failing" && connection.status !== "reconnect") return undefined;
-  return t(connection.status === "reconnect" ? "accounts.noticeSignIn" : "accounts.noticeConnection", {
+  const signIn = connection.status === "reconnect" && offersSignIn(connection);
+  return t(signIn ? "accounts.noticeSignIn" : "accounts.noticeConnection", {
     name: connectionName(connection, t),
   });
 }

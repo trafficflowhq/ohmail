@@ -451,6 +451,36 @@ describe("protected calendar saves", () => {
     expect(calls.slice(5)).toEqual(["save save", "read read", "save read"]);
   });
 
+  it("asks a connection again as soon as its row says so where a refused sign-in made it wait", async () => {
+    stopClocks();
+    const source = signals(),
+      calls: string[] = [];
+    const [repaired, throttled] = [due("repaired"), due("throttled")];
+    const rows = [repaired, throttled];
+    const r = start({
+      source,
+      owed: source.owed,
+      saveLanes: 1,
+      roster: async () => rows.splice(0),
+      turn: async (c, _, mode) => {
+        calls.push(`${c.id} ${mode}`);
+        if (calls.length > 2) return synced(false);
+        const untilMs = Date.now() + 3_600_000;
+        return c.id === "repaired"
+          ? { kind: "backed_off", word: "unavailable", untilMs, wakes: true }
+          : { kind: "backed_off", word: "unavailable", untilMs };
+      },
+    });
+    r.ring();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual(["repaired read", "throttled read"]);
+    // The password was typed anew: the row is due, and only the wait it does not hold itself still counts.
+    rows.push(repaired, throttled);
+    r.ring();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls.slice(2)).toEqual(["repaired read"]);
+  });
+
   it.each([1, 25, 100, 300])(
     "finishes the same reads while taking twenty saves per minute across %i connections",
     async (count) => {

@@ -33,6 +33,11 @@ export function connectionName(
   return ((way === "caldav" || way === "ics") && connection.serverHost) || t(`way.${way}`);
 }
 
+/** A subscription reads an address and never signs in: only the other ways have a sign-in to ask for. */
+export function offersSignIn(connection: Pick<CalendarConnectionRecord, "provider">): boolean {
+  return connection.provider !== "ics";
+}
+
 function failureDeadline(connection: CalendarConnectionRecord): number {
   if (connection.status !== "failing") return Infinity;
   if (connection.provider === "caldav") return -Infinity;
@@ -64,7 +69,11 @@ export function useCalendarConnectionNotice(
           c.status === "reconnect" ||
           (c.status !== "removing" && (c.errorCode === "consent_needed" || c.errorCode === "token_gone")),
       )
-      .map((c) => ({ issue: c, title: "accounts.noticeSignIn" as const, at: c.updatedAt })),
+      .map((c) => ({
+        issue: c,
+        title: offersSignIn(c) ? ("accounts.noticeSignIn" as const) : ("accounts.noticeConnection" as const),
+        at: c.updatedAt,
+      })),
     ...connections
       .filter((c) => failureDeadline(c) <= now)
       .map((c) => ({ issue: c, title: "accounts.noticeConnection" as const, at: c.updatedAt })),

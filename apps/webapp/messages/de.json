@@ -7690,6 +7690,7 @@
     },
     "create": {
       "noWriteAccess": "Du kannst in keinem deiner Kalender Termine anlegen.",
+      "signInAgain": "Melde dich bei {name} erneut an, um Termine hinzuzufügen.",
       "openAccounts": "Öffne „Kalender-Accounts“ in den Einstellungen.",
       "loadingCalendars": "Deine Kalender werden noch geladen.",
       "added": "Hinzugefügt: {title}, {when}",

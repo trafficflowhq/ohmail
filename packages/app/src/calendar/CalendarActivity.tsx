@@ -9,7 +9,7 @@ import { useWriteRecovery } from "./write-recovery.js";
 import { eventRefString } from "../frame/product.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useCalendarCheck } from "./check.js";
-import { connectionName, calendarCheckDeadline, useCalendarWake } from "./connection-notice.js";
+import { connectionName, offersSignIn, calendarCheckDeadline, useCalendarWake } from "./connection-notice.js";
 import { useMailPatterns, useChooseChange } from "./patterns.js";
 import { useSources } from "./where.js";
 import { saveStatus } from "./save-status.js";
@@ -57,7 +57,8 @@ function ConnectedActivity({ header }: { header: boolean }) {
     const deadline = calendarCheckDeadline(c);
     if (deadline > now && deadline < next) next = deadline;
     const issue =
-      c.status === "reconnect" || c.errorCode === "token_gone" || c.errorCode === "consent_needed"
+      offersSignIn(c) &&
+      (c.status === "reconnect" || c.errorCode === "token_gone" || c.errorCode === "consent_needed")
         ? t("waitingSignIn")
         : c.status === "failing" || faultToShow(c.errorCode ?? null) !== null || deadline <= now
           ? t("serverUnavailable")

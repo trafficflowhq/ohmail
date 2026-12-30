@@ -111,7 +111,9 @@ export function useCalendarEventMail(
     event.state === "off"
   )
     return undefined;
-  const catalogued = event.viewOnly
+  // A sign-in that waits makes the person's own calendar view-only without a reason; its letter still goes to the guests.
+  const elsewhere = event.viewOnlyReason !== undefined;
+  const catalogued = elsewhere
     ? record.organizer && [record.organizer]
     : outside && record.organizer
       ? [record.organizer, ...record.invitees]
@@ -131,7 +133,7 @@ export function useCalendarEventMail(
   if (!to.length) return undefined;
   return {
     id: "writeGuests",
-    label: t(event.viewOnly ? "actions.emailOrganizer" : "actions.writeGuests"),
+    label: t(elsewhere ? "actions.emailOrganizer" : "actions.writeGuests"),
     icon: "mail",
     rank: 4,
     onPress: () => {
