@@ -5,16 +5,29 @@
  */
 
 import { recipientParts } from "@trafficflow/core/mailto";
+import { wireAddress } from "../text/idn.js";
 import { parseRecipients } from "./compose.js";
 
 export function recipientAddressKey(entry: string): string | undefined {
   return parseRecipients(entry).addresses[0]?.address.toLowerCase();
 }
 
+/**
+ * A settled entry holds the address in the form it is stored and mailed in; the chip shows it in its own letters. An
+ * entry that is refused keeps the text it was typed in.
+ */
+function wireEntry(entry: string): string {
+  const typed = (/<([^<>]*)>$/.exec(entry)?.[1] ?? entry).trim();
+  const address = wireAddress(typed);
+  if (address === typed || parseRecipients(entry).addresses.length === 0) return entry;
+  const at = entry.lastIndexOf(typed);
+  return entry.slice(0, at) + address + entry.slice(at + typed.length);
+}
+
 /** Keep the first valid entry for an address, including its original display name. */
 function uniqueChips(chips: readonly string[]): string[] {
   const seen = new Set<string>();
-  return chips.filter((entry) => {
+  return chips.map(wireEntry).filter((entry) => {
     const key = recipientAddressKey(entry);
     if (key === undefined) return true;
     if (seen.has(key)) return false;

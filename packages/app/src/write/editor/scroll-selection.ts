@@ -40,18 +40,35 @@ export function revealWritingRect(
   if (delta) scrollProgrammatically(port, port.scrollTop + delta);
 }
 
-export function revealWritingSelection(view: EditorView): boolean {
-  const port = view.dom.closest<HTMLElement>(".oh-composer-scroll");
-  if (!view.editable || !port || !port.offsetHeight) return false;
+/** The caret's box: the browser's own where it stands at the selection's head, else what the editor works out. */
+function caretOf(view: EditorView): Pick<DOMRect, "top" | "bottom"> {
   const selection = view.dom.ownerDocument.getSelection();
-  let caret = view.coordsAtPos(view.state.selection.head);
-  if (
+  const native =
     selection?.focusNode &&
     view.dom.contains(selection.focusNode) &&
     view.posAtDOM(selection.focusNode, selection.focusOffset) === view.state.selection.head
-  ) {
-    caret = writingCaretRect(view.dom, selection) ?? caret;
+      ? writingCaretRect(view.dom, selection)
+      : undefined;
+  return native ?? view.coordsAtPos(view.state.selection.head);
+}
+
+/** Whether the line being written is on screen: inside the window and every box that scrolls or cuts around it. */
+export function writingLineInView(view: EditorView): boolean {
+  const caret = caretOf(view);
+  const win = view.dom.ownerDocument.defaultView;
+  if (!win || caret.top < -1 || caret.bottom > win.innerHeight + 1) return false;
+  for (let box = view.dom.parentElement; box !== null; box = box.parentElement) {
+    if (win.getComputedStyle(box).overflowY === "visible") continue;
+    const bounds = box.getBoundingClientRect();
+    if (caret.top < bounds.top - 1 || caret.bottom > bounds.bottom + 1) return false;
   }
+  return true;
+}
+
+export function revealWritingSelection(view: EditorView): boolean {
+  const port = view.dom.closest<HTMLElement>(".oh-composer-scroll");
+  if (!view.editable || !port || !port.offsetHeight) return false;
+  const caret = caretOf(view);
   // A pixel inside either edge leaves room for fractional font metrics and rounded scroll offsets.
   revealWritingRect(port, caret, 1);
   const box = port.parentElement;
