@@ -1967,7 +1967,8 @@ const askedHeldOf = (reader: EntityReader): ReadonlySet<string> =>
 export function writtenTo(reader: EntityReader): ReadonlySet<string> {
   const out = new Set<string>();
   for (const m of reader.list<EngineMessage>("message")) {
-    if (isOwnOutbound(m)) for (const person of [...m.to, ...m.cc]) out.add(senderKey(person.address));
+    // A row an older build stored may carry neither list.
+    if (isOwnOutbound(m)) for (const person of [...(m.to ?? []), ...(m.cc ?? [])]) out.add(senderKey(person.address));
   }
   // A letter without a visible recipient was written to nobody this can name.
   out.delete("");
