@@ -169,7 +169,7 @@ describe("rotation: a re-pair re-pins, and a forget drops it", () => {
     // do it — never "try again", which is what a person does that makes this worse. It moved
     // out of the pinning module and into the copy deck when the phone gained a second language;
     // the regex above stayed, because a platform's own error text is not ours to translate.
-    expect(Copy.pinChanged).toContain("pair this phone again");
+    expect(Copy.pinChanged).toContain("pair again with a new code");
     expect(Copy.pinChanged).toContain("something on your network is answering for it");
     expect(Copy.pinChanged).not.toMatch(/try again\b/i);
   });
@@ -313,7 +313,7 @@ describe("the SYNC path says the pin sentence too, not the platform's words", ()
     // `true` — a PINNED pairing, which is the only kind this sentence is true about. See the
     // unpinned case below for what the second argument decides and why it is not optional.
     const said = Copy.connectSyncFailed(platform, true);
-    expect(said).toContain("pair this phone again");
+    expect(said).toContain("pair again with a new code");
     expect(said).not.toContain("CertPathValidatorException");
   });
 
@@ -338,7 +338,7 @@ describe("the SYNC path says the pin sentence too, not the platform's words", ()
       "Trust anchor for certification path not found.";
     const said = Copy.connectSyncFailed(platform, false);
     expect(said).toContain("would not accept the certificate");
-    expect(said).not.toContain("pair this phone again");
+    expect(said).not.toContain("pair again with a new code");
     expect(said).not.toContain("CertPathValidatorException");
   });
 
@@ -347,7 +347,7 @@ describe("the SYNC path says the pin sentence too, not the platform's words", ()
       const said = Copy.connectSyncFailed("TypeError: Network request failed", pinned);
       expect(said).toContain("the mirror keeps what it has");
       expect(said).toContain("Network request failed");
-      expect(said).not.toContain("pair this phone again");
+      expect(said).not.toContain("pair again with a new code");
       // Nor the certificate sentence: a dead network is not a trust event in either direction.
       expect(said).not.toContain("would not accept the certificate");
     }
@@ -608,7 +608,7 @@ describe("an unreachable address is classified, never quoted", () => {
  * `HANDSHAKE` held the bare word `hostname`, and BOTH platforms' DNS failures end in it: Android
  * "…: No address associated with hostname", iOS `Code=-1003 "A server with the specified hostname
  * could not be found."`. So a mistyped or dead address was reported as "this computer's key has
- * changed — pair this phone again", sending somebody to spend a fresh pairing code over a name
+ * changed", sending somebody to spend a fresh pairing code over a name
  * that never answered. Every cause a person can be in, in each platform's own words, asserted to
  * land in EXACTLY one class — which is the property the bare word broke, not any single arm.
  */
@@ -718,11 +718,11 @@ describe("every arm of the pin path lands in exactly one class, on both platform
     for (const pinned of [true, false]) {
       const said = Copy.connectSyncFailed(dns, pinned);
       expect(said, String(pinned)).toContain("the mirror keeps what it has");
-      expect(said, String(pinned)).not.toContain("pair this phone again");
+      expect(said, String(pinned)).not.toContain("pair again with a new code");
       expect(said, String(pinned)).not.toContain("would not accept the certificate");
     }
     /* …and the key that really did change still gets the changed-key sentence. */
-    expect(Copy.connectSyncFailed(PIN_PATH[4]!.android[1]!, true)).toContain("pair this phone again");
+    expect(Copy.connectSyncFailed(PIN_PATH[4]!.android[1]!, true)).toContain("pair again with a new code");
   });
 
   it("the PROBE renders the cause, not a changed key — the pin !== null site, driven", async () => {

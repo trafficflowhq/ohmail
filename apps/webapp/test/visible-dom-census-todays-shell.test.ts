@@ -24,6 +24,6 @@ describe("the shell's document queries skip hidden piles", () => {
 
     const walk = readFileSync(join(ROOT, "packages/app-logic/src/place-list/walk.ts"), "utf8");
     expect(walk).toContain('useCursorPlacer(walk.place, "view")');
-    expect(walk).toMatch(/input\.rowRendered\?\.\(first\) === false\)\s*return false;/);
+    expect(walk).toMatch(/input\.rowRendered\?\.\(chosen\) === false\)\s*return false;/);
   });
 });

@@ -57,6 +57,8 @@ describe("MarkAllRead — disabled when there is nothing to clear", () => {
       { kind: "mark_seen", messageIds: ids, unread: false },
       { kind: "feed_mark_seen", view: "reads", upToId: "issue-0", messageIds: [] },
     ]);
+    // The line stands where the press put it: Undo takes back no later visit's line.
+    act(() => mail.putRow(`view_meta:${waterlineIdOf("reads")}`, { newestSeenId: "issue-0" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Undo" })); });
     expect(mail.mutations.slice(2)).toEqual([
       { kind: "mark_seen", messageIds: ids, unread: true },
