@@ -7687,6 +7687,7 @@
     },
     "create": {
       "noWriteAccess": "You cannot add events to any of your calendars.",
+      "signInAgain": "Sign in to {name} again to add events.",
       "openAccounts": "Open Calendar accounts in Settings.",
       "loadingCalendars": "Your calendars are still loading.",
       "added": "Added: {title}, {when}",

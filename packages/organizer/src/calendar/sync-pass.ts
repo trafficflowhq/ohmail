@@ -65,6 +65,7 @@ import {
   OFF_RECHECK_MS,
   PAGE_LINK_RESET_AFTER,
   READING_PLACE_WAIT_MS,
+  SIGN_IN_ASKED_AGAIN_MS,
   readerRevisionFor,
   MS_TOKEN_UPGRADE_INTERVAL_MS,
   TURN_HARD_MS,
@@ -106,6 +107,64 @@ function failed(deps: CalendarSyncDeps, id: string): number {
   const n = (deps.memory.failures.get(id) ?? 0) + 1;
   remember(deps.memory.failures, id, n);
   return n;
+}
+
+/** What can be refused beside a calendar's own events. */
+const LISTING = "listing";
+const WRITES = "writes";
+
+/** Counts a refusal of a sign-in that worked; how long until it is asked again, or nothing: the person is asked. */
+function signInRefusedAgain(
+  deps: CalendarSyncDeps,
+  id: string,
+  what: string,
+  listAt: number | undefined,
+): number | undefined {
+  const last = deps.memory.signInRefusals.get(id);
+  const times = (last?.times ?? 0) + 1;
+  const wait = SIGN_IN_ASKED_AGAIN_MS[times - 1];
+  if (wait === undefined) return undefined;
+  const at = deps.clock.now();
+  remember(deps.memory.signInRefusals, id, {
+    times,
+    at,
+    listAt,
+    what: new Set([...(last?.what ?? []), what]),
+  });
+  return wait;
+}
+
+/** A press soon after a refusal does not ask the server again: how long the connection still waits. */
+function signInRests(deps: CalendarSyncDeps, id: string): number | undefined {
+  const last = deps.memory.signInRefusals.get(id);
+  if (last === undefined) return undefined;
+  const since = deps.clock.now() - last.at;
+  return since < SIGN_IN_ASKED_AGAIN_MS[0]! ? SIGN_IN_ASKED_AGAIN_MS[last.times - 1]! - since : undefined;
+}
+
+/** A refused sign-in's wait stands in the row alone: no worker keeps it for itself, so that a repaired one is heard. */
+const wakes = (outcome: CalendarSyncOutcome): CalendarSyncOutcome =>
+  outcome.kind === "backed_off" ? { ...outcome, wakes: true } : outcome;
+
+/** The listing's own deadline waits as well: it would ask with the same refused sign-in. */
+const notBefore = (at: number | undefined, floor: number) =>
+  at === undefined ? undefined : Math.max(at, floor);
+
+/** What was refused worked again. The rest is not forgotten because of it, unless its calendar is gone. */
+function signInTaken(
+  deps: CalendarSyncDeps,
+  id: string,
+  took: readonly string[],
+  calendars: readonly { readonly id: string }[],
+): void {
+  const last = deps.memory.signInRefusals.get(id);
+  if (last === undefined) return;
+  const what = [...last.what].filter(
+    (one) =>
+      !took.includes(one) && (one === LISTING || one === WRITES || calendars.some((cal) => cal.id === one)),
+  );
+  if (what.length > 0) deps.memory.signInRefusals.set(id, { ...last, what: new Set(what) });
+  else deps.memory.signInRefusals.delete(id);
 }
 
 /** The discovery delay, with any explicit provider wait applied on top. */
@@ -367,6 +426,7 @@ async function turnOf(
     return settleConnection(deps, account, key, null, opened.word, null);
   }
   const knownCalDav = w === "caldav" && gate.calendars.length > 0;
+  const hasRead = (gate.held.lastSyncedAt?.getTime() ?? 0) >= (gate.sealed?.storedAt.getTime() ?? Infinity);
   const signIn: PassSignIn = knownCalDav
     ? { ...opened.signIn, connection: { ...opened.signIn.connection, established: true } }
     : opened.signIn;
@@ -402,6 +462,7 @@ async function turnOf(
     retryAfterMs: number | null,
     discovery = false,
     retryHostFor: string | null = null,
+    refused = discovery ? LISTING : WRITES,
   ) => {
     const wait = incomplete?.retryAfterMs ?? 0;
     if (discovery) retryAfterMs = Math.max(wait, retryAfterMs ?? 0) || retryAfterMs;
@@ -414,9 +475,23 @@ async function turnOf(
       reason,
       retryAfterMs,
       retryHostFor,
-      knownCalDav ? { discovery, discoveryAt, eventHold, legacyHold } : undefined,
+      knownCalDav
+        ? { discovery, discoveryAt, eventHold, legacyHold, refused: hasRead ? refused : null }
+        : undefined,
     );
   };
+  const before = hasRead ? undefined : deps.memory.signInRefusals.get(key.id);
+  if (before !== undefined) {
+    // The refused words' wait ends with them: the listing is due when it was before.
+    discoveryAt = before.listAt;
+    deps.memory.signInRefusals.delete(key.id);
+  }
+  const rests = signInRests(deps, key.id);
+  if (rests !== undefined) {
+    deps.memory.failures.delete(key.id);
+    discoveryAt = notBefore(discoveryAt, deps.clock.now() + rests);
+    return wakes(await settle("unavailable", rests));
+  }
 
   const oauth = w === "google" || w === "microsoft";
   let principal = gate.held.principal;
@@ -428,6 +503,8 @@ async function turnOf(
   let missing: readonly string[] | null = null;
   /** The provider answered a calendar listing this turn, even if the list was empty. */
   let freshList = false;
+  /** What the sign-in was taken for this turn. */
+  const took: string[] = [];
   let duplicates: readonly DuplicateCalendar[] = [];
   const listingContext = { db, key, memory: deps.memory, halted: deps.halted };
   const listedAt = deps.memory.listedAt.get(key.id);
@@ -575,6 +652,7 @@ async function turnOf(
     );
     if (!applied.ok) return applied.why === "gone" ? interrupted() : { kind: applied.why };
     freshList = true;
+    took.push(LISTING);
     changed += applied.changed;
     if (incomplete === undefined) {
       missing = applied.missing;
@@ -625,6 +703,7 @@ async function turnOf(
     // The provider asked a write to wait: nothing more of the connection is asked before that has passed, its readings neither.
     if (drained.wait !== undefined)
       return settle(resourceFault(drained.wait.word), drained.wait.retryAfterMs);
+    if (drainNext === null) took.push(WRITES);
   }
 
   /** Calendars this turn's listing removed: the channels of a provider's notices that rang for them are ended, though nothing was read. */
@@ -793,6 +872,7 @@ async function turnOf(
     if (r.kind === "done") {
       if (gate.repliesBefore !== undefined) completed.push(cal.id);
       read += 1;
+      took.push(cal.id);
       dropped += r.dropped;
       deps.memory.failures.delete(`calendar:${cal.id}`);
       deps.memory.failures.delete(`host:${cal.id}`);
@@ -807,6 +887,7 @@ async function turnOf(
         r.retryAfterMs,
         r.duringDiscovery === true,
         retryHost ? cal.id : null,
+        cal.id,
       );
     }
     if ((await settleCalendar(deps, db, key, cal, r.word, r.retryAfterMs, upgradingToken)) === "gone")
@@ -883,7 +964,10 @@ async function turnOf(
   );
   if (settled === "gone") return interrupted();
   // The count of failed reads is a read's to clear.
-  if (!opts.save) deps.memory.failures.delete(key.id);
+  if (!opts.save) {
+    deps.memory.failures.delete(key.id);
+    signInTaken(deps, key.id, took, calendars);
+  }
 
   const replyWait =
     gate.repliesBefore !== undefined &&
@@ -979,9 +1063,34 @@ async function settleConnection(
     discoveryAt: number | undefined;
     eventHold: number | undefined;
     legacyHold: boolean;
+    /** What a refused sign-in was refused for; null: these words have read nothing yet. */
+    refused: string | null;
   },
 ): Promise<CalendarSyncOutcome> {
   const fault = faultWord(reason);
+  if (caldav && fault === "sign_in_refused") {
+    const wait =
+      caldav.refused === null
+        ? undefined
+        : signInRefusedAgain(deps, key.id, caldav.refused, caldav.discoveryAt);
+    if (wait !== undefined) {
+      // Its own count decides how long, and when the person hears of it.
+      deps.memory.failures.delete(key.id);
+      return wakes(
+        await settleConnection(
+          deps,
+          db,
+          key,
+          signIn,
+          "unavailable",
+          Math.max(wait, retryAfterMs ?? 0),
+          null,
+          { ...caldav, discoveryAt: notBefore(caldav.discoveryAt, deps.clock.now() + wait) },
+        ),
+      );
+    }
+    deps.memory.signInRefusals.delete(key.id);
+  }
   const registrationRefused = fault === "sign_in_refused" && signIn?.tradeRefusal()?.reason === fault;
   // A listing that offers no calendars, like a refused registration, is a passing failure: retried quietly, never failing at once.
   const timing = registrationRefused || fault === "no_service" ? "unavailable" : fault;
