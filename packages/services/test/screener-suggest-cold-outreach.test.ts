@@ -514,11 +514,13 @@ describe("Spam from an authenticated sender", () => {
 
   it.each(["shared provider", "company conversation", "same sender in Ohbox", "company in Ohbox", "cited letter"])(
     "keeps a protected note for confirmation: %s", async shape => {
+      // A short note from a public provider only reads like a personal one: the Spam answer is shown, and still files nothing.
+      const known = shape !== "shared provider";
       const w = await world(answer);
       const from = shape === "shared provider" ? "note@shared.example" : "team@elmwood.example";
       if (shape === "shared provider") {
-        const known = SHARED_PROVIDER_DOMAINS.has.bind(SHARED_PROVIDER_DOMAINS);
-        const providers = vi.spyOn(SHARED_PROVIDER_DOMAINS, "has").mockImplementation(domain => domain === "shared.example" || known(domain));
+        const listed = SHARED_PROVIDER_DOMAINS.has.bind(SHARED_PROVIDER_DOMAINS);
+        const providers = vi.spyOn(SHARED_PROVIDER_DOMAINS, "has").mockImplementation(domain => domain === "shared.example" || listed(domain));
         onTestFinished(() => { providers.mockRestore(); });
       }
       const id = await hold(w, {
@@ -538,17 +540,18 @@ describe("Spam from an authenticated sender", () => {
         }
       }
       const res = await w.svc.suggest(w.ctx, { senders: [from] });
-      expect(res.suggestions[0]).toMatchObject({ ...held, modelSpam: true });
+      const waits = (shown: unknown): void => {
+        expect(shown).toMatchObject(known ? { ...held, holdReason: "protected" } : { decision: "hold", modelSpam: true });
+        expect(shown).not.toHaveProperty(known ? "modelSpam" : "holdReason");
+      };
+      waits(res.suggestions[0]);
       const [row] = await w.db.select().from(routingDecisions).where(eq(routingDecisions.messageId, id));
       expect(readScreenerAdvice(row!.senderReason)).toMatchObject({ senderReason: "spam_hold", snapshot: { modelSpam: true } });
       /* The row waits for its person and does not call a letter of somebody known spam. */
       for (const shown of [
         (await w.svc.list(w.ctx, {})).items[0]!.aiSuggestion,
         await materializeScreenerSuggestion(w.db as never, w.accountId, row!.id),
-      ]) {
-        expect(shown).toMatchObject(held);
-        expect(shown).not.toHaveProperty("modelSpam");
-      }
+      ]) waits(shown);
     },
   );
 });

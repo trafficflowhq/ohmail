@@ -283,7 +283,11 @@ it.each(["phone", "fold"] as const)(
           const label = document.createRange();
           label.selectNodeContents(el.querySelector(".oh-tag")!);
           lines.push(label.getBoundingClientRect());
-          const controls = [...el.parentElement!.querySelectorAll(".oh-row-beside button")].map((button) => {
+          /* The five places are drawn under a pointer alone; under a finger the menu holds them. */
+          const drawn = [...el.parentElement!.querySelectorAll(".oh-row-beside button")].filter(
+            (button) => button.getClientRects().length > 0,
+          );
+          const controls = drawn.map((button) => {
             const target = button.getBoundingClientRect();
             const single = !button.parentElement!.hasAttribute("data-two");
             const phone = document.documentElement.dataset.device === "phone";

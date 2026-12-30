@@ -267,6 +267,17 @@
     "aiActRefused": "This sender is still waiting. Choose {accept} to file their mail.",
     "aiSpamChip": "AI says Spam",
     "aiHoldChip": "Needs you",
+    "aiSpamLine": "The AI marked this letter as Spam.",
+    "aiHold": {
+      "correspondent": "The AI calls this spam, but you have written to this sender.",
+      "conversation": "The AI calls this spam, but it is part of a conversation you accepted.",
+      "domain": "The AI calls this spam, but you have written to someone at this domain.",
+      "colleague": "The AI calls this spam, but the sender uses your own domain.",
+      "protected": "The AI calls this spam, but ohmail’s checks speak for this sender.",
+      "share": "The AI calls this spam, but a document is shared with you here.",
+      "asked": "The AI asks you to decide.",
+      "missing": "The AI gave no recommendation."
+    },
     "aiReviewLine": "The Screener leaves this letter for you to review.",
     "conversationPeople": "There are {count} people waiting in this conversation.",
     "conversationLine": "{names} are waiting in one conversation. A decision here is made for each of them, for this conversation's messages only.",

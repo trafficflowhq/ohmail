@@ -70,6 +70,7 @@ import {
   unsubscribeClaim,
   unsubscribeLetterOf,
   unsubscribeMayAsk,
+  suggestionMark,
 } from "@ohmail/client-engine";
 import {
   keptStatusOf,
@@ -735,10 +736,12 @@ export function joinSuggestion(
   const entry = overlay.get(senderKey(x.from.address));
   if (!entry) return x;
   /* THE NEWER ANSWER WINS, on one clock: the overlay entry names the mirror suggestion it landed
-     over, so a different one on the mirror now is a purchase made since, anywhere (a re-ask on
-     another device, the worker), carried by `/sync`. Unnamed, the overlay wins as before. */
+     over, so another one on the mirror now is a purchase made since, anywhere (a re-ask on another
+     device, the worker), or a later check of the same purchase, carried by `/sync`. Where both say the
+     same the overlay stays, for the mirror carries no sentence. Unnamed, the overlay wins as before. */
   const { over, ...found } = entry;
-  if (x.ai?.id !== undefined && over !== undefined && x.ai.id !== over) return x;
+  const mark = suggestionMark(x.ai);
+  if (mark !== null && over !== undefined && mark !== over && mark !== suggestionMark(found)) return x;
   // A refused act is the MIRROR's fact (its write and its clear ride the delta); the overlay
   // carries advice, never that, so it is kept from the row the mirror served.
   return { ...x, ai: x.ai?.actRefused ? { ...found, actRefused: true } : found };

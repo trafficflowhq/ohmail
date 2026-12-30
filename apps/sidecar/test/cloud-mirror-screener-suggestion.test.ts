@@ -1,3 +1,8 @@
+import { readScreenerAdvice, messages } from "@trafficflow/db";
+import { recheckScreenerSnapshot } from "@trafficflow/core/mail";
+import { MemoryMirrorStore, screenerSegments, type EntityReader } from "@ohmail/client-engine";
+import { joinSuggestion, NO_RUN, suggestionWords } from "@ohmail/app-logic/screener";
+import { rowPlace } from "../../../packages/app/src/screener/list/shelf-facts.js";
 import type {
   MailboxDTO,
   MessageDTO,
@@ -7,7 +12,7 @@ import type {
   SyncResponse,
 } from "@ohmail/wire";
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -132,7 +137,142 @@ const ctxFor = (opened: OpenLocalDb, world: LocalWorld): ServiceContext => ({
   now: () => new Date(), requestId: "", ip: "", userAgent: undefined, origin: undefined,
 });
 
+/** No answer beside the row, and no word of the repair in the mirror's file. */
+async function asOlderBuildLeftIt(db: Awaited<ReturnType<typeof standUp>>["opened"]["db"], id: string, cursorPath: string): Promise<void> {
+  await db.update(routingDecisions).set({ senderReason: null }).where(eq(routingDecisions.id, id));
+  const { suggestionRepair: _, ...file } = JSON.parse(readFileSync(cursorPath, "utf8")) as Record<string, unknown>;
+  writeFileSync(cursorPath, JSON.stringify(file));
+}
+
 describe("the Cloud-door mirror carries a bought suggestion", () => {
+  it("keeps the stored Spam answer through both mirrors to the waiting row", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const from = ["offers", "firshop.example"].join("@");
+    const message = messageDTO(randomUUID(), from);
+    const stored = readScreenerAdvice("spam_hold\n" + JSON.stringify({
+      decision: "hold", destination: "ohmail/Screener", confidence: 0, spam: false,
+      modelSpam: true, modelDestination: "ohmail/Quarantine", modelConfidence: 0.86,
+    }));
+    const { rationale, ...display } = recheckScreenerSnapshot(stored.snapshot!, "",
+      { senderDomain: "firshop.example", urgency: false }, stored.senderReason);
+    expect(rationale).toBe("");
+    const advice = { ...suggestionDTO(randomUUID(), message.id, from), ...display };
+    const page = syncPage([
+      change("message", message.id, "create", 1, message),
+      change("screener_suggestion", advice.id, "create", 2, advice),
+    ], "end", false);
+    await createCloudMirror({
+      db: opened.db, world, auth: fakeAuth([page]), cursorPath, now: () => new Date(),
+    }).pullOnce();
+    const local = await syncService.getChanges(ctxFor(opened, world), { since: "0" });
+    const served = [...local.changes.creates, ...local.changes.updates].find(c => c.id === advice.id)!;
+    const store = new MemoryMirrorStore();
+    await store.load();
+    await store.applyChanges([change("message", message.id, "create", 1, message), { ...served, seq: 2 }]);
+    const [sender] = screenerSegments(store as unknown as EntityReader, new Date()).waiting;
+    const row = joinSuggestion(sender!, undefined);
+    const place = rowPlace(true, { segment: "waiting", scopeOf: () => "sender" } as never,
+      { waiting: [row], unsubClaimOf: () => "none" } as never,
+      (key => key) as Parameters<typeof rowPlace>[3], (() => "") as never, () => {});
+    expect(place(row)?.word).toBe("pileSpam");
+    expect(suggestionWords(row, NO_RUN)).toMatchObject({ dest: "spam", sure: 0.86, reason: { key: "aiSpamLine" } });
+    expect(served.entity).not.toHaveProperty("rationale");
+  });
+
+  it("reads the answers an older build left out once after an update, and leaves the feed's cursor alone", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const [message, other] = [messageDTO(randomUUID(), "offers@firshop.example"), messageDTO(randomUUID(), "shop@elmwood.example")];
+    const before: ScreenerSuggestionDTO = {
+      ...suggestionDTO(randomUUID(), message.id, message.from.address), decision: "hold", destination: "ohmail/Screener", confidence: 0,
+    };
+    const now = { ...before, modelSpam: true, modelConfidence: 0.86 };
+    const elsewhere = suggestionDTO(randomUUID(), randomUUID(), "x@y.test");
+    const asked: string[] = [];
+    let offline = true;
+    let stalled = false;
+    const auth = fakeAuth([syncPage([
+      change("message", message.id, "create", 1, message), change("message", other.id, "create", 2, other),
+      change("screener_suggestion", before.id, "create", 3, before),
+    ], "c3", false)]);
+    const repairing: CloudAuth = {
+      ...auth,
+      authedFetch: async (path, init) => {
+        const q = new URLSearchParams(path.split("?")[1] ?? "");
+        if (!path.startsWith("/sync?") || q.get("types") !== "screener_suggestion") return auth.authedFetch(path, init);
+        asked.push(q.get("since")!);
+        if (offline) return new Response("later", { status: 503 });
+        if (stalled) return new Response(JSON.stringify(syncPage([], "0", true)), { status: 200, headers: { "content-type": "application/json" } });
+        const page = q.get("since") === "0"
+          ? syncPage([change("screener_suggestion", elsewhere.id, "create", 1, elsewhere)], "s1", true)
+          : syncPage([change("screener_suggestion", now.id, "create", 3, now)], "s2", true);
+        return new Response(JSON.stringify(page), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    };
+    const open = () => createCloudMirror({ db: opened.db, world, auth: repairing, cursorPath, now: () => new Date() });
+    await open().pullOnce();
+    expect(asked, "a fresh copy has them all").toEqual([]);
+
+    await asOlderBuildLeftIt(opened.db, before.id, cursorPath);
+    const answer = async () => readScreenerAdvice((await opened.db.select().from(routingDecisions)
+      .where(eq(routingDecisions.id, before.id)))[0]!.senderReason).snapshot;
+
+    await open().pullOnce();
+    expect(await answer(), "a refused read is asked again").toBeUndefined();
+    offline = false;
+    stalled = true;
+    await open().pullOnce();
+    expect(await answer(), "a page that goes nowhere is asked again").toBeUndefined();
+    stalled = false;
+    const mirror = open();
+    await mirror.pullOnce();
+    expect(await answer()).toMatchObject({ decision: "hold", modelSpam: true, modelConfidence: 0.86 });
+    expect(asked).toEqual(["0", "0", "0", "s1"]);
+    expect(JSON.parse(readFileSync(cursorPath, "utf8"))).toMatchObject({ suggestionRepair: true });
+    expect((JSON.parse(readFileSync(cursorPath, "utf8")) as { sync: string }).sync).not.toMatch(/^s/);
+    await mirror.pullOnce();
+    await open().pullOnce();
+    expect(asked, "once").toHaveLength(4);
+  });
+
+  it("reads them again where a first load an older build began is finished by this one", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const message = messageDTO(randomUUID(), "offers@firshop.example");
+    const now: ScreenerSuggestionDTO = {
+      ...suggestionDTO(randomUUID(), message.id, message.from.address),
+      decision: "hold", destination: "ohmail/Screener", confidence: 0, modelSpam: true, modelConfidence: 0.86,
+    };
+    const later = messageDTO(randomUUID(), "shop@elmwood.example");
+    const auth = fakeAuth([
+      syncPage([change("message", message.id, "create", 1, message), change("screener_suggestion", now.id, "create", 2, now)], "c2", true),
+      syncPage([change("message", later.id, "create", 3, later)], "c3", false),
+    ]);
+    let stops = true;
+    let reads = 0;
+    const resuming: CloudAuth = {
+      ...auth,
+      authedFetch: async (path, init) => {
+        const q = new URLSearchParams(path.split("?")[1] ?? "");
+        if (path.startsWith("/sync?") && q.get("types") === "screener_suggestion") {
+          reads++;
+          return new Response(JSON.stringify(syncPage([change("screener_suggestion", now.id, "create", 2, now)], "s2", false)),
+            { status: 200, headers: { "content-type": "application/json" } });
+        }
+        if (stops && q.get("since") === "c2") return new Response("later", { status: 503 });
+        return auth.authedFetch(path, init);
+      },
+    };
+    const pull = () => createCloudMirror({ db: opened.db, world, auth: resuming, cursorPath, now: () => new Date() }).pullOnce();
+    await pull().catch(() => undefined);
+    const held = () => opened.db.select().from(routingDecisions).where(eq(routingDecisions.id, now.id));
+    expect(await held(), "the first page landed").toHaveLength(1);
+    await asOlderBuildLeftIt(opened.db, now.id, cursorPath);
+    stops = false;
+    await pull();
+    expect(await opened.db.select().from(messages).where(eq(messages.accountId, world.accountId)), "the load is complete").toHaveLength(2);
+    expect(reads).toBe(1);
+    expect(readScreenerAdvice((await held())[0]!.senderReason).snapshot).toMatchObject({ modelSpam: true });
+  });
+
   it("lands the row under its own provenance, no rationale, and re-serves the entity locally", async () => {
     const { opened, world, cursorPath } = await standUp();
     const db = opened.db;
