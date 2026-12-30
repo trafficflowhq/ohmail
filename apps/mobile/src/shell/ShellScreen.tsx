@@ -29,6 +29,7 @@ import { launchVerdict } from "./old-copy";
 import { isPadDevice } from "../i18n/device";
 import { activeLocale } from "../i18n/locale";
 import { networkNow, onNetworkChange } from "../net/network-door";
+import { plainFetch } from "../net/plain-fetch";
 import { noticeDoor, noticeKindsHere } from "../notices/notice-door";
 import { noticesNative } from "../notices/notices-native";
 import { useWake } from "../state/wake";
@@ -158,6 +159,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       calendarOnly,
       live: () => (scope !== null && standing.current === session && !session.lifetime.aborted ? { session, scope } : null),
       ready: () => scope !== null,
+      upload: plainFetch,
     });
     const config = (): ShellConfig | null => scope === null ? null : {
       app: APP.app,

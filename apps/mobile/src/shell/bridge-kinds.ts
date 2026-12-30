@@ -406,7 +406,11 @@ export interface Requests {
     readonly ask: { readonly scope: string; readonly legacy?: true; readonly puts: readonly KeptRow[]; readonly deletes: readonly (readonly [string, string])[] };
     readonly answer: { readonly kept: boolean };
   };
-  readonly keptRows: { readonly ask: { readonly scope: string }; readonly answer: { readonly rows: readonly KeptRow[] } };
+  /** The queue's rows behind `after` (a row's type and id), in portions: `more` while others follow the last one. */
+  readonly keptRows: {
+    readonly ask: { readonly scope: string; readonly after?: readonly [string, string] };
+    readonly answer: { readonly rows: readonly KeptRow[]; readonly more: boolean };
+  };
   /** The phone's old copy, read once in pages and handed across. */
   readonly "oldCopy.page": {
     readonly ask: { readonly scope: string; readonly after: string | null };
@@ -816,7 +820,7 @@ const FIELDS: { readonly [K in Kind]: (m: Record<string, unknown>, app: ShellApp
   keep: (m) => isStr(m.key, 512) && (m.value === null || typeof m.value === "string"),
   kept: () => true,
   keepRows: (m) => isStr(m.scope, 128) && Array.isArray(m.puts) && m.puts.every(isRow) && isPairs(m.deletes),
-  keptRows: (m) => isStr(m.scope, 128),
+  keptRows: (m) => isStr(m.scope, 128) && (m.after === undefined || isPairs([m.after])),
   "oldCopy.page": (m) => isStr(m.scope, 128) && (m.after === null || isStr(m.after, 512)),
   "oldCopy.done": (m) => isStr(m.scope, 128),
   note: (m) => member(NOTES, m.what) && typeof m.n === "number" && Number.isFinite(m.n),

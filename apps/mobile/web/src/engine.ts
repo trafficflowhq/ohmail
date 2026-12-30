@@ -7,7 +7,7 @@
 import { HttpAdapter, OhmailEngine, SYNC_ENTITY_TYPES, type MirrorStore } from "./engine-package";
 import { KeptIdbStore } from "./kept-store";
 import { BROWSER_WINDOW } from "@ohmail/app-logic/session/store-windows";
-import type { ShellConfig } from "../../src/shell/bridge-kinds";
+import type { KeptRow, ShellConfig } from "../../src/shell/bridge-kinds";
 import { accountGuarded } from "./account-guard";
 import { note, type Bridge } from "./bridge";
 import { accountFetch } from "./account-fetch";
@@ -18,11 +18,44 @@ export interface PhoneEngine {
   readonly store: MirrorStore;
 }
 
+/** Every row native keeps for the scope. It hands them over in portions, and one that fails fails the whole reading. */
+async function keptRowsOf(bridge: Bridge, scope: string): Promise<KeptRow[]> {
+  const rows: KeptRow[] = [];
+  for (;;) {
+    const last = rows.at(-1);
+    const portion = await bridge.request("keptRows", { scope, ...(last ? { after: [last.type, last.id] as const } : {}) });
+    rows.push(...portion.rows);
+    if (!portion.more) return rows;
+    if (portion.rows.length === 0) throw new Error("the native keeper named more rows and gave none");
+  }
+}
+
 /** The page's copy of one scope, its queue kept natively first. */
 export function keptStoreOf(bridge: Bridge, scope: string, calendarOnly = false): KeptIdbStore {
   return new KeptIdbStore({ owner: scope, calendarOnly }, {
-    rows: async () => (await bridge.request("keptRows", { scope })).rows,
+    rows: () => keptRowsOf(bridge, scope),
     write: async (puts, deletes) => (await bridge.request("keepRows", { scope, puts, deletes })).kept,
+  });
+}
+
+/** The page's requests of one scope, all of them over the bridge. */
+export function phoneAdapter(config: Pick<ShellConfig, "app" | "scope" | "setting">, bridge: Bridge): HttpAdapter {
+  const paired = config.setting !== "standalone";
+  const calendarOnly = config.app === "ohcal";
+  return new HttpAdapter({
+    // Root-relative: native composes the server and the base. No cookie is ever read on the page.
+    baseUrl: "",
+    fetch: bridgeFetch(bridge, config.scope),
+    getCookie: () => null,
+    // A letter to the Cloud with large files sends them ahead of it, one by one; native carries them (`staged-uploads.ts`).
+    stageAttachments: config.setting === "managed" && !calendarOnly,
+    // The two `/hello` reads a paired server answers; the phone's own engine is this same build.
+    forwardPartsCheck: paired && !calendarOnly,
+    scheduleFilesCheck: paired && !calendarOnly,
+    calendarOnly,
+    ...(calendarOnly ? {
+      saveCalendarSettings: (body) => accountFetch(bridge, config.scope)("/calendar/settings", "PATCH", body),
+    } : {}),
   });
 }
 
@@ -32,23 +65,9 @@ export function createPhoneEngine(
   bridge: Bridge,
   store: MirrorStore = keptStoreOf(bridge, config.scope, config.app === "ohcal"),
 ): PhoneEngine {
-  const paired = config.setting !== "standalone";
   const calendarOnly = config.app === "ohcal";
-  const adapter = new HttpAdapter({
-    // Root-relative: native composes the server and the base. No cookie is ever read on the page.
-    baseUrl: "",
-    fetch: bridgeFetch(bridge, config.scope),
-    getCookie: () => null,
-    // The two `/hello` reads a paired server answers; the phone's own engine is this same build.
-    forwardPartsCheck: paired && !calendarOnly,
-    scheduleFilesCheck: paired && !calendarOnly,
-    calendarOnly,
-    ...(calendarOnly ? {
-      saveCalendarSettings: (body) => accountFetch(bridge, config.scope)("/calendar/settings", "PATCH", body),
-    } : {}),
-  });
   const engine = new OhmailEngine({
-    adapter: accountGuarded(adapter, config.accountId),
+    adapter: accountGuarded(phoneAdapter(config, bridge), config.accountId),
     store,
     // The phone's bound on its copy: 90 days, 5,000 to 10,000 rows, as on the web and the desktop.
     storePolicy: BROWSER_WINDOW,

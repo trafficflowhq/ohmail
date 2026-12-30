@@ -45,7 +45,7 @@ function fixture({ unsupported = false, mixedReply = false } = {}) {
       })));
       if (ask.kind === "keptRows") {
         keeperRequests.push(ask.kind);
-        return reply({ rows: [...keeperOf(ask.scope).values()] });
+        return reply({ rows: [...keeperOf(ask.scope).values()], more: false });
       }
       if (ask.kind === "keepRows") {
         keeperRequests.push(ask.kind);

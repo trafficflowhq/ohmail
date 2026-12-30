@@ -277,12 +277,6 @@ class ShellModule : Module() {
       ShellRuntime.keeper(context).let { k -> runOn(k, { k.keepRows(scope, puts, emptyList()) }, false) }
     }
 
-    AsyncFunction("keeperKeptRows") { scope: String ->
-      ShellRuntime.keeper(context).let { k ->
-        runOn(k, { k.keptRows(scope)?.map { mapOf("type" to it.type, "id" to it.id, "json" to it.json) } }, null)
-      }
-    }
-
     /**
      * Every scope's copy in the web view's storage, and its cookies, deleted. Every live view is taken down first, so
      * no page holds the storage while it goes, and made again after: each starts over from its keeper. Answers what

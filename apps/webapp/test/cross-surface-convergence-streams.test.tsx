@@ -87,7 +87,7 @@ describe("the shell binds the position and the badge to different props", () => 
       const seat = source(`packages/app/src/${place}/place.ts`);
       expect(seat).toContain(`const fresh = useStreamNew("${place}")`);
       expect(seat).toContain(`fresh + (pendingCounts?.${pending} ?? 0)`);
-      expect(seat).toMatch(/count: String\(count\)/);
+      expect(seat).toMatch(/return count > 0 \? \{ count, /);
       expect(seat).toMatch(/useCount: use\w+Count/);
     }
   });

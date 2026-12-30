@@ -333,8 +333,12 @@ export function neverAutoReply(
   if (suppressHeader?.some((v) => /\b(?:oof|autoreply|all)\b/i.test(v)) ?? false) {
     return "auto_reply_suppressed";
   }
+  // A LIST'S OWN HEADERS: the answer to a list that posts under its own address would reach every subscriber.
+  if (["list-post", "list-help"].some((name) => awayHeaderValues(headers, name) !== null)) return "list_mail";
   const precedence = awayHeaderValues(headers, "precedence");
   if (precedence?.some((v) => /\b(?:list|junk)\b/i.test(v)) ?? false) return "list_mail";
+  // The older spelling of an automatic answer, from a system that sets no `Auto-Submitted`.
+  if (precedence?.some((v) => /\bauto_?reply\b/i.test(v)) ?? false) return "auto_submitted";
   // AN EMPTY `Return-Path` (`<>`) is the null reverse-path: a bounce, or a notification whose
   // sender has declared it will accept no reply. Answering it is undeliverable at best and a
   // bounce loop at worst. Only an EMPTY one — a present, non-empty Return-Path is ordinary mail.

@@ -145,11 +145,14 @@ function SearchLines({ junk, localCount }: { junk: ScreenerJunk; localCount: num
 
 export function Junk({
   junk,
+  beside,
   view,
   scroller,
 }: {
   scroller: RefObject<HTMLDivElement | null>;
   junk: ScreenerJunk;
+  /** The rows of ohmail's own Junk shelf under the same words: with one of them on screen, nothing says "nothing matches". */
+  beside: number;
   view: JunkView<ScreenerJunkItem>;
 }) {
   const t = useText("screener");
@@ -203,7 +206,7 @@ export function Junk({
           </>
         ) : null}
       </OneStop>
-      {query.length > 0 ? <SearchLines junk={junk} localCount={localCount} /> : null}
+      {query.length > 0 ? <SearchLines junk={junk} localCount={localCount + beside} /> : null}
       {query.length === 0 &&
       junk.items.length === 0 &&
       junk.mailboxes.length > 0 &&

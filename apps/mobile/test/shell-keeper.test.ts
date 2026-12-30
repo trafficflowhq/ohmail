@@ -43,7 +43,7 @@ import { isCarriedLocalType } from "../web/src/engine-package";
 import { KeeperRefused, KeptIdbStore, type QueueKeeper } from "../web/src/kept-store";
 import { installKeptStorage } from "../web/src/kept-storage";
 import { createBridge, type Bridge } from "../web/src/bridge";
-import { createPhoneEngine } from "../web/src/engine";
+import { createPhoneEngine, keptStoreOf } from "../web/src/engine";
 import type { PagePort } from "../web/src/port";
 import type { ShellConfig } from "../src/shell/bridge-kinds";
 import { takeOldCopy } from "../web/src/old-copy";
@@ -751,6 +751,54 @@ describe("the queue, kept natively", () => {
     await after.load();
     expect(after.entries(OUTBOX_TYPE).map((e) => e.id)).toEqual(["send-1"]);
     expect(after.entries(OUTBOX_TYPE)[0]?.entity).toEqual(send);
+  });
+
+  describe("read in portions, as native gives it", () => {
+    const row = (id: string): KeptRow => ({ type: OUTBOX_TYPE, id, json: JSON.stringify({ type: OUTBOX_TYPE, id, entity: { ...send, key: id } }) });
+    /** Native's side: one portion each time it is asked for the rows behind the last one named. */
+    function native(portions: ({ rows: KeptRow[]; more: boolean } | Error)[]) {
+      const asked: unknown[] = [];
+      const bridge = {
+        request: async (kind: string, body: object) => {
+          if (kind !== "keptRows") return { kept: true };
+          asked.push(body);
+          const next = portions[asked.length - 1]!;
+          if (next instanceof Error) throw next;
+          return next;
+        },
+      } as unknown as Bridge;
+      return { asked, store: () => keptStoreOf(bridge, "p0") };
+    }
+
+    it("comes back whole and in order, each portion asked for behind the last row of the one before", async () => {
+      vi.stubGlobal("indexedDB", new IDBFactory());
+      const { asked, store } = native([{ rows: [row("a"), row("b")], more: true }, { rows: [row("c")], more: true }, { rows: [row("d")], more: false }]);
+      const kept = store();
+      await kept.load();
+      expect(kept.entries(OUTBOX_TYPE).map((e) => e.id).sort()).toEqual(["a", "b", "c", "d"]);
+      expect(asked).toEqual([
+        { scope: "p0" }, { scope: "p0", after: [OUTBOX_TYPE, "b"] }, { scope: "p0", after: [OUTBOX_TYPE, "c"] },
+      ]);
+      kept.close();
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ["a later portion cannot be read", new Error("unreadable")],
+      ["native names more and gives none", { rows: [], more: true }],
+    ])("starts with no half of the queue where %s: a letter that is missing would read as sent", async (_, broken) => {
+      const factory = new IDBFactory();
+      vi.stubGlobal("indexedDB", factory);
+      const whole = native([{ rows: [row("a"), row("b")], more: false }]).store();
+      await whole.load();
+      whole.close();
+      await expect(native([{ rows: [row("a")], more: true }, broken]).store().load()).rejects.toThrow();
+      const again = native([{ rows: [row("a"), row("b")], more: false }]).store();
+      await again.load();
+      expect(again.entries(OUTBOX_TYPE).map((e) => e.id).sort()).toEqual(["a", "b"]);
+      again.close();
+      vi.unstubAllGlobals();
+    });
   });
 
   it("refuses a queue write the keeper refused, and the page's copy does not hold it", async () => {

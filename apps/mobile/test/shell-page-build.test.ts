@@ -388,7 +388,7 @@ describe("the built page in a browser", () => {
       } };
     });
     const answers: Record<string, () => object> = {
-      kept: () => kept, config: () => config, keptRows: () => ({ rows: [] }), keepRows: () => ({ kept: true }),
+      kept: () => kept, config: () => config, keptRows: () => ({ rows: [], more: false }), keepRows: () => ({ kept: true }),
       keep: () => ({ kept: true }), http: () => ({ status: 503, headers: [["content-type", "application/json"]], body: { as: "text", text: "{\"error\":{\"code\":\"not_ready\"}}" } }),
     };
     const emit = (event: object) => {

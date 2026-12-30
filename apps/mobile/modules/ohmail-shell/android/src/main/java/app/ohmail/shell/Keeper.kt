@@ -31,6 +31,7 @@ import org.json.JSONObject
  */
 class Keeper(private val context: Context) {
   data class Row(val type: String, val id: String, val json: String)
+  data class Portion(val rows: List<Row>, val more: Boolean)
 
   private val io: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "shell keeper") }
   private val calendarOnly = context.packageName in setOf("app.ohcal", "app.ohcal.preview")
@@ -243,18 +244,25 @@ class Keeper(private val context: Context) {
 
   fun prepareCalendar(): Boolean = calendarOnly && scopes().all { it in calendarErasureFences || db(it) != null }
 
-  fun keptRows(scope: String): List<Row>? {
+  /**
+   * The rows behind [after], in order, as many as [PORTION] letters hold and at least one: a waiting letter carries its
+   * files, and all of them at once are more than a phone has memory for. `more` says that others follow the last one.
+   */
+  fun keptRows(scope: String, after: Pair<String, String>?): Portion? {
     if (scope in calendarFences || scope in calendarErasureFences) return null
     val d = db(scope) ?: return null
+    val (type, id) = after ?: ("" to "")
     return try {
-      d.rawQuery("SELECT type, id FROM rows ORDER BY type, id", null).use { c ->
-        val out = ArrayList<Row>(c.count)
+      d.rawQuery("SELECT type, id FROM rows WHERE type > ? OR (type = ? AND id > ?) ORDER BY type, id", arrayOf(type, type, id)).use { c ->
+        val out = ArrayList<Row>()
+        var letters = 0
         while (c.moveToNext()) {
-          val type = c.getString(0)
-          val id = c.getString(1)
-          out.add(Row(type, id, textOf(d, "SELECT json FROM rows WHERE type = ? AND id = ?", type, id)))
+          val json = textOf(d, "SELECT json FROM rows WHERE type = ? AND id = ?", c.getString(0), c.getString(1))
+          if (out.isNotEmpty() && letters + json.length > PORTION) return Portion(out, true)
+          out.add(Row(c.getString(0), c.getString(1), json))
+          letters += json.length
         }
-        out
+        Portion(out, false)
       }
     } catch (e: Exception) {
       null
@@ -319,6 +327,7 @@ class Keeper(private val context: Context) {
     const val ID_MAX = 256
     const val ROW_MAX = 64 * 1024 * 1024
     const val ROWS_MAX = 10_000L
+    const val PORTION = 4 * 1024 * 1024
     /** Refused words remembered per scope: well above the kept keys a page writes between two starts. */
     const val REFUSED_MAX = 1_000
     private const val DIGEST_CHUNK = 8_192
