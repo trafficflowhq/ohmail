@@ -8,7 +8,7 @@
  * holds the keys, they go to the list's row, never to a rail nobody put up (today: "focus leaves the drawer with the
  * drawer"). While the sheet stands it answers its own Escape.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { leaveRail, setRailSummon, setRailZone, useKeyBindings } from "@ohmail/app-logic/keys";
 import { useTextLookup } from "../text/index.js";
 
@@ -55,4 +55,17 @@ function RailDownKey({ put }: { readonly put: (up: boolean) => void }): null {
   const label = useTextLookup()("shortcuts")("escape");
   useKeyBindings([{ chord: "Escape", group: "app", label, inInput: true, run: () => put(false) }], "overlay");
   return null;
+}
+
+/**
+ * A control's key, said to a screen reader (`aria-keyshortcuts`), on the kit's control the frame drew: the kit's rail
+ * parts take no such attribute of their own yet.
+ */
+export function useShortcut(control: () => Element | null, shortcut: string | undefined): void {
+  useLayoutEffect(() => {
+    const el = control();
+    if (!el || !shortcut) return;
+    el.setAttribute("aria-keyshortcuts", shortcut);
+    return () => el.removeAttribute("aria-keyshortcuts");
+  });
 }

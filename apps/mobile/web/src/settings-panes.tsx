@@ -14,7 +14,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { liveMailboxes } from "@ohmail/app-logic/mail-state/mail-state";
 import type { WakePaneState } from "@ohmail/app-logic/phone/wake";
 import { useFrame } from "@ohmail/app/frame";
-import { NONE } from "@ohmail/app/host";
+import { accountInView, NONE } from "@ohmail/app/host";
 import { browserClipboard } from "@ohmail/app/host/browser";
 import { NewMailPane } from "@ohmail/app/phone-settings/new-mail";
 import { YourNameSheet } from "@ohmail/app/phone-settings/your-name";
@@ -77,7 +77,7 @@ export function phoneHelpPane(os: ShellConfig["os"]) {
     const { version, commit } = host.device.build;
     return (
       <HelpContactPane
-        host={{ surface: "phone", version, commit, accountId: null, mailtoLeaves: false }}
+        host={{ surface: "phone", version, commit, accountId: accountInView(host), mailtoLeaves: false }}
         mailboxes={liveMailboxes(mailboxes)}
         onWrite={writeSupport ?? null}
         os={os ?? null}

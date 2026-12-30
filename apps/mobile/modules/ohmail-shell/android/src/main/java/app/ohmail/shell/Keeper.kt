@@ -167,13 +167,26 @@ class Keeper(private val context: Context) {
     if (waiting.isEmpty()) unwritten.remove(scope)
   }
 
+  /**
+   * One kept text, read past the cursor. A cursor hands its rows over in a window of two megabytes and refuses a row
+   * that is larger: one waiting letter with a photo would make every row of the scope unreadable.
+   */
+  private fun textOf(d: SQLiteDatabase, sql: String, vararg names: String): String =
+    d.compileStatement(sql).use { s ->
+      names.forEachIndexed { i, name -> s.bindString(i + 1, name) }
+      s.simpleQueryForString()
+    }
+
   fun kept(scope: String): List<Pair<String, String>>? {
     if (calendarOnly) return emptyList()
     val d = db(scope) ?: return null
     return try {
-      d.rawQuery("SELECT key, value FROM words ORDER BY key", null).use { c ->
+      d.rawQuery("SELECT key FROM words ORDER BY key", null).use { c ->
         val out = ArrayList<Pair<String, String>>(c.count)
-        while (c.moveToNext()) out.add(c.getString(0) to c.getString(1))
+        while (c.moveToNext()) {
+          val key = c.getString(0)
+          out.add(key to textOf(d, "SELECT value FROM words WHERE key = ?", key))
+        }
         out
       }
     } catch (e: Exception) {
@@ -234,9 +247,13 @@ class Keeper(private val context: Context) {
     if (scope in calendarFences || scope in calendarErasureFences) return null
     val d = db(scope) ?: return null
     return try {
-      d.rawQuery("SELECT type, id, json FROM rows ORDER BY type, id", null).use { c ->
+      d.rawQuery("SELECT type, id FROM rows ORDER BY type, id", null).use { c ->
         val out = ArrayList<Row>(c.count)
-        while (c.moveToNext()) out.add(Row(c.getString(0), c.getString(1), c.getString(2)))
+        while (c.moveToNext()) {
+          val type = c.getString(0)
+          val id = c.getString(1)
+          out.add(Row(type, id, textOf(d, "SELECT json FROM rows WHERE type = ? AND id = ?", type, id)))
+        }
         out
       }
     } catch (e: Exception) {

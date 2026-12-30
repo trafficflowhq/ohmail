@@ -10,11 +10,11 @@ import { OhboxList } from "./OhboxList.js";
 import { OhboxSeat } from "./Seat.js";
 
 /** The Ohbox's unread count, drawn quiet: in the demo's rail and dock only the Screener's count is hot. */
-function useOhboxCount(): { count: string; hot: boolean } | null {
+function useOhboxCount(): { count: number; hot: boolean } | null {
   const { storeSettled, pendingCounts } = useScreener();
   const unread = useOhboxUnread(storeSettled);
   const count = unread === null ? 0 : unread + (pendingCounts?.ohbox ?? 0);
-  return count > 0 ? { count: String(count), hot: false } : null;
+  return count > 0 ? { count, hot: false } : null;
 }
 
 export const ohboxPlace: PlaceEntry = {

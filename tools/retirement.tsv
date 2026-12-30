@@ -397,6 +397,7 @@ apps/mobile/test/sheet-fits-the-window.test.ts	source-text	reads source as text 
 apps/mobile/test/sheet-has-a-cancel.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/sheet-press-files-the-letter.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
 apps/mobile/test/shell-file-show.test.ts	source-text	reads source as text (ts)	layer 2	phone-web-views	
+apps/mobile/test/shell-keeper.test.ts	source-text	reads the Android store's cursor reads (kt)	layer 2	phone-web-views	
 apps/mobile/test/shell-page-build.test.ts	artifact	reads what was built: the shell's page, its policy and its manifest	layer 5	phone-shell	
 apps/mobile/test/signature-and-name-panels.test.tsx	behaviour	the Signatures pane	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
 apps/mobile/test/stamp-labels.test.ts	behaviour	the stale 	none	phone-web-views	gone:apps/mobile/src/state/live.ts
