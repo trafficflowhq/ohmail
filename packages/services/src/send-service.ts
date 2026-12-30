@@ -139,10 +139,11 @@ function composeReply(
   note: { text: string; html: string | null },
   original: { fromAddress: string; fromName: string | null; date: Date | null; locale: string | null },
   words: string,
+  zone: string | undefined,
 ): { text: string; html: string } {
   const sender = original.fromName?.replace(/\s+/g, " ").trim() || original.fromAddress;
   const german = original.locale?.split("-")[0] === "de";
-  const date = original.date ? forwardedDate(original.date, undefined, german ? "de" : "en") : null;
+  const date = original.date ? forwardedDate(original.date, zone, german ? "de" : "en") : null;
   const attribution = german
     ? (date ? `Am ${date} schrieb ${sender}:` : `${sender} schrieb:`)
     : (date ? `On ${date}, ${sender} wrote:` : `${sender} wrote:`);
@@ -567,7 +568,10 @@ export interface SendInput {
    * Without it such a forward is refused (403); with it the forward proceeds like any other.
    */
   forwardConfirmed?: boolean;
-  /** The sender's IANA zone and locale, for the date in the quoted header. Unstated: UTC, English. */
+  /**
+   * The sender's IANA zone, for the original's date in a forward's header and a reply's quote, and the locale of the
+   * forward's (a reply is written in the account's language). Unstated: UTC, English.
+   */
   forwardZone?: string;
   forwardLocale?: string;
   /**
@@ -3550,7 +3554,7 @@ export class SendService {
         if (original) {
           const words = (original.text?.trim() || (original.html ? htmlToPlainText(sanitizeQuotedHtml(original.html, new Set())) : ""))
             .replace(/\r\n?/g, "\n").trim();
-          if (words) replyBody = composeReply({ text, html }, original, words);
+          if (words) replyBody = composeReply({ text, html }, original, words, input.forwardZone);
         }
       }
 

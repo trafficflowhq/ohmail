@@ -47,8 +47,8 @@ export type SendAct =
        */
       forwardConfirmed?: boolean;
       /**
-       * The sender's clock for a forward: the IANA zone and language the quoted header names the
-       * original's date in. Unstated, the server writes it in UTC and English.
+       * The sender's clock for a forward and a reply: the IANA zone the quote names the original's date
+       * in, and for a forward the language too. Unstated, the server writes it in UTC and English.
        */
       forwardClock?: { zone: string; locale: string };
       /**

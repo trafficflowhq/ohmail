@@ -65,19 +65,24 @@ function makeSendSpy() {
  * An in-memory bucket behind the REAL storage interface, plus the fetch that serves its signed
  * URLs. The token is checked rather than decorative: a client that dropped the URL it was handed
  * and reconstructed one would be refused here, which is the property the grant's opacity buys.
+ * An object that is there is neither signed for nor written over unless the grant was asked to, as the hosted storage does.
  */
 function bucket() {
   const objects = new Map<string, Uint8Array>();
-  const tokens = new Map<string, string>();
+  const tokens = new Map<string, { token: string; again: boolean }>();
+  /** Uploads that arrive before the line drops; the rest never do. */
+  const line = { uploads: Infinity, answerLost: false };
   let n = 0;
   const storage = {
-    async signUpload(objectPath: string, contentType: string) {
+    async signUpload(objectPath: string, contentType: string, opts?: { again?: boolean }) {
+      const again = opts?.again === true;
+      if (objects.has(objectPath) && !again) throw new Error("The resource already exists");
       const token = `tok-${++n}`;
-      tokens.set(objectPath, token);
+      tokens.set(objectPath, { token, again });
       return {
         uploadUrl: `http://storage.local/o/${encodeURIComponent(objectPath)}?token=${token}`,
         uploadMethod: "PUT",
-        uploadHeaders: { "content-type": contentType, "x-upsert": "false" },
+        uploadHeaders: { "content-type": contentType, "x-upsert": String(again) },
       };
     },
     async download(objectPath: string) {
@@ -93,12 +98,16 @@ function bucket() {
     const u = new URL(url);
     const path = decodeURIComponent(u.pathname.replace(/^\/o\//, ""));
     if (init?.method !== "PUT") return new Response("", { status: 405 });
-    if (u.searchParams.get("token") !== tokens.get(path)) return new Response("", { status: 403 });
+    const granted = tokens.get(path);
+    if (u.searchParams.get("token") !== granted?.token) return new Response("", { status: 403 });
+    if (objects.has(path) && !granted.again) return Response.json({ statusCode: "409", error: "Duplicate" }, { status: 400 });
+    if (line.uploads-- <= 0) throw new TypeError("no line");
     const body = init.body as Uint8Array;
     objects.set(path, new Uint8Array(body));
+    if (line.answerLost) throw new TypeError("no line");
     return new Response("", { status: 200 });
   };
-  return { storage, serve, objects };
+  return { storage, serve, objects, line };
 }
 
 /** A signed-in account with a mailbox whose server announced 25 MB, and staging wired. */
@@ -206,6 +215,30 @@ describe("ACCEPTANCE — five megabytes, end to end", () => {
   });
 });
 
+describe("ACCEPTANCE — a send cut off among its files goes at the next try, once and whole", () => {
+  const photos = [
+    { filename: "one.jpg", bytes: Buffer.alloc(2 * MIB, 1) },
+    { filename: "two.jpg", bytes: Buffer.alloc(2 * MIB, 2) },
+  ];
+  it.each([
+    ["the line drops after the first file", { uploads: 1, answerLost: false }],
+    ["the first file arrives and its answer is lost", { uploads: Infinity, answerLost: true }],
+  ])("%s", async (_, cut) => {
+    const { spy, mailboxId, store, fetchImpl, db } = await world();
+    const adapter = new HttpAdapter({ baseUrl: "http://localhost", fetch: fetchImpl, stageAttachments: true });
+    const idempotencyKey = "cut-off-send";
+    Object.assign(store.line, cut);
+    await expect(adapter.mutate(send(mailboxId, photos), { idempotencyKey })).rejects.toMatchObject({ retryable: true });
+    expect([spy.delivered.length, store.objects.size]).toEqual([0, 1]);
+
+    Object.assign(store.line, { uploads: Infinity, answerLost: false });
+    await adapter.mutate(send(mailboxId, photos), { idempotencyKey });
+    expect(spy.delivered.map((d) => d.attachments!.map((a) => [a.filename, Buffer.from(a.content).equals(photos.find((p) => p.filename === a.filename)!.bytes)])))
+      .toEqual([[["one.jpg", true], ["two.jpg", true]]]);
+    expect([store.objects.size, (await db.select().from(attachmentStaging)).length]).toEqual([2, 2]);
+  });
+});
+
 describe("ACCEPTANCE — the 0.9.3 replay, on the same deployment", () => {
   it("an inline send still delivers, and its 3 MB refusal is still the refusal", async () => {
     // This is the request an already-installed desktop's Cloud door forwards verbatim: attachment
@@ -248,5 +281,16 @@ describe("THE WEB PAGE MAY PUT A REAL STORAGE GRANT, AND ONLY ITS OWN PROJECT'S"
     expect(stagingAdmits(grant.uploadUrl, stagingUploadSource(origin), page)).toBe(true);
     expect(stagingAdmits(grant.uploadUrl, stagingUploadSource("https://zyxwvutsrqponmlkjihg.storage.example"), page)).toBe(false);
     expect(stagingAdmits(grant.uploadUrl, null, page), "a build naming no project admits it").toBe(false);
+  });
+
+  it.each([[true, "true"], [false, "false"], [undefined, "false"]] as const)("a grant asked with again: %s says so to the storage when it is signed", async (again, said) => {
+    const asked: (string | null)[] = [];
+    const signed = (async (_url: string, init: RequestInit) => {
+      asked.push(new Headers(init.headers).get("x-upsert"));
+      return Response.json({ url: "/object/upload/sign/b/acct-1/ticket-1?token=t" });
+    }) as unknown as typeof fetch;
+    const storage = makeSupabaseStagingStorage({ url: "https://abcdefghijklmnopqrst.storage.example", serviceKey: "test-only", bucket: "b" }, signed);
+    const grant = await storage.signUpload("acct-1/ticket-1", "application/pdf", again === undefined ? undefined : { again });
+    expect([asked, grant.uploadHeaders["x-upsert"]]).toEqual([[said], said]);
   });
 });

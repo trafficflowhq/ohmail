@@ -190,7 +190,7 @@ describe("undo send in the thread", () => {
     const s = await mountShell("#/ohbox", [message("m1")]);
     await replyPressed(s);
     await waitFor(() => sends(s).length === 1, "the send on the wire after its window");
-    expect(sends(s)[0]).toMatchObject({ inReplyTo: "m1", body: WORDS });
+    expect(sends(s)[0]).toMatchObject({ inReplyTo: "m1", body: WORDS, forwardClock: { zone: expect.any(String), locale: expect.any(String) } });
     await waitFor(saidSentAt, "Sent and its time");
     expect(undo()).toBeNull();
     await pause(WINDOW_MS * 2);
