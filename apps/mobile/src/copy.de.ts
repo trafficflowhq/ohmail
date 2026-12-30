@@ -22,8 +22,8 @@ const formatCount = new Intl.NumberFormat("de").format;
 const PIN_CHANGED =
   "Die Identität dieses Computers hat sich geändert, seit du dich mit ihm gekoppelt hast, deshalb "
   + "hat ohmail angehalten, statt ihm zu vertrauen. Wenn du ohmail auf diesem Computer neu "
-  + "installiert oder aus einem Backup wiederhergestellt hast, öffne dort Einstellungen → Geräte "
-  + "und kopple dieses Handy mit einem neuen Code erneut. Wenn nicht, antwortet etwas in "
+  + "installiert oder aus einem Backup wiederhergestellt hast, vergiss ihn auf diesem Handy unter "
+  + "Server und kopple es dann mit einem neuen Code aus Einstellungen → Geräte dort. Wenn nicht, antwortet etwas in "
   + "deinem Netz an seiner Stelle.";
 
 export const DE: Deck = {

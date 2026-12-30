@@ -182,10 +182,13 @@ export const CALDAV_LEGACY_LOOKUP_FAULTS: readonly string[] = [
   "redirect_invalid",
 ];
 
-/** Does this word act on the whole connection (and end the turn), or on one calendar? */
+/**
+ * Does this word act on the whole connection (and end the turn), or on one calendar? A subscribed address holds one
+ * calendar, and only the connection's word is shown: whatever is wrong with that file is said there.
+ */
 export function actsOnConnection(word: CalendarSyncFault, provider: string): boolean {
   const act = WORD_PLAN[word];
-  if (act === "ended") return provider === "ics";
+  if (act === "ended" || act === "calendar_day") return provider === "ics";
   return act === "reconnect" || act === "retry" || act === "connection_day" || act === "off";
 }
 
