@@ -53,7 +53,7 @@ const json = (v: unknown, status = 200): Response =>
 
 const folderEntity = (seq: number) => ({
   type: "folder", op: "create", id: FOLDER_ID, seq, updatedAt: ISO,
-  entity: { id: FOLDER_ID, name: "Receipts", mailboxId: "mb_1", mailbox: "walker@example.invalid", updatedAt: ISO },
+  entity: { id: FOLDER_ID, name: "Receipts", mailboxId: listMailbox, mailbox: "walker@example.invalid", updatedAt: ISO },
 });
 
 /**

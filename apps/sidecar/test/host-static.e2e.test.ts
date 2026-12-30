@@ -361,9 +361,9 @@ describe("THE END-TO-END RUN — serve dist → pair via fragment → bearer /sy
     const devicesRes = await sidecar.handle(new Request("http://sidecar/devices", {
       headers: { authorization: `Bearer ${sidecar.sessionToken}` },
     }));
-    const devices = (await devicesRes.json() as { devices?: Array<{ id: string; kind: string }>; items?: Array<{ id: string; kind: string }> });
-    const list = devices.devices ?? devices.items ?? [];
-    const phone = list.find((d) => d.kind === "web");
+    const devices = (await devicesRes.json() as { items: Array<{ id: string; kind: string; current: boolean }> });
+    // The window itself is a "web" device too, and stands first.
+    const phone = devices.items.find((d) => d.kind === "web" && !d.current);
     expect(phone, "the paired phone appears in the window's device list").toBeDefined();
     const revoke = await sidecar.handle(new Request(`http://sidecar/devices/${phone!.id}`, {
       method: "DELETE",

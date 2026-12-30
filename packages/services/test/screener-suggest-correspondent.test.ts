@@ -9,13 +9,19 @@ import { makeSuggestionCtx, seedMessage, seedProviderJunk, FakeAdapter } from ".
 import { PLANE_PRICING } from "./helpers/plane-pricing.js";
 
 /**
- * THE PRESSED SUGGESTION CANNOT SAY SPAM OVER SOMEBODY THIS ACCOUNT WROTE TO (FIX-023): the
- * signal the correspondent predicate reads off the mailbox rides into `capSuggestion`, so a 1.0
- * Spam from the model is stored and answered as the Ohbox with the reason. The model is told the
- * fact too; the refusal does not depend on it listening. `.invalid` senders throughout.
+ * THE PRESSED SUGGESTION FILES NOBODY THIS ACCOUNT WROTE TO AS SPAM: the signal the correspondent
+ * predicate reads off the mailbox speaks against a clear Spam answer (`clearSpam`), so the letter
+ * waits for the person and the row names the fact. The model is told the fact too; the hold does
+ * not depend on it listening. `.invalid` senders throughout.
  */
 const NOW = new Date("2026-07-28T12:00:00Z");
 const SPAM: ClassifierResult = { destination: "ohmail/Quarantine", confidence: 1, spam: true, rationale: "spam, clearly" };
+
+/** What the row says where a fact speaks against the model's Spam: undecided, with the fact. */
+const WAITS = { decision: "hold", destination: "ohmail/Screener", spam: false, rationale: "" } as const;
+const KNOWN = { ...WAITS, holdReason: "correspondent" };
+/** The fact is the letter it answers, not that the person knows this address. */
+const ANSWERS = { ...WAITS, holdReason: "protected", holdDetail: "reply" };
 
 class SpyClassifier implements ClassifierPort {
   seen: ClassifierInput[] = [];
@@ -46,28 +52,25 @@ async function wired() {
 }
 
 describe("a pressed suggestion about a correspondent", () => {
-  it("ACCEPTANCE: the model's 1.0 Spam is stored and answered as the Ohbox, with the reason", async () => {
+  it("ACCEPTANCE: the model's 1.0 Spam waits for the person and names the fact, and files nothing", async () => {
     const w = await wired();
     await seedMessage(w.db, w.accountId, w.mailboxId, { from: "them@corr.invalid", subject: "Re: the north elevation" });
     const res = await w.svc.suggest(w.ctx, { senders: ["them@corr.invalid"] });
-    expect(res.suggestions[0]).toMatchObject({
-      decision: "yes", destination: "INBOX", spam: false, reasonCode: "correspondent", rationale: "",
-    });
+    expect(res.suggestions[0]).toMatchObject(KNOWN);
     const [stored] = await w.rows();
-    expect(stored!.destination).toBe("INBOX");
+    expect(stored!.destination).toBe("ohmail/Screener");
     expect(stored!.spam).toBe(false);
     const facts = (w.classifier.seen[0] as ClassifierInput & { senderFacts?: string }).senderFacts;
     expect(facts).toContain("this account wrote to this sender");
   });
 
-  it("an answer from an address the copy does not name is answered the same way, for that message", async () => {
-    // The copy went to them@; the answer comes from another address and cites it: a correspondent
-    // for this message (owner ruling 2026-10-08), so the bought Spam is capped with the reason.
+  it("an answer from an address the copy does not name waits too, because of the letter it answers", async () => {
+    // The copy went to them@; the answer comes from another address and cites it.
     const w = await wired();
     const id = await seedMessage(w.db, w.accountId, w.mailboxId, { from: "assistant@else.invalid", subject: "Re: the north elevation" });
     await w.db.insert(messageBodies).values({ messageId: id, accountId: accountOfMessage(id), text: "", headers: { "in-reply-to": ["<sent-1@own.invalid>"] } });
     const res = await w.svc.suggest(w.ctx, { senders: ["assistant@else.invalid"] });
-    expect(res.suggestions[0]).toMatchObject({ decision: "yes", destination: "INBOX", reasonCode: "correspondent" });
+    expect(res.suggestions[0]).toMatchObject(ANSWERS);
   });
 
   /** An answer from an address the copy does not name, under a company's name in the display name. */
@@ -82,18 +85,18 @@ describe("a pressed suggestion about a correspondent", () => {
     return id;
   };
 
-  it("such an answer under a company's name is no correspondent: the reason is the claim", async () => {
+  it("such an answer under a company's name makes nobody a correspondent and lets nothing in", async () => {
     const w = await wired();
     await claimant(w, true);
     const res = await w.svc.suggest(w.ctx, { senders: ["assistant@else.invalid"] });
-    expect(res.suggestions[0]!.reasonCode).toBe("impersonation");
+    expect(res.suggestions[0]).toMatchObject(ANSWERS);
   });
 
-  it("the same before the backfill has checked the row: the page's own reading of the name decides", async () => {
+  it("the same before the backfill has checked the row", async () => {
     const w = await wired();
     await claimant(w, false);
     const res = await w.svc.suggest(w.ctx, { senders: ["assistant@else.invalid"] });
-    expect(res.suggestions[0]!.reasonCode).toBe("impersonation");
+    expect(res.suggestions[0]).toMatchObject(ANSWERS);
   });
 
   it("CONTROL: a stranger's Spam stands", async () => {
