@@ -201,8 +201,13 @@ export class PagedWalk<A> {
 
   /** The row in slot `i`: a message, `"gone"` where it was deleted, `null` not fetched. */
   rowAt(i: number): EngineMessage | "gone" | null {
-    const row = this.freshAt(i) ?? this.standingAt(i);
+    const row = this.letterAt(i);
     return row === null ? null : this.engine.storePageRow(row) ?? "gone";
+  }
+
+  /** The letter slot `i` holds, as its page has it; `null` not fetched. */
+  letterAt(i: number): EngineMessage | null {
+    return this.freshAt(i) ?? this.standingAt(i);
   }
 
   /** A held page's row at slot `i` — what the walk has read in its present frame. */
@@ -960,8 +965,10 @@ export class StoreSearchWalker {
   private key: StoreSearchKey | null = null;
   private status: StoreSearchState = "idle";
   private meta: StoreSearchMeta | null = null;
-  /** Page one's rows by conversation key, the device's paint kept in its places. */
-  private order: string[] | null = null;
+  /** Page one's rows, the device's paint kept in its places. */
+  private order: Placed[] | null = null;
+  /** {@link slotsOf}'s reading, kept while the walk and its pages have not moved. */
+  private slots: { at: string; of: Map<string, number[]> } | null = null;
   private deviceKeys: (tier: "exact" | "similar") => readonly string[] = () => [];
   /** {@link info}'s reading of a folded answer — an older store's, or a grouped count below the rows on screen — kept while the walk has not moved. */
   private folded: { meta: StoreSearchMeta; reached: number; end: boolean; out: StoreSearchMeta } | null = null;
@@ -1038,8 +1045,7 @@ export class StoreSearchWalker {
           // PAGE ONE READ AGAIN WITH OTHER ROWS: the order kept from the device's paint was the first
           // reading's. The store's own order stands from here.
           else if (epoch === this.epoch && !o.transient && o.at === 0 && this.order !== null && out.items.length > 0) {
-            const keys = conversationsOf(out.items);
-            if (keys.length !== this.order.length || keys.some((k) => !this.order!.includes(k))) this.order = null;
+            this.order = placedAgain(this.order, conversationsOf(out.items));
           }
           return { state: "ready", items: out.items, next: out.nextCursor };
         }, (err: unknown): PageAnswer<string> => {
@@ -1201,11 +1207,10 @@ export class StoreSearchWalker {
     this.status = "ready";
     if ((this.key?.sort ?? "relevance") === "relevance") {
       // The device's paint keeps its places by conversation: the store's row for one stands where the device drew it.
-      const keys = conversationsOf(out.items);
-      const has = new Set(keys);
-      const kept = [...new Set(this.deviceKeys(out.tier).filter((k) => has.has(k)))];
+      const rows = new Map(conversationsOf(out.items).map((row) => [row.key, row]));
+      const kept = [...new Set(this.deviceKeys(out.tier))].flatMap((key) => rows.get(key) ?? []);
       const keptSet = new Set(kept);
-      this.order = [...kept, ...keys.filter((k) => !keptSet.has(k))];
+      this.order = [...kept, ...[...rows.values()].filter((row) => !keptSet.has(row))];
     }
     const key = this.key!;
     const filters = key.filters ? { filters: key.filters } : {};
@@ -1371,13 +1376,45 @@ export class StoreSearchWalker {
   /** The row in slot `i`: a message, `"gone"` where it was deleted, `null` not fetched. */
   rowAt(i: number): EngineMessage | "gone" | null {
     if (this.status !== "ready") return null;
-    if (this.order !== null && i < this.order.length) {
-      const page = this.walk.pageAt(0);
-      if (page === undefined) return null;
-      const m = page.find((x) => searchConversationKeyOf(x) === this.order![i]);
-      return m ? this.engine.storePageRow(m) ?? "gone" : "gone";
+    const m = this.letterAt(i);
+    if (!m) return m === null ? null : "gone";
+    // Let back in, a letter joins its conversation again, which may have a row already: it stands once, at its first place.
+    const first = this.slotsOf(searchConversationKeyOf(m)).find((j) => this.stands(j));
+    return first === undefined || first === i ? this.engine.storePageRow(m) ?? "gone" : "gone";
+  }
+
+  /** The letter in slot `i` as its page holds it: `null` not fetched, `undefined` where page one read again has none for it. */
+  private letterAt(i: number): EngineMessage | null | undefined {
+    if (this.order === null || i >= this.order.length) return this.walk.letterAt(i);
+    const page = this.walk.pageAt(0);
+    if (page === undefined) return null;
+    // No row chosen asks for the place before the first: nothing stands there.
+    const at = this.order[i];
+    // By its letter first: a move to or from a held folder changes the letter's key under the row.
+    return at && (page.find((m) => m.id === at.id) ?? page.find((m) => searchConversationKeyOf(m) === at.key));
+  }
+
+  private stands(i: number): boolean {
+    const m = this.letterAt(i);
+    return m != null && this.engine.storePageRow(m) !== null;
+  }
+
+  /** The slots whose letters are of this conversation now, down the list. Read anew when the walk or a page changed. */
+  private slotsOf(key: string): readonly number[] {
+    const at = `${this.revision()}:${this.engine.storePagesRevision()}`;
+    if (this.slots?.at !== at) {
+      const of = new Map<string, number[]>();
+      for (let i = 0; i < this.walk.reached; i++) {
+        const m = this.letterAt(i);
+        if (!m) continue;
+        const k = searchConversationKeyOf(m);
+        const own = of.get(k);
+        if (own) own.push(i);
+        else of.set(k, [i]);
+      }
+      this.slots = { at, of };
     }
-    return this.walk.rowAt(i);
+    return this.slots.of.get(key) ?? [];
   }
 
   /** Ask for the pages covering `[start, end)` — evicted pages are re-asked by their cursor. */
@@ -1391,7 +1428,25 @@ export class StoreSearchWalker {
   }
 }
 
+/** A row's place in page one: the letter it shows, and the conversation it stands for. */
+interface Placed {
+  readonly id: string;
+  readonly key: string;
+}
+
 /** The conversations of a page's rows, each once, in the order their first row stands. */
-function conversationsOf(items: readonly EngineMessage[]): string[] {
-  return [...new Set(items.map(searchConversationKeyOf))];
+function conversationsOf(items: readonly EngineMessage[]): Placed[] {
+  const rows = new Map<string, Placed>();
+  for (const m of items) {
+    const key = searchConversationKeyOf(m);
+    if (!rows.has(key)) rows.set(key, { id: m.id, key });
+  }
+  return [...rows.values()];
+}
+
+/** The order over page one read again: kept while every place finds a row of its own, else `null`. */
+function placedAgain(order: readonly Placed[], rows: readonly Placed[]): Placed[] | null {
+  const next = order.map((was) => rows.find((r) => r.id === was.id) ?? rows.find((r) => r.key === was.key));
+  const found = next.filter((r) => r !== undefined);
+  return found.length === rows.length && new Set(found).size === next.length ? found : null;
 }
