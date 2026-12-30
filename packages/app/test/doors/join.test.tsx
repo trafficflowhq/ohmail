@@ -536,16 +536,24 @@ describe("the second factor", () => {
   });
 
   it("a refused code is said under the code it is about, which takes the focus", () => {
-    draw(
-      { at: "factor", authenticator: { key: "K", copied: null } },
-      { refusal: J.refusedTotpCode, start: { otp: "000000" } },
-    );
+    const state: JoinState = { at: "factor", authenticator: { key: "K", copied: null } };
+    const { view, acts } = draw(state, { start: { otp: "000000" } });
     const code = blank(J.totpLabel);
+    fireEvent.submit(code.form!);
+    expect(acts.activate).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <TextProvider locale="en" messages={en as never} timeZone="UTC">
+        <Harness state={state} acts={acts} o={{ refusal: J.refusedTotpCode }} />
+      </TextProvider>,
+    );
     expect(code.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(code.getAttribute("aria-describedby")!)?.textContent).toBe(
       J.refusedTotpCode,
     );
     expect(document.activeElement).toBe(code);
+    expect([code.selectionStart, code.selectionEnd], "the next code stands behind the refused one").toEqual([
+      0, 6,
+    ]);
   });
 });
 
