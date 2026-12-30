@@ -90,7 +90,7 @@ export function SavedOhboxList({
                     people={[{ name: row.who, address: "" }]}
                     mark={{ id: row.id }}
                     listing={{
-                      name: `${row.who}: ${row.subject}`,
+                      name: row.subject ? `${row.who}: ${row.subject}` : row.who,
                       spoken: spokenOf({
                         when: row.when,
                         unread:

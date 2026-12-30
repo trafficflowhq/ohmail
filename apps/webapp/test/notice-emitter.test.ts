@@ -40,6 +40,8 @@ const EVERY_MAIL: Notice[] = [
   { kind: "ohbox", count: 1 },
   { kind: "ohbox", count: 4 },
   { kind: "screener", count: 2 },
+  { kind: "scheduled", outcome: "sent", count: 1 },
+  { kind: "scheduled", outcome: "failed", count: 2 },
   { kind: "pairing", change: "paired", device: "phone" },
   { kind: "pairing", change: "revoked", device: null },
 ];
@@ -47,10 +49,10 @@ const EVERY_MAIL: Notice[] = [
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("the page's emitter", () => {
-  it("carries new mail, waiting senders, pairing and the calendar's kinds but its summary, all of them kinds the table lets a browser draw", () => {
+  it("carries new mail, waiting senders, scheduled letters, pairing and the calendar's kinds but its summary, all of them kinds the table lets a browser draw", () => {
     const { carries, ahead } = webNoticeEmitter(page().p, () => wordingIn("en"));
     expect([...carries]).toEqual([
-      "ohbox", "screener", "pairing", "cal_alert", "cal_invitation", "cal_change", "cal_answer", "cal_found",
+      "ohbox", "screener", "scheduled", "pairing", "cal_alert", "cal_invitation", "cal_change", "cal_answer", "cal_found",
     ]);
     for (const kind of carries) expect(noticeKindsOf("web")).toContain(kind);
     expect(ahead, "the page rings its alerts by the caller's own book").toBe("none");
@@ -455,8 +457,10 @@ describe("the page's emitter", () => {
     const r = page();
     const emitter = webNoticeEmitter(r.p, () => wordingIn("en"));
     for (const notice of EVERY_MAIL) emitter.post(notice);
+    // A letter that came back is not covered by the next one that goes out.
     expect(r.tags).toEqual([
-      "ohmail-new-mail", "ohmail-new-mail", "ohmail-screener", "ohmail-pairing", "ohmail-pairing",
+      "ohmail-new-mail", "ohmail-new-mail", "ohmail-screener", "ohmail-scheduled", "ohmail-scheduled-failed",
+      "ohmail-pairing", "ohmail-pairing",
     ]);
   });
 
@@ -480,8 +484,6 @@ describe("the page's emitter", () => {
   it("draws nothing for a kind it does not carry, even when handed one", () => {
     const r = page();
     const emitter = webNoticeEmitter(r.p, () => wordingIn("en"));
-    emitter.post({ kind: "scheduled", outcome: "sent", count: 1 });
-    emitter.post({ kind: "scheduled", outcome: "failed", count: 2 });
     emitter.post({ kind: "cal_summary", events: 3, first: null, toAnswer: 1 });
     expect(r.shown).toEqual([]);
   });
@@ -505,7 +507,7 @@ describe("the page's emitter", () => {
     expect(await answering({}, async () => false).post(paired), "the browser refused").toBe(false);
     expect(await answering({ focused: true }, () => true).post(paired), "this tab is the one looked at").toBe(false);
     expect(await answering({ visible: false }, () => true).post({ kind: "ohbox", count: 1 }), "the worker's own").toBe(false);
-    expect(await answering({}, () => true).post({ kind: "scheduled", outcome: "sent", count: 1 }), "not carried").toBe(false);
+    expect(await answering({}, () => true).post({ kind: "cal_summary", events: 1, first: null, toAnswer: 0 }), "not carried").toBe(false);
     expect(await answering({}, () => { throw new Error("no"); }).post(paired), "a page that cannot draw").toBe(false);
     expect(await webNoticeEmitter(page().p, () => wordingIn("en")).post(paired), "a page that does not say").toBe(false);
 
@@ -562,6 +564,40 @@ describe("the shell's notices, through the one caller", () => {
       devices: live, devicesMade: made, devicesRevoked: revoked,
     },
   }) as SyncChange;
+
+  it.each([
+    { end: "went", rows: [{ status: "sent" }], shown: [{ title: "Scheduled mail sent", body: "Your scheduled message went out." }] },
+    {
+      end: "came back from the mail server", rows: [{ status: "draft", sendError: "Refused." }],
+      shown: [{ title: "Scheduled mail not sent", body: "A scheduled message could not be sent. It is back in your drafts." }],
+    },
+    { end: "was taken back by the person", rows: [{ status: "draft" }, { status: "sent" }], shown: [] },
+  ])("a letter set to go later that $end", async ({ rows, shown }) => {
+    const at = "2026-11-17T09:00:00.000Z";
+    const own = new MemoryMirrorStore();
+    await own.load();
+    let seq = 0;
+    const row = (members: { status: string; sendAt?: string; sendError?: string }): SyncChange => ({
+      type: "draft", op: "update", id: "later", seq: ++seq, updatedAt: at,
+      entity: { id: "later", accountId: "acct", mailboxId: "mb", to: [], sendAt: null, sendError: null, updatedAt: at, ...members },
+    }) as unknown as SyncChange;
+    await own.applyChanges([row({ status: "scheduled", sendAt: "2026-11-18T07:00:00.000Z" })]);
+    const r = page();
+    const caller = new NoticeCaller(
+      webNoticeEmitter(r.p, () => wordingIn("en")),
+      noticeReadsOf({ read: () => own }, { permission: () => "granted" }, {
+        choices: () => noticeChoicesOf(null, null, { ohcalPhone: false }),
+        atDevices: () => false,
+        told: { read: () => null, write: () => {} },
+      }),
+    );
+    caller.settle("scope-a", own);
+    for (const members of rows) {
+      await own.applyChanges([row(members)]);
+      caller.settle("scope-a", own);
+    }
+    expect(r.shown).toEqual(shown);
+  });
 
   it("draws a device paired to the account, read from the engine's own copy, in the catalogue's words", async () => {
     // The engine's own copy holds the settings record; the copy the rail presents holds none.

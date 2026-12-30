@@ -16,6 +16,7 @@ import { GroupHeading, ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { ListActions, ListColumn, useListPull } from "../place-list/index.js";
+import { useListStop } from "../place-list/list-stop.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
 import { unreadIdsOf, useMarkAllRead } from "../place-list/mark-all-read.js";
 import { useRowPeople } from "../place-list/people.js";
@@ -34,6 +35,10 @@ export function ActionList({ plan }: PaneProps) {
     { id: "earlier", rows: model.earlier },
   ] as const;
   const total = model.list.rows.length;
+  const stop = useListStop(
+    groups.flatMap(({ rows }) => rows.map((m) => m.id)),
+    model.list.cursor,
+  );
   const find = useListFind("action", total, plan.device === "phone");
   /* A row that leaves or moves between New and Earlier: the rows around it glide to their places. */
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -69,6 +74,7 @@ export function ActionList({ plan }: PaneProps) {
                   model={model}
                   m={m}
                   index={(g === 0 ? 0 : model.fresh.length) + k}
+                  stop={m.id === stop}
                   at={k + 1}
                   of={rows.length}
                   contact={contact}
@@ -112,6 +118,7 @@ function ActionRow({
   model,
   m,
   index,
+  stop,
   at,
   of,
   contact,
@@ -120,6 +127,7 @@ function ActionRow({
   model: ActionModel;
   m: EngineMessage;
   index: number;
+  stop: boolean;
   at: number;
   of: number;
   contact: RowContact;
@@ -167,12 +175,12 @@ function ActionRow({
         screen: contact.screen(m),
       }}
       listing={{
-        name: `${name}: ${m.subject}`,
+        name: m.subject ? `${name}: ${m.subject}` : name,
         spoken: [ask?.reason, due, m.unread ? t("row.unread") : t("row.read"), file]
           .filter(Boolean)
           .join(", "),
         selected: open,
-        stop: open,
+        stop,
         place: { at, of },
       }}
       mark={{ id: m.id, unseen: m.unread, index }}

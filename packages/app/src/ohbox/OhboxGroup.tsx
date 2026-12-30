@@ -43,6 +43,8 @@ export interface OhboxGroupProps {
   rowBase?: number;
   /** The heading is drawn (the window has reached it). */
   heading: boolean;
+  /** The key of the list's one tab stop over every group (the open row, else the row that held it). */
+  stopKey: string | null;
 }
 
 export function OhboxGroup({
@@ -57,6 +59,7 @@ export function OhboxGroup({
   headingIndex,
   rowBase,
   heading,
+  stopKey,
 }: OhboxGroupProps) {
   const t = useText("ohbox");
   const committedModel = useRef(model);
@@ -117,6 +120,7 @@ export function OhboxGroup({
               row={row}
               index={rowBase === undefined ? undefined : index}
               place={counts ? place : undefined}
+              stop={row.key === stopKey}
               pickPosition={name + " " + place!.at}
               onMenu={onMenu}
               routes={routes}

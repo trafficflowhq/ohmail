@@ -36,12 +36,9 @@ export interface NoticeShell {
 }
 
 /**
- * The kinds the window hands over. Not `scheduled` yet: the copy cannot tell a scheduled message
- * that went out from one cancelled and discarded elsewhere, and "went out" must not be said of one
- * that did not. It joins once the copy keeps its own mark of a sent draft. `cal_alert` is handed
- * ahead and never posted.
+ * The kinds the window hands over. `cal_alert` is handed ahead and never posted.
  */
-const CARRIES: readonly NoticeKind[] = ["ohbox", "screener", "pairing", "cal_alert"];
+const CARRIES: readonly NoticeKind[] = ["ohbox", "screener", "scheduled", "pairing", "cal_alert"];
 
 /**
  * The notice as the shell reads it: exactly its own members, copied by name. Whatever else an

@@ -8360,7 +8360,10 @@
       "reading": "Reading the message's files…",
       "embedded": "{filename} (embedded)",
       "tooLarge": "The forwarded files are over {limit}. Remove some to send it.",
-      "totalTooLarge": "This is over the {limit} your mail server takes. Remove some files to send it."
+      "totalTooLarge": "This is over the {limit} your mail server takes. Remove some files to send it.",
+      "allGo": "The message's files go with it.",
+      "keptGo": "The files you kept go with it.",
+      "removedGo": "Your server sends the files you removed too."
     },
     "sendAs": {
       "question": "Send as {name}?",

@@ -115,11 +115,22 @@ function fitChoices(options: HTMLSpanElement | null) {
   };
 }
 
+/** The suggested place as its sign and word, or the word alone. */
+const placeSuggestion = (icon: IconName | undefined, word: string) =>
+  icon ? (
+    <>
+      <Icon name={icon} size={18} />
+      <span>{word}</span>
+    </>
+  ) : (
+    word
+  );
+
 /**
  * The place's controls, or with `room` their box alone: the row keeps that room at the end of its last line,
  * and the controls stand over it beside the row (a button inside an option is no button to a screen reader).
  */
-export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean }) {
+export function RowPlaceFace({ place, room, tab }: { place: RowPlace; room?: boolean; tab?: number }) {
   const { word, accept, choose } = place;
   /* Where the status is not the button's own name, the name hears it as its description. */
   const descriptionId = useId();
@@ -132,14 +143,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
     );
   }
   const icon = place.choices?.find((choice) => choice.suggested)?.icon;
-  const suggestion = icon ? (
-    <>
-      <Icon name={icon} size={18} />
-      <span>{word}</span>
-    </>
-  ) : (
-    word
-  );
+  const suggestion = placeSuggestion(icon, word);
   if (room) {
     return (
       <span
@@ -172,6 +176,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           type="button"
           className="oh-control oh-row-place-word"
           data-kind="fill"
+          tabIndex={tab}
           aria-keyshortcuts={accept.shortcut}
           aria-label={accept.label}
           data-tip={accept.label}
@@ -185,6 +190,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           type="button"
           className="oh-control oh-row-place-word"
           data-kind={word ? "none" : "sign"}
+          tabIndex={tab}
           aria-label={choose?.label}
           aria-describedby={statusId}
           data-tip={choose?.label}
@@ -204,6 +210,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
         <button
           type="button"
           className="oh-control oh-row-place-more"
+          tabIndex={tab}
           aria-label={choose.label}
           data-tip={choose.label}
           {...menu}
@@ -222,6 +229,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
               key={choice.word}
               type="button"
               className="oh-control oh-row-place-option"
+              tabIndex={tab}
               data-tip={choice.tip ?? choice.label}
               aria-label={choice.tip ?? choice.label}
               aria-keyshortcuts={choice.shortcut}

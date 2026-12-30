@@ -1,7 +1,7 @@
 /**
  * THE FILES THAT GO WITH A FORWARD, under their heading: a tile each (the ones a person may take off say so), the
  * line that says what goes, and, once a press was refused, why. The plan is the composition's; every sentence key
- * it can name is read here by a literal key, and a key with no row says that the files could not be counted.
+ * it can name is read here by a literal key, and a key without a sentence is one the heading and the tiles already say.
  */
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { fileLookOf } from "@ohmail/app-logic/reader";
@@ -32,6 +32,13 @@ export function forwardWords(
       return t("forwarded.tooLarge", v);
     case "forwardFilesTotalTooLarge":
       return t("forwarded.totalTooLarge", v);
+    case "forwardFilesUnreadAllGo":
+      return t("forwarded.allGo");
+    case "forwardFilesUnreadKept":
+      return t("forwarded.keptGo");
+    case "forwardFilesUnreadRemovedGo":
+    case "forwardFilesRemovedGo":
+      return t("forwarded.removedGo");
     default:
       return undefined;
   }
@@ -60,10 +67,8 @@ export function useForwarded(
   if (plan === null) return { forwarded: undefined, refusal: null };
   const { rows, line, refusal } = plan.plan;
   const said = plan.said && refusal !== null ? (forwardWords(t, refusal, size) ?? null) : null;
-  const summary =
-    line?.key === "forwardFilesTooLarge" || line?.key === "forwardFilesTotalTooLarge"
-      ? forwardWords(t, line, size)
-      : undefined;
+  // What goes is said where the tiles do not show it; the heading already counts the ones they do.
+  const summary = line === null ? undefined : forwardWords(t, line, size);
   if (rows.length === 0 && summary === undefined) return { forwarded: undefined, refusal: said };
   const list = original && files ? files.itemsOf(original, { includeInlineParts: true }) : null;
   const previewable = new Map(

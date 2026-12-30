@@ -1,0 +1,3 @@
+### The keyboard reaches a list with one press of Tab
+
+A list of letters now takes Tab once: at the open letter, else at the first one you can see. From there the arrows walk the letters, Tab goes through that letter's own buttons, and the next Tab leaves the list. Before, Tab stopped at every button of every row, and some lists could not be reached at all while no letter was open. The arrow keys now also carry you along from a row's small buttons, so Enter opens the letter you see marked. They go on from the row you stand on, also after you have scrolled far away from the open letter. A letter without a subject is read out by its sender alone.
