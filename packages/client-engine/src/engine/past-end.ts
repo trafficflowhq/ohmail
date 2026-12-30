@@ -134,9 +134,12 @@ export abstract class EnginePastEnd extends EngineTimeline {
       view, opts.cursor ?? null, opts.limit ?? null, opts.folderId ?? null,
       opts.startBelow ? [opts.startBelow.date, opts.startBelow.id] : null, opts.q ?? null,
     ]);
-    const inFlight = this.olderPages.get(key);
+    /* A question asked again after the mirror was wiped is a question of its own. */
+    const flightKey = `${this.storePages.era()}:${key}`;
+    const inFlight = this.olderPages.get(flightKey);
     if (inFlight) return inFlight;
 
+    const asked = this.storePages.asked();
     const request = fn(view, opts)
       .then((wire): ListOlderOutcome => {
         // `null` ⇒ this transport serves no older mail. Same shape as `fetchBody`'s and
@@ -148,7 +151,7 @@ export abstract class EnginePastEnd extends EngineTimeline {
         /* HELD IN THE PAGE CACHE, never the mirror: a verb pressed on one of these rows computes
            its effects like any other (`verbRead`), and the store's later word on it — a delta
            the window then prunes again — reaches the row (`storePageRow`). */
-        this.storePages.put(`older:${key}`, { items, nextCursor }, undefined, `older:${view}:${opts.folderId ?? ""}`);
+        this.storePages.put(`older:${key}`, { items, nextCursor }, undefined, `older:${view}:${opts.folderId ?? ""}`, asked);
         return { state: "ready", items, nextCursor, ...(wire.found === true ? { found: true as const } : {}) };
       })
       .catch((err: unknown): ListOlderOutcome => ({
@@ -159,10 +162,10 @@ export abstract class EnginePastEnd extends EngineTimeline {
         code: err instanceof MutationRejectedError ? err.code : null,
       }))
       .finally(() => {
-        this.olderPages.delete(key);
+        this.olderPages.delete(flightKey);
       });
 
-    this.olderPages.set(key, request);
+    this.olderPages.set(flightKey, request);
     return request;
   }
 

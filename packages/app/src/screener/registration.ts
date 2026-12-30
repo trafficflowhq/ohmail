@@ -17,9 +17,7 @@ function useWaitingCount() {
   const model = useScreener();
   if (!model.queueSettled) return null;
   const waiting = model.waitingCount;
-  return waiting > 0
-    ? { count: String(waiting), hot: true, title: t("metaWaiting", { count: waiting }) }
-    : null;
+  return waiting > 0 ? { count: waiting, hot: true, title: t("metaWaiting", { count: waiting }) } : null;
 }
 
 export function screenerPlaceWith(

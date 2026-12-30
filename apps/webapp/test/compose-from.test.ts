@@ -905,6 +905,22 @@ describe("replyAllRecipients — everyone on the message, or null when that is n
       cc: [addr("piet@atelier.example")],
     });
   });
+
+  it("the reader under a tag of their own address is the reader: nothing to offer beside the sender alone, no copy to themselves", () => {
+    const [shop, piet, tagged] = [addr("shop@example.test", "Shop"), addr("piet@atelier.example"), addr("Me+Shop@example.test")];
+    expect(replyAllRecipients({ from: shop, to: [tagged], cc: [] }, MINE)).toBeNull();
+    expect(replyAllRecipients({ from: shop, to: [tagged, piet], cc: [] }, MINE)).toEqual({ to: [shop, piet], cc: [] });
+    // Named beside the reader's own address, the tag can be a mailbox of its own on the reader's server: nobody is dropped.
+    const team = addr("me+team@example.test");
+    expect(replyAllRecipients({ from: shop, to: [addr("me@example.test")], cc: [team] }, MINE)).toEqual({ to: [shop], cc: [team] });
+    expect(replyAllRecipients({ from: addr("me@example.test"), to: [piet], cc: [team] }, MINE)).toEqual({ to: [piet], cc: [team] });
+    // Another person's tag stays, and so does the plain address where the reader's own mailbox is the tagged one.
+    const ana = addr("ana+work@example.test");
+    expect(replyAllRecipients({ from: shop, to: [ana, piet], cc: [] }, MINE)).toEqual({ to: [shop, ana, piet], cc: [] });
+    expect(replyAllRecipients({ from: shop, to: [tagged, addr("me@example.test")], cc: [] }, ["me+shop@example.test"])).toEqual({
+      to: [shop, addr("me@example.test")], cc: [],
+    });
+  });
 });
 
 describe("the mirror's mailbox entities (demo and Desktop)", () => {

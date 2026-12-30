@@ -759,6 +759,49 @@ describe("the combobox", () => {
   });
 });
 
+/* ══ the offers skip the people already on the three lines ═══════════════════════════════ */
+
+describe("the offers skip the people already on the lines", () => {
+  /* Eight correspondents whose names begin alike. Same date, same count, one letter each: the
+     book's order is then the address order, so "today's order" is readable in these cases. */
+  const WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight"];
+  const EIGHT: EngineMessage[] = Array.from(
+    { length: 8 },
+    (_, i) => wroteMe(`birch-${i + 1}`, `birch-0${i + 1}@example.invalid`, `Birch ${WORDS[i]}`),
+  );
+
+  it("six of the eight on the lines: typing their beginning offers the other two", async () => {
+    await render(
+      "birch-01@example.invalid, birch-02@example.invalid, birch-03@example.invalid, " +
+        "birch-04@example.invalid, birch-05@example.invalid, birch-06@example.invalid, ",
+      EIGHT,
+    );
+    await type("birch");
+    const shown = options().join(" ");
+    expect(options(), "the six chips crowded the six offers and the skip left nothing").toHaveLength(2);
+    expect(shown).toContain("birch-07@example.invalid");
+    expect(shown).toContain("birch-08@example.invalid");
+  });
+
+  it("none chosen: the first six in today's order", async () => {
+    await render("", EIGHT);
+    await type("birch");
+    const shown = options().join(" ");
+    expect(options()).toHaveLength(6);
+    ["01", "02", "03", "04", "05", "06"].forEach((n) =>
+      expect(shown).toContain(`birch-${n}@example.invalid`),
+    );
+    expect(shown).not.toContain("birch-07@example.invalid");
+  });
+
+  it("one chosen and written in capitals on the line: it is not offered again", async () => {
+    await render("BIRCH-07@EXAMPLE.INVALID, ", EIGHT);
+    await type("birch");
+    expect(options()).toHaveLength(6);
+    expect(options().join(" ")).not.toContain("birch-07@");
+  });
+});
+
 describe("the address is shown so recipients can be told apart", () => {
   it("is announced as a combobox, with the highlighted option named", async () => {
     await render();

@@ -202,11 +202,11 @@ describe("every windowed list stamps its slots", () => {
     expect(folder).toContain("rows.slice(window.start, window.end)");
     expect(folder).toMatch(/<LetterRows[\s\S]*?rows=\{visible\}[\s\S]*?drawn=\{drawnOf\(window, rows\.length\)\}/);
     const letterRows = readFileSync("packages/app/src/place-list/LetterRows.tsx", "utf8");
-    expect(letterRows).toContain("<RowSlice label={label} items={rows} drawn={drawn ?? WHOLE}>");
+    expect(letterRows).toContain("<RowSlice label={label} rowsRef={rowsRef} items={rows} drawn={drawn ?? WHOLE}>");
     expect(letterRows).toContain("{(m, slot, place) => {");
     expect(letterRows).toContain("const index = drawn && slot;");
     expect(letterRows).toContain("mark={{ id: m.id, unseen: m.unread, index }}");
-    expect(letterRows).toContain("stop: open,\n              place,");
+    expect(letterRows).toContain("stop: m.id === stopKey,\n              place,");
     const piles = readFileSync("packages/app/src/piles/PilesList.tsx", "utf8");
     expect(piles).toMatch(/drawn=\{drawnOf\(win, model\.rows\.length\)\}\s*>\s*\{\(row, index\) => \(\s*<PileItem[\s\S]*?\{\.\.\.\{ row, index,/);
     expect(piles).toMatch(/place: \{ at: index \+ 1, of: model\.rows\.length \}/);

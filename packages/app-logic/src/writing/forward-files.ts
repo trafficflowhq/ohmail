@@ -16,6 +16,7 @@ import { useEffect, useReducer } from "react";
 import {
   COMPOSE_FORWARD_MAX_TOTAL_BYTES, SENT_FORWARD_MAX_PARTS, composeAttachCap, type OhmailEngine,
 } from "@ohmail/client-engine";
+import type { EngineMessage } from "@ohmail/wire";
 
 export interface ForwardPart { id: string; filename: string; sizeBytes: number; inline: boolean }
 
@@ -197,8 +198,11 @@ export function useForwardFiles(
   const supported = support.said();
   // Unknown: asked again (bounded), so a launch without the network does not hold the rows read-only for good.
   if (supported === null) support.ask();
-  return forwardFilesPlan({
+  const plan = forwardFilesPlan({
     list, supported, kept: o.kept, addedBytes: o.addedBytes,
     caps: forwardCaps(o.maxMessageBytes),
   });
+  // An unread list of a letter that carries no file needs no word about its files.
+  const bare = list.state === "failed" && engine.verbRead().get<EngineMessage>("message", forwardOf)?.hasAttachments === false;
+  return bare ? { ...plan, line: null } : plan;
 }

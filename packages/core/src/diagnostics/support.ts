@@ -22,9 +22,10 @@ export type SupportProvider = (typeof SUPPORT_PROVIDERS)[number];
 /** The most mailboxes one block lists. */
 export const SUPPORT_MAILBOXES_MAX = 5;
 
-/** A mailbox row: the diagnostic file's input, plus the two fields the provider class is read from. */
+/** A mailbox row: the diagnostic file's input, plus the fields the provider class is read from. */
 export interface SupportMailboxInput extends DiagnosticMailboxInput {
   readonly address?: unknown;
+  readonly provider?: unknown;
   readonly authKind?: unknown;
 }
 
@@ -66,12 +67,13 @@ const DOMAIN_CLASSES: Array<[RegExp, SupportProvider]> = [
   [/^(?:outlook|hotmail|live|msn)\.[a-z.]+$/, "microsoft"],
 ];
 
-/** Read from the sign-in kind and the address's domain; the address itself goes nowhere. */
+/** Read from the sign-in kind, whose sign-in it is and the address's domain; the address itself goes nowhere. */
 function providerOf(m: SupportMailboxInput): SupportProvider {
-  if (m.authKind === "oauth") return "microsoft_oauth";
   const at = typeof m.address === "string" ? m.address.lastIndexOf("@") : -1;
   const domain = at >= 0 ? (m.address as string).slice(at + 1).trim().toLowerCase() : "";
-  return DOMAIN_CLASSES.find(([re]) => re.test(domain))?.[1] ?? "imap";
+  const known = DOMAIN_CLASSES.find(([re]) => re.test(domain))?.[1];
+  if (m.authKind !== "oauth") return known ?? "imap";
+  return m.provider === "gmail" || known === "gmail" ? "gmail" : "microsoft_oauth";
 }
 
 /** The facts, narrowed as the diagnostic file narrows them. Pure. */

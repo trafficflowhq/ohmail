@@ -245,7 +245,7 @@ function FailedRows({ view, model, scroller }: Pick<RowsProps, "view" | "model" 
               open={open}
               cursor={open}
               listing={{
-                name: `${who}: ${f.subject}`,
+                name: f.subject ? `${who}: ${f.subject}` : who,
                 spoken: mailbox ? [failure, t("place.deliveredTo", { label: mailbox })].join(" · ") : failure,
                 selected: open,
                 place: { at: index + 1, of: failed.length },
@@ -284,7 +284,7 @@ export function Rows({ model, view, label, scroller, selection, contact }: RowsP
   const items = useQueueItems(view);
   const size = view.rows.length + (items.length > view.rows.length ? view.decided.length : 0);
   const heading = items.find((item) => "heading" in item)?.heading;
-  const renderItem = (item: QueueItem, index: number) => {
+  const renderItem = (item: QueueItem, index: number, _place: unknown, stop: boolean) => {
     if ("heading" in item)
       return (
         <div key={item.id} role="group" aria-label={item.heading} data-index={index}>
@@ -298,7 +298,7 @@ export function Rows({ model, view, label, scroller, selection, contact }: RowsP
           key={id}
           sender={item.decided}
           open={view.openId === id}
-          stop={view.openId === id}
+          stop={stop}
           slot={{ index, at: index, of: size }}
           spoken={heading}
           where={t("rowWaiting")}
@@ -314,7 +314,7 @@ export function Rows({ model, view, label, scroller, selection, contact }: RowsP
         selection={selection}
         contact={contact}
         open={view.openId === id}
-        stop={view.openId === null ? index === 0 : view.openId === id}
+        stop={stop}
         {...(waiting ? rowFacts(sender, t, model) : shelfFacts(row, view.segment, model, t))}
         decided={!waiting}
         place={placeOf(row)}
@@ -334,6 +334,7 @@ export function Rows({ model, view, label, scroller, selection, contact }: RowsP
           scroller={scroller}
           items={items}
           idOf={(item) => item.id}
+          noStop={(item) => "heading" in item || (waiting && model.leavingOf?.(item.id) !== undefined)}
           cursor={view.openId}
           listKey={`${view.segment} ${words}`}
         >

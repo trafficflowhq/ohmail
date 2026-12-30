@@ -21,6 +21,174 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.54] — 2026-12-30
+
+### A calendar file with a cancelled meeting says so
+
+Opening the file of a single meeting that was called off now shows that it is cancelled, before you add it to your calendar.
+
+### A refused calendar sign-in says so
+
+When iCloud or another calendar server refuses your sign-in, the form for a new event asks you to sign in again and opens that account. ohmail also tries twice more on its own before it asks you.
+
+### AI switched off is off on your own server too
+
+On a self-hosted server, the model still read new letters after AI was switched off in the settings, and timed drafts and automatic Screener suggestions still asked it. The switch is now asked every time. With AI off, your rules alone file your letters.
+
+### On Android, a large letter no longer blocks the ones beside it
+
+If a letter with a photo of about 1.5 MB or more was still waiting to be sent, or still being written, when the Android app closed, the app could not read any of its waiting letters at the next start. It now reads them all, whatever their size, and sends them.
+
+### A letter with large files goes, also when the connection drops among them
+
+On ohmail Cloud, files over 3 MB go ahead of the letter. When the connection dropped after the first file, the next try was refused, and the letter came back as not sent. It now goes on and sends the letter once, with every file.
+
+### A forwarded letter names its sender and says which files go along
+
+The head over a forwarded letter now carries the sender's name beside the address. When the list of files cannot be read on this device, the form says that the message's files go with it.
+
+While a new mailbox is read in for the first time, the count shows the total again also when another mailbox was removed earlier.
+
+### A subscribed calendar no longer asks for a sign-in
+
+When its address stops working, ohcal now says that the calendar cannot be reached.
+
+### The calendar tile and reminders work where the clock is half an hour off
+
+Some phones name their time zone by its distance alone, such as +05:30. The calendar tile stayed empty there and no reminder came. Both now work.
+
+### Help & contact names your mailbox correctly
+
+A Gmail mailbox signed in with Google is no longer listed as Microsoft, and the phone includes your account.
+
+### On iPhone, a full disk no longer loses a waiting letter
+
+When the iPhone had no room left at the moment a letter was put in line, ohmail could take it for saved although it was not, and the letter was gone at the next start. It now notices, and never counts such a letter as saved.
+
+### Keys stay on the letter you just read
+
+After you close a letter with Escape, a key such as `m` for Move or `e` picks the letter you just read, not the first one in the list. The first press still only selects it, and the second press acts.
+
+### The keyboard reaches a list with one press of Tab
+
+A list of letters now takes Tab once: at the open letter, else at the first one you can see. From there the arrows walk the letters, Tab goes through that letter's own buttons, and the next Tab leaves the list. Before, Tab stopped at every button of every row, and some lists could not be reached at all while no letter was open. The arrow keys now also carry you along from a row's small buttons, so Enter opens the letter you see marked. They go on from the row you stand on, also after you have scrolled far away from the open letter. A letter without a subject is read out by its sender alone.
+
+### Long newsletters scroll on the phone again
+
+You can scroll past the top of newsletters that used to spring back when you swiped up.
+
+### Settings say when a mailbox stands still
+
+- A mailbox ohmail has stopped syncing reads **Not syncing** in the list, not Connected, and a sign-in your provider ended reads **Sign-in ended**, not Password refused.
+- Writing to a larger circle: with six people on the lines, the next name you type is offered again.
+- Rest the pointer on a link in a letter: where it leads is said in your language in every view.
+- The desktop app without an account says **Reachable** and when it last checked under Connection, not Unknown.
+
+### Self-hosting: a model server's address may end in /v1
+
+`OHMAIL_OLLAMA_BASE_URL` and `OHMAIL_ANTHROPIC_BASE_URL` work with and without `/v1` at the end. Before, the ending was added twice and every AI request failed.
+
+### At a larger text size, the phone's "More" sheet keeps its counts in sight
+
+With a larger text size on a phone, the sheet behind "More" was wider than the screen, and the unread counts at its edge were cut off. It now always fits.
+
+### Moving a selection from two mailboxes
+
+The Move menu offered no folders when the selected messages came from more than one mailbox. It offers the folders of the first message's mailbox and says which mailbox that is. The other messages stay selected, so the next Move offers theirs.
+
+### Old mail can be moved, marked and deleted however far back you went
+
+After a few presses of "Load older mail", the first of those older messages were on screen but could no longer be moved: the menu closed and nothing happened. Every action works on them now, and Undo brings them back.
+
+### The phone app reads a little less at the start
+
+Its page was still written for web views older than any the app runs in. It no longer is, which makes it 7 KB shorter.
+
+### The phone says 100 % storage only when it is full
+
+In the phone's Settings the Storage row rounded up and said 100 % from 99.5 % on. It now says 99 % while there is room, as the Storage page does. The self-hosting guide now shows how to read the two numbers it asks you to check before quiet visits go on.
+
+### A printed letter names its day and its readers
+
+- A printed letter carries the full date with the year and everyone it went to. Both were missing on paper.
+- Printing from the dark look gives dark text on white paper. A designed letter came out as a black page before.
+- In the browser, a file let go beside the letter you are writing no longer opens in place of it or in a new tab.
+
+### Quitting the desktop app sends the letter you just pressed Send on
+
+Send keeps a letter back for a few seconds so you can undo it. Quitting or closing the app within them sends it now, before the window goes; until now it could stay on the computer until you opened ohmail again.
+
+### Large counts in the side bar read as you write them
+
+1,234 letters now show as 1.234 in German, in the side bar and on the phone.
+
+### Reply all leaves you out under a tagged address too
+
+A letter to an address like me+shop@example.com offered Reply all and put you on the To line. The part after the plus sign is only a label of your own address, so you are now left out.
+
+### A reply dates the quoted letter on your own clock
+
+The line above the quoted letter ("On … wrote:") gave its time in UTC. It now gives it in your time zone, as a forwarded letter already does.
+
+### Resetting your password takes a corrected address
+
+- You mistyped your address when asking for a reset link: **Change the address** opens the line again with what you typed.
+- Setting up your own server: a second try with the same address in capitals goes on where the first stopped. If the token's time ran out before the account was made, the page asks for a fresh one from the server log. The guide's command for the notification keys runs in the folder where you are.
+
+### A notification when a scheduled message goes out
+
+- The web and desktop apps tell you when a scheduled message was sent, and when it could not be sent and is back in your drafts. Turn it off under Settings → Notifications.
+- After a trial, Subscription on the phone says "Trial ended" instead of "Payment overdue".
+
+### The Screener says "Mails" in German
+
+- The reason beside a sender you have decided about before reads "Du hast schon über Mails dieses Absenders entschieden."
+
+### A quick second tap in the Screener decides nobody
+
+After a decision the next sender opened under the same button. A second tap in a hurry filed them too, without anyone having looked at them. For a moment after a tap opened the next sender, a second tap on their card now does nothing. Keys work as before.
+
+### Self-hosting: nine settings of the guide now reach the worker
+
+The guide names nine settings of the worker, for quiet mailboxes, large mailboxes and letters from people you know. The bundled compose file did not hand them on, so a value in `.env` changed nothing. It hands them on now; left unset, everything behaves as before.
+
+### Setup shows that it is loading
+
+Between signing in and the first step of setup the page was empty while your mailboxes were being read. It shows the loading view there.
+
+### Signing up names the right password length
+
+The sign-up page said a password may have 1024 characters; the limit is 256.
+
+### The number at Spam matches the letters below it
+
+After "Not junk" the letter left the list at once, but the number beside Spam still counted it, sometimes for minutes.
+
+### A subscribed calendar says when its address stopped working
+
+- When the address of a subscribed calendar is gone or no longer holds a calendar, ohmail says so on that calendar.
+- The devices of your account are listed by their last use.
+- When a paired computer was reinstalled, the phone tells you how to pair it again.
+
+### The phone's page reads its program without the licence notes
+
+The notes of the bundled libraries stood at the end of the page's program and
+were read at every start. They ship as a listed file beside it now, for the page
+and for the sign-in page, and each program names its file. The program is some
+2.4 KB shorter; the notes are the same, word for word.
+
+### Unsubscribe can be pressed again
+
+When an unsubscribe request had not gone through, ohmail said "Try again" and took the button away. The button stays.
+
+### The update button feels like a stamp
+
+Press the round button of the update notice and it goes down, springs back and leaves a fine outline that breathes until the app restarts. If your system asks for less motion, the button stays still.
+
+### You can write to your guests while a calendar waits for its sign-in
+
+A meeting on your own calendar keeps Write to invitees even when the account asks you to sign in again.
+
 ## [2.2.53] — 2026-12-30
 
 ### Answer all leaves you out
@@ -27252,7 +27420,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.53...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.54...HEAD
+[2.2.54]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.54
 [2.2.53]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.53
 [2.2.52]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.52
 [2.2.51]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.51

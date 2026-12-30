@@ -3843,7 +3843,7 @@ export class HttpAdapter implements EngineAdapter {
     // A held forward names its original on the row; its confirmation and clock ride Send again too.
     if ((m.forwardOf || again) && m.forwardConfirmed === true) sendBody.forwardConfirmed = true;
     if (m.forwardOf && m.forwardParts !== undefined) sendBody.forwardParts = m.forwardParts;
-    if ((m.forwardOf || again) && m.forwardClock) {
+    if ((m.forwardOf || m.inReplyTo || again) && m.forwardClock) {
       sendBody.forwardZone = m.forwardClock.zone;
       sendBody.forwardLocale = m.forwardClock.locale;
     }

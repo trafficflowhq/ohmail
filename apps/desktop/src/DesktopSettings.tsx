@@ -5,7 +5,7 @@
  * action does before the press, including what happens to the copy of the mail.
  */
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Button, Tag } from "@ohmail/ui/base";
 import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 
@@ -14,7 +14,7 @@ import { renewCloudSession, type CloudSessionWire } from "./cloud-session.js";
 import type { HostedSession } from "./doors.js";
 import { DOOR_COPY, installName, machineWord } from "./door-copy.js";
 import { hostLabelOf, isDesktopHost, isManagedDoor, pairedHostOf, pairedViaOf } from "./doors.js";
-import { clockOf } from "@ohmail/app-logic/text/format";
+import { clockOf, stampOver } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { agoStamp } from "../../webapp/app/shell/format";
 import { DesktopAiSettings } from "./DesktopAiSettings.js";
@@ -25,7 +25,7 @@ import type { LocalAiStatus } from "./local-ai.js";
    panes and one confirmation bullet; see `install-role.ts` for the measured defect and
    why the predicate is the shared one. `useMailboxFacts` is the NON-throwing accessor,
    so a pane mounted without the provider keeps the sentence it always had. */
-import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding";
+import { MailStateContext, useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { isRemovedMailbox, readerHolder, screenerMode, type MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { mailboxRowWhy } from "./install-role.js";
 
@@ -288,6 +288,8 @@ export function DesktopSettings({
   /* "organizes" or "reads" — see `install-role.ts`. This pane said the first on an install that
      did the second, beside a Mailboxes pane saying the truth on the same machine. */
   const facts = useMailboxFacts();
+  /* A failed read keeps the last good facts; they say nothing of now. */
+  const rosterFailed = useContext(MailStateContext)?.rosterFailed ?? false;
   const readOnly = readerHolder(screenerMode(facts));
   /* THE MAILBOXES THIS INSTALL HOLDS, from the roster (`GET /mailboxes`). `status.address` is the
      seed in the settings file, which stays when the seed is removed while another mailbox remains,
@@ -314,7 +316,7 @@ export function DesktopSettings({
 
   const reach = paired
     ? connectionLine(connection ?? null, pairedViaOf(status))
-    : { value: connectionValue(status.mode, hostedConnection, roster, hostedCheckedAt) };
+    : { value: connectionValue(status.mode, hostedConnection, rosterFailed ? null : roster, hostedCheckedAt) };
   const signOutLabel = paired ? host : status.mode === "local" && held?.length === 1
     ? held[0]!
     : status.mode === "cloud" && session === "live" && hostedAddress
@@ -475,7 +477,14 @@ function connectionValue(
   }
   if (door === "local" && roster) {
     if (roster.some((mailbox) => mailbox.unreachableSince)) return DOOR_COPY.installUnreachable;
-
+    /* No mailbox out of reach: reached at the newest time one of them was synced, as on the Cloud door. A time of another
+       day carries its day. None synced yet: nothing was reached, and the row keeps "Unknown". */
+    let newest: string | null = null;
+    for (const mailbox of roster) {
+      const at = mailbox.lastSyncAt;
+      if (at != null && (newest == null || Date.parse(at) > Date.parse(newest))) newest = at;
+    }
+    if (newest) return `${DOOR_COPY.connCurrentValue} · ${stampOver(new Date())(newest)}`;
   }
   return DOOR_COPY.installConnectionUnknown;
 }

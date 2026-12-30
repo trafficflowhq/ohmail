@@ -1,5 +1,5 @@
 [id="calendar-custom-repeat"] {
-  --oh-menu-width: min(396px, calc(100vw - 2 * var(--oh-menu-edge)));
+  --oh-menu-width: min(396px, calc(100vw / var(--ui-zoom, 1) - 2 * var(--oh-menu-edge)));
 }
 .cal-custom-repeat {
   display: grid;

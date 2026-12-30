@@ -13,8 +13,9 @@ import { scopeMayMount, type StorageScope } from "../storage/scope.js";
 import type { DecisionDestination, DecisionScope } from "./decision.js";
 import type { KeySegment } from "./keys.js";
 import { nextAfterDecision } from "./next-sender.js";
+import { useSecondTap } from "./second-tap.js";
 import type { ScreenerState } from "./screener-state.js";
-import type { ScreenerAsk, ScreenerShown } from "./view.js";
+import type { ScreenerAsk, ScreenerShown, ScreenerViewInput } from "./view.js";
 import { decideOne, rowChoices } from "./view-conversation.js";
 
 export { refused };
@@ -89,6 +90,7 @@ const unsubscribeKind = (dest: DecisionDestination): ScreenerAcknowledgement =>
 export function useDecide(input: DecideInput) {
   const { state, openWaiting, scopeOf } = input;
   const [decisionMotion, setDecisionMotion] = useState(0);
+  const tap = useSecondTap();
   const engine = useEngineOrNull();
   const account = state.accountScope;
   const acknowledgements = useScreenerAcknowledgements();
@@ -126,7 +128,9 @@ export function useDecide(input: DecideInput) {
     });
     if (refused(state.role) || stay) return;
     input.left(next);
-    if (next !== null) setDecisionMotion((n) => n + 1);
+    if (next === null) return;
+    tap.opened(next);
+    setDecisionMotion((n) => n + 1);
   };
   const decideOrAsk = (
     sender: ScreenerSenderDTO,
@@ -201,7 +205,7 @@ export function useDecide(input: DecideInput) {
     }
   };
   const actions = rowChoices(input, decideRow);
-  return { decide, ...actions, answerUnsub, unsub, dropUnsub: () => setUnsub(null), decisionMotion };
+  return { decide, ...actions, answerUnsub, unsub, dropUnsub: () => setUnsub(null), decisionMotion, tap };
 }
 
 function decisionRows(state: DecideInput["state"], sender: ScreenerSenderDTO, scope: DecisionScope) {
@@ -236,4 +240,24 @@ export function walk(
     down: next === undefined ? null : () => to(next),
     up: prev === undefined ? null : () => to(prev),
   };
+}
+
+/** The first sender is offered only outside a search. */
+export function useOpenSender(
+  { selected, select, segment, filtering }: ScreenerViewInput,
+  selectable: readonly string[],
+) {
+  /** A decision left no undecided row to move to: nothing is open until the person picks one. */
+  const [unpicked, setUnpicked] = useState(false);
+  const first = unpicked || filtering ? null : (selectable[0] ?? null);
+  const openId = selected !== null && selectable.includes(selected) ? selected : first;
+  useEffect(() => {
+    if (!filtering && openId !== selected) select(openId);
+  }, [openId, selected, select, filtering]);
+  useEffect(() => setUnpicked(false), [segment, setUnpicked]);
+  const stand = (id: string | null) => {
+    setUnpicked(id === null);
+    select(id);
+  };
+  return { openId, stand, setUnpicked };
 }

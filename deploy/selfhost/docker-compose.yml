@@ -136,7 +136,7 @@ services:
       - caddy_config:/config
 
   web:
-    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.53}
+    image: ghcr.io/trafficflowhq/ohmail-web:${OHMAIL_IMAGE_TAG:-2.2.54}
     logging: *logging
     restart: unless-stopped
     environment:
@@ -154,7 +154,7 @@ services:
       start_period: 30s
 
   api:
-    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.53}
+    image: ghcr.io/trafficflowhq/ohmail-server:${OHMAIL_IMAGE_TAG:-2.2.54}
     logging: *logging
     restart: unless-stopped
     depends_on:
@@ -170,6 +170,9 @@ services:
       TF_CLIENT_REPORTS: ${TF_CLIENT_REPORTS:-}
       TF_NEW_DEVICE_MAIL: ${TF_NEW_DEVICE_MAIL:-}
       TF_CLIENT_REPORTS_PHONES: ${TF_CLIENT_REPORTS_PHONES:-}
+      # Read by the api too — it arms the mail wake only above 3000 — so the guide says to set
+      # this on the API and the worker together. The organizer's block has it as well.
+      TF_SYNC_KICK_QUIET_FLOOR_MS: ${TF_SYNC_KICK_QUIET_FLOOR_MS:-}
       OHMAIL_DRAFT_FILES: ${OHMAIL_DRAFT_FILES:-}
       OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
       OHCAL_CAPABILITIES: ${OHCAL_CAPABILITIES:-}
@@ -204,8 +207,9 @@ services:
       S3_SECRET_ACCESS_KEY: ${RUSTFS_ROOT_PASSWORD:-${MINIO_ROOT_PASSWORD:-}}
       S3_BUCKET: ${S3_BUCKET:-ohmail-staging}
       # Outbound product mail (verification, notices). The bundled mailpit sink by default;
-      # point SMTP_URL at a real relay to actually deliver. Both-or-neither: a half-set SMTP
-      # block refuses the boot rather than pretending to send.
+      # point SMTP_URL at a real relay to actually deliver. Set the pair together: with only
+      # one of them set, the other keeps its bundled default, and mail would go out from the
+      # placeholder sender ohmail@selfhost.example.
       SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
       MAIL_FROM: ${MAIL_FROM:-ohmail@selfhost.example}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
@@ -304,7 +308,7 @@ services:
       start_period: 5m
 
   organizer:
-    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.53}
+    image: ghcr.io/trafficflowhq/ohmail-worker:${OHMAIL_IMAGE_TAG:-2.2.54}
     logging: *logging
     restart: unless-stopped
     depends_on:
@@ -389,6 +393,20 @@ services:
       # The lines every mailbox writes on every visit: one of each kind in ten minutes, with how many
       # it stands for in `count`. New mail, a slow visit and every fault are written at once. 0 writes all.
       TF_WORKER_REPEAT_LOG_MS: ${TF_WORKER_REPEAT_LOG_MS:-600000}
+      # THE QUIET-SYNC, SKIP AND GATE SETTINGS THE GUIDE NAMES (docs/self-host/README.md, "Quiet
+      # mailbox settings", "Letters from people you know", "Large mailboxes"). All off until set;
+      # the defaults are the worker's own, so a .env naming none of them behaves as before. The
+      # mode switches and the IDLE rearm refuse an empty value, so those carry a literal default;
+      # the intervals read empty as unset.
+      TF_QUIET_TURN: ${TF_QUIET_TURN:-off}
+      TF_QUIET_TURN_PROFILES: ${TF_QUIET_TURN_PROFILES:-}
+      TF_QUIET_FULL_MS: ${TF_QUIET_FULL_MS:-}
+      TF_QUIET_TAIL: ${TF_QUIET_TAIL:-off}
+      TF_QUIET_TAIL_FLOOR_MS: ${TF_QUIET_TAIL_FLOOR_MS:-}
+      TF_SYNC_KICK_QUIET_FLOOR_MS: ${TF_SYNC_KICK_QUIET_FLOOR_MS:-}
+      TF_IMAP_IDLE_REARM: ${TF_IMAP_IDLE_REARM:-0}
+      TF_FOLDER_SKIP: ${TF_FOLDER_SKIP:-}
+      TF_GATE_RETURN: ${TF_GATE_RETURN:-}
       OHCAL_PROVIDER_FIXES: ${OHCAL_PROVIDER_FIXES:-}
       OHCAL_SAVE_LANE: ${OHCAL_SAVE_LANE:-}
       OHCAL_READ_LANES: ${OHCAL_READ_LANES:-}
@@ -408,8 +426,9 @@ services:
       # Set neither and encrypted wakes are off: phones that registered for them are skipped (with
       # one log line saying so) and raw consumers still get the plaintext constant. Set them WRONG —
       # a mismatched pair, one half, a truncated paste — and the organizer refuses to send any wake
-      # at all rather than let the arm that still works hide the mistake. `pnpm vapid:check` on the
-      # host reports which of the three you are in.
+      # at all rather than let the arm that still works hide the mistake.
+      # `node scripts/vapid-keygen.mjs --check`, run from the repository's folder, reports which
+      # of the three you are in.
       TF_VAPID_PUBLIC_KEY: ${TF_VAPID_PUBLIC_KEY:-}
       TF_VAPID_PRIVATE_KEY: ${TF_VAPID_PRIVATE_KEY:-}
       # Optional. RFC 8292's `sub` claim: a mailto: or https: URI a push service can use to reach

@@ -225,7 +225,8 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     bundle: true,
     format: "esm",
     platform: "browser",
-    target: ["es2020", "chrome120", "safari15"],
+    // Android starts in no older web view (`OLDEST_WEBVIEW_MAJOR`), and every iPhone the app runs on is newer.
+    target: ["chrome120", "safari15"],
     jsx: "automatic",
     // The JSX functions stand under names of this build (web/jsx-runtime.js), which the minifier shortens.
     jsxImportSource: WEB,
@@ -236,6 +237,8 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".webp": "file" },
     assetNames: "assets/[name]-[hash]",
     minify: true,
+    // The licence notes of what is bundled ship as a listed file beside the page, which names it: the page reads its program, not them.
+    legalComments: "linked",
     // Both pages say they are UTF-8: a letter stands as itself, not as an escape of six signs.
     charset: "utf8",
     splitting,

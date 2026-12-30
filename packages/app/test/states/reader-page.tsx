@@ -261,7 +261,7 @@ if (rendering && open) {
 if (q.has("winter") && open) {
   const letter = letters.find((m) => m.id === open)!;
   (letter as { body?: string }).body = undefined;
-  const { text, html } = newsletter();
+  const { text, html } = newsletter(q.get("winter") === "plain");
   const extraRows = q.get("winter") === "large" ? "<p>Artikel</p>".repeat(2000) : "";
   bodies[open] = { state: "ready", text, html: html + extraRows };
 }

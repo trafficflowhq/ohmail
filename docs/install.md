@@ -390,7 +390,7 @@ On Windows a CSP also lets that source match `https://ipc.localhost`, a loopback
 address nothing in the app serves. `fetch`, XHR and WebSocket to any other
 address are refused before they are attempted. In the interface-only build the main window's capability list
 is literally empty (`"permissions": []`). In the build you download, the
-window can call thirty-five commands and nothing else, every one declared in
+window can call the commands on one list and nothing else, every one declared in
 `src-tauri/build.rs`: the bridge to the mail engine and its restart, a
 notification and the icon's badge, the window's own performance numbers,
 opening a link, a link from a message or an attachment outside the app and

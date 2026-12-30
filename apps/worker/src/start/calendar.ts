@@ -249,7 +249,7 @@ export function startCalendarRunner(deps: CalendarRunnerDeps): CalendarRunner {
       } else if (rest?.rest === undefined || rest.until <= deps.now()) {
         cooling.delete(c.id);
       }
-      if (enabled && !off() && outcome.kind === "backed_off") {
+      if (enabled && !off() && outcome.kind === "backed_off" && outcome.wakes !== true) {
         cooling.set(c.id, { until: outcome.untilMs, failures: 0 });
         if (outcome.word === "throttled") throttle(c, outcome.untilMs);
       }

@@ -3,14 +3,14 @@ import { eq } from "drizzle-orm";
 import { makeReader, makeWriter } from "@ohmail/cal-providers/caldav";
 import { textOf, type HttpPort } from "@ohmail/cal-providers/request";
 import { pinnedHttpRequest } from "@trafficflow/core/net";
-import { calCalendars, calConnections, calEvents, calWrites } from "@trafficflow/db";
+import { calCalendars, calConnections, calCredentials, calEvents, calWrites } from "@trafficflow/db";
 import { guardedRequest } from "../../cal-providers/src/request/guarded.js";
 import { startCalDavStandIn, type StandIn } from "../../cal-providers/test/caldav-stand-in.js";
 import { newCalendarSyncMemory } from "../src/calendar/memory.js";
 import { loadDueConnections } from "../src/calendar/roster.js";
 import { calendarSyncPass } from "../src/calendar/sync-pass.js";
 import { calendarWriteDrain } from "../src/calendar/write-drain.js";
-import { LIST_EVERY_MS, TOKEN_POLL_MS, WAIT_DAY_MS } from "../src/calendar/words.js";
+import { LIST_EVERY_MS, SIGN_IN_ASKED_AGAIN_MS, TOKEN_POLL_MS, WAIT_DAY_MS } from "../src/calendar/words.js";
 import {
   AVAILABLE,
   Secret,
@@ -98,6 +98,8 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
       identityWait?: "complete" | "incomplete";
       homesRefused?: boolean;
       reportRefusal?: "redirect" | "sign_in";
+      /** The one calendar the refusal of its events is for; every calendar otherwise. */
+      refusedCalendar?: string;
       mode:
         | "good"
         | "mixed"
@@ -130,7 +132,12 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
           return { arrived: false, reason: "redirect_invalid" };
         const res = await network.request(url, request);
         if (!res.arrived) return res;
-        if (request.method === "REPORT" && answer.reportRefusal === "sign_in") return { ...res, status: 401 };
+        if (
+          request.method === "REPORT" &&
+          answer.reportRefusal === "sign_in" &&
+          url.includes(answer.refusedCalendar ?? "/")
+        )
+          return { ...res, status: 401 };
         if (request.body?.includes("current-user-principal") && answer.identityWait) {
           const failure =
             "<response><href>/another-principal/</href><status>HTTP/1.1 503 Unavailable</status></response>";
@@ -262,9 +269,10 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
     );
     const due = async () =>
       (await loadDueConnections(deps.db, new Date(now), 1, (id) => eq(id, seeded.accountId)))[0];
+    let budget: { pages: number; ms: number } | undefined;
     const turn = async () => {
       const row = await due();
-      return row && calendarSyncPass(deps, row, signal);
+      return row && calendarSyncPass({ ...deps, ...(budget && { turn: budget }) }, row, signal);
     };
     const events = () => eventsOf(w, seeded.accountId);
     const eventRows = () =>
@@ -314,6 +322,10 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
       connection,
       queueEdit,
       writeState,
+      /** At most this many pages a turn. */
+      pages: (pages: number) => {
+        budget = { pages, ms: 60_000 };
+      },
       reports: () => reports,
       listings: () =>
         server.seen.filter(({ method, depth }) => method === "PROPFIND" && depth === "1").length,
@@ -322,6 +334,17 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
       },
     };
   }
+
+  /** A press of Refresh: the connection is due now. */
+  const press = (t: Awaited<ReturnType<typeof account>>) =>
+    w.db.update(calConnections).set({ nextPollAt: null }).where(eq(calConnections.id, t.connectionId));
+
+  /** The person types the sign-in again, after the last reading. */
+  const typedAnew = (t: Awaited<ReturnType<typeof account>>) =>
+    w.db
+      .update(calCredentials)
+      .set({ updatedAt: new Date(Date.now() + 1000) })
+      .where(eq(calCredentials.connectionId, t.connectionId));
 
   it.each([
     ["scheduled", LIST_EVERY_MS],
@@ -726,6 +749,7 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
     const listed = t.listings();
     t.answer.reportRefusal = "sign_in";
     t.advance(TOKEN_POLL_MS);
+    await typedAnew(t);
     expect(await t.turn()).toEqual({ kind: "stopped", word: "sign_in_refused" });
     // A repaired sign-in opens the connection and clears organizer addresses for verification.
     await w.db
@@ -799,11 +823,170 @@ describe.skipIf(!AVAILABLE)("scheduled CalDAV discovery recovery", () => {
     expect(await t.writeState(edit.id)).toBe("pending");
   });
 
+  /** The refusals before the last one: nothing is said to the person, and an edit made meanwhile waits. */
+  async function askedAgain(t: Awaited<ReturnType<typeof account>>) {
+    for (const wait of SIGN_IN_ASKED_AGAIN_MS) {
+      const untilMs = t.clock.now() + wait;
+      expect(await t.turn()).toEqual({ kind: "backed_off", word: "unavailable", untilMs, wakes: true });
+      expect(await t.connection()).toMatchObject({ status: "active", nextPollAt: new Date(untilMs) });
+      t.advance(wait);
+    }
+  }
+
+  it.each(["listing", "events"] as const)(
+    "reads on after one refused sign-in at the %s, and counts from the start the next time",
+    async (at) => {
+      const t = await account();
+      for (let round = 0; round < 2; round++) {
+        if (at === "listing") t.answer.mode = "refused";
+        else t.answer.reportRefusal = "sign_in";
+        t.advance(LIST_EVERY_MS);
+        await askedAgain(t);
+        t.answer.mode = "good";
+        delete t.answer.reportRefusal;
+        t.server.put("Personal", `${round}.ics`, event(`new-${round}`, `New ${round}`));
+        expect(await t.turn()).toMatchObject({ kind: "synced" });
+        expect(await t.connection()).toMatchObject({ status: "active", errorCode: null });
+        expect((await t.events()).map(({ title }) => title)).toContain(`New ${round}`);
+      }
+    },
+  );
+
+  it("says at once that a password typed anew is refused, though the one before it had worked", async () => {
+    const t = await account();
+    await typedAnew(t);
+    t.answer.mode = "refused";
+    t.advance(LIST_EVERY_MS);
+    expect(await t.turn()).toEqual({ kind: "stopped", word: "sign_in_refused" });
+    expect(await t.connection()).toMatchObject({ status: "reconnect", errorCode: "sign_in_refused" });
+  });
+
+  it("does not forget a refused listing because the events could still be read", async () => {
+    const t = await account();
+    const [first, second] = SIGN_IN_ASKED_AGAIN_MS;
+    t.answer.mode = "refused";
+    t.advance(LIST_EVERY_MS);
+    expect(await t.turn()).toMatchObject({ kind: "backed_off", word: "unavailable" });
+    t.advance(first!);
+    expect(await t.turn()).toMatchObject({ kind: "backed_off", word: "unavailable" });
+    // The listing waits for its hour. A press meanwhile reads the events alone.
+    t.advance(first!);
+    await press(t);
+    expect(await t.turn()).toMatchObject({ kind: "synced" });
+    t.advance(second! - first!);
+    await press(t);
+    expect(await t.turn()).toEqual({ kind: "stopped", word: "sign_in_refused" });
+  });
+
+  it("asks nothing for a press within the first wait, keeps the time, and asks for one after it", async () => {
+    const t = await account();
+    t.answer.reportRefusal = "sign_in";
+    t.advance(TOKEN_POLL_MS);
+    await press(t);
+    const untilMs = t.clock.now() + SIGN_IN_ASKED_AGAIN_MS[0]!;
+    expect(await t.turn()).toEqual({ kind: "backed_off", word: "unavailable", untilMs, wakes: true });
+    const asked = t.server.seen.length;
+    for (let n = 0; n < 3; n++) {
+      t.advance(70_000);
+      await press(t);
+      expect(await t.turn()).toEqual({ kind: "backed_off", word: "unavailable", untilMs, wakes: true });
+    }
+    expect(t.server.seen).toHaveLength(asked);
+    expect(await t.connection()).toMatchObject({ status: "active", nextPollAt: new Date(untilMs) });
+    delete t.answer.reportRefusal;
+    t.advance(90_000);
+    await press(t);
+    expect(await t.turn()).toMatchObject({ kind: "synced" });
+  });
+
+  it.each([1, 2])(
+    "wakes for nothing while a sign-in refused %i times waits, although the listing came incomplete",
+    async (times) => {
+      const t = await account();
+      t.answer.mode = "mixed";
+      t.answer.reportRefusal = "sign_in";
+      t.advance(LIST_EVERY_MS);
+      for (let n = 1; n < times; n++) {
+        expect(await t.turn()).toMatchObject({ kind: "backed_off", wakes: true });
+        t.advance(SIGN_IN_ASKED_AGAIN_MS[n - 1]!);
+      }
+      expect(await t.turn()).toMatchObject({ kind: "backed_off", wakes: true });
+      for (let minute = 0; minute < 4; minute++) {
+        t.advance(65_000);
+        expect(await t.turn()).toBeUndefined();
+      }
+      t.answer.mode = "good";
+      delete t.answer.reportRefusal;
+      t.advance(SIGN_IN_ASKED_AGAIN_MS[times - 1]! - 4 * 65_000);
+      expect(await t.turn()).toMatchObject({ kind: "synced" });
+    },
+  );
+
+  it.each([1, 2])("lists the calendars at once with a password typed after %i refusals", async (times) => {
+    const t = await account();
+    t.answer.mode = "refused";
+    t.advance(LIST_EVERY_MS);
+    for (let n = 1; n < times; n++) {
+      expect(await t.turn()).toMatchObject({ kind: "backed_off", wakes: true });
+      t.advance(SIGN_IN_ASKED_AGAIN_MS[n - 1]!);
+    }
+    expect(await t.turn()).toMatchObject({ kind: "backed_off", wakes: true });
+    await typedAnew(t);
+    t.answer.mode = "good";
+    const listed = t.listings();
+    t.advance(30_000);
+    await press(t);
+    expect(await t.turn()).toMatchObject({ kind: "synced" });
+    expect(t.listings()).toBeGreaterThan(listed);
+  });
+
+  it("keeps the wait the server itself asked for the listing, also with a password typed anew", async () => {
+    const t = await account();
+    const HOURS = 3 * 60 * 60_000;
+    t.answer.mode = "mixed";
+    t.answer.retryAfter = String(HOURS / 1000);
+    t.answer.reportRefusal = "sign_in";
+    t.advance(LIST_EVERY_MS);
+    expect(await t.turn()).toMatchObject({ kind: "backed_off", wakes: true });
+    await typedAnew(t);
+    t.answer.mode = "good";
+    delete t.answer.reportRefusal;
+    const listed = t.listings();
+    t.advance(60_000);
+    await press(t);
+    expect(await t.turn()).toMatchObject({ kind: "synced" });
+    expect(t.listings()).toBe(listed);
+    t.advance(HOURS);
+    await press(t);
+    expect(await t.turn()).toMatchObject({ kind: "synced" });
+    expect(t.listings()).toBeGreaterThan(listed);
+  });
+
+  it("counts a calendar's refusals although the others are read in turns of their own", async () => {
+    const t = await account();
+    t.answer.reportRefusal = "sign_in";
+    t.answer.refusedCalendar = "Shared";
+    t.pages(1);
+    const outcomes: string[] = [];
+    while (outcomes.length < 4 && outcomes.at(-1) !== "stopped") {
+      t.advance(outcomes.length < 2 ? SIGN_IN_ASKED_AGAIN_MS[0]! : SIGN_IN_ASKED_AGAIN_MS[1]!);
+      for (let turns = 0; turns < 6; turns++) {
+        await press(t);
+        const outcome = await t.turn();
+        if (outcome!.kind === "synced") continue;
+        outcomes.push(outcome!.kind);
+        break;
+      }
+    }
+    expect(outcomes).toEqual(["backed_off", "backed_off", "stopped"]);
+  });
+
   it("keeps a refused sign-in stopped even after the old one-day deadline", async () => {
     const t = await account();
     const calendars = await t.calendars();
     t.answer.mode = "refused";
     t.advance(LIST_EVERY_MS);
+    await askedAgain(t);
     expect(await t.turn()).toEqual({ kind: "stopped", word: "sign_in_refused" });
     expect(await t.connection()).toMatchObject({
       status: "reconnect",

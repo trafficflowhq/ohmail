@@ -16,11 +16,21 @@ export function cursorRowOf(scroller: HTMLElement, id: string): HTMLElement | nu
   return null;
 }
 
+/** A row's small button (one of its verbs): the keys follow it like the row's own, unless its menu is open. */
+const ROW_BUTTON = '.oh-row-slot button:not([aria-expanded="true"])';
+
+/** The row a small button stands in: the slot's own row. */
+export function buttonRow(el: HTMLElement): HTMLElement | null {
+  return el.closest<HTMLElement>(".oh-row-slot")?.querySelector<HTMLElement>(".oh-row[data-id]") ?? null;
+}
+
 /**
  * THE CURSOR's ROW STAYS IN VIEW, AND THE KEYBOARD GOES WITH IT: a step by key scrolls nothing by itself, so the row
- * the cursor went to is brought to the nearest edge; a keyboard that stood on a row of this list, or on the list
- * itself, moves to that row. Focus anywhere else (a field, the reading column, the page) is never taken. The same
- * row named again was in view when the cursor went to it: the list stays where the person has scrolled since.
+ * the cursor went to is brought to the nearest edge; a keyboard that stood on a row of this list, on the list
+ * itself, or on a small button of a row that is no longer the one moves to that row. Focus anywhere else (a field,
+ * the reading column, the page), on a small button whose menu is open, or on the cursor row's own small button is
+ * never taken. The same row named again was in view when the cursor went to it: the list stays where the person has
+ * scrolled since.
  */
 export function useCursorRowInView(
   cursor: string | null,
@@ -37,7 +47,9 @@ export function useCursorRowInView(
     if (!again && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
     const held = el.ownerDocument.activeElement;
     if (!(held instanceof HTMLElement) || held === row) return;
-    if (held === el || (el.contains(held) && held.matches(".oh-row-open")))
+    const onButton =
+      el.contains(held) && held.matches(ROW_BUTTON) && buttonRow(held) !== row && buttonRow(held) !== null;
+    if (held === el || onButton || (el.contains(held) && held.matches(".oh-row-open")))
       row.querySelector<HTMLElement>(".oh-row-open")?.focus({ preventScroll: true });
   }, [cursor, scroller]);
 }

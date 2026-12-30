@@ -513,7 +513,7 @@ export const draftsRoutes: Route[] = [
       const forwardParts = readForwardParts(body.forwardParts, forwardOf);
       // The sender's clock for the quoted date. A malformed one never refuses a send: the date
       // then reads in UTC and English, as for a client that states none.
-      const forwardZone = forwarding ? unlessMalformed(() => parseReaderZone(body.forwardZone, "forwardZone")) : undefined;
+      const forwardZone = unlessMalformed(() => parseReaderZone(body.forwardZone, "forwardZone"));
       const forwardLocale = forwarding ? unlessMalformed(() => parseReaderLocale(body.forwardLocale, "forwardLocale")) : undefined;
       // THE ROW THIS PRESS SAW, version and files alike. Threaded to `SendService.reserve`, which
       // compares them against the row it locks — see `SendInput.ifContentRevision` and `SendInput.seenFiles`.

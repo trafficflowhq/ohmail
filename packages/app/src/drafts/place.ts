@@ -15,7 +15,7 @@ function useDraftCount() {
   const route = useContext(FrameContext)?.api.route;
   const current = currentDraftOf(route, useWritingIfMounted());
   const count = (useContext(ComposerContext)?.drafts.length ?? 0) + Number(current !== undefined);
-  return count > 0 ? { count: String(count), hot: false, title: t("draftsTitle", { count }) } : null;
+  return count > 0 ? { count, hot: false, title: t("draftsTitle", { count }) } : null;
 }
 
 export function draftsPlaceOn(Above?: ComponentType<{ readonly children: ReactNode }>): PlaceEntry {

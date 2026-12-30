@@ -25,7 +25,8 @@ export interface DueConnection extends ConnectionKey {
  *   is not served here, the account is parked).
  * - `synced`: the turn ended well. `more` says a reading is still open and the connection queues again.
  * - `stopped`: a word that waits for the person (a refused sign-in, an ended subscription).
- * - `backed_off`: a word that waits for time, until `untilMs`.
+ * - `backed_off`: a word that waits for time, until `untilMs`. `wakes`: the row alone holds that time, and a password
+ *   typed anew or a press of Refresh may end it sooner.
  * - `halted`: the worker is stopping, or the turn's budget ran out mid-reading; nothing is lost.
  * - `superseded`: the stored sign-in changed under the turn (a reconnect, another worker's seal).
  * - `gone`: the connection is no longer there for this account (removed, erased, another status).
@@ -42,7 +43,7 @@ export type CalendarSyncOutcome =
       readonly writesOwedAt?: number | null;
     }
   | { readonly kind: "stopped"; readonly word: CalendarSyncFault }
-  | { readonly kind: "backed_off"; readonly word: CalendarSyncFault; readonly untilMs: number }
+  | { readonly kind: "backed_off"; readonly word: CalendarSyncFault; readonly untilMs: number; readonly wakes?: true }
   | { readonly kind: "halted" }
   | { readonly kind: "superseded" }
   | { readonly kind: "gone" };
@@ -180,6 +181,14 @@ export interface CalendarSyncMemory {
   readonly crowded: Map<string, true>;
   /** Failures in a row by connection id (the connection's backoff), and by calendar id. */
   readonly failures: Map<string, number>;
+  /**
+   * A sign-in that worked and is now refused, by connection id: how often, when last, what was refused (a calendar's
+   * id, the listing, the writes), and when the listing was due without that refusal.
+   */
+  readonly signInRefusals: Map<
+    string,
+    { readonly times: number; readonly at: number; readonly listAt: number | undefined; readonly what: ReadonlySet<string> }
+  >;
   /** When a connection's calendars were last listed, epoch ms. */
   readonly listedAt: Map<string, number>;
   /** Calendar row ids one listing did not name; removed when the next one does not either. */

@@ -171,7 +171,8 @@ describe("the page cache is the one bound on page rows", () => {
     expect(cache.find(moved.id)?.folder).toBe("ohmail/Receipts");
     expect(cache.revision()).toBeGreaterThan(rev);
     expect(cache.adopt([{ type: "message", op: "delete", id: rows[4]!.id, seq: 10, updatedAt: moved.updatedAt, entity: null }])).toBe(false);
-    expect(cache.find(rows[4]!.id)).toBeDefined();
+    expect(cache.get("p")?.items[4]).toBe(rows[4]);
+    expect(cache.find(rows[4]!.id), "and no press finds it").toBeUndefined();
   });
 });
 

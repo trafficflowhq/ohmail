@@ -12,8 +12,11 @@ function rowOf(row: PhoneMailbox): MailboxRow | null {
   return {
     id, address: row.address, status: row.status, provider: row.provider ?? "",
     createdAt: row.createdAt ?? "", displayName: row.displayName, authKind: row.authKind === "password" || row.authKind === "oauth" ? row.authKind : undefined, messageCount: row.messageCount,
-    errorCode: row.errorCode ?? null, disabledReason: null, syncBlockedReason: null,
+    errorCode: row.errorCode ?? null, disabledReason: null,
+    /* The time and its reason travel together: some reasons stand beside a mailbox that syncs. */
+    syncBlockedReason: (row.syncBlockedReason ?? null) as MailboxRow["syncBlockedReason"],
     syncBlockedSince: row.syncBlockedSince ?? null, lastSyncAt: row.lastSyncAt ?? null,
+    ...(row.unreachableSince === undefined ? {} : { unreachableSince: row.unreachableSince }),
     initialImportCompletedAt: row.initialImportCompletedAt, addressIsOwn: row.addressIsOwn,
     organizerRole: row.organizerRole ?? undefined, organizeConsentedAt: row.organizeConsentedAt,
     organizerParkedAt: row.organizerParkedAt, organizerState: row.organizerState,

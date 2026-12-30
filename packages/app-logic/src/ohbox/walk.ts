@@ -56,6 +56,28 @@ export interface WalkParts extends WalkOrder {
   listScrollerRef?: RefObject<HTMLDivElement | null>;
 }
 
+/** What has the keyboard in this list, itself or a part of it. */
+function heldIn(scroller: HTMLElement | null): Element | null {
+  const held = scroller?.ownerDocument.activeElement ?? null;
+  return scroller !== null && held !== null && scroller.contains(held) ? held : null;
+}
+
+/** The control of each list a step already went on from: the next step there goes on from the selection. */
+const steppedFrom = new WeakMap<HTMLElement, Element>();
+
+/** The letter of the row a control stands in. */
+function rowAt(held: Element | null): string | null {
+  if (held === null) return null;
+  const row =
+    held.closest(".oh-row[data-id]") ?? held.closest(".oh-row-slot")?.querySelector(".oh-row[data-id]");
+  return row?.getAttribute("data-id") ?? null;
+}
+
+/** The letter whose row holds the keyboard, itself or one of its small buttons: the first stop a placed cursor takes. */
+export function keyboardRow(scroller: HTMLElement | null): string | null {
+  return rowAt(heldIn(scroller));
+}
+
 export function walkSteps({
   order,
   at,
@@ -75,21 +97,30 @@ export function walkSteps({
     if (scroller == null || scroller.ownerDocument.activeElement !== scroller.ownerDocument.body) return;
     scroller.focus({ preventScroll: true });
   };
+  const rowOf = (id: string | null): number => (id === null ? -1 : (rowIndexOf?.(id) ?? -1));
   const land = (id: string): void => {
     selectByUser(id);
     setLandedOn(id);
   };
   const landByKey = (id: string, step: Step): void => {
+    const scroller = listScrollerRef?.current ?? null;
+    const held = heldIn(scroller);
+    if (scroller !== null && held !== null) steppedFrom.set(scroller, held);
     if (staged) staged.stage(id, () => land(id), step);
     else land(id);
   };
-  /* Where the cursor shows now: a step staged ahead of the selection is walked on from — unless a refresh took that
-   * row away, and the selection is where the walk then stands. */
+  /* Where the walk stands now: on the row a step staged ahead of the selection shows, else on the row that has the
+   * keyboard (itself or one of its small buttons), else on the selection. A row a refresh took away is none of them,
+   * and a control the walk already went on from holds it no second time, whether the keyboard followed or not.
+   * The first row with nothing open is where Tab and the search field come in: the walk has not begun. */
   const here = (): number => {
-    const ahead = staged?.read() ?? null;
-    if (ahead === null || !rowIndexOf) return at;
-    const found = rowIndexOf(ahead);
-    return found < 0 ? at : found;
+    const ahead = rowOf(staged?.read() ?? null);
+    if (ahead >= 0) return ahead;
+    const scroller = listScrollerRef?.current ?? null;
+    const control = heldIn(scroller);
+    if (at >= 0 && scroller !== null && control !== null && steppedFrom.get(scroller) === control) return at;
+    const held = rowOf(rowAt(control));
+    return held > 0 || (held === 0 && at >= 0) ? held : at;
   };
   /**
    * ONE WALK, FOUR KEYCAPS. ↓/↑ are `j`/`k` — same steps, same entry moves, same

@@ -11,6 +11,7 @@ import { modalIsOpen, pageModal } from "@ohmail/app-logic/session/modal-gate";
 import type { StagedCursor } from "@ohmail/app-logic/ohbox";
 import { streamWritingTarget, type StreamModel } from "@ohmail/app-logic/streams";
 import { walkKey } from "../ohbox/staging.js";
+import { buttonRow } from "../place-list/ListColumn.js";
 
 /**
  * The item a step goes to: the next or the previous one of the stream, from the row shown ahead of the stream (`ahead`),
@@ -46,8 +47,9 @@ export function useStreamKeys(
       // One shared reading: composing keys and modified ones are not steps, so nothing of the stream acts.
       const step = walkKey(e);
       if (step !== 1 && step !== -1) return;
-      const row =
-        e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".fr-list .oh-row[data-id]") : null;
+      /* On a row, or on one of its small buttons: the step starts at that row. */
+      const at = e.target instanceof HTMLElement && e.target.closest(".fr-list") ? e.target : null;
+      const row = at && (at.closest<HTMLElement>(".oh-row[data-id]") ?? buttonRow(at));
       const to = stepOf(latest.current, step, staged?.read() ?? row?.dataset.id ?? null);
       if (to === null) return;
       e.preventDefault();

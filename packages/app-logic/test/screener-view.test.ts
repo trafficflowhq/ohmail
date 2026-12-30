@@ -3,7 +3,7 @@ import type { ScreenerSenderDTO } from "@ohmail/wire";
 import { act, renderHook } from "@testing-library/react";
 import { createElement, useState, type PropsWithChildren } from "react";
 import { ConsentContext, useConsentState } from "@ohmail/app-logic/consent";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SHARED_PROVIDER_DOMAINS } from "@trafficflow/core/rule-order";
 import {
   activeFilterOf,
@@ -270,6 +270,95 @@ describe("the view over the model", () => {
     press(v.key("o"));
     expect(calls.decide).toEqual([{ id: "b", dest: "ohbox", read: false, scope: "sender" }]);
     expect(v.selected()).toBe("c");
+  });
+
+  it("a second tap on the button decides nobody: the next sender's stands there now", () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(5_000);
+    const calls = fresh();
+    const v = view(model(calls, { waiting: ["a", "b", "c", "d"].map((id) => sender(id)) }), {
+      selected: "a",
+    });
+    const decided = () => calls.decide.map((d) => d.id);
+    act(() => {
+      v.hook.result.current.decide("receipts", false);
+      v.hook.result.current.show(null);
+    });
+    v.again();
+    expect(v.hook.result.current.openId).toBe("b");
+    clock.mockReturnValue(5_150);
+    act(() => v.hook.result.current.decide("receipts", false));
+    v.again();
+    expect(decided(), "one press, one sender").toEqual(["a"]);
+    expect(v.hook.result.current.openId, "the next sender stays open").toBe("b");
+    /* A press of its own decides; a key names its place anew each time and is never held. */
+    clock.mockReturnValue(5_400);
+    act(() => v.hook.result.current.decide("reads", false));
+    v.again();
+    expect(decided()).toEqual(["a", "b"]);
+    press(v.key("o"));
+    v.again();
+    expect(decided()).toEqual(["a", "b", "c"]);
+    clock.mockRestore();
+  });
+
+  it.each<[string, (v: ReturnType<typeof view>) => void, string]>([
+    ["opens a sender", (v) => act(() => v.hook.result.current.select("c")), "c"],
+    ["opens the one that stands there", (v) => act(() => v.hook.result.current.select("b")), "b"],
+    ["walks on", (v) => press(v.key("j")), "c"],
+    [
+      "walks on and back",
+      (v) => {
+        press(v.key("j"));
+        v.again();
+        press(v.key("k"));
+      },
+      "b",
+    ],
+    ["opens the card by its key", (v) => press(v.key("s")), "b"],
+    ["opens a menu", (v) => act(() => v.hook.result.current.show("place")), "b"],
+    ["takes a press back", (v) => press(v.key("z")), "b"],
+  ])("a press is taken at once where the person %s after a decision", (_, does, then) => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(5_000);
+    const calls = fresh();
+    const v = view(model(calls, { waiting: ["a", "b", "c", "d"].map((id) => sender(id)) }), {
+      selected: "a",
+    });
+    act(() => v.hook.result.current.decide("receipts", false));
+    v.again();
+    does(v);
+    v.again();
+    act(() => v.hook.result.current.decide("reads", false));
+    expect(calls.decide.map((d) => d.id)).toEqual(["a", then]);
+    clock.mockRestore();
+  });
+
+  it.each<[string, (v: ReturnType<typeof view>) => void]>([
+    ["", (v) => press(v.key("o"))],
+    [" in the open card", (v) => act(() => v.hook.result.current.decideByKey("ohbox", false))],
+  ])("a decision by key%s holds no press: a key is no first tap", (_, decides) => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(5_000);
+    const calls = fresh();
+    const v = view(model(calls, { waiting: ["a", "b", "c"].map((id) => sender(id)) }), { selected: "a" });
+    decides(v);
+    v.again();
+    act(() => v.hook.result.current.decide("receipts", false));
+    expect(calls.decide.map((d) => d.id)).toEqual(["a", "b"]);
+    clock.mockRestore();
+  });
+
+  it("the second tap on the unsubscribe question's yes decides nobody", () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(5_000);
+    const calls = fresh();
+    const waiting = ["a", "b"].map((id) => sender(id, { held: [{ id: `${id}-letter` }] as never }));
+    const v = view(model(calls, { waiting, unsubClaimOf: (() => "sends") as never }), { selected: "a" });
+    act(() => v.hook.result.current.decide("spam", false));
+    v.again();
+    expect(v.hook.result.current.ask, "asked first").not.toBeNull();
+    act(() => v.hook.result.current.answerUnsub(true));
+    v.again();
+    act(() => v.hook.result.current.decide("receipts", false));
+    expect(calls.decide.map((d) => d.id)).toEqual(["a"]);
+    clock.mockRestore();
   });
 
   it("Shift marks read what goes to the Ohbox; the scope chosen is the one sent", () => {

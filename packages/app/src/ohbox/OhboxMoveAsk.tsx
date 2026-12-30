@@ -40,10 +40,12 @@ export function OhboxMoveAsk({
       ? t("bar.screenTitle", { senders: plan.senders, place: place(panel.dest) })
       : undefined;
   const asked = panel?.kind === "screen" ? t("bar.screenTo") : t("moveLabel");
-  /* Move (not Screening) offers the folders of the picked letters' mailbox too: one act, one Undo. */
-  const folders = useFolderMovePicker(panel?.kind === "move" ? model.pickedIds : [], () => {
+  /* Move (not Screening) offers the folders of the picked letters' mailbox too: one act, one Undo. Letters of another
+     mailbox stay picked, so the next Move offers that one's folders. */
+  const folders = useFolderMovePicker(panel?.kind === "move" ? model.pickedIds : [], (stay) => {
     close();
-    model.clearPicked();
+    if (stay.length > 0) model.restorePicked(stay);
+    else model.clearPicked();
   });
   return (
     <>
@@ -84,7 +86,12 @@ export function OhboxMoveAsk({
         {folders && panel?.kind === "move" ? (
           <>
             <MenuRule />
-            <MovePickerFolders find={folders.find} folders={folders.folders} onMove={folders.choose} />
+            <MovePickerFolders
+              find={folders.find}
+              mailbox={folders.mailbox}
+              folders={folders.folders}
+              onMove={folders.choose}
+            />
           </>
         ) : null}
       </Menu>

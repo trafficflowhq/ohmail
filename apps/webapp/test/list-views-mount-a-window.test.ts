@@ -51,8 +51,10 @@ interface Reading {
 function windowNames(file: ts.SourceFile): Set<string> {
   const decls: { name: string; init: string }[] = [];
   const walk = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      decls.push({ name: node.name.text, init: node.initializer.getText(file) });
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      const init = node.initializer.getText(file);
+      const bound = ts.isIdentifier(node.name) ? [node] : ts.isObjectBindingPattern(node.name) ? node.name.elements : [];
+      for (const { name } of bound) if (ts.isIdentifier(name)) decls.push({ name: name.text, init });
     }
     ts.forEachChild(node, walk);
   };
@@ -332,18 +334,15 @@ describe("every list view mounts its window", () => {
     expect(historyList).toMatch(/<LetterRows[\s\S]*?rows=\{windowed\?\.slots \?\? model\.list\.rows\}\s+drawn=\{windowed && drawnOf\(windowed\.window, windowed\.total\)\}/);
     const piles = readListViews(readFileSync("packages/app/src/piles/PilesList.tsx", "utf8"), "PilesList.tsx");
     expect(piles.callsWindow).toBe(true);
-    expect(piles.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
-      ["model.rows.slice(win.start, win.end)", true],
-    ]);
+    expect(piles.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([["drawn", true]]);
     expect(refusals("PilesList.tsx", piles)).toEqual([]);
     const trash = readFileSync("packages/app/src/trash/TrashList.tsx", "utf8");
     expect(trash.match(/<WindowRows\b/g)).toHaveLength(2);
     expect(trash).toMatch(/<WindowRows[^>]*items=\{rows\}/);
     expect(trash).toMatch(/<WindowRows[^>]*items=\{live\.rows\}/);
     expect(readings.get(TRASH)?.maps).toEqual([]);
-    expect(readings.get(SECTIONS)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
-      ["items.slice(win.start, win.end)", true],
-    ]);
+    expect(readings.get(SECTIONS)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([["drawn", true]]);
+    expect(readFileSync("packages/app/src/place-list/WindowRows.tsx", "utf8")).toContain("const drawn = items.slice(win.start, win.end);");
     const screener = readFileSync("packages/app/src/screener/list/Rows.tsx", "utf8");
     expect(screener).toMatch(/<WindowRows[^>]*items=\{failed\}/);
     /* The rows, the heading over the pending ones and the pending ones are one sequence under one window. */
@@ -354,8 +353,8 @@ describe("every list view mounts its window", () => {
     expect(ohbox).toContain("const drawn = rows.slice(from, to);");
     expect(readListViews(ohbox, "OhboxGroup.tsx").maps.map(({ receiver }) => receiver)).toEqual(["drawn"]);
     const stream = readFileSync("packages/app/src/stream/StreamList.tsx", "utf8");
-    expect(stream).toContain("const from = Math.max(first, win.start - slot);");
-    expect(stream).toContain("const to = Math.min(first + count, win.end - slot);");
+    expect(stream).toContain("from: Math.max(first, win.start - slot),");
+    expect(stream).toContain("to: Math.min(first + count, win.end - slot),");
     expect(readings.get(STREAM)?.maps.map(({ receiver, windowed }) => [receiver, windowed])).toEqual([
       ["model.items.slice(from, to)", true],
     ]);

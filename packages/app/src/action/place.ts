@@ -9,9 +9,9 @@ import { ActionList } from "./ActionList.js";
 import { ActionSeat } from "./Seat.js";
 
 /** The count reads the mail ground alone: it is drawn for the frame's life. */
-function useActionCount(): { count: string; hot: boolean } | null {
+function useActionCount(): { count: number; hot: boolean } | null {
   const unread = useActionUnread();
-  return unread !== null && unread > 0 ? { count: String(unread), hot: false } : null;
+  return unread !== null && unread > 0 ? { count: unread, hot: false } : null;
 }
 
 export const actionPlace: PlaceEntry = {

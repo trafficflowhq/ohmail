@@ -10,11 +10,12 @@ import type { ListVerbs } from "@ohmail/app-logic/place-list";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
 import { sentRowRecipient, shownDateOf } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { RowSelection } from "./use-row-selection.js";
 import type { RowContact } from "./use-row-contact.js";
 import { useText } from "../text/index.js";
 import { useRowPeople } from "./people.js";
+import { useListStop } from "./list-stop.js";
 import { RowSlice, type DrawnPart } from "./WindowRows.js";
 
 const WHOLE: DrawnPart = { start: 0 };
@@ -73,6 +74,13 @@ export function LetterRows({
 }: LetterRowsProps) {
   const rowPeople = useRowPeople();
   const sentLabel = useSentLabel(useText("ohbox"));
+  const rowsRef = useRef<HTMLDivElement>(null);
+  /* `rows` are the drawn ones; the slots without a letter are no stop. */
+  const stopKey = useListStop(
+    rows.flatMap((slot) => (slot === null || slot === "gone" || slot === "folded" ? [] : [slot.id])),
+    cursor,
+    rowsRef,
+  );
   /* One's own letter is about whom it went to, as in the Ohbox: "Me → name", their circle and their address. */
   const lineOf = (m: EngineMessage) => {
     const from = { name: m.from.name ?? m.from.address, address: m.from.address };
@@ -83,7 +91,7 @@ export function LetterRows({
     return { name: sent.label, address: one, lead: to };
   };
   return (
-    <RowSlice label={label} items={rows} drawn={drawn ?? WHOLE}>
+    <RowSlice label={label} rowsRef={rowsRef} items={rows} drawn={drawn ?? WHOLE}>
       {(m, slot, place) => {
         const index = drawn && slot;
         if (m === "folded")
@@ -121,10 +129,10 @@ export function LetterRows({
             actions={{ message: m, verbs, screen: contact?.screen(m), folderMove }}
             menuItems={menuItems ? (target) => menuItems(m, target) : undefined}
             listing={{
-              name: `${name}: ${m.subject}`,
+              name: m.subject ? `${name}: ${m.subject}` : name,
               spoken: [spoken(m), location, attachment].filter(Boolean).join(" · "),
               selected: selection?.ids.length ? pick?.picked === true : open,
-              stop: open,
+              stop: m.id === stopKey,
               place,
             }}
             mark={{ id: m.id, unseen: m.unread, index }}

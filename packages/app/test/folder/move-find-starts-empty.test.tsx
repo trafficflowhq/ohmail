@@ -49,7 +49,7 @@ vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key 
 vi.mock("../../src/folder/move-words.js", () => ({ useFolderMoveWords: () => ({}) }));
 vi.mock("@ohmail/app-logic/mail-state/mail-state-binding", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ohmail/app-logic/mail-state/mail-state-binding")>()),
-  useMailboxFacts: () => [],
+  useMailboxFacts: () => [{ id: "desk", address: "desk@studio.example", junkFolder: null }],
 }));
 vi.mock("@ohmail/app-logic/folder", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ohmail/app-logic/folder")>()),

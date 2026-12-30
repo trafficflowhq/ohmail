@@ -149,9 +149,9 @@ describe("the window's emitter", () => {
     expect(Number(headers[1]!["x-ohmail-notice-revision"])).toBe(Number(headers[0]!["x-ohmail-notice-revision"]) + 1);
   });
 
-  it("carries new mail, waiting senders, pairing and the calendar's alerts, all of them kinds the table lets the desktop draw", () => {
+  it("carries new mail, waiting senders, scheduled letters, pairing and the calendar's alerts, all of them kinds the table lets the desktop draw", () => {
     const { carries } = desktopNoticeEmitter(shell().s);
-    expect([...carries]).toEqual(["ohbox", "screener", "pairing", "cal_alert"]);
+    expect([...carries]).toEqual(["ohbox", "screener", "scheduled", "pairing", "cal_alert"]);
     for (const kind of carries) expect(noticeKindsOf("desktop")).toContain(kind);
   });
 
@@ -289,14 +289,22 @@ describe("the window's emitter", () => {
     expect(await desktopNoticeEmitter(shell().s).post(paired)).toBe(true);
     expect(await desktopNoticeEmitter(shell({ refuse: true }).s).post(paired), "notifications are off for ohmail").toBe(false);
     expect(await desktopNoticeEmitter(shell({ focused: true }).s).post(paired), "this window is the one looked at").toBe(false);
-    expect(await desktopNoticeEmitter(shell().s).post({ kind: "scheduled", outcome: "sent", count: 1 }), "not carried").toBe(false);
+    expect(await desktopNoticeEmitter(shell().s).post({ kind: "cal_found", count: 1, at: null }), "not carried").toBe(false);
+  });
+
+  it("hands over a scheduled letter that went, and one that came back", () => {
+    const r = shell();
+    const emitter = desktopNoticeEmitter(r.s);
+    const ends: Notice[] = [
+      { kind: "scheduled", outcome: "sent", count: 1 }, { kind: "scheduled", outcome: "failed", count: 1 },
+    ];
+    for (const notice of ends) emitter.post(notice);
+    expect(r.handed).toEqual(ends);
   });
 
   it("hands over nothing for a kind it does not carry", () => {
     const r = shell();
     const emitter = desktopNoticeEmitter(r.s);
-    emitter.post({ kind: "scheduled", outcome: "sent", count: 1 });
-    emitter.post({ kind: "scheduled", outcome: "failed", count: 1 });
     emitter.post({ kind: "cal_found", count: 1, at: null });
     emitter.post({ kind: "cal_summary", events: 2, first: null, toAnswer: 0 });
     expect(r.handed).toEqual([]);

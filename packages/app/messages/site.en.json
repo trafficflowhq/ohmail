@@ -192,7 +192,7 @@
     "attachmentsTerm": "Attachments",
     "attachmentsBody": "Open a PDF or an image inside the message. Everything else downloads, and nothing renders itself.",
     "picturesTerm": "Sending pictures",
-    "picturesBody": "JPEGs and PNGs are compressed in your browser before they leave it, at a quality you choose — and the camera data goes with the re-encode, location included. Original sends the file as it was, and so does every other format.",
+    "picturesBody": "JPEGs and PNGs are compressed in your browser before they leave it, at a quality you choose — and compressing removes the camera data, location included. Original sends the file as it was, and so does every other format.",
     "trackersTerm": "Trackers",
     "trackersBody": "A spy pixel is blocked by default — if you want senders to see your opens, that is a switch in Settings. One disguised as an ordinary picture loads like any picture each time the message's pictures are fetched, before it is blocked. On Cloud and on a self-hosted server, ordinary pictures load through the server's proxy, which hides your address from the sender. The desktop app and the standalone phone app fetch pictures themselves, so the sender sees that device's address.",
     "laterTerm": "Later",

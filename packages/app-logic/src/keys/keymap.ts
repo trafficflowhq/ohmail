@@ -59,6 +59,14 @@ export function cursorPlacementText(
   return cursor("placed", { label });
 }
 
+/** The hint for a cursor placed on a row that is not the first: which message, not which list. */
+export function cursorPlacedHereText(
+  cursor: (key: string, values: { label: string }) => string,
+  label: string,
+): string {
+  return cursor("placedHere", { label });
+}
+
 /**
  * WHICH LAYER A PLACER SPEAKS FOR — the placer's half of {@link BindingScope}, and for the same
  * reason: `view` beats `global`, whatever the component tree says. A view that holds its own list

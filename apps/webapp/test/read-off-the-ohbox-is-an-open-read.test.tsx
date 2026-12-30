@@ -549,7 +549,7 @@ describe("a step key's landing rested on reads, off the Ohbox", () => {
       await keyAsBrowser("Escape");
       expect(panel("g2"), "closed").toBeNull();
       await keyAsBrowser("e");
-      expect(panel("g1"), "the placer put the cursor on the first row").not.toBeNull();
+      expect(panel("g2"), "the placer put the cursor on the letter read last").not.toBeNull();
       await rest();
       await tick(5000);
       expect(patches).toEqual([]);

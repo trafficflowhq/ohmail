@@ -588,4 +588,36 @@ describe("files dropped from another program reach the window by token, in chunk
     expect(dropOn(field, ["text/uri-list", "text/html"], {}).defaultPrevented, "the guard outlived its removal").toBe(false);
     expect(invoked).toEqual([]);
   });
+
+  it("says no to a file held over the browser's page, except where something takes it", async () => {
+    const mod = await freshDrops();
+    const taker = document.createElement("div");
+    const beside = document.createElement("div");
+    const picker = document.createElement("input");
+    picker.type = "file";
+    taker.addEventListener("dragover", (e) => e.preventDefault());
+    document.body.append(taker, beside, picker);
+    const held = (at: HTMLElement, types: string[]) => {
+      const e = new Event("dragover", { bubbles: true, cancelable: true });
+      Object.defineProperty(e, "dataTransfer", { value: { types, files: [], items: [], dropEffect: "copy", getData: () => "" } });
+      at.dispatchEvent(e);
+      return [e.defaultPrevented, (e as DragEvent).dataTransfer!.dropEffect];
+    };
+    const shell = mod.installFileDropGuard(window);
+    expect(held(beside, ["Files"]), "the desktop window leaves the hover alone").toEqual([false, "copy"]);
+    shell();
+    const page = mod.installFileDropGuard(window, { hover: true });
+    try {
+      expect(held(beside, ["Files"])).toEqual([true, "none"]);
+      expect(held(taker, ["Files"])).toEqual([true, "copy"]);
+      expect(held(picker, ["Files"])).toEqual([false, "copy"]);
+      expect(held(beside, ["text/plain"])).toEqual([false, "copy"]);
+      expect(held(beside, ["text/uri-list", "text/plain", "text/html"]), "a link still goes into a field").toEqual([false, "copy"]);
+      expect(held(beside, ["text/uri-list", "text/html"]), "a picture still goes into the letter").toEqual([false, "copy"]);
+    } finally {
+      page();
+      for (const el of [taker, beside, picker]) el.remove();
+    }
+    expect(held(beside, ["Files"])).toEqual([false, "copy"]);
+  });
 });

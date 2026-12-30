@@ -1,4 +1,4 @@
-import { UNMETERED, isSpendMetered, modelConsentGate, ModelConsentWithdrawn, readManagedModelConsent, reverseCharge, type EntitlementsComposition, type Tx } from "@trafficflow/db";
+import { UNMETERED, isSpendMetered, modelConsentGate, ModelConsentWithdrawn, readModelConsent, reverseCharge, type EntitlementsComposition, type Tx } from "@trafficflow/db";
 import { makeOwnedDb, makeEntitlementsClient, entitlementsFaultRecorder, refundObligationsOn } from "@trafficflow/db/cloud";
 import type { AccessPort, AiUsageLine, RefundObligationPort, SpendPort } from "@trafficflow/db";
 import {
@@ -51,7 +51,7 @@ export async function proposalGeneratePass(
   const attemptKey = proposalRunId(deps.accountId, now);
   const log = deps.log ?? silentLogger;
   const { access } = deps;
-  const consent = access ? modelConsentGate(() => readManagedModelConsent(db, deps.accountId, access)) : undefined;
+  const consent = modelConsentGate(() => readModelConsent(db, deps.accountId, access));
   /** What a reversal must name, when this pass charged one. */
   let chargedAttempt: string | null = null;
   /**
@@ -98,14 +98,14 @@ export async function proposalGeneratePass(
         : deps.port,
       now: () => now,
       log,
-      beforeDispatch: consent?.beforeDispatch,
+      beforeDispatch: consent.beforeDispatch,
       // The money question, asked by `generateProposals` at the only point where the
       // answer is meaningful: after the patterns exist (so a pass that cannot reach a model is
       // never charged) and before the model is called (so revenue precedes token spend). A
       // `false` here abandons the pass without deleting the account's open proposals.
       authorize: deps.credits
         ? async (patterns): Promise<boolean> => {
-            if (consent && !(await consent.allowed())) return false;
+            if (!(await consent.allowed())) return false;
             const outcome = await deps.credits!.spend(
               deps.accountId, "propose", attemptKey, { patterns: patterns.length });
             // ANOTHER PASS IS ALREADY BUYING THIS BUCKET: skip the account, and say so. Not a

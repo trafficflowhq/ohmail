@@ -174,7 +174,24 @@
   .fr-frame:has(.rd-letter[aria-current="true"])
     :is(.fr-railzone, .fr-dockbox, .fr-list, .fr-handle, .fr-report),
   .rd-column .rd-letter:not([aria-current="true"]),
-  .rd-column :is(.rd-reply, .rd-stop, .thread-marks, [type="button"]:not([data-sender-line])) {
+  .rd-column
+    :is(
+      .rd-reply,
+      .rd-stop,
+      .thread-marks,
+      [type="button"]:not([data-sender-line], [data-print], [data-recipient-field] [type="button"])
+    ) {
     display: none;
+  }
+
+  /* Paper is white in every look, so the letter prints in dark ink. */
+  .rd-column .rd-letter[aria-current="true"] {
+    color-scheme: light;
+
+    --ink: CanvasText;
+    --ink2: CanvasText;
+    --ink3: CanvasText;
+
+    color: var(--ink);
   }
 }

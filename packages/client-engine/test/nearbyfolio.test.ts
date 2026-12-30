@@ -18,9 +18,9 @@ describe("the page cache scores distance without fake infinities", () => {
     cache.put("b", { items: [row("b", "2026-02-01T00:00:00.000Z")], nextCursor: null }, undefined, "all");
     cache.put("c", { items: [row("c", "2026-01-01T00:00:00.000Z")], nextCursor: null }, undefined, "older:reads:");
     expect(cache.rows()).toBe(2);
-    expect(cache.find("a")).toBeDefined();
-    expect(cache.find("b"), "another list's page goes first").toBeUndefined();
-    expect(cache.find("c")).toBeDefined();
+    expect(cache.get("a")).toBeDefined();
+    expect(cache.get("b"), "another list's page goes first").toBeUndefined();
+    expect(cache.get("c")).toBeDefined();
   });
 
   it("within one list the undated page is farthest and goes", () => {
@@ -29,8 +29,8 @@ describe("the page cache scores distance without fake infinities", () => {
     cache.put("b", { items: [row("b", "2026-02-01T00:00:00.000Z")], nextCursor: null }, undefined, "older:reads:");
     cache.put("c", { items: [row("c", "2026-01-01T00:00:00.000Z")], nextCursor: null }, undefined, "older:reads:");
     expect(cache.rows()).toBe(2);
-    expect(cache.find("a")).toBeUndefined();
-    expect(cache.find("b")).toBeDefined();
-    expect(cache.find("c")).toBeDefined();
+    expect(cache.get("a")).toBeUndefined();
+    expect(cache.get("b")).toBeDefined();
+    expect(cache.get("c")).toBeDefined();
   });
 });

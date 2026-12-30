@@ -17,6 +17,7 @@ export function SelectionCircle({
   picked = false,
   hold,
   style,
+  tab,
   children,
 }: {
   selection: CircleSelection;
@@ -24,6 +25,8 @@ export function SelectionCircle({
   /** Under a finger: a hold on the picture is the row's hold. */
   hold?: RowHoldProps;
   style?: CSSProperties;
+  /** The row's tabIndex for its buttons: a row outside the Tab order keeps its circle out too. */
+  tab?: number;
   children?: ReactNode;
 }) {
   const said = useDescriptionWords(selection.description);
@@ -32,6 +35,7 @@ export function SelectionCircle({
       type="button"
       className="oh-control oh-selection-circle"
       style={style}
+      tabIndex={tab}
       aria-label={selection.label}
       {...said.attrs}
       data-tip=""

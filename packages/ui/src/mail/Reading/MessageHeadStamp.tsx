@@ -14,7 +14,7 @@ export function HeadStamp({ stamp, staticMetadata }: Pick<MessageHeadProps, "sta
   );
   if (staticMetadata && !stamp.onPress) {
     return (
-      <span className="oh-messagehead-stamp" title={stamp.title}>
+      <span className="oh-messagehead-stamp" data-print={stamp.title} title={stamp.title}>
         {when}
       </span>
     );
@@ -25,6 +25,7 @@ export function HeadStamp({ stamp, staticMetadata }: Pick<MessageHeadProps, "sta
         type="button"
         className="oh-control oh-messagehead-stamp"
         aria-pressed={stamp.full}
+        data-print={stamp.title}
         {...said.attrs}
         data-tip={stamp.title}
         onKeyDown={preventRepeatedEnter}

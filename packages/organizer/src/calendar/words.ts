@@ -87,6 +87,12 @@ export const RETRY_FLOOR_MS = MINUTE;
 export const RETRY_CEILING_MS = 6 * HOUR;
 /** From this many failures in a row a connection reads `failing`. */
 export const FAILING_FROM = 3;
+/**
+ * A CalDAV server can refuse a sign-in it took a minute ago. The stored one is asked again after each of these where
+ * it has read the account before; the refusal after the last one is the person's to answer. A press sooner than the
+ * first of them asks nothing.
+ */
+export const SIGN_IN_ASKED_AGAIN_MS: readonly number[] = [5 * MINUTE, HOUR];
 /** `page_link_refused` this many times in a row: the calendar is read whole again from no token. */
 export const PAGE_LINK_RESET_AFTER = 3;
 /** A whole reading that would drop more than half of at least this many stored objects waits for a second one. */
@@ -182,10 +188,13 @@ export const CALDAV_LEGACY_LOOKUP_FAULTS: readonly string[] = [
   "redirect_invalid",
 ];
 
-/** Does this word act on the whole connection (and end the turn), or on one calendar? */
+/**
+ * Does this word act on the whole connection (and end the turn), or on one calendar? A subscribed address holds one
+ * calendar, and only the connection's word is shown: whatever is wrong with that file is said there.
+ */
 export function actsOnConnection(word: CalendarSyncFault, provider: string): boolean {
   const act = WORD_PLAN[word];
-  if (act === "ended") return provider === "ics";
+  if (act === "ended" || act === "calendar_day") return provider === "ics";
   return act === "reconnect" || act === "retry" || act === "connection_day" || act === "off";
 }
 

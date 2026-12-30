@@ -303,9 +303,11 @@ export function writeBesideOf(
     },
     suggest: (typed: string, taken: readonly string[]) => {
       const skip = new Set(taken.map((a) => a.toLowerCase()));
+      /* Asked for with room for everybody already on the lines, so that six of them never crowd out the next one. */
       return (
-        matchAddresses(addressBook(engine.read()), typed.trim(), 6)
+        matchAddresses(addressBook(engine.read()), typed.trim(), 6 + skip.size)
           .filter((e) => !skip.has(e.address))
+          .slice(0, 6)
           /* `they`: somebody who wrote to the account and whom it never wrote to, said beside the name. */
           .map((e) => ({ name: e.name, address: e.address, they: e.evidence === "they_wrote" }))
       );

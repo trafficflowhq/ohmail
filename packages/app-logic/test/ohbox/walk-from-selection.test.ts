@@ -25,6 +25,42 @@ function world(pending: string | null) {
   return { rowIndexOf, stage, steps };
 }
 
+describe("a step from another row onto the one that is open already", () => {
+  it.each([
+    { open: "drawn", drawn: order },
+    { open: "not drawn", drawn: ["a"] },
+  ])(
+    "goes on from there with the next step, the open row $open, and leaves the keyboard where it is",
+    ({ drawn }) => {
+      const scroller = document.createElement("div");
+      scroller.innerHTML = drawn
+        .map(
+          (id) =>
+            `<div class="oh-row-slot"><div class="oh-row" data-id="${id}"><button class="oh-row-open"></button></div><button class="oh-row-verb" aria-expanded="true"></button></div>`,
+        )
+        .join("");
+      document.body.append(scroller);
+      const landed: string[] = [];
+      const steps = walkSteps({
+        order,
+        at: 1,
+        t: (key: string) => key,
+        selectByUser: (id) => landed.push(id),
+        setLandedOn: () => {},
+        rowIndexOf: (id) => (id === null ? -1 : order.indexOf(id)),
+        listScrollerRef: { current: scroller },
+      });
+      const button = scroller.querySelector<HTMLElement>(".oh-row-verb")!;
+      button.focus();
+      steps.stepDown.run();
+      expect(document.activeElement).toBe(button);
+      steps.stepDown.run();
+      expect(landed).toEqual(["b", "c"]);
+      scroller.remove();
+    },
+  );
+});
+
 describe("a held step whose pending row left the list", () => {
   it("a step down walks on from the selection and looks the row up once", () => {
     const w = world("lost");

@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { WindowRows } from "../../place-list/WindowRows.js";
+import { OneStop } from "../../place-list/list-stop.js";
 import { useFrame } from "../../frame/commands.js";
 import { MailRow } from "../../place-list/MailRowMenu.js";
 /**
@@ -42,9 +43,11 @@ function JunkRow({
   stamp,
   index,
   total,
+  stop,
 }: {
   index: number;
   total: number;
+  stop: boolean;
   item: ScreenerJunkItem;
   view: JunkView<ScreenerJunkItem>;
   t: Text;
@@ -69,7 +72,7 @@ function JunkRow({
         name: item.subject ? `${who}: ${item.subject}` : who,
         spoken: where,
         selected: open,
-        stop: open,
+        stop,
         place: { at: index + 1, of: total },
       }}
       mark={{ id: key, index }}
@@ -175,9 +178,10 @@ export function Junk({
       cursor={view.openKey}
       listKey={query}
     >
-      {(item, index) => (
+      {(item, index, _place, stop) => (
         <JunkRow
           key={junkKey(item)}
+          stop={stop}
           item={item}
           view={view}
           t={t}
@@ -190,13 +194,15 @@ export function Junk({
   );
   return (
     <>
-      {kept.length > 0 ? section(kept, t("segJunk")) : null}
-      {found.length > 0 ? (
-        <>
-          <GroupHeading count={String(found.length)}>{t("junkSearchAppended")}</GroupHeading>
-          {section(found, t("junkSearchAppended"))}
-        </>
-      ) : null}
+      <OneStop>
+        {kept.length > 0 ? section(kept, t("segJunk")) : null}
+        {found.length > 0 ? (
+          <>
+            <GroupHeading count={String(found.length)}>{t("junkSearchAppended")}</GroupHeading>
+            {section(found, t("junkSearchAppended"))}
+          </>
+        ) : null}
+      </OneStop>
       {query.length > 0 ? <SearchLines junk={junk} localCount={localCount} /> : null}
       {query.length === 0 &&
       junk.items.length === 0 &&

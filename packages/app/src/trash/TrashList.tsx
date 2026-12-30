@@ -16,6 +16,7 @@ import { ListColumn, ListMenu } from "../place-list/index.js";
 import { useListFind } from "../place-list/QuickFind.js";
 import { useRef, type RefObject } from "react";
 import { WindowRows } from "../place-list/WindowRows.js";
+import { OneStop } from "../place-list/list-stop.js";
 import { useText, type Text } from "../text/index.js";
 
 import { LettersActions } from "../place-list/MailSelectionFoot.js";
@@ -64,77 +65,81 @@ export function TrashList({ plan, route }: PaneProps) {
   );
   return (
     <ListColumn foot={foot} head={head} plan={plan} cursor={model.cursor} scrollerRef={scroller}>
-      {!page.available ? <Empty label={t("unavailable")} /> : null}
-      {rows.length > 0 ? (
-        <WindowRows
-          label={t("title")}
-          scroller={scroller}
-          items={rows}
-          idOf={(row) => row.id}
-          cursor={model.cursor}
-          listKey={words}
-        >
-          {(r, index) => {
-            const open = model.cursor === r.id;
-            const pick = selection.rowProps(r.id);
-            const who = displayAddressee(r.from.name, r.from.address);
-            const deleted = r.trashedAt ? t("deletedAt", { when: model.stamp(r.trashedAt) }) : undefined;
-            const to = model.placeOf(r.restoreTo || "INBOX");
-            /* Where Restore puts it, as the design writes it: the arrow back, then the place (a sign, the same in
-               every language; the place is the person's own word for it). */
-            const back = `← ${to}`;
-            return (
-              <MailRow
-                key={r.id}
-                messageId={r.id}
-                {...pick}
-                who={who}
-                address={r.from.address}
-                people={[{ name: who, address: r.from.address }]}
-                subject={r.subject}
-                preview={r.snippet ?? undefined}
-                when={deleted}
-                where={back}
-                open={open}
-                onOpen={() => model.open(r.id)}
-                menuItems={() => [{ label: t("restore"), icon: "history", onPress: () => model.restore(r) }]}
-                listing={{
-                  name: `${who}: ${r.subject}`,
-                  spoken: [deleted, to].filter(Boolean).join(", "),
-                  selected: selection.ids.length ? pick.picked === true : open,
-                  stop: open,
-                  place: { at: index + 1, of: rows.length },
-                }}
-                mark={{ id: r.id, index }}
-              />
-            );
-          }}
-        </WindowRows>
-      ) : null}
-      {/* A failed read with the server's own sentence says it; with none, the way to ask again stands alone. */}
-      {page.available && page.error !== null && page.error !== "" ? (
-        <RefusalLine way={{ label: t("liveRetry"), onPress: page.loadMore }}>{page.error}</RefusalLine>
-      ) : null}
-      {page.available && page.error === "" ? (
-        <Button kind="quiet" onPress={page.loadMore}>
-          {t("liveRetry")}
-        </Button>
-      ) : null}
-      {find.tail}
-      {!find.filtering && model.deletedEmpty ? <Empty label={t("emptyTitle")} /> : null}
-      {page.available && (find.filtering ? model.find.loading : page.loading) && rows.length === 0 ? (
-        <div role="status" aria-busy="true" />
-      ) : null}
-      {find.filtering ? (
-        <TrashFindMore model={model} t={t} />
-      ) : page.available && !page.exhausted && page.items.length > 0 && page.error === null ? (
-        <Button kind="quiet" disabled={page.loading} onPress={page.loadMore}>
-          {page.loading ? t("liveOlderLoading") : t("liveOlder")}
-        </Button>
-      ) : null}
-      {model.live.shown && !(find.filtering && model.live.rows.length === 0) ? (
-        <LiveSection scroller={scroller} model={model} t={t} />
-      ) : null}
+      <OneStop>
+        {!page.available ? <Empty label={t("unavailable")} /> : null}
+        {rows.length > 0 ? (
+          <WindowRows
+            label={t("title")}
+            scroller={scroller}
+            items={rows}
+            idOf={(row) => row.id}
+            cursor={model.cursor}
+            listKey={words}
+          >
+            {(r, index, _place, stop) => {
+              const open = model.cursor === r.id;
+              const pick = selection.rowProps(r.id);
+              const who = displayAddressee(r.from.name, r.from.address);
+              const deleted = r.trashedAt ? t("deletedAt", { when: model.stamp(r.trashedAt) }) : undefined;
+              const to = model.placeOf(r.restoreTo || "INBOX");
+              /* Where Restore puts it, as the design writes it: the arrow back, then the place (a sign, the same in
+                 every language; the place is the person's own word for it). */
+              const back = `← ${to}`;
+              return (
+                <MailRow
+                  key={r.id}
+                  messageId={r.id}
+                  {...pick}
+                  who={who}
+                  address={r.from.address}
+                  people={[{ name: who, address: r.from.address }]}
+                  subject={r.subject}
+                  preview={r.snippet ?? undefined}
+                  when={deleted}
+                  where={back}
+                  open={open}
+                  onOpen={() => model.open(r.id)}
+                  menuItems={() => [
+                    { label: t("restore"), icon: "history", onPress: () => model.restore(r) },
+                  ]}
+                  listing={{
+                    name: r.subject ? `${who}: ${r.subject}` : who,
+                    spoken: [deleted, to].filter(Boolean).join(", "),
+                    selected: selection.ids.length ? pick.picked === true : open,
+                    stop,
+                    place: { at: index + 1, of: rows.length },
+                  }}
+                  mark={{ id: r.id, index }}
+                />
+              );
+            }}
+          </WindowRows>
+        ) : null}
+        {/* A failed read with the server's own sentence says it; with none, the way to ask again stands alone. */}
+        {page.available && page.error !== null && page.error !== "" ? (
+          <RefusalLine way={{ label: t("liveRetry"), onPress: page.loadMore }}>{page.error}</RefusalLine>
+        ) : null}
+        {page.available && page.error === "" ? (
+          <Button kind="quiet" onPress={page.loadMore}>
+            {t("liveRetry")}
+          </Button>
+        ) : null}
+        {find.tail}
+        {!find.filtering && model.deletedEmpty ? <Empty label={t("emptyTitle")} /> : null}
+        {page.available && (find.filtering ? model.find.loading : page.loading) && rows.length === 0 ? (
+          <div role="status" aria-busy="true" />
+        ) : null}
+        {find.filtering ? (
+          <TrashFindMore model={model} t={t} />
+        ) : page.available && !page.exhausted && page.items.length > 0 && page.error === null ? (
+          <Button kind="quiet" disabled={page.loading} onPress={page.loadMore}>
+            {page.loading ? t("liveOlderLoading") : t("liveOlder")}
+          </Button>
+        ) : null}
+        {model.live.shown && !(find.filtering && model.live.rows.length === 0) ? (
+          <LiveSection scroller={scroller} model={model} t={t} />
+        ) : null}
+      </OneStop>
     </ListColumn>
   );
 }
@@ -195,7 +200,7 @@ function LiveSection({
           cursor={model.cursor}
           listKey={words}
         >
-          {(i, index) => {
+          {(i, index, _place, stop) => {
             const key = trashLiveKeyOf(i);
             const who = displayAddressee(i.from.name, i.from.address);
             const open = model.cursor === key;
@@ -211,10 +216,10 @@ function LiveSection({
                 open={open}
                 onOpen={() => model.open(key)}
                 listing={{
-                  name: `${who}: ${i.subject}`,
+                  name: i.subject ? `${who}: ${i.subject}` : who,
                   spoken: t("liveOrigin"),
                   selected: open,
-                  stop: open,
+                  stop,
                   place: { at: index + 1, of: live.rows.length },
                 }}
                 mark={{ id: key, index }}

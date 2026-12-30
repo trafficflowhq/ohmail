@@ -557,6 +557,8 @@
     "status_full": "Voll",
     "status_provider": "Anbieter gestört",
     "status_erasing": "Wird gelöscht",
+    "status_blocked": "Steht still",
+    "status_signin": "Anmeldung beendet",
     "lineProvider": "Anbieter",
     "upToDate": "Aktuell",
     "details": "Details",

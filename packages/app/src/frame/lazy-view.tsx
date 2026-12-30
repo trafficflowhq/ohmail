@@ -237,7 +237,7 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }): ReactElement {
   );
 }
 
-function LoadingPane({ placeholder }: { placeholder?: ReactNode }): ReactNode {
+export function LoadingPane({ placeholder }: { placeholder?: ReactNode }): ReactNode {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), 100);

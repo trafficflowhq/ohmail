@@ -209,6 +209,7 @@ export interface OhboxListModel {
   pickPanel: PickPanel | null;
   setPickPanel: (next: PickPanel | null) => void;
   clearPicked: () => void;
+  restorePicked: (ids: readonly string[]) => void;
   togglePick: (id: string) => void;
   extendPickTo: (id: string) => void;
   pickState: (on: boolean) => boolean | undefined;

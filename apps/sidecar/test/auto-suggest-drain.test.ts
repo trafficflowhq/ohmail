@@ -11,7 +11,7 @@ import type {
 } from "@trafficflow/core/adapters/imap";
 import type { LeaseIo, RawClaimMessage } from "@trafficflow/core/adapters/organizer-lease";
 import {
-  accountSettings, folderState, messageInstances, messages, routingDecisions,
+  accounts, accountSettings, folderState, messageInstances, messages, routingDecisions,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS,
 } from "@trafficflow/db";
 import { AUTO_SUGGEST_BATCH } from "@ohmail/organizer/screener-auto-suggest";
@@ -432,6 +432,26 @@ describe("automatic suggestions at the standalone drain's tail", () => {
       m.completions.length - before,
       "an install that never turned this on sent mail to a model",
     ).toBe(0);
+  }, 120_000);
+
+  it("asks nothing while the account's AI switch is off, though suggestions stay on, and starts again with it", async () => {
+    const m = model();
+    const s = await boot(m);
+    await giveItAModel(s);
+    const since = await armIt(s);
+    const held = await seedHeld(s, "stranger@example.test", new Date(Date.parse(since!) + 60_000));
+    const switched = (aiEnabled: boolean) =>
+      s.db.update(accounts).set({ aiEnabled }).where(eq(accounts.id, s.world.accountId));
+
+    await switched(false);
+    const before = m.completions.length;
+    await s.syncUntilQuiet();
+    expect(await suggestionsOf(s)).toEqual([]);
+    expect(m.completions.length - before).toBe(0);
+
+    await switched(true);
+    await s.syncUntilQuiet();
+    expect((await suggestionsOf(s)).map((r) => r.messageId)).toEqual([held]);
   }, 120_000);
 
   it("never reaches back past the watermark — the queue that was already waiting is untouched", async () => {

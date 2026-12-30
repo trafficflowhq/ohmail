@@ -83,20 +83,22 @@ function notListed(record: CalendarEventRecord, busyOnly: boolean): boolean {
   return record.status === "cancelled" || (busyOnly ? !record.busy : shownAnswerOf(record) === "declined");
 }
 
-/** The calendar's snapshot for `scope`, or `null` where the scope is no account's or the reader's zone is not known. */
-export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | null {
-  return makeSnapshot(input, input.zone);
+/**
+ * The zone's word as the record writes it. A device can name its zone as a bare signed offset ("+05:30"), which the
+ * record's reader refuses; without its colon it passes. Every calculation still uses `input.zone`.
+ */
+function recordZoneOf(zone: string): string {
+  return zone.replace(/^([+-](?:[01][0-9]|2[0-3])):([0-5][0-9])$/, "$1$2");
 }
 
-/**
- * The day's summary for the in-memory reads alone. A device can report its zone as a bare signed offset
- * ("+05:30"), which the record validator refuses; here the offset is written without its colon, an
- * equivalent spelling of the same offset, so the record checks and the summary reaches the phone. Nothing
- * about the reading changes: every calculation still uses `input.zone`.
- */
+/** The calendar's snapshot for `scope`, or `null` where the scope is no account's or the reader's zone is not known. */
+export function calendarSnapshotOf(input: SnapshotInput): CalendarSnapshot | null {
+  return makeSnapshot(input, recordZoneOf(input.zone));
+}
+
+/** The day's summary for the in-memory reads alone. */
 export function localSummaryOf(input: SnapshotInput): SnapshotSummary | null {
-  const compact = input.zone.replace(/^([+-](?:[01][0-9]|2[0-3])):([0-5][0-9])$/, "$1$2");
-  return makeSnapshot(input, compact)?.summary ?? null;
+  return makeSnapshot(input, recordZoneOf(input.zone))?.summary ?? null;
 }
 
 function makeSnapshot(input: SnapshotInput, recordZone: string): CalendarSnapshot | null {

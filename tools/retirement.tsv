@@ -397,6 +397,7 @@ apps/mobile/test/sheet-fits-the-window.test.ts	source-text	reads source as text 
 apps/mobile/test/sheet-has-a-cancel.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/sheet-press-files-the-letter.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
 apps/mobile/test/shell-file-show.test.ts	source-text	reads source as text (ts)	layer 2	phone-web-views	
+apps/mobile/test/shell-keeper.test.ts	source-text	reads the Android store's cursor reads (kt)	layer 2	phone-web-views	
 apps/mobile/test/shell-page-build.test.ts	artifact	reads what was built: the shell's page, its policy and its manifest	layer 5	phone-shell	
 apps/mobile/test/signature-and-name-panels.test.tsx	behaviour	the Signatures pane	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
 apps/mobile/test/stamp-labels.test.ts	behaviour	the stale 	none	phone-web-views	gone:apps/mobile/src/state/live.ts
@@ -1344,6 +1345,7 @@ packages/app/test/frame/column-drag-in-a-browser.test.ts	artifact	builds the Ohb
 packages/app/test/frame/focus-ring-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
 packages/app/test/frame/letter-restyles-its-column-in-a-browser.test.ts	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium and traced	layer 2	frame	
 packages/app/test/frame/list-report-sender-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the product sheets laid out in Chromium	layer 2	frame	
+packages/app/test/frame/more-sheet-at-the-largest-text-in-a-browser.test.ts	source-text	through test/support/browser-page.ts: the sheet behind "More" under every sheet the product page loads, laid out in Chromium at larger text sizes	layer 2	frame	
 packages/app/test/frame/notice-bar-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium	layer 2	frame	
 packages/app/test/frame/own-classes.test.tsx	source-text	reads source as text (css): the classes the kit's and today's sheets style	stylelint:selector-disallowed-list	frame	
 packages/app/test/frame/rail-digits-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium	layer 2	frame	
@@ -1355,6 +1357,7 @@ packages/app/test/frame/short-window-in-a-browser.test.tsx	source-text	reads the
 packages/app/test/frame/toast-in-a-browser.test.tsx	source-text	English and German reports with inline actions under the product styles in Chromium	layer 2	frame	
 packages/app/test/frame/toolbar-restyle-in-a-browser.test.ts	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium and traced	layer 2	frame	
 packages/app/test/frame/touch-key-hints-in-a-browser.test.ts	source-text	reads source as text (css): the frame's entry bundled by esbuild, its sheets laid out in Chromium	layer 2	frame	
+packages/app/test/frame/update-stamp-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the update notice under every sheet the product page loads, pressed in Chromium	layer 2	frame	
 packages/app/test/mailboxes/first-run/decide-rail-count.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/mailboxes/first-run/seed-review-press-in-sight-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
 packages/app/test/mailboxes/first-run/window-in-the-middle-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads and the first run's own, laid out in Chromium	layer 2	mailboxes	
@@ -1376,6 +1379,7 @@ packages/app/test/states/connect-states.test.tsx	data	reads data files (json): t
 packages/app/test/states/ohbox-select-keys-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and picks and deletes its rows with the mouse and keys in Chromium and WebKit	none	ohbox	
 packages/app/test/states/ohbox-window-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and reads its list window in a real browser	none	ohbox	
 packages/app/test/states/places-in-a-browser.test.ts	artifact	builds the places' states page (the places bundled, the tokens' sheets), reads the comparison's registry and manifest for every place state's window, and draws each in English and in German in a real browser	none	places	
+packages/app/test/states/printed-letter-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and reads what the open letter prints, in both looks, in a real browser	none	reader	
 packages/app/test/states/reader-german-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and reads the comparison's manifest for every reading state's window, and draws each in German and English in a real browser	none	reader	
 packages/app/test/states/reader-read-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and reads the read rule and the wide window in a real browser	none	reader	
 packages/app/test/states/reader-requests-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and records what it asks for in a real browser	none	reader	
@@ -1844,6 +1848,7 @@ test/organizer-kind-closed-set.test.ts	source-text	reads source as text (ts)	lay
 test/organizer-lease-seam-registry.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/organizer-window-one-per-mailbox.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/outer-handle-in-transaction-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
+test/password-ceiling-copy.test.ts	data	reads data files (json): the password lengths a refusal names	none	unassigned	
 test/perf-budgets.test.ts	source-text	reads source as text (mjs, rs)	layer 5	unassigned	
 test/perf-smoke-check.test.ts	source-text	reads source as text (mjs, rs, ts)	layer 5	unassigned	
 test/perf-smoke-summary.test.ts	data	reads data files (yml)	none	unassigned	
@@ -1893,6 +1898,7 @@ test/selfhost-smoke.test.ts	data	reads data files (env, example, json, sh, yml)	
 test/selfhost-store-upgrade.test.ts	source-text	reads source as text (mjs)	layer 5	unassigned	
 test/selfhost-trusted-proxies-compose.test.ts	data	reads data files (caddy, sh, yml)	none	unassigned	
 test/selfhost-vapid-parity.test.ts	source-text	reads source as text (mjs, ts)	layer 5	unassigned	
+test/selfhost-worker-settings-parity.test.ts	data	reads data files (json, md, yml): the worker settings the guide names and the compose file hands on	none	unassigned	
 test/sender-header-census.test.ts	source-text	an import census: reads source as text (mjs, ts)	ohmail/package-borders	tools	
 test/server-images-cap-the-malloc-arenas.test.ts	data	reads data files (selfhost)	none	unassigned	
 test/service-gate-ci.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
