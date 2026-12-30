@@ -16,6 +16,7 @@ import {
 } from "@ohmail/app-logic/folder";
 import { folderLeafOf } from "@ohmail/app-logic/lists/folders";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding";
+import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import type { MovePickerProps } from "@ohmail/ui/mail";
 import { FrameContext } from "../frame/commands.js";
 import { usePressWhereOn } from "../frame/room.js";
@@ -40,8 +41,11 @@ const FIND_AT = 8;
 export interface FolderMoveOffer {
   /** The folders every one of these letters may go to, in the path's order. */
   readonly into: (ids: readonly string[]) => readonly FolderToMoveInto[];
-  /** One act: the letters of the folder's mailbox move there, with one sentence and one Undo. */
-  readonly move: (ids: readonly string[], folder: Pick<FolderEntity, "mailboxId" | "name">) => void;
+  /** One act: the letters of the folder's mailbox move there, with one sentence and one Undo. Answers whether the move stands. */
+  readonly move: (
+    ids: readonly string[],
+    folder: Pick<FolderEntity, "mailboxId" | "name">,
+  ) => Promise<boolean>;
 }
 
 export function useFolderMoveOffer(): FolderMoveOffer | null {
@@ -66,11 +70,10 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
         letters.some((m) => m.folder !== folder.name),
       );
     };
-    const move = (ids: readonly string[], folder: Pick<FolderEntity, "mailboxId" | "name">) => {
-      void moveLettersIntoFolder(press, engine.verbRead(), frame.report, ids, folder, words, (changed) =>
+    const move = (ids: readonly string[], folder: Pick<FolderEntity, "mailboxId" | "name">) =>
+      moveLettersIntoFolder(press, engine.verbRead(), frame.report, ids, folder, words, (changed) =>
         engine.subscribe(changed),
       );
-    };
     return { into, move };
   }, [frame, press, facts, words]);
 }
@@ -119,7 +122,7 @@ export function useFolderMovePicker(ids: readonly string[], done?: () => void) {
       const to = all.find(({ folder }) => folder.id === id);
       if (to === undefined) return false;
       done?.();
-      if (!to.disabled) offer.move(ids, to.folder);
+      if (!to.disabled) void offer.move(ids, to.folder);
       return true;
     },
   };
@@ -137,17 +140,25 @@ export function useConversationMovePicker(id: string | null, done: () => void) {
 
 /**
  * A list's drop on the rail where a folder takes it too: a letter, or the selection, dropped on a folder moves there
- * (one act, one Undo); every other drop is the list's own.
+ * (one act, one Undo), and the picks are cleared once the move's answer is yes: a refusal or a thrown move keeps
+ * them, and so do letters picked while the answer was on its way. Every other drop is the list's own.
  */
 export function useFolderDrop(
   onDrop: (target: RailDropTarget, source: DragSource) => void,
-  clearPicked: () => void,
+  { picked, clearPicked }: { readonly picked: ReadonlySet<string>; readonly clearPicked: () => void },
 ): (target: RailDropTarget, source: DragSource) => void {
   const folders = useFolderMoveOffer();
+  const letGo = useStableCallback((source: DragSource) => {
+    if (source.selection && [...picked].every((id) => source.ids.includes(id))) clearPicked();
+  });
   return (target, source) => {
     if (target.kind !== "folder") return onDrop(target, source);
-    folders?.move(source.ids, { mailboxId: target.mailboxId, name: target.name });
-    if (source.selection) clearPicked();
+    void folders
+      ?.move(source.ids, { mailboxId: target.mailboxId, name: target.name })
+      .then((stands) => {
+        if (stands) letGo(source);
+      })
+      .catch(() => undefined);
   };
 }
 

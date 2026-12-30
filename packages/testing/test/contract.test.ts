@@ -336,8 +336,10 @@ describe("HttpAdapter ⇄ real backend (PGlite, in-process)", () => {
 
     const res = await engine.mutate({ kind: "triage_set", messageId: w.messageId, state: "reply_later" });
     expect(res.status).toBe("confirmed");
-    // The endpoint returns no X-Sync-Seq → the engine drained /sync instead; the
-    // authoritative message_state entity is in the mirror and the overlay is gone.
+    // The endpoint returns no X-Sync-Seq: the press is done on the server's word, and the feed is asked in the
+    // background. Once a drain has carried it, the authoritative message_state entity is in the mirror and the
+    // overlay is gone.
+    await engine.syncOnce();
     // (The server keys the change by the message_states ROW id — the DTO carries
     // the messageId, which is what selectors join on.)
     const st = engine.store.list<MessageStateDTO>("message_state").find((x) => x.messageId === w.messageId);
@@ -440,8 +442,9 @@ describe("HttpAdapter ⇄ real backend (PGlite, in-process)", () => {
     const res = await engine.mutate({ kind: "triage_set", messageId: w.messageId, state: "resurfaced" });
     expect(res.status).toBe("confirmed");
 
-    // The AUTHORITATIVE mirror (the overlay is gone — the triage route echoes no X-Sync-Seq, so
-    // the engine drained /sync) carries the state the server stored.
+    // The triage route echoes no X-Sync-Seq. Once a drain has carried the press, the overlay is gone and the
+    // AUTHORITATIVE mirror carries the state the server stored.
+    await engine.syncOnce();
     const st = engine.store.list<MessageStateDTO>("message_state").find((x) => x.messageId === w.messageId);
     expect(st?.state).toBe("resurfaced");
     expect(st?.bubbleUpAt).toBeNull();
@@ -482,6 +485,7 @@ describe("HttpAdapter ⇄ real backend (PGlite, in-process)", () => {
       bubbleUpAt: new Date(FIXED_NOW.getTime() + 86_400_000).toISOString(),
     });
     expect(res.status).toBe("confirmed");
+    await engine.syncOnce();
 
     const st = engine.store.list<MessageStateDTO>("message_state").find((x) => x.messageId === w.messageId);
     expect(st).toMatchObject({ state: "resurfaced", bubbleUpAt: null });
@@ -524,6 +528,7 @@ describe("HttpAdapter ⇄ real backend (PGlite, in-process)", () => {
       kind: "triage_set", messageId: w.messageId, state: "bubbled_up", bubbleUpAt: due.toISOString(),
     });
     expect(set.status).toBe("confirmed");
+    await engine.syncOnce();
 
     // Not pinned yet, and the MESSAGE projection agrees with the state row. Both halves asserted:
     // if the projection were already `resurfaced` here the test below would prove nothing.
@@ -782,6 +787,7 @@ describe("HttpAdapter ⇄ real backend (PGlite, in-process)", () => {
       // so the fixture states its own ground rather than drifting quiet.
       const first = await engine.mutate({ kind: "triage_set", messageId: w.messageId, state: "reply_later" });
       expect(first.status).toBe("confirmed");
+      await engine.syncOnce();
       const settled = engine.store.entries<MessageStateDTO>("message_state")
         .find((e) => e.entity.messageId === w.messageId);
       expect(settled).toBeDefined();
@@ -827,6 +833,7 @@ describe("HttpAdapter ⇄ real backend (PGlite, in-process)", () => {
       g.release();
       await expect(clear).resolves.toMatchObject({ status: "confirmed" });
       expect(triagePiles(engine.read()).setAside).toHaveLength(0);
+      await engine.syncOnce();
       // The row settles to `state: "none"` rather than vanishing — the server never deletes
       // these rows (its clear is the same `onConflictDoUpdate`), so after the drain the mirror
       // holds the none-state record the overlay's tombstone stood in for.

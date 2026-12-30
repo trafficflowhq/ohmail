@@ -597,6 +597,16 @@
     position: relative;
     inset-block-end: 0;
   }
+  /* A phone on its side leaves the rows of a floating editor no height of their own: the card scrolls as a whole there. */
+  @media (max-height: 32rem) {
+    .oh-ecard[data-editing]:not([data-frame="inline"], [data-frame="sheet"]) > :has(.oh-evform),
+    .oh-ecard[data-editing]:not([data-frame="inline"], [data-frame="sheet"]) .oh-evform {
+      min-height: auto;
+    }
+    .oh-ecard[data-editing]:not([data-frame="inline"], [data-frame="sheet"]) .oh-evform-rows {
+      overflow-y: visible;
+    }
+  }
 
   /* The event's verbs stay at the sheet's foot while its rows scroll. */
   .oh-ecard-foot {
