@@ -45,7 +45,7 @@ export { contactOnlyHeldWhere } from "./contact-only-held.js";
 export { upgradeContactsToPerson, upsertPersonContacts } from "./contact-source.js";
 export {
   consentListBrands, forgetListConsents, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses,
-  readListAddressesLetIn,
+  readListAddressesLetIn, listAddressesLetInSql,
 } from "./list-addresses.js";
 // "Did the person answer this sender" — ONE spelling, read by ohbox-tidy, rule-retro and
 // screener-auto. See the module: three copies asked thread membership instead.
@@ -167,7 +167,7 @@ export {
   SCREENER_FOLDER, DECIDABLE_FOLDERS, DECISION_BATCH_MAX, admitsDestination, domainOf,
   heldRowById, heldRowsForSender, heldRowsForDomain, rerouteOwnHeldBag, rerouteUnconfirmedHeld, rerouteAdvisedLetter, heldRowMovesOnPress,
   applyScreenerDecision, validateRequestPayload, parseDecisionScope, confirmedScreenerRows, PassMayNotAdmitError, readListClaimsFiledAlone,
-  automaticFilingAdmits, fileImpersonationLetters, impersonationReturnedSenders, impersonationFiledRowById, notSpamStampSql, IMPERSONATION_FILING_FOLDER, IMPERSONATION_FILING_IDS_MAX,
+  screeningInvitation, advisedLetterAdmits, automaticFilingAdmits, fileImpersonationLetters, impersonationReturnedSenders, impersonationFiledRowById, notSpamStampSql, IMPERSONATION_FILING_FOLDER, IMPERSONATION_FILING_IDS_MAX,
   type AppliedScreenerRow, type ApplyScreenerDecisionInput, type ApplyScreenerDecisionResult,
   type HeldElsewhereMailbox, type ImpersonationFilingResult, type UnconfirmedRerouteResult, type ValidatedRequestPayload,
 } from "./screener-apply.js";
@@ -497,11 +497,11 @@ export {
  * inside this barrel's closure rule.
  */
 export {
-  storeScreenerSuggestion,
+  storeScreenerSuggestion, refreshReturnedAdvice,
   // The SENDER identity of a suggestion — the automatic path's entitlement, and the read that
   // shows a sender's advice whichever of their messages it was bought about. Same barrel and the
   // same closure rule: these name `messages` and `routing_decisions` and nothing else.
-  screenerSuggestedSenderExists, screenerSuggestionsBySender, hasScreenerSuggestionForSender, pendingFilingSuggestionsForSender,
+  screenerSuggestedSenderExists, screenerSuggestionsBySender, hasScreenerSuggestionForSender, pendingFilingSuggestions,
   automaticThreadAdmissionRule, pendingAdviceAfterThreadAdmission,
   screenerSuggestionExhausted, screenerSuggestionRetryDue,
   recordScreenerSuggestionRetry, clearScreenerSuggestionRetries,

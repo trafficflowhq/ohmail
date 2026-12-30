@@ -7,7 +7,7 @@ import {
   assertOrganizerRole,
   mailboxes, mailboxFolders, messages, messageInstances, folderState, messageBodies, messageStates, claimIdempotencyKey,
   recordChange, recordChanges, recordRouteOverride, demoteRoute, routeOverrideActionId,
-  senderPatternFromAddress, reviseScreenerMessage,
+  senderPatternFromAddress, reviseScreenerMessage, refreshReturnedAdvice,
   upsertDesiredSeen, upsertDesiredSeenMany, ringFilingDoorbell,
   decisionInstant, placementDecidedAfter, readDecidedAfter, goneEverywhereWhere,
   folderMoveNameError, validateFolderMovePayload, resolveFolderDestination, carryBinding, notSpamStampSql,
@@ -1670,6 +1670,9 @@ export class MessageService {
         // scoped-by: the message row was read above under eq(messages.accountId, ctx.accountId)
         await tx.update(folderState).set({ autoFilingUndoneAt: ctx.now() }).where(eq(folderState.messageId, id));
       }
+      if (folder === "ohmail/Screener" && (opts.putBackAutoFiling || desired === "ohmail/Quarantine")) {
+        await refreshReturnedAdvice(tx, ctx.accountId, msg.fromAddress);
+      }
       let seqBig = await recordChange(tx, {
         accountId: ctx.accountId, entityType: "message", entityId: id, op: "move",
         // An Undo can change placement before the physical move reaches the mailbox.
@@ -2281,7 +2284,7 @@ export class MessageService {
       destination: { word: string; pressRule?: true } | { folder: InventoryFolder };
       holder: OrganizedBy;
     },
-    opts: { idempotency?: MoveIdempotency | null },
+    opts: { idempotency?: MoveIdempotency | null; putBackAutoFiling?: boolean },
   ): Promise<MoveRequestResult> {
     const requestId = randomUUID();
     // The press instant rides in the payload; the record keeps its creation instant, which the
@@ -2292,7 +2295,8 @@ export class MessageService {
     // side, and nothing else. The payload crosses an install boundary through a header another
     // machine wrote, so the organizer validates it again independently — this is the door's half.
     const travel = "word" in d
-      ? { kind: "message.move" as const, payload: { dedupKey: r.dedupKey, destination: d.word, ...pressedAt, ...(d.pressRule ? { pressRule: true } : {}) } }
+      ? { kind: "message.move" as const, payload: { dedupKey: r.dedupKey, destination: d.word, ...pressedAt,
+          ...(opts.putBackAutoFiling ? { putBackAutoFiling: true } : {}), ...(d.pressRule ? { pressRule: true } : {}) } }
       : { kind: "message.file" as const, payload: { dedupKey: r.dedupKey, folder: d.folder, ...pressedAt } };
     // A folder move the organizer's own validator would refuse is never queued.
     if (travel.kind === "message.file" && validateFolderMovePayload(travel.payload) === null) {

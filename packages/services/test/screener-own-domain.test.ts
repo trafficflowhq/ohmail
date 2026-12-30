@@ -162,16 +162,17 @@ describe("Screener suggestion evidence", () => {
     });
   });
 
-  it("shows a stranger's Spam answer and files nothing without evidence of its own", async () => {
+  it("shows a stranger’s original Spam score without needing a second signal", async () => {
     const w = await setup(mailbox, { ...spam, confidence: 0.99 });
     const stranger = "visitor" + "@partner.invalid";
     await w.seed(stranger, "pass", "Thursday meeting", "Can we meet after lunch?");
     const fresh = await w.svc.suggest(w.ctx, { senders: [stranger] });
     expect(fresh.suggestions[0]).toMatchObject({
-      destination: "ohmail/Screener",
-      spam: false,
-      decision: "hold",
-      modelSpam: true,
+      destination: "ohmail/Quarantine",
+      spam: true,
+      decision: "no",
+      modelConfidence: 0.99,
+      confidence: 0.99,
     });
     expect(fresh.suggestions[0]).not.toHaveProperty("holdReason");
   });

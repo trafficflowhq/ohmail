@@ -65,12 +65,13 @@ async function seed(db: postgres.Sql) {
     select account_id, id, 'screener_suggestion', 'ohmail/News', 0.8, 'Newsletter', false, 'suggestion'
     from messages where account_id = ${account} and dedup_key::int between 7801 and 8000`;
   // Each group's copy zero is judged. The two just-over groups include a
-  // deleted or unfiled copy, both of which still count towards overflow.
+  // deleted or unfiled copy, neither of which establishes a relationship.
   await db`update mailboxes set trash_folder = 'Discarded' where account_id = ${account}`;
   await db`with kinds(label, others) as (values
       ('sender-limit', 200), ('sender-over', 201), ('domain-limit', 64), ('domain-over', 65),
       ('deleted', 1), ('missing', 1), ('trash', 1), ('alone', 0), ('pair', 1),
-      ('public', 1), ('empty', 0), ('malformed', 0), ('neighbor', 1)
+      ('public', 1), ('empty', 0), ('malformed', 0), ('neighbor', 1),
+      ('news-sorted', 1), ('news-opened', 1), ('news-placed', 1), ('receipts', 1)
     ), copies as (
       select label, n,
         case when label = 'empty' then '' when label = 'malformed' then 'broken'
@@ -87,10 +88,14 @@ async function seed(db: postgres.Sql) {
     cross join lateral (select case
       when dedup_key = 'edge:trash:1' then 'Discarded'
       when dedup_key = 'edge:neighbor:1' then 'Archive'
-      when dedup_key like 'edge:sender-%' or dedup_key like 'edge:domain-%' then 'ohmail/News'
+      when dedup_key = 'edge:receipts:1' then 'ohmail/Receipts'
+      when dedup_key like 'edge:sender-%' or dedup_key like 'edge:domain-%' or dedup_key like 'edge:news-%:1' then 'ohmail/News'
       else 'INBOX' end as folder) f
     where account_id = ${account} and dedup_key like 'edge:%'
       and dedup_key not in ('edge:missing:1', 'edge:domain-over:1')`;
+  await db`update messages set open_read_at = now() where account_id = ${account} and dedup_key = 'edge:news-opened:1'`;
+  await db`update folder_state set decided_at = now() where message_id in (select id from messages
+    where account_id = ${account} and dedup_key = 'edge:news-placed:1')`;
   const second = randomUUID();
   await db`insert into accounts (id) values (${second})`;
   const [other] = await db`insert into mailboxes (account_id, provider, address)
@@ -165,7 +170,7 @@ describe.skipIf(!available)("Screener history under the API's row policies", () 
     const cases = await owner`select id, split_part(dedup_key, ':', 2) as label from messages
       where account_id = ${account} and dedup_key like 'edge:%:0'`;
     const ids = new Map(cases.map(row => [String(row.label), String(row.id)]));
-    expect(ids.size).toBe(13);
+    expect(ids.size).toBe(17);
     const reference = makePooledDb(ground.ownerUrl) as unknown as ServiceContext["db"];
     for (const includeWriting of [false, true]) {
       const selected = [...ids.values()];
@@ -175,9 +180,9 @@ describe.skipIf(!available)("Screener history under the API's row policies", () 
       expect(current).toStrictEqual(old);
       const facts = (label: string) => current.get(ids.get(label)!)!;
       expect(facts("sender-limit").senderHistory).toBe(false);
-      expect(facts("sender-over").senderHistory).toBe(true);
+      expect(facts("sender-over").senderHistory).toBe(false);
       expect(facts("domain-limit").domainInOhbox).toBe(false);
-      expect(facts("domain-over").domainInOhbox).toBe(true);
+      expect(facts("domain-over").domainInOhbox).toBe(false);
       for (const label of ["deleted", "missing", "trash", "alone", "empty", "malformed"]) {
         expect(facts(label), label).toMatchObject({
           senderHistory: false, domainInOhbox: false, previouslyRead: false, readFromDomain: false,
@@ -186,6 +191,9 @@ describe.skipIf(!available)("Screener history under the API's row policies", () 
       expect(facts("public").domainInOhbox).toBe(false);
       expect(facts("pair")).toMatchObject({ previouslyRead: true, senderHistory: true, domainInOhbox: true });
       expect(facts("neighbor").readFromDomain).toBe(true);
+      // Mail ohmail sorted into News by itself says nothing yet; a bill in Receipts does.
+      expect(facts("news-sorted").senderHistory).toBe(false);
+      for (const label of ["news-opened", "news-placed", "receipts"]) expect(facts(label).senderHistory, label).toBe(true);
     }
   }, 60_000);
 
