@@ -1609,7 +1609,7 @@ const senderCache = new WeakMap<EngineMessage, SenderEntry>();
 
 /** The suggestion's version as the row reads it — joined with `JSON.stringify`, never a control byte. */
 const adviceVersion = (s: ScreenerSuggestionEntity | undefined): string | null =>
-  s ? JSON.stringify([s.updatedAt, s.actRefusal, s.decision, s.destination, s.confidence, s.modelSpam, s.modelConfidence, s.holdReason]) : null;
+  s ? JSON.stringify([s.updatedAt, s.actRefusal, s.decision, s.destination, s.confidence, s.modelSpam, s.modelConfidence, s.holdReason, s.holdDetail]) : null;
 
 /** The bag as the last derivation saw it — messages by identity, and the body each one read. */
 function sameBag(
@@ -1751,6 +1751,7 @@ function suggestionAi(s: ScreenerSuggestionEntity | undefined, representative?: 
     rationale: "",
     id: s.id,
     ...(s.holdReason ? { holdReason: s.holdReason } : {}),
+    ...(s.holdDetail ? { holdDetail: s.holdDetail } : {}),
     ...(s.modelConfidence !== undefined ? { modelConfidence: s.modelConfidence } : {}),
     ...(s.modelSpam ? { modelSpam: true as const } : {}),
     ...(s.learnedReason === "webinar" && !code ? { learnedReason: s.learnedReason } : {}),
@@ -1819,9 +1820,10 @@ function newestAdviceBySender(
 ): Map<string, ScreenerSuggestionEntity> {
   const advice = new Map<string, ScreenerSuggestionEntity>();
   for (const s of reader.list<ScreenerSuggestionEntity>("screener_suggestion")) {
+    const message = reader.get<EngineMessage>("message", s.messageId);
+    if (message && message.folder !== FOLDER_OF_VIEW.screener) continue;
     if (s.review) {
-      const message = reader.get<EngineMessage>("message", s.messageId);
-      if (message === undefined ? !waitingMessageIds?.has(s.messageId) : message.folder !== FOLDER_OF_VIEW.screener) continue;
+      if (!message && !waitingMessageIds?.has(s.messageId)) continue;
       if (message !== undefined) routingReviews?.add(s.messageId);
     }
     const prev = advice.get(s.senderKey);
@@ -1841,7 +1843,7 @@ function newestAdviceBySender(
  */
 /** Which purchase a row's advice comes from and what it says: a later check changes the second under the same first. */
 export const suggestionMark = (ai: ScreenerSenderDTO["ai"]): string | null =>
-  ai?.id === undefined ? null : JSON.stringify([ai.id, ai.dest, ai.modelSpam, ai.holdReason, ai.noAnswer]);
+  ai?.id === undefined ? null : JSON.stringify([ai.id, ai.dest, ai.modelSpam, ai.holdReason, ai.holdDetail, ai.noAnswer]);
 
 /** The mark of the mirror's newest suggestion for this sender, or `null`: what an overlay entry is written over. */
 export function mirrorSuggestionMarkOf(reader: EntityReader, address: string): string | null {
@@ -1967,7 +1969,8 @@ const askedHeldOf = (reader: EntityReader): ReadonlySet<string> =>
 export function writtenTo(reader: EntityReader): ReadonlySet<string> {
   const out = new Set<string>();
   for (const m of reader.list<EngineMessage>("message")) {
-    if (isOwnOutbound(m)) for (const person of [...m.to, ...m.cc]) out.add(senderKey(person.address));
+    // A row an older build stored may carry neither list.
+    if (isOwnOutbound(m)) for (const person of [...(m.to ?? []), ...(m.cc ?? [])]) out.add(senderKey(person.address));
   }
   // A letter without a visible recipient was written to nobody this can name.
   out.delete("");

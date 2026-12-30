@@ -51,6 +51,8 @@ export interface OlderMail {
    * conflated the three would claim the mailbox ends where the network did.
    */
   exhausted: boolean;
+  /** The server read the list to its end and said so: `exhausted` also holds where it serves no such list at all. */
+  readToEnd: boolean;
   /** Ask for the next page. A no-op while one is in flight, or once the server has said no more. */
   loadMore: () => void;
 }
@@ -61,9 +63,10 @@ interface Page {
   loading: boolean;
   error: string | null;
   exhausted: boolean;
+  readToEnd: boolean;
 }
 
-const EMPTY: Page = { items: [], cursor: null, loading: false, error: null, exhausted: false };
+const EMPTY: Page = { items: [], cursor: null, loading: false, error: null, exhausted: false, readToEnd: false };
 
 /** Pages one press may walk past while every row they bring is one the list does not list. */
 export const OLDER_HOPS = 8;
@@ -349,6 +352,7 @@ export function useOlderMail(
             loading: false,
             error: hopError,
             exhausted: outcome.nextCursor === null,
+            readToEnd: outcome.nextCursor === null,
           };
         });
       });
@@ -421,6 +425,7 @@ export function useOlderMail(
     loading: page.loading,
     error: page.error,
     exhausted: page.exhausted,
+    readToEnd: page.readToEnd,
     loadMore,
   };
 }

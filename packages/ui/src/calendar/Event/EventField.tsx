@@ -1,4 +1,4 @@
-import type { ChangeEvent, ReactNode } from "react";
+import type { ChangeEvent, ReactNode, Ref } from "react";
 import type { EventFormItem } from "./EventForm.js";
 import { TimeField } from "./TimeField.js";
 
@@ -32,6 +32,7 @@ export function eventField(
       return (
         <textarea
           key={key}
+          ref={it.ref}
           className="oh-control oh-evform-field"
           data-kind="notes"
           rows={2}

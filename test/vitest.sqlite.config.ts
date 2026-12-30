@@ -327,6 +327,7 @@ export default defineConfig({
       // the larger-of the connect and the seed, each through the seam.
       "packages/organizer/test/screener-correspondent.test.ts",
       "apps/worker/test/screener-protection.test.ts",
+      "apps/worker/test/screener-put-back-request.test.ts",
       // A RULE'S "APPLY TO EXISTING MAIL": the sidecar's drain runs the worker's pass on this
       // store, so the whole suite runs here too (the server spelling died on `::uuid`).
       "apps/worker/test/rule-retro.test.ts",

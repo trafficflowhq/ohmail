@@ -1,7 +1,8 @@
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EntityReader } from "@ohmail/client-engine";
 import { folderStanding, foldersToMoveInto } from "../../src/folder/move.js";
+import { setFormatWords } from "../../src/text/format-words.js";
 
 /** ONE PASS OVER THE FOLDERS: the move menu's rows must read the mirror's folder list once. */
 
@@ -30,7 +31,7 @@ function expectedRows(
         f.name !== message.folder &&
         (junk === null || (f.name !== junk && !f.name.startsWith(`${junk}/`))),
     )
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
     .map((folder) => {
       const standing = folderStanding(reader, message.mailboxId, folder.name);
       return { folder, disabled: standing !== "ready" && standing !== "making" };
@@ -78,5 +79,38 @@ describe("the move menu reads the folder list once", () => {
     expect(disabledOf("New")).toEqual([false]);
     expect(disabledOf("Ready")).toEqual([false]);
     expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the move menu lists the folders in the order the folder list shows them", () => {
+  const offered = (names: string[], from = "INBOX") =>
+    foldersToMoveInto(
+      counting(names.map((name) => folder(name, name))).reader,
+      letter({ folder: from as EngineMessage["folder"] }),
+      { junkFolder: "Junk" },
+    ).map((row) => row.folder.name);
+  afterEach(() => setFormatWords(null));
+
+  it("counts numbers, and puts an umlaut and a small letter where the alphabet has them", () => {
+    setFormatWords({ locale: () => "de", zone: () => "UTC", translatorOf: () => null });
+    expect(offered(["Zahlungen", "Ärzte", "Ordner 10", "Ordner 2", "arbeit"])).toEqual([
+      "arbeit",
+      "Ärzte",
+      "Ordner 2",
+      "Ordner 10",
+      "Zahlungen",
+    ]);
+  });
+
+  it("keeps a folder's own folders together under it, also under the one the letter is in", () => {
+    const names = ["Kunden", "Kunden 2", "Kunden/Werft", "Archiv"];
+    expect(offered(names)).toEqual(["Archiv", "Kunden", "Kunden/Werft", "Kunden 2"]);
+    expect(offered(names, "Kunden")).toEqual(["Archiv", "Kunden/Werft", "Kunden 2"]);
+  });
+
+  it("lists each folder once while a name is held twice", () => {
+    const rows = [folder("old", "Kunden"), folder("new", "Kunden"), folder("below", "Kunden/Werft")];
+    const got = foldersToMoveInto(counting(rows).reader, letter(), { junkFolder: "Junk" });
+    expect(got.map((row) => row.folder.id)).toEqual(["old", "below", "new"]);
   });
 });

@@ -85,8 +85,11 @@ async function look(
         () => true,
         () => false,
       );
+    /* As the app takes the size: the frame reads the enlarged window and may fold its columns into one. */
     await page.evaluate(() => {
       document.documentElement.style.setProperty("zoom", "1.5");
+      document.documentElement.style.setProperty("--ui-zoom", "1.5");
+      window.dispatchEvent(new Event("resize"));
     });
     await page.evaluate(async () => {
       await document.fonts.ready;

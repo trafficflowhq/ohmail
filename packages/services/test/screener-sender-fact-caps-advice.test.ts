@@ -118,9 +118,9 @@ describe("a pressed purchase stores the fact that capped its suggestion", () => 
   }
 
   it.each([
-    ["bulletin", "INBOX"],
-    ["organizer", "ohmail/News"],
-  ])("keeps campaign advice consistent after writing to the %s", async (recipient, destination) => {
+    ["bulletin", "correspondent"],
+    ["organizer", "domain"],
+  ])("keeps campaign advice consistent after writing to the %s", async (recipient, holdReason) => {
     const { db, accountId, held, ctx, mailbox } = await shops();
     const mailboxId = mailbox.id;
     const at = new Date(NOW.getTime() - 60_000);
@@ -143,7 +143,7 @@ describe("a pressed purchase stores the fact that capped its suggestion", () => 
       destination: "ohmail/Quarantine", confidence: 0.99, spam: true, rationale: "",
     }) } });
     const [fresh] = (await service.suggest(ctx, { senders: [sender] })).suggestions;
-    const expected = { destination, decision: "yes", spam: false };
+    const expected = { destination: "ohmail/Screener", decision: "hold", holdReason, spam: false };
     expect(fresh).toMatchObject(expected);
     expect.soft((await service.list(ctx, {})).items[0]?.aiSuggestion).toMatchObject(expected);
     expect.soft(await materializeScreenerSuggestion(db, accountId, fresh!.id!)).toMatchObject(expected);

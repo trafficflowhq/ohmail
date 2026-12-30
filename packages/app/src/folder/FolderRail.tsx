@@ -27,7 +27,7 @@ import {
   type FolderCommands,
   type FolderMenu,
 } from "./FolderRailPrompts.js";
-import { useText } from "../text/index.js";
+import { useLocale, useText } from "../text/index.js";
 import { ALL_FOLDERS_KEY, useFolderBranches } from "./use-folder-branches.js";
 import { useFolderEdits } from "./use-folder-edits.js";
 
@@ -135,8 +135,11 @@ function useFolderRail(props: FolderRailProps) {
 
   const unread = (f: FolderEntity, deep: boolean): number =>
     deep ? (totals.get(shelfKeyOf(f)) ?? 0) : (counts.get(shelfKeyOf(f)) ?? 0);
-  const said = (name: string, n: number) =>
-    n > 0 ? { count: String(n), label: t("rail.unread", { name, count: n }) } : {};
+  const locale = useLocale();
+  const said = (name: string, n: number) => {
+    const count = n.toLocaleString(locale);
+    return n > 0 ? { count, label: t("rail.unread", { name, count }) } : {};
+  };
   const targetOf = (f: FolderEntity) => ({ id: f.id, mailbox: f.mailboxId, name: f.name });
   const dropOf = (f: FolderEntity): "ready" | "over" | undefined =>
     drag === null || !drag.takes(f) ? undefined : drag.over === shelfKeyOf(f) ? "over" : "ready";
@@ -145,7 +148,7 @@ function useFolderRail(props: FolderRailProps) {
     if (folder !== undefined) go(folder);
   };
   const hidden = all ? [] : folders.filter((f) => !shelfed.includes(f));
-  const hiddenUnread = hidden.reduce((n, f) => n + unread(f, false), 0);
+  const hiddenUnread = hidden.reduce((n, f) => n + unread(f, false), 0).toLocaleString(locale);
   const pinned = menu !== null && shelf.pinned.includes(menu.key);
   const target = menu === null ? undefined : byKey.get(menu.key);
   const openMenu = (key: string, at: { x: number; y: number }, fromShelf?: true, opener?: HTMLElement) =>
@@ -158,10 +161,10 @@ function useFolderRail(props: FolderRailProps) {
         name: all ? t("rail.showFewer") : showAll,
         label: all
           ? t("rail.showFewer")
-          : hiddenUnread === 0
+          : hiddenUnread === "0"
             ? showAll
             : t("rail.showAllUnread", { count: folders.length, unread: hiddenUnread }),
-        count: !all && hiddenUnread > 0 ? String(hiddenUnread) : undefined,
+        count: !all && hiddenUnread !== "0" ? hiddenUnread : undefined,
         expanded: all,
         onToggle: () => setAll(!all),
       };

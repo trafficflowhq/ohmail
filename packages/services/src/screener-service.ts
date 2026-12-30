@@ -49,12 +49,12 @@ import {
   applyReconcileAction, askScreeningQuestion, prepareScreeningQuestion, sendScreeningQuestion, screenerLearnedReason, canonicalDestination, capSuggestion, createLogger,
   DESTINATIONS, effectForDestination, isDecidedDestination, ModelDeclinedError,
   resolveOhboxPolicy, screeningSignalsForQuestion, senderCheckAll, senderDomainOf, senderFacts, storedSuggestionReason,
-  isRelayShare, asAuthVerdict, ownedSenderName, isHeldSpamAnswer, recheckScreenerSnapshot, screenerAdviceSnapshot, displayedScreenerAdvice, suggestionAdvice, type ScreeningEvidence,
+  isRelayShare, asAuthVerdict, ownedSenderName, clearSpam, clearSpamScore, modelCalledSpam, isHeldSpamAnswer, screenerVerdict, recheckScreenerSnapshot, screenerAdviceSnapshot, displayedScreenerAdvice, suggestionAdvice, type ScreeningEvidence,
 } from "@trafficflow/core/mail";
 /* The verdict derivation moved to its own leaf when `materializeScreenerSuggestion` became its
    third reader — one reading for the page, the purchase and the `/sync` entity. */
 import {
-  checkUncheckedById, correspondentsAmong, heldLettersReplyingIntoAccepted, makeDrizzleRepo, readScreeningEvidence, type ThreadAdmissionEvidence,
+  checkUncheckedById, sentProtection, correspondentsAmong, heldLettersReplyingIntoAccepted, makeDrizzleRepo, readScreeningEvidence, type ThreadAdmissionEvidence,
 } from "@trafficflow/core/adapters/drizzle-repo";
 /* `capabilityForKind` — the ONE map from a request kind to the capability its holder must
    advertise (mail 0094). Imported rather than spelled as a constant here so that this door and
@@ -992,13 +992,20 @@ export class ScreenerReadService extends WaitingReader {
       const advice = stored.get(row.fromAddress.toLowerCase());
       return advice && !advice.failed ? [advice.letter?.messageId ?? row.messageId] : [];
     });
-    // The same Sent history the purchase read, so stored advice is rechecked on the inputs it was bought on.
+    // A clear Spam answer gets the complete Sent check below. Avoid looking through
+    // the recent recipients as well when the page has no other advice to recheck.
     const relations = await this.deps.accountRelations?.(ctx.db);
     const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, advisedIds, {
-      includeWriting: true, relations,
+      includeWriting: [...stored.values()].some(row => !row.snapshot || clearSpamScore(row.snapshot) === undefined),
+      relations,
     });
     const checked = senderSignalsByMessage(evidenceRows, await conversationsOf(asTx(ctx), ctx.accountId, evidenceRows), evidence);
     const lists = await markCorrespondents(asTx(ctx), ctx.accountId, evidenceRows, checked, relations);
+    await protectWrittenTo(asTx(ctx), ctx.accountId, pageRows.map(row => {
+      const advice = stored.get(row.fromAddress.toLowerCase());
+      return { address: row.fromAddress, snapshot: advice?.snapshot,
+        signals: checked.get(advice?.letter?.messageId ?? row.messageId) };
+    }));
     const alone = await claimsAloneAmong(ctx, pageRows, checked, lists);
     const shares = await shareNotices(ctx, pageRows, true);
     const items = pageRows.map((r) => {
@@ -2170,11 +2177,14 @@ export class ScreenerService extends ScreenerReadService {
       // A stored hold of the model's Spam answer is rechecked on the purchase's evidence too.
       includeWriting: representativeRows.some((row) => {
         const advice = stored.get(row.messageId);
-        return !advice || advice.spam || (advice.snapshot !== undefined && isHeldSpamAnswer(advice.snapshot, advice.senderReason));
+        return !advice || advice.spam || (advice.snapshot !== undefined && (modelCalledSpam(advice.snapshot) || isHeldSpamAnswer(advice.snapshot, advice.senderReason)));
       }),
     });
     const checked = senderSignalsByMessage(representativeRows, await conversationsOf(asTx(ctx), ctx.accountId, representativeRows), evidence);
     await markCorrespondents(asTx(ctx), ctx.accountId, representativeRows, checked);
+    await protectWrittenTo(asTx(ctx), ctx.accountId, representativeRows.map(row => ({
+      address: row.fromAddress, snapshot: stored.get(row.messageId)?.snapshot, signals: checked.get(row.messageId),
+    })));
     const mailboxIds = [...new Set([...rep.values()].map(row => row.mailboxId))];
     const learning = new Map(await Promise.all(mailboxIds.map(async mailboxId => [
       mailboxId, await readScreenerLearning(asTx(ctx), { accountId: ctx.accountId, mailboxId }, ctx.now()),
@@ -2495,7 +2505,7 @@ export class ScreenerService extends ScreenerReadService {
               || (err instanceof ModelDeclinedError && err.stopReason === "refusal")) throw err;
             result = await ask();
           }
-          if (personalized && autoFile) {
+          if (personalized && autoFile && result.destination === "ohmail/Screened") {
             try {
               const base = await askScreeningQuestion(classifier, letter, { ...usage.call, beforeDispatch: consent.beforeDispatch });
               filing = capSuggestion(base, signals, undefined, true);
@@ -2523,7 +2533,7 @@ export class ScreenerService extends ScreenerReadService {
         }
 
         // Choose the verdict and its presentation together before persisting the purchase.
-        const capped = capSuggestion(result, signals, undefined, !personalized && autoFile);
+        const capped = screenerVerdict(result, signals, !personalized && autoFile);
         // Persisted NOW, in its own transaction, before this lane takes another sender.
         const reason = personalized && !capped.reasonCode
           ? screenerLearnedReason(input.learnedWords ?? "", result.topic ?? screenerTopic(r.subject), capped.destination) : undefined;
@@ -2805,6 +2815,20 @@ export class ScreenerService extends ScreenerReadService {
   }
 }
 
+/** Older Sent copies can veto a saved Spam answer without making the sender a contact. */
+export async function protectWrittenTo(db: Tx, accountId: string, rows: {
+  address: string; snapshot?: ScreenerAdviceSnapshot; signals?: SenderSignals;
+}[]) {
+  const candidates = rows.filter(({ snapshot, signals }) => snapshot && signals && clearSpam(snapshot, signals)?.spam);
+  if (!candidates.length) return;
+  const sent = await sentProtection(db, accountId, candidates.map(row => row.address));
+  for (const { address, signals } of candidates) {
+    const reason = sent.reason(address);
+    if (reason === "correspondent") signals!.writtenTo = true;
+    if (reason === "domain") signals!.writtenToDomain = true;
+  }
+}
+
 /** Keep the recorded reason while checking old advice, without returning it on the wire. */
 type SenderSignalRow = Pick<ScreenerRow, "messageId" | "fromAddress" | "fromName" | "subject" | "snippet" | "authVerdict" | "threadId">;
 
@@ -2897,7 +2921,7 @@ function withSenderCheck(
     rationale: shown.rationale, spam: shown.spam,
   };
   const capped = capSuggestion(proposal, signals, senderReason);
-  if (capped === proposal && !(signals.ownDomainDestination && shown.decision !== "yes")) return shown;
+  if (!signals.excluded && capped === proposal && !(signals.ownDomainDestination && shown.decision !== "yes")) return shown;
   return {
     ...screenerAdviceSnapshot(capped, signals, ohboxPolicy),
     rationale: capped.rationale,

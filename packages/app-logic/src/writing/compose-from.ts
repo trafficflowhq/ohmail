@@ -440,7 +440,9 @@ export function replyAllRecipients(
   // A note to oneself has nobody of its own to lead the line; whoever it answered does.
   const lead = plain.filter((p) => !mine.has(foldAddress(p.address)));
   const to = [...lead, ...toOthers, ...toBefore];
-  return { to: to.length > 0 ? to : [parent.from], cc: [...ccOthers, ...ccBefore] };
+  const copied = [...ccOthers, ...ccBefore];
+  // Written to oneself with others only in copy: the answer is for them, and nobody writes to themselves.
+  return to.length > 0 ? { to, cc: copied } : { to: copied, cc: [] };
 }
 
 /* ── the editable reply envelope ───────────────────────────────────────────────────────── */

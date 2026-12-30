@@ -22,19 +22,8 @@ vi.mock("../app/(product)/mailbox/host", async (importOriginal) => {
 });
 
 const TITLE = "Act on confident suggestions for me";
-const DESCRIPTION = "When a suggestion about a waiting sender is at least 90% sure that it is spam or one "
-  + "to screen out, ohmail files that sender to Spam or Screened out and writes the rule for you. It never lets "
-  + "a sender in: a suggestion for the Ohbox, News or Receipts waits for you. Each such rule is marked as "
-  + "ohmail's and you can undo it in Settings → Rules. Senders you have written to are never "
-  + "filed this way. If that suggestion is about a message whose sender was not confirmed — by your "
-  + "mail provider, or by the signature the sender's own domain put on the message — or rests only on the "
-  + "same subject from other first-time senders, ohmail files only that message, writes no rule, and lists "
-  + "it under Filed automatically, where you can put it back. Off by default.";
-/** Where the Rules pane reads a copy without the mark (the desktop's hosted door). */
-const UNMARKED = DESCRIPTION.replace(
-  "is marked as ohmail's and you can undo it in Settings → Rules.",
-  "is listed in Settings → Rules, where you can undo it.",
-);
+const DESCRIPTION = "At 90% confidence or higher, ohmail can move mail to Spam or Screened out (off by default). It never lets anyone in or moves mail from people you’ve written to. Undo in Filed automatically or remove the marked rule in Settings → Rules.";
+const UNMARKED = DESCRIPTION.replace("remove the marked rule in ", "");
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -128,6 +117,7 @@ describe("the act on suggestions' switch", () => {
     await press(details());
     expect(pane.textContent).toContain(UNMARKED);
     expect(pane.textContent).not.toContain("marked as ohmail's");
+    expect(pane.textContent).not.toContain("marked rule");
     expect(en.screener.suggest.actDescriptionUnmarked).toBe(UNMARKED);
   });
 

@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import {
-  capSuggestion, isHeldSpamAnswer, recheckScreenerSnapshot, resolveOhboxPolicy, screenerAdviceSnapshot, suggestionAdvice, type CheckedSuggestion,
+  capSuggestion, clearSpamScore, modelCalledSpam, isHeldSpamAnswer, recheckScreenerSnapshot, resolveOhboxPolicy, screenerAdviceSnapshot, suggestionAdvice, type CheckedSuggestion,
 } from "@trafficflow/core/mail";
 import {
   accountSettings, isScreenerActRefusal, messages, readScreenerAdvice, routingDecisions,
@@ -11,7 +11,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import type { ScreenerSuggestionDTO } from "@ohmail/wire";
 import { routingReviewDTO } from "./materialize.js";
 import { bridgeTx, type Db } from "../context.js";
-import { conversationsOf, markCorrespondents, senderSignalsByMessage } from "../screener-service.js";
+import { conversationsOf, markCorrespondents, protectWrittenTo, senderSignalsByMessage } from "../screener-service.js";
 
 /**
  * A bought suggestion as the delta serves it — the VERDICT, derived exactly as the page derives
@@ -97,13 +97,16 @@ async function readScreenerAdviceForLetter(db: Db, accountId: string, r: {
   // that history when bought and is rechecked without correspondents, so it keeps the plain read.
   // A stored hold of the model's Spam answer may turn into Spam advice on recheck, so it is read on the
   // purchase's full evidence: Sent history, conversations and correspondents.
-  const full = !snapshot || snapshot.spam || isHeldSpamAnswer(snapshot, senderReason);
-  const evidence = await readScreeningEvidence(tx, accountId, [r.messageId], { includeWriting: full });
+  const full = !snapshot || snapshot.spam || modelCalledSpam(snapshot) || isHeldSpamAnswer(snapshot, senderReason);
+  const evidence = await readScreeningEvidence(tx, accountId, [r.messageId], {
+    includeWriting: full && (!snapshot || clearSpamScore(snapshot) === undefined),
+  });
   const conversations = full ? await conversationsOf(tx, accountId, [r]) : new Map();
   const signalsByMessage = senderSignalsByMessage([r], conversations, evidence);
   const signals = signalsByMessage.get(r.messageId)!;
   if (snapshot && full) await markCorrespondents(tx, accountId, [r], signalsByMessage);
   if (snapshot) {
+    await protectWrittenTo(tx, accountId, [{ address: r.fromAddress, snapshot, signals }]);
     const { rationale: _, ...display } = recheckScreenerSnapshot(snapshot, r.rationale ?? "", signals, senderReason);
     return display;
   }

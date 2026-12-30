@@ -1,4 +1,4 @@
-import { isRelayShare, mostlyShareLink } from "./document-share.js";
+import { isRelayShare, mostlyShareLink, notification } from "./document-share.js";
 import { DESTINATIONS, isConsentingDestination, type Destination } from "./types.js";
 import { BRANDS, UMBRELLA_DOMAINS, type Brand } from "./brands.js";
 import { campaignMail, salesPitchText, transactionalText } from "./campaign-mail.js";
@@ -6,7 +6,7 @@ import { foldForMatch, INVISIBLE, SOFT_HYPHEN } from "./text-fold.js";
 import { isSharedProviderDomain } from "./rule-order.js";
 import { GENERIC_NAME_TOKENS } from "./sender-name.js";
 import type { ScreenerLearningContext } from "./classifier-port.js";
-import type { ScreenerTopic, SenderReasonCode } from "@ohmail/wire";
+import type { ScreenerTopic, SenderReasonCode, ScreenerHoldDetail } from "@ohmail/wire";
 import { declineNeedsReview, rationaleHoldsAtGate, type ClassifierHeaderFacts } from "./classify-prompt.js";
 
 /**
@@ -73,6 +73,11 @@ export interface ScreeningEvidence {
   /** The receiving mailbox, independent of the letter's recipient headers. */
   mailboxAddress: string;
   writtenToDomain: boolean;
+  ownDomain?: boolean;
+  protectedAddress?: boolean;
+  protection?: ScreenerHoldDetail;
+  writtenTo?: boolean;
+  excluded?: ScreenerHoldDetail;
   providerSpam: boolean;
   headers: ClassifierHeaderFacts;
   /** One for this mailbox alone in To, otherwise the visible group size including it in To or Cc. */
@@ -80,6 +85,7 @@ export interface ScreeningEvidence {
   bulkSender?: boolean;
   previouslyRead?: boolean;
   threadPeer?: boolean;
+  acceptedThread?: boolean;
   citesMessage?: boolean;
   /** Only the person's own Sent copies establish a reply for a one-to-one suggestion. */
   ownThreadPeer?: boolean;
@@ -150,6 +156,13 @@ export interface SenderSignals {
   /** Where authenticated custom-domain mail can go if the model corroborates the category. */
   ownDomainDestination?: "INBOX" | "ohmail/News" | "ohmail/Receipts";
   writtenToDomain?: true;
+  ownDomain?: true;
+  protectedAddress?: true;
+  protection?: ScreenerHoldDetail;
+  writtenTo?: true;
+  excluded?: ScreenerHoldDetail;
+  confirmedShare?: true;
+  serviceNotice?: true;
   campaignMail?: "appeal" | "engaged" | "receipt" | "service";
   /**
    * Sent as the sender's own mailing (an unsubscribe header or a bulk precedence, no mailing-list
@@ -249,7 +262,7 @@ export function customMailDomain(address: string): string {
 }
 
 /** The mail hosts that read an address's dots as nothing, under the one name they answer to. */
-const DOTLESS_HOSTS: ReadonlyMap<string, string> = new Map([["gmail.com", "gmail.com"], ["googlemail.com", "gmail.com"]]);
+export const DOTLESS_HOSTS: ReadonlyMap<string, string> = new Map([["gmail.com", "gmail.com"], ["googlemail.com", "gmail.com"]]);
 
 /**
  * WHO ELSE THIS SENDER IS: every address of one company, whose own mail domain names it, or one
@@ -1153,6 +1166,84 @@ function authOf(raw: string | null | undefined): SenderAuthVerdict | undefined {
     : undefined;
 }
 
+function applyScreeningEvidence(
+  input: SenderCheckInput, out: SenderSignals, relay: boolean, authenticatedBrand: boolean,
+) {
+  const { auth, senderDomain } = out;
+  const evidence = input.screening;
+  let eligibleNote = false;
+  let directEvidence = false;
+  if (evidence) {
+    if (!relay && isAuthenticatedOwnDomain(input.fromAddress, evidence.mailboxAddress, input.authVerdict)) {
+      out.ownDomainDestination = ownDomainCategory(input.subject, evidence);
+    }
+    if (auth === "aligned" && evidence.ownDomain) out.ownDomain = true;
+    if (evidence.protectedAddress) out.protectedAddress = true;
+    if (evidence.protection) out.protection = evidence.protection;
+    if (evidence.writtenTo) out.writtenTo = true;
+    if (evidence.excluded) out.excluded = evidence.excluded;
+    if (evidence.calendar) out.protection ??= "meeting";
+    if (evidence.acceptedThread) out.conversation = { via: "kept" };
+    if (evidence.ownThreadPeer || evidence.citesOwnMessage) out.protection ??= "reply";
+    if (auth !== "fail" && evidence.writtenToDomain) out.writtenToDomain = true;
+    if (evidence.providerSpam) out.providerSpam = true;
+    const campaign = campaignMail({
+      fromAddress: input.fromAddress,
+      subject: input.subject,
+      text: evidence.campaignText || input.snippet,
+      headers: evidence.headers,
+    });
+    if (campaign) out.campaignMail = campaign === "appeal" &&
+      (evidence.previouslyRead || evidence.writtenToDomain) ? "engaged" : campaign;
+    const h = evidence.headers;
+    const bulk = h.listUnsubscribe || h.listId || h.bulk || h.listPrecedence;
+    if (bulk) out.bulkMailing = true;
+    const text = input.subject.slice(0, 512) + " " + (evidence.campaignText || input.snippet);
+    const peer = evidence.threadPeer || evidence.citesMessage || evidence.citesOwnDomain;
+    const exchange = peer || input.acceptedConversation || evidence.writtenToDomain;
+    const title = input.subject.trimStart();
+    const forward = FORWARD_PREFIX.test(title);
+    const company = customMailDomain(input.fromAddress);
+    if (!exchange && !forward && ANSWER_PREFIX.test(title)) out.strangerReply = true;
+    if (company && evidence.domainInOhbox === false && !evidence.writtenToDomain) {
+      out.newCompanyDomain = true;
+    }
+    // Reading an imported promotion is not an admission. A different sender at the same
+    // business protects personal correspondence, not the business's bulk advertising.
+    const opening = fold(text.slice(0, 1200));
+    const cold = (bulk || !!company) && COLD_OUTREACH.test(opening);
+    const pitch = salesPitchText(text);
+    const transactional = transactionalText(text);
+    const kept = evidence.senderHistory || evidence.domainInOhbox;
+    if (authenticatedBrand || (auth === "aligned" && kept && transactionalText(title))) out.serviceNotice = true;
+    const direct = evidence.directRecipientCount === 1;
+    eligibleNote = !bulk && !pitch && !evidence.bulkSender && !evidence.listPost && !h.autoSubmitted &&
+      !evidence.calendar && !forward && !transactional && !INVITATION.test(title) &&
+      !MARKETING.test(opening) && !SEQUENCE.test(opening) && !LURE.test(opening) &&
+      looksPersonal(input, evidence, ANSWER_PREFIX.test(title) || !!peer);
+    if (direct && eligibleNote) {
+      eligibleNote = !cold && !evidence.replyToMismatch && !DIRECT_LURE.test(opening) &&
+        !lookalikeSender(senderDomain, evidence.mailboxAddress);
+      // A reply prefix or a reference at our domain alone can be invented by a stranger.
+      directEvidence = !!evidence.citesOwnMessage || (!!evidence.ownThreadPeer && ANSWER_PREFIX.test(title)) ||
+        MEETING_RECORD.test(opening);
+    }
+    const personal = !bulk && ((!company && !pitch) || PERSONAL_NOTE.test(opening));
+    const trustHistory = auth === "aligned" || (!evidence.ownDomain && !transactional);
+    if (input.acceptedConversation || (trustHistory && (evidence.senderHistory || (!bulk && evidence.domainInOhbox))) ||
+        (h.listId && evidence.previouslyRead && (evidence.listPost || !h.listUnsubscribe))) out.familiarSender = true;
+    if (authenticatedBrand || out.conversation || out.familiarSender || forward || personal || evidence.calendar || INVITATION.test(title) || transactional) {
+      out.protectedSender = true;
+    } else if (!evidence.previouslyRead && !evidence.readFromDomain) {
+      if (senderMailing(h)) out.unsolicitedMailing = true;
+      if (pitch) out.salesPitch = true;
+      if (out.strangerReply || cold) out.coldOutreach = true;
+    }
+  }
+
+  return { eligibleNote, directEvidence };
+}
+
 /**
  * THE CHECK, over a whole pass at once — `campaign` is the only signal that cannot be computed
  * from one message, and computing it needs the set the pass is about to ask about. Returns one
@@ -1190,69 +1281,13 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
     // original must not become part of the campaign by sharing that subject.
     const authenticatedBrand = auth === "aligned" && ownedBrand(input.fromAddress) !== undefined;
     const evidence = input.screening;
-    let eligibleNote = false;
-    let directEvidence = false;
-    if (evidence) {
-      if (!relays[n] && isAuthenticatedOwnDomain(input.fromAddress, evidence.mailboxAddress, input.authVerdict)) {
-        out.ownDomainDestination = ownDomainCategory(input.subject, evidence);
-      }
-      if (auth !== "fail" && evidence.writtenToDomain) out.writtenToDomain = true;
-      if (evidence.providerSpam) out.providerSpam = true;
-      const campaign = campaignMail({
-        fromAddress: input.fromAddress,
-        subject: input.subject,
-        text: evidence.campaignText || input.snippet,
-        headers: evidence.headers,
-      });
-      if (campaign) out.campaignMail = campaign === "appeal" &&
-        (evidence.previouslyRead || evidence.writtenToDomain) ? "engaged" : campaign;
-      const h = evidence.headers;
-      const bulk = h.listUnsubscribe || h.listId || h.bulk || h.listPrecedence;
-      if (bulk) out.bulkMailing = true;
-      const text = input.subject.slice(0, 512) + " " + (evidence.campaignText || input.snippet);
-      const peer = evidence.threadPeer || evidence.citesMessage || evidence.citesOwnDomain;
-      const exchange = peer || input.acceptedConversation || evidence.writtenToDomain;
-      const title = input.subject.trimStart();
-      const forward = FORWARD_PREFIX.test(title);
-      const company = customMailDomain(input.fromAddress);
-      if (!exchange && !forward && ANSWER_PREFIX.test(title)) out.strangerReply = true;
-      if (company && evidence.domainInOhbox === false && !evidence.writtenToDomain) {
-        out.newCompanyDomain = true;
-      }
-      // Reading an imported promotion is not an admission. A different sender at the same
-      // business protects personal correspondence, not the business's bulk advertising.
-      const opening = fold(text.slice(0, 1200));
-      const cold = (bulk || !!company) && COLD_OUTREACH.test(opening);
-      const pitch = salesPitchText(text);
-      const transactional = transactionalText(text);
-      const direct = evidence.directRecipientCount === 1;
-      eligibleNote = !bulk && !pitch && !evidence.bulkSender && !evidence.listPost && !h.autoSubmitted &&
-        !evidence.calendar && !forward && !transactional && !INVITATION.test(title) &&
-        !MARKETING.test(opening) && !SEQUENCE.test(opening) && !LURE.test(opening) &&
-        looksPersonal(input, evidence, ANSWER_PREFIX.test(title) || !!peer);
-      if (direct && eligibleNote) {
-        eligibleNote = !cold && !evidence.replyToMismatch && !DIRECT_LURE.test(opening) &&
-          !lookalikeSender(senderDomain, evidence.mailboxAddress);
-        // A reply prefix or a reference at our domain alone can be invented by a stranger.
-        directEvidence = !!evidence.citesOwnMessage || (!!evidence.ownThreadPeer && ANSWER_PREFIX.test(title)) ||
-          MEETING_RECORD.test(opening);
-      }
-      const personal = !bulk && ((!company && !pitch) || PERSONAL_NOTE.test(opening));
-      if (authenticatedBrand || exchange || evidence.senderHistory || (!bulk && evidence.domainInOhbox) ||
-          (h.listId && evidence.previouslyRead && (evidence.listPost || !h.listUnsubscribe))) out.familiarSender = true;
-      if (out.familiarSender || forward || personal || evidence.calendar || INVITATION.test(title) || transactional) {
-        out.protectedSender = true;
-      } else if (!evidence.previouslyRead && !evidence.readFromDomain) {
-        if (senderMailing(h)) out.unsolicitedMailing = true;
-        if (pitch) out.salesPitch = true;
-        if (out.strangerReply || cold) out.coldOutreach = true;
-      }
-    }
+    const { eligibleNote, directEvidence } = applyScreeningEvidence(input, out, !!relays[n], authenticatedBrand);
 
     // Prior mail from the relay says nothing about the next person using it.
     if (relays[n] || (!out.ownDomainDestination && !input.acceptedConversation &&
         !evidence?.senderHistory && mostlyShareLink(evidence?.campaignText || input.snippet))) {
       out.shareLink = true;
+      if (relays[n] && auth === "aligned" && notification(input.fromAddress.trim().toLowerCase())) out.confirmedShare = true;
     }
     const text = fold(`${input.subject} ${input.snippet.slice(0, 300)}`);
     out.urgency = URGENCY.some((w) => text.includes(w));
@@ -1281,7 +1316,8 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
         out.brandMention = { brand: named.brand.name, brandDomains: named.brand.domains };
       }
     }
-    if (!out.impersonation && !out.brandMention && senderDomain) {
+    // A listed company writing from its confirmed address claims no other one: its prefix is a product or a topic.
+    if (!out.impersonation && !out.brandMention && senderDomain && !authenticatedBrand) {
       const token = claimedOrgToken(input, senderDomain);
       if (token) out.brandMismatch = { claimed: token };
     }

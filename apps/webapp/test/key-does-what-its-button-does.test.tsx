@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { getByRole, queryAllByRole, queryByRole } from "@testing-library/dom";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
+import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import messages from "../messages/en.json";
 import writeEn from "../../../packages/app/messages/write.en.json";
@@ -427,7 +428,7 @@ describe("z takes back what the toast's Undo takes back, inside the window", () 
   });
 
   /* Mark all read is not held — its Undo sends the reversal — and it is an Undo on screen, so `z`
-     answers it too: the button, `z`, and `z` past its six seconds. */
+     answers it too: the button, `z`, and `z` past the one window every Undo has. */
   for (const via of ["the button", "z", "z past the window"] as const) {
     it(`mark all read: ${via}`, async () => {
       await mountShell("#/ohbox");
@@ -440,7 +441,7 @@ describe("z takes back what the toast's Undo takes back, inside the window", () 
       expect(unread()).toBe("0");
       const undoPress = () => undoCapsule() ?? ((reportPress()?.textContent ?? "").trim().startsWith("Undo") ? reportPress() : null);
       if (via === "the button") await click(undoPress());
-      if (via === "z past the window") await tick(7000);
+      if (via === "z past the window") await tick(UNDO_MS + 1000);
       if (via !== "the button") await key("z");
       await tick(500);
       const back = kinds("mark_seen").filter((m) => (m as { unread?: boolean }).unread === true);

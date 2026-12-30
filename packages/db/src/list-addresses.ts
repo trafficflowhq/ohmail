@@ -52,14 +52,22 @@ export async function readListAddresses(
  */
 export async function readListAddressesLetIn(tx: Tx, accountId: string, senders: readonly string[]): Promise<Set<string>> {
   const out = new Set<string>();
+  const keys = [...new Set(senders)];
+  for (let at = 0; at < keys.length; at += LIST_ADDRESS_CHUNK) {
+    const rows = await dialect(tx).exec(tx, listAddressesLetInSql(tx, accountId, keys.slice(at, at + LIST_ADDRESS_CHUNK)));
+    for (const [address] of rows) if (typeof address === "string") out.add(address);
+  }
+  return out;
+}
+
+/** Also used for all protected spellings while reading a Screener page. */
+export function listAddressesLetInSql(tx: Tx, accountId: string, keys?: string[]) {
   const d = dialect(tx);
   // Read at the call, never at load: this module and the decision's import each other.
   const allow = [...DECIDABLE_FOLDERS].filter(admitsDestination).map((f) => sql`${f}`);
-  const keys = [...new Set(senders)];
-  for (let at = 0; at < keys.length; at += LIST_ADDRESS_CHUNK) {
-    const rows = await d.exec(tx, sql`select la.address from list_addresses la
+  return sql`select la.address from list_addresses la
       where la.account_id = ${d.castUuid(accountId)}
-        and la.address in (${sql.join(keys.slice(at, at + LIST_ADDRESS_CHUNK).map((a) => sql`${a}`), sql`, `)})
+        ${keys ? sql`and la.address in (${sql.join(keys.map((a) => sql`${a}`), sql`, `)})` : sql``}
         and (exists (
               select 1 from rules rli
                where rli.account_id = la.account_id and rli.enabled
@@ -76,10 +84,7 @@ export async function readListAddressesLetIn(tx: Tx, accountId: string, senders:
                where sli.account_id = la.account_id and sli.kind = 'approval' and sli.label = 'positive'
                  and sli.destination in (${sql.join(allow, sql`, `)})
                  and ${ruleMatchKeySql(sql`sli.sender_address`)} = la.address
-            ))`);
-    for (const [address] of rows) if (typeof address === "string") out.add(address);
-  }
-  return out;
+            ))`;
 }
 
 /** A stored `consented_brands` value as strings: a JSON array on the server, JSON text on a device. */

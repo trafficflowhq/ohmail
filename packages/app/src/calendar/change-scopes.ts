@@ -15,7 +15,7 @@ export function changeScopes(
   if (record.status === "cancelled") return ["occurrence"];
   if (added.length > 0 && connection?.provider === "caldav" && rules.length <= 1)
     return moves ? ["occurrence"] : ["occurrence", "record"];
-  return added.length === 0 && rules.length === 1 && parseRRule(rules[0]!)
-    ? ["occurrence", "following", "record"]
-    : ["record"];
+  if (added.length > 0 || rules.length !== 1 || !parseRRule(rules[0]!)) return ["record"];
+  /* The days from one on are named by its moment, and a series at a bare clock time has none. */
+  return record.start.kind === "floating" ? ["occurrence", "record"] : ["occurrence", "following", "record"];
 }

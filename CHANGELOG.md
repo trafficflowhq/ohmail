@@ -21,6 +21,74 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.53] — 2026-12-30
+
+### Answer all leaves you out
+
+- **Reply all** to a letter you wrote to yourself, with others in copy, now goes to them alone. Before, you got your own answer too.
+
+### Folders in the same order everywhere
+
+- **Move** lists your folders in the same order as the folder list. Before, "Folder 10" stood above "Folder 2", and names with an umlaut came last.
+- Lists open again when an old version of ohmail had stored a letter of yours without its recipients.
+
+### The sender's name stays readable in large text on a phone
+
+With the text at its largest size, the day and time of a letter took the room of the sender's name and left one letter of it. The name keeps its first letters now, and the time takes two lines.
+
+### Checking for mail counts what a rule filed at once
+
+When a new letter goes straight to News or Receipts, a check for mail says that it came. It said "Up to date" before.
+
+### Changing a rule moves all of its letters
+
+- When you send a sender's mail to another place in **Settings → Rules**, the letters already filed there now all go along. Letters from people you had answered stayed behind, although the message counted them.
+
+### Scheduled letters say why in your language
+
+- When a scheduled letter could not leave, Drafts now gives the reason in **German** too. Before, some reasons stood in English.
+
+### The Screener can move clear Spam for you
+
+- With automatic filing on, the Screener checks saved suggestions too. A Spam suggestion of at least 90% can move that message on its own.
+- The Screener checks older Sent mail for people and companies you’ve written to, even before you connected the mailbox.
+- A company whose bills are in Receipts keeps reaching you, and so does a newsletter you’ve opened or put in News.
+- Sign-in codes, password resets and meeting invitations stay in the Screener. Open a message to see why it stayed.
+- Use Put back under Filed automatically to return a message and protect future mail from that sender across devices.
+
+### A repeating event without a time zone offers only the changes it can take
+
+Some invitations write a repeating event with a clock time and no time zone. Changing or moving one of its dates offered "this and the following ones", which was then refused. It offers only this date or all of them now.
+
+### Signing in says what to do next
+
+If you have a passkey and recovery codes and your browser can't use passkeys, the second step now opens on your recovery codes. Before, it offered only the passkey, and you could not get in. A sign-in left for more than five minutes now says that it has expired and that you should start over, not that your code was wrong.
+
+### Small corrections
+
+- Addresses copied from a table with an empty last column no longer take a word already typed behind the cursor as a name.
+- Connecting the desktop app says where the code goes. The sentence named a field the app does not have.
+
+### Empty folders say so at once, and a meeting's place is typed where you see it
+
+- A folder with nothing in it says **Nothing here** as soon as your mail server has answered. Before, it could say it was loading until the whole mailbox had arrived.
+- Folders write large unread counts like every other count: **1,042**, and **1.042** in German.
+- After **Place** or **Notes** in a new event you can type at once. Before, the words went into the title.
+- In a narrow window, "to you" above a letter stays on one line, and a reply shows the whole name it goes to.
+
+### The phone lists what the Screener filed by itself, and an old notice stays away
+
+- Settings, Screener on the phone shows "Filed automatically" again: every letter ohmail filed out of the Screener by itself, each with Put back, as in the browser and on the computer.
+- After several decisions in the Screener, the count of what stayed of an earlier one no longer appears in place of the last one or of its Undo.
+
+### Undo puts back everything a read changed
+
+- **Undo** after **Mark all read** also puts letters back into **Resurfaced**. Before, they came back unread, but were gone from it. A letter you filed or moved in the meantime stays there, also after **Done**.
+- **Mark all read** tells you how many letters were read if a part could not be saved.
+- **Done** on more than 200 picked letters works. Before, nothing happened.
+- **Done** never marks a letter as read while its reminder is still set.
+- If **Done** fails halfway, your reminder comes back. If it cannot, ohmail says so and **Undo** tries again.
+
 ## [2.2.52] — 2026-12-30
 
 ### German landline numbers can be tapped
@@ -27184,7 +27252,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.52...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.53...HEAD
+[2.2.53]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.53
 [2.2.52]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.52
 [2.2.51]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.51
 [2.2.50]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.50

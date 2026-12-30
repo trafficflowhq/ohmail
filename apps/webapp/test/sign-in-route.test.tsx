@@ -20,6 +20,10 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 
 const L = messages.login;
 let refusal: Error | null = null;
+/** The factors the account enrolled, and what a recovery code is answered. */
+const ENROLLED = ["totp", "recovery_code", "webauthn"];
+let enrolled = ENROLLED;
+let recoveryAnswer = "Invalid recovery code";
 /** While set, the answer to an authenticator code waits for it. */
 let verdict: Promise<void> | null = null;
 const verified: Array<{ how: string; body: unknown }> = [];
@@ -51,7 +55,7 @@ vi.mock("../app/api-client", () => ({
     login: async (body: { email: string; password: string }) => {
       logins.push(body);
       if (body.email === ENROLLING) return { status: "enrollment" };
-      return { status: "twofa_required", loginToken: "tok", accountId: accountFor(body.email), methods: ["totp", "recovery_code", "webauthn"] };
+      return { status: "twofa_required", loginToken: "tok", accountId: accountFor(body.email), methods: enrolled };
     },
     totpVerify: async (body: unknown) => {
       verified.push({ how: "totp", body });
@@ -61,7 +65,7 @@ vi.mock("../app/api-client", () => ({
     },
     recoveryVerify: async (body: unknown) => {
       verified.push({ how: "recovery", body });
-      throw new ApiError("Invalid recovery code");
+      throw new ApiError(recoveryAnswer);
     },
     webauthnAssertOptions: async () => ({ options: {} }),
     webauthnAssertVerify: async () => undefined,
@@ -78,6 +82,8 @@ beforeEach(() => {
   router.replace.mockClear();
   document.cookie = "tf_owner=; Path=/; Max-Age=0";
   refusal = null;
+  enrolled = ENROLLED;
+  recoveryAnswer = "Invalid recovery code";
   verdict = null;
   logins.length = 0;
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
@@ -140,12 +146,17 @@ const blank = (c: HTMLElement, name: string): HTMLInputElement | null => {
 const button = (c: HTMLElement, name: string): HTMLButtonElement | undefined =>
   [...c.querySelectorAll("button")].find((b) => b.textContent?.startsWith(name));
 
-/** Signs in with a password, to the code step. */
-async function toCode(c: HTMLElement, email = "mila@example.test"): Promise<HTMLInputElement> {
+/** Signs in with a password, to the second step. */
+async function toFactor(c: HTMLElement, email = "mila@example.test"): Promise<void> {
   await waitFor(() => blank(c, L.emailLabel) !== null, "the password step");
   await type(blank(c, L.emailLabel)!, email);
   await type(blank(c, L.passwordLabel)!, "Correct horse battery");
   await submit(c);
+}
+
+/** Signs in with a password, to the code step. */
+async function toCode(c: HTMLElement, email?: string): Promise<HTMLInputElement> {
+  await toFactor(c, email);
   await waitFor(() => c.querySelector<HTMLInputElement>("#login-code") !== null, "the code step");
   return c.querySelector<HTMLInputElement>("#login-code")!;
 }
@@ -229,6 +240,49 @@ describe("/login draws the sign-in's page over its ceremony", () => {
     await act(async () => { button(c, L.factorRecovery)!.click(); });
     await act(async () => { button(c, L.factorCode)!.click(); });
     expect(c.textContent).not.toContain("Each recovery code works once");
+  }, 20000);
+
+  it("opens on the recovery codes where the only other factor is a passkey this browser cannot use", async () => {
+    enrolled = ["webauthn", "recovery_code"];
+    const c = await mount();
+    await toFactor(c);
+    await waitFor(() => blank(c, L.recoveryLabel) !== null, "the recovery code's blank");
+    expect(button(c, L.passkey)).toBeUndefined();
+  }, 20000);
+
+  it("says so where a passkey is the only factor and this browser cannot use one", async () => {
+    enrolled = ["webauthn"];
+    const c = await mount();
+    await toFactor(c);
+    await waitFor(() => c.textContent!.includes(L.noPasskeyHere), "the reason");
+    expect(button(c, L.passkey)!.disabled).toBe(true);
+    expect(button(c, L.startOver)!.disabled).toBe(false);
+  }, 20000);
+
+  it("a sign-in left too long says to start over, not to try another code", async () => {
+    recoveryAnswer = "login session expired";
+    const c = await mount();
+    await toCode(c);
+    await act(async () => { button(c, L.factorCode)!.click(); });
+    await act(async () => { button(c, L.factorRecovery)!.click(); });
+    await type(c.querySelector<HTMLInputElement>("#login-code")!, "unused-code");
+    await submit(c);
+    expect(c.textContent).toContain(L.signInExpired);
+    expect(c.textContent).not.toContain("Each recovery code works once");
+  }, 20000);
+
+  it("an answer to the step left with Start over says nothing on the password step", async () => {
+    refusal = new ApiError("login session expired");
+    let land = () => {};
+    verdict = new Promise((done) => { land = done; });
+    const c = await mount();
+    await type(await toCode(c), "123456");
+    await submit(c);
+    await act(async () => { button(c, L.startOver)!.click(); });
+    await act(async () => { land(); });
+    await waitFor(() => !blank(c, L.passwordLabel)?.disabled && button(c, L.continue)?.disabled === false, "the password step, free again");
+    expect(c.textContent).not.toContain(L.signInExpired);
+    expect(c.querySelector('[role="alert"]')).toBeNull();
   }, 20000);
 
   it("the next code typed after a refused one takes its place", async () => {

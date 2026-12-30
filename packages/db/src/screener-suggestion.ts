@@ -1,7 +1,7 @@
 import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { ScreenerSuggestionDTO } from "@ohmail/wire";
 import { accountSettings, folderState, mailboxes, messages, routingDecisions, rules } from "./schema-mail.js";
-import { recordChanges, type Tx } from "./change-log.js";
+import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
 import { ruleMatchKeySql } from "./rule-match-sql.js";
 import { dialect, type Dialect } from "./dialect/index.js";
 import { fenceErased, readAccountErasedAt } from "./erasure-fence.js";
@@ -56,7 +56,7 @@ export const SCREENER_SUGGESTION_FAILED = "suggestion_failed";
 
 /** The exact presentation chosen when advice was bought. The verdict fields stay in their columns. */
 export type ScreenerAdviceSnapshot = Pick<ScreenerSuggestionDTO,
-  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount" | "modelSpam" | "holdReason"> & {
+  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount" | "modelSpam" | "holdReason" | "holdDetail"> & {
     modelDestination?: ScreenerSuggestionDTO["destination"];
     modelConfidence?: number;
   };
@@ -314,6 +314,7 @@ export function screenerSuggestedSenderExists(
   return sql<boolean>`exists (
     select 1
       from ${messages} sm
+      join ${folderState} sf on sf.message_id = sm.id
       join ${routingDecisions} rd
         on rd.message_id = sm.id
        and rd.account_id = ${account}
@@ -321,6 +322,8 @@ export function screenerSuggestedSenderExists(
        and rd.status <> ${SCREENER_SUGGESTION_FAILED}
      where sm.account_id = ${account}
        and lower(sm.from_address) = ${senderExpr}
+       and (sf.desired_folder = 'ohmail/Screener' or not coalesce(
+         rd.sender_reason like '%"modelSpam":true%' or rd.sender_reason like '%"modelDestination":"ohmail/Quarantine"%', false))
   )`;
 }
 
@@ -378,12 +381,27 @@ export async function screenerSuggestionsBySender(
   return new Map(await readScreenerSuggestions(db, accountId, senders, includeFailures, forFiling, false));
 }
 
+/** Putting one letter back changes the advice for all waiting letters from that address. */
+export async function refreshReturnedAdvice(tx: LedgerTx, accountId: string, sender: string): Promise<void> {
+  const rows = await tx.select({ id: routingDecisions.id }).from(routingDecisions)
+    .innerJoin(messages, eq(messages.id, routingDecisions.messageId))
+    .innerJoin(folderState, eq(folderState.messageId, messages.id))
+    .where(and(
+      eq(routingDecisions.accountId, accountId), eq(messages.accountId, accountId),
+      eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
+      sql`lower(${messages.fromAddress}) = ${sender.toLowerCase()}`,
+      eq(folderState.desiredFolder, "ohmail/Screener"), isNull(messages.deletedAt),
+    ));
+  await recordChanges(tx, rows.map(({ id }) => ({
+    accountId, entityId: id, entityType: "screener_suggestion" as const, op: "update" as const,
+  })));
+}
+
 /** The latest filing advice for each independently advised, still-pending letter of a sender. */
-export async function pendingFilingSuggestionsForSender(
-  db: Tx, accountId: string, sender: string,
-): Promise<StoredSenderSuggestion[]> {
-  const rows = await readScreenerSuggestions(db, accountId, [sender], false, true, true);
-  return rows.map(([, advice]) => advice);
+export async function pendingFilingSuggestions(
+  db: Tx, accountId: string, senders: string[],
+) {
+  return readScreenerSuggestions(db, accountId, senders, false, true, true);
 }
 
 /** An untouched admission rule is the only kind that leaves earlier advice independently fileable. */
@@ -413,13 +431,14 @@ async function readScreenerSuggestions(
   // for when the answer really is shared. The ordering moves INSIDE the window, where it belongs
   // — under `distinct on` the leading `k` in the ORDER BY was there to satisfy the clause rather
   // than to order the result, the detail that makes the two look different when they are not.
-  // Ordinary filing advice and the learned suggestion share a message. Read the action state
-  // from the visible row, keeping the ordinary advice's verdict and ranking for automatic filing.
+  // Learned purchases now carry the original answer. Only older purchases and ordinary
+  // screen-outs still need the separate filing row.
   const shown = db.select({
     id: routingDecisions.id,
     messageId: routingDecisions.messageId,
     destination: routingDecisions.destination,
     actRefusal: routingDecisions.actRefusal,
+    senderReason: routingDecisions.senderReason,
   }).from(routingDecisions).where(and(
     eq(routingDecisions.accountId, accountId),
     eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
@@ -439,15 +458,16 @@ async function readScreenerSuggestions(
     mailboxAddress: mailboxes.address,
     fromName: messages.fromName,
     subject: messages.subject,
-    snippet: forFiling ? sql<null>`null`.as("advice_snippet") : messages.snippet,
-    threadId: forFiling ? sql<null>`null`.as("advice_thread_id") : messages.threadId,
+    snippet: messages.snippet,
+    threadId: messages.threadId,
     senderReason: routingDecisions.senderReason,
     // The filing row is ordinary advice even when it agrees with the visible learned verdict.
     status: forFiling ? sql<string>`case when ${shown.destination} = ${routingDecisions.destination}
       then ${SCREENER_LEARNED_SUGGESTION_STATUS} else ${routingDecisions.status} end`.as("advice_status")
       : routingDecisions.status,
     rank: sql<number>`row_number() over (
-      partition by ${pendingLetters ? routingDecisions.messageId : sender}
+      partition by ${sender}${pendingLetters ? sql`, case when ${folderState.desiredFolder} = 'ohmail/Screener'
+        then ${routingDecisions.messageId} end` : sql``}
       order by case
         when ${routingDecisions.status} = ${SCREENER_REVIEW_STATUS} then 0
         when ${routingDecisions.status} = ${SCREENER_SUGGESTION_FAILED} then 2
@@ -466,18 +486,23 @@ async function readScreenerSuggestions(
     eq(shown.messageId, routingDecisions.messageId),
     eq(routingDecisions.inputProvenance, SCREENER_FILING_PROVENANCE),
   )) : offered;
-  const ranked = (pendingLetters ? withAdvice.innerJoin(folderState, and(
+  const ranked = withAdvice.innerJoin(folderState, and(
     eq(folderState.messageId, messages.id),
     eq(folderState.accountId, accountId),
-    eq(folderState.desiredFolder, "ohmail/Screener"),
-    isNull(folderState.autoFilingUndoneAt),
-  )) : withAdvice).where(and(
-      pendingLetters ? isNull(messages.deletedAt) : undefined,
+    !forFiling || admitted ? eq(folderState.desiredFolder, "ohmail/Screener") : undefined,
+    admitted ? isNull(folderState.autoFilingUndoneAt) : undefined,
+  )).where(and(
+      isNull(messages.deletedAt),
       eq(routingDecisions.accountId, accountId),
       forFiling ? or(
-        eq(routingDecisions.inputProvenance, SCREENER_FILING_PROVENANCE),
+        and(eq(routingDecisions.inputProvenance, SCREENER_FILING_PROVENANCE),
+          or(isNull(shown.senderReason), sql`${shown.senderReason} not like '%"modelConfidence"%' `,
+            and(eq(shown.destination, "ohmail/Screened"), eq(routingDecisions.destination, "ohmail/Screened")))),
         and(eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
-          eq(routingDecisions.status, SCREENER_SUGGESTION_STATUS)),
+          or(eq(routingDecisions.status, SCREENER_SUGGESTION_STATUS),
+            and(eq(routingDecisions.status, SCREENER_LEARNED_SUGGESTION_STATUS),
+              ne(routingDecisions.destination, "ohmail/Screened"),
+              sql`${routingDecisions.senderReason} like '%"modelConfidence"%'`))),
       ) : eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
       senders === undefined ? undefined : inArray(sender, senders),
       admitted?.after === undefined ? undefined : gt(messages.id, admitted.after),
@@ -486,11 +511,6 @@ async function readScreenerSuggestions(
         // Claims cannot qualify for thread consent. Keep their individual filing advice visible.
         or(isNull(messages.threadId), ne(messages.threadId, rules.admittedThreadId), eq(messages.senderCheck, "impersonation")),
       ))),
-      pendingLetters ? undefined : or(ne(routingDecisions.status, SCREENER_REVIEW_STATUS),
-        exists(db.select({ id: folderState.messageId }).from(folderState).where(and(
-          eq(folderState.accountId, accountId), eq(folderState.messageId, messages.id),
-          eq(folderState.desiredFolder, "ohmail/Screener"), isNull(messages.deletedAt),
-        )))),
       includeFailures ? undefined : ne(routingDecisions.status, SCREENER_SUGGESTION_FAILED),
     ))
     .as("ranked");
@@ -549,5 +569,7 @@ async function readScreenerSuggestions(
 export async function hasScreenerSuggestionForSender(
   db: Tx, accountId: string, sender: string,
 ): Promise<boolean> {
-  return (await screenerSuggestionsBySender(db, accountId, [sender])).size > 0;
+  const d = dialect(db);
+  const rows = await d.exec(db, sql`select 1 where ${screenerSuggestedSenderExists(d, accountId, sql`${sender}`)}`);
+  return rows.length > 0;
 }

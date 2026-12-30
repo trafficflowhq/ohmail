@@ -17,7 +17,6 @@ import type { ListAnswer } from "../press/verb-context.js";
 import { markSeenOver, type PressMarkSeen } from "../reader/mark-seen.js";
 import { createReadSetMemo } from "../reading/conversation-on-screen.js";
 import { usePresented } from "../reading/presented-mirror.js";
-import { dispatchMarkAllRead, dispatchMarkAllUndo } from "../reading/read-all.js";
 import type { Translator } from "../text/translator.js";
 import { useNowAt } from "../session/day-clock.js";
 import type { OhboxMirror } from "./live-mirror.js";
@@ -89,15 +88,7 @@ export function useOhboxVerbs(input: OhboxVerbsInput): OhboxVerbs {
   });
   const markAllRead = useStableCallback((ids: string[]) => {
     if (ids.length === 0) return;
-    dispatchMarkAllRead((m) => engine.mutate(m), ids);
-    /* A true undo rather than a confirm: it flips back exactly the ids this press flipped, so mail already read
-       before the press stays read. Raised through the seam's own door, so `z` presses what the button presses. */
-    press.undoToast(words("markAll.done", { count: ids.length }), {
-      action: words("markAll.undo"),
-      undo: true,
-      onAction: () => void dispatchMarkAllUndo((m) => engine.mutate(m), ids, null),
-      duration: 6000,
-    });
+    press.markAllRead(ids, words("markAll.done", { count: ids.length }));
   });
   return { verbs, markSeen, readSetFor, markAllRead };
 }

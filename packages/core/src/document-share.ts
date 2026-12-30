@@ -164,7 +164,7 @@ export const NOTIFICATIONS = RELAYS.flatMap((relay) =>
   ),
 );
 
-function notification(address: string) {
+export function notification(address: string) {
   const [local, host] = address.split("@");
   return NOTIFICATIONS.find(
     (n) =>
@@ -357,7 +357,7 @@ export function shareVerdict(
 }
 
 // Only document hosts on platforms that also serve unrelated mail and websites.
-const SHARE_HOSTS = [
+export const SHARE_HOSTS = [
   "acrobat.adobe.com",
   "documentcloud.adobe.com",
   "adobesign.com",

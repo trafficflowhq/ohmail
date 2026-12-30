@@ -105,12 +105,12 @@ describe.skipIf(!(await realPgAvailable()))("the worker keeps a paid screening a
       createdAt: AFTER,
     }).where(eq(routingDecisions.messageId, ids[0]!));
 
+    ids.push(await add("friend@shared.example", "Saturday"));
+    ids.push(await add("desk@books.example", "Invoice for your order"));
     const protectedIds = [
-      await add("friend@shared.example", "Saturday"),
       await add("colleague@office.example", "Re: Planning"),
       await add("person@office.example", "Minutes"),
       await add("contact@partner.example", "New appointment"),
-      await add("desk@books.example", "Invoice for your order"),
     ];
     const earlier = await add("person@office.example", "Planning");
     const partner = await add("staff@partner.example", "Earlier appointment");
@@ -118,14 +118,13 @@ describe.skipIf(!(await realPgAvailable()))("the worker keeps a paid screening a
       await db.update(folderState).set({ desiredFolder: "INBOX", observedFolder: "INBOX" }).where(eq(folderState.messageId, id));
     }
     const [thread] = await db.insert(threads).values({ accountId }).returning();
-    for (const id of [earlier, protectedIds[1]!]) await db.update(messages).set({ threadId: thread!.id }).where(eq(messages.id, id));
-    expect((await suggest()).bought).toBe(protectedIds.length + 1);
+    for (const id of [earlier, protectedIds[0]!]) await db.update(messages).set({ threadId: thread!.id }).where(eq(messages.id, id));
+    expect((await suggest()).bought).toBe(protectedIds.length + 3);
     const rows = await suggestionsOf(w);
     for (const id of ids) {
       const advice = rows.find(row => row.messageId === id);
       expect(advice).toMatchObject({ destination: spam, spam: true });
-      if (automatic) expect.soft(advice!.confidence).toBe(0.96);
-      else expect(advice!.confidence).toBeLessThan(0.9);
+      expect.soft(advice!.confidence).toBe(0.96);
     }
     for (const id of protectedIds) {
       const advice = rows.find(row => row.messageId === id);

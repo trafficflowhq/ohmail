@@ -14,18 +14,13 @@ import type { FeedView, WaterlineMeta } from "@ohmail/wire";
 import { useMemo } from "react";
 import { feedLineUndo, waterlineIdOf, type OhmailEngine } from "@ohmail/client-engine";
 import type { ShellDispatch } from "../press/shell-dispatch.js";
-import { dispatchMarkAllRead, dispatchMarkAllUndo } from "../reading/read-all.js";
 import { createSeenBatcher } from "../reading/seen-batch.js";
 import { markSeenOver } from "../reader/mark-seen.js";
 import type { StreamLeaveCommit } from "./leave.js";
 
-/** How long the mark-all offer stands, longer than a plain sentence: the press is usually meant. */
-const MARK_ALL_UNDO_MS = 6000;
-
-/** The sentences Mark all read says: how many it marked, and its Undo. */
+/** The sentence Mark all read says: how many it marked. */
 export interface MarkAllWords {
   readonly done: (count: number) => string;
-  readonly undo: string;
 }
 
 export interface StreamWrites {
@@ -44,7 +39,7 @@ export interface StreamWrites {
 export function useStreamWrites(
   engine: OhmailEngine,
   view: FeedView,
-  { mutateAndReport, undoToast }: Pick<ShellDispatch, "mutateAndReport" | "undoToast">,
+  { mutateAndReport, markAllRead }: Pick<ShellDispatch, "mutateAndReport" | "markAllRead">,
   words: MarkAllWords,
 ): StreamWrites {
   const batch = useMemo(
@@ -63,11 +58,11 @@ export function useStreamWrites(
   return useMemo((): StreamWrites => {
     // Mark unread rides the same seam as the batch, but it says the id itself — so the queued glance goes first.
     const markSeen = markSeenOver({ mutateAndReport });
+    const lineAt = () => engine.read().get<WaterlineMeta>("view_meta", waterlineIdOf(view))?.newestSeenId;
     const onLeaveSeen = (commit: StreamLeaveCommit): void => {
       // The departing visit's pending glances go first.
       batch.flushNow();
-      const held = engine.read().get<WaterlineMeta>("view_meta", waterlineIdOf(view));
-      if (commit.messageIds.length === 0 && held?.newestSeenId === commit.upToId) return;
+      if (commit.messageIds.length === 0 && lineAt() === commit.upToId) return;
       void mutateAndReport(
         { kind: "feed_mark_seen", view, upToId: commit.upToId, messageIds: [...commit.messageIds] },
         null,
@@ -85,21 +80,16 @@ export function useStreamWrites(
       onLeaveSeen,
       /* The press clears both statements the place makes: the unread ids ride the chunked `mark_seen`, and the line
          commits to the top through the leave's own writer. Its Undo flips back exactly the ids this press flipped,
-         then puts the line back as it stood before the press, so mail already read before it stays read. */
+         then puts the line back as it stood before the press, so mail already read before it stays read. A later
+         visit that moved the line on keeps it: the answer to this press may come after that visit. */
       markAllRead: (ids, top) => {
         if (ids.length > 0) {
-          const line = feedLineUndo(engine.read(), view);
-          dispatchMarkAllRead((m) => engine.mutate(m), ids);
-          undoToast(words.done(ids.length), {
-            action: words.undo,
-            undo: true,
-            onAction: () => void dispatchMarkAllUndo((m) => engine.mutate(m), ids, line),
-            duration: MARK_ALL_UNDO_MS,
-          });
+          const stood = feedLineUndo(engine.read(), view);
+          markAllRead(ids, words.done(ids.length), () => (top !== null && lineAt() === top ? stood : null));
         }
         if (top !== null) onLeaveSeen({ upToId: top, messageIds: [] });
       },
       flush: () => batch.flushNow(),
     };
-  }, [batch, engine, view, mutateAndReport, undoToast, words]);
+  }, [batch, engine, view, mutateAndReport, markAllRead, words]);
 }

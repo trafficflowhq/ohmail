@@ -245,7 +245,7 @@ it("offers advice for a new share even when the service already has a rule", asy
   expect(page.items[0]?.aiSuggestion).toMatchObject({ reasonCode: "share_link", confidence: 0.5 });
 });
 
-it("keeps Spam advice for a stranger using a contact’s display name via Adobe", async () => {
+it("holds a document share from a stranger using a contact’s display name via Adobe", async () => {
   const w = await wired({ destination: "ohmail/Quarantine", confidence: 0.97, spam: true, rationale: "Unexpected document" });
   const from = ["message", "adobe.com"].join("@");
   await w.db.insert(contacts).values({
@@ -254,8 +254,9 @@ it("keeps Spam advice for a stranger using a contact’s display name via Adobe"
   const id = await seedMessage(w.db, w.accountId, w.mailboxId, {
     from, fromName: "Jane Doe via Adobe Acrobat", authVerdict: "pass", snippet: "Open the document",
   });
-  const expected = { destination: "ohmail/Quarantine", spam: true, confidence: 0.5, reasonCode: "share_link" };
+  const expected = { decision: "hold", destination: "ohmail/Screener", spam: false, confidence: 0, holdReason: "share" };
   const suggestion = await w.svc.suggest(w.ctx, { senders: [from] });
   expect(suggestion.suggestions[0]).toMatchObject({ ...expected, messageId: id });
+  expect(readScreenerAdvice((await w.rows())[0]!.senderReason).snapshot).toMatchObject({ modelSpam: true, modelConfidence: 0.97 });
   expect((await w.svc.list(w.ctx)).items[0]?.aiSuggestion).toMatchObject(expected);
 });
