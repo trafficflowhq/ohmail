@@ -43,7 +43,7 @@ export interface OldCopyPage {
 /** The mark a handed copy carries until it is gone: a start that finds it finishes the removal. */
 const HANDED = "__handed";
 /** The meta the copy does not hand across: its stamps, and the hand-across's own mark. */
-const STAMPS = new Set(["__owner", "__gen", HANDED]);
+const STAMPS = new Set(["__owner", "__gen", "__writer", HANDED]);
 /** A page's bounds: rows, and the bytes of their records. */
 export const PAGE_ROWS = 200;
 export const PAGE_BYTES = 2 * 1024 * 1024;

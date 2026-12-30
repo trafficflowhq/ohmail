@@ -120,6 +120,7 @@ const NOT_STORED: Readonly<Record<string, string>> = {
   "idb:ohmail-mirror": "a label in a log line for the device copy's store",
   "__gen": "a key inside the device copy's own meta store; the copy is a row",
   "__owner": "a key inside the device copy's own meta store; the copy is a row",
+  "__writer": "a key inside the device copy's own meta store; the copy is a row",
   "cursor": "a key inside the device copy's own meta store; the copy is a row",
   "attempt": "an object store's name inside a database that is a row",
   "owed": "an object store's name inside a database that is a row",

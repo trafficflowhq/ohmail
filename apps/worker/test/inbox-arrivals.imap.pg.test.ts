@@ -94,6 +94,99 @@ describe("new mail during slower folder work", () => {
     }
   }, 60_000);
 
+  it("after a restart looks at every INBOX, then does a first import, then the walks owed again", async () => {
+    const fixture = throwawayDb("first_look");
+    await fixture.createFromTemplate();
+    const owned = makeOwnedDb(fixture.url);
+    const { db } = owned;
+    const now = new Date();
+    const { deps } = await makeDeps(now, {}, { db });
+    const { accountId } = await seedSession(db, { now });
+    const boxes = Array.from({ length: 4 }, () => imapCfg());
+    const target = boxes.at(-1)!;
+    // Added while nothing ran: it owes its first import when the others only owe a walk again.
+    const newcomer = imapCfg();
+    const all = [...boxes, newcomer];
+    let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
+    let server: Awaited<ReturnType<typeof rawClient>> | undefined;
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const looked = new Set<string>();
+    const walks: string[] = [];
+    let attached = 0;
+    let restarted = false;
+    const start = () => startWorker({
+      databaseUrl: fixture.url, keyProvider: deps.keyProvider, sentDomain: target.sentDomain,
+      // One lane: the order of the turns is what is asked.
+      pollIntervalMs: 60_000, rosterIntervalMs: 60_000, imapIdle: false, cycleLanes: 1,
+      adapterFactory: (config, ctx) => {
+        const cfg = all.find((b) => b.auth.user === config.auth.user)!;
+        const adapter = new ImapAdapter(cfg, { onConnectionError: ctx.onConnectionError });
+        const changes = adapter.changesSince.bind(adapter);
+        adapter.changesSince = async (...args) => {
+          if (restarted) {
+            // Every mailbox is connected before the first turn takes one of them.
+            await expect.poll(() => attached, { timeout: 20_000 }).toBe(all.length);
+            if (args[1]?.inboxOnly) looked.add(cfg.auth.user);
+            else {
+              walks.push(cfg.auth.user);
+              await blocked;
+            }
+          }
+          return changes(...args);
+        };
+        const connect = adapter.connect.bind(adapter);
+        adapter.connect = async () => { await connect(); attached++; };
+        return adapter;
+      },
+    });
+    const imported = async () => (await db.select({ at: mailboxes.initialImportCompletedAt }).from(mailboxes))
+      .filter((row) => row.at !== null).length;
+    try {
+      vi.mocked(ImapAdapter.prototype.connect).mockRestore();
+      vi.mocked(ImapAdapter.prototype.close).mockRestore();
+      const add = async (cfg: (typeof all)[number]): Promise<void> => {
+        const [row] = await db.insert(mailboxes).values({
+          accountId, provider: "imap", address: cfg.auth.user, organizerRole: "organizer",
+          organizeConsentedAt: new Date(now.getTime() - 60_000),
+        }).returning({ id: mailboxes.id });
+        const enc = await deps.keyProvider.encrypt(cfg.auth.pass);
+        await db.insert(mailboxCredentials).values({
+          accountId, mailboxId: row!.id, transport: "imap", secretEnc: enc.ciphertext, keyVersion: enc.keyVersion,
+          meta: { host: cfg.host, port: cfg.port, secure: false, user: cfg.auth.user },
+        });
+      };
+      for (const cfg of boxes) await add(cfg);
+      worker = await start();
+      await expect.poll(imported, { timeout: 40_000 }).toBe(boxes.length);
+      await worker.stop();
+      worker = undefined;
+
+      server = await rawClient(target);
+      const id = randomUUID() + "@" + target.sentDomain;
+      await server.append("INBOX", emlOf({ from: target.auth.user, subject: "While away", messageId: id }));
+      await add(newcomer);
+      attached = 0;
+      restarted = true;
+      worker = await start();
+      const arrived = async () => (await db.select({ id: messages.id }).from(messages)
+        .where(eq(messages.accountId, accountId))).length;
+      await expect.poll(arrived, { timeout: 25_000 }).toBe(1);
+      await expect.poll(() => walks, { timeout: 10_000 }).toEqual([newcomer.auth.user]);
+      expect([...looked].sort()).toEqual(boxes.map((b) => b.auth.user).sort());
+      release();
+      // The look replaces no walk: each mailbox still gets its own.
+      await expect.poll(() => new Set(walks).size, { timeout: 20_000 }).toBe(all.length);
+      expect(await arrived()).toBe(1);
+    } finally {
+      release();
+      await server?.logout();
+      await worker?.stop();
+      await owned.close();
+      await fixture.drop();
+    }
+  }, 120_000);
+
   it.each(["idle", "provider", "press", "move", "other folder", "open client"] as const)("serves %s within five seconds", async (mode) => {
     const besideLongTurn = mode === "move" || mode === "other folder";
     const fixture = throwawayDb("inbox_arrivals");

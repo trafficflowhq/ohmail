@@ -556,7 +556,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
     const mayRun = () => engine.calendarQueueReady() && p.liveNoticeScope?.() === p.scope;
     const transport = desktopCalendarWrites(noticeSession, () => {
       // The sidecar catches up its own mirror before replying. Bring that echo into this window.
-      if (mayRun()) void engine.syncOnce().catch(() => undefined);
+      if (mayRun()) void engine.syncAfterExternalEdit().catch(() => undefined);
     });
     return calendarPortOf({
       engine, transport, mayRun, online: window,

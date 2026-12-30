@@ -1,7 +1,8 @@
 import { calendarSettlementExpiry, type CalendarSettlement } from "./calendar-receipts.js";
 import { withoutCalendarMailLink, withoutCalendarMailLinks } from "@trafficflow/core/calendar-privacy";
 import type { CalendarAct, CalendarEventRecord, CalendarProposalAct, Cursor } from "@ohmail/wire";
-import type { MirrorRecord } from "./apply.js";
+import { recordKey, type MirrorRecord } from "./apply.js";
+import { withoutBusyDetail } from "./calendar-cascade.js";
 import {
   durableIdbCommit,
   lost,
@@ -43,6 +44,12 @@ const OWNER_KEY = "__owner";
  * `load()` strips it.
  */
 const GEN_KEY = "__gen";
+
+/**
+ * The last write of the server's rows, by any tab. A store that finds the mark it left, or the one it read with the
+ * whole copy, knows that nothing on disk is newer than what it holds. `load()` strips it.
+ */
+const WRITER_KEY = "__writer";
 const RETIRED_START_VIEW = "__startView";
 const BODY_PREFIX = "message_body:";
 const LOCAL_LOADING = Object.freeze({ state: "loading" });
@@ -108,6 +115,14 @@ async function carriedOnDisk(entities: IDBObjectStore): Promise<MirrorRecord[]> 
     if (rec) out.push(rec);
   }
   return out;
+}
+
+/** A later event on disk stays, without the detail of a calendar that is shared as busy now. */
+async function forgetBusyDetailOnDisk(entities: IDBObjectStore, event: MirrorRecord): Promise<void> {
+  if (event.type !== "calendar_event" || event.entity === null) return;
+  const key = recordKey("calendar", (event.entity as CalendarEventRecord).calendarId);
+  const next = withoutBusyDetail(event, await requestDone(entities.get(key)) as MirrorRecord | undefined);
+  if (next !== null) entities.put(next, recordKey(next.type, next.id));
 }
 
 /** Both outbox types' key ranges, the only rows a window re-reads when another one writes. */
@@ -605,6 +620,9 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
    * `load()` and this store's own `wipe()`.
    */
   private generation = 0;
+  /** The {@link WRITER_KEY} this store left or read last, and whether another tab has written since it read the copy. */
+  private lastWrite: unknown = undefined;
+  private notAlone = false;
   private resident = new Set<string>();
   private residentGeneration = 0;
   bodyValuesRead = 0;
@@ -902,6 +920,9 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     this.meta.delete(OWNER_KEY);
     this.generation = generationOf(this.meta.get(GEN_KEY));
     this.meta.delete(GEN_KEY);
+    this.lastWrite = this.meta.get(WRITER_KEY);
+    this.notAlone = false;
+    this.meta.delete(WRITER_KEY);
     this.residentGeneration = this.generation;
     for (const key of bodies) {
       const id = String(key).slice(BODY_PREFIX.length);
@@ -1105,13 +1126,35 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
       try { tx.abort(); } catch { /* already settled */ }
       throw new MirrorGenerationChanged(expected, found);
     }
-    for (const rec of dirty) {
-      entities.put(rec, `${rec.type}:${rec.id}`);
-    }
+    /* A row another tab wrote later stays: this page may have been on its way since before it. The cursor on disk can
+       already stand past that row, and the server would not send it again. */
+    const newer = await this.writtenLaterElsewhere(entities, meta, dirty);
+    for (const rec of dirty) if (!newer.has(rec)) entities.put(rec, `${rec.type}:${rec.id}`);
+    for (const rec of newer.values()) await forgetBusyDetailOnDisk(entities, rec);
     if (cursor !== null) meta.put(cursor, CURSOR_KEY);
     for (const [k, v] of metaEntries) meta.put(v, k);
     await commitWrite(tx);
     this.noticeOutbox(dirty.map((r) => `${r.type}:${r.id}`));
+  }
+
+  /** The rows of `dirty` the disk holds in a later version, each with that version. Read only beside another tab. */
+  private async writtenLaterElsewhere(
+    entities: IDBObjectStore, meta: IDBObjectStore, dirty: readonly MirrorRecord[],
+  ): Promise<ReadonlyMap<MirrorRecord, MirrorRecord>> {
+    const later = new Map<MirrorRecord, MirrorRecord>();
+    const served = dirty.filter((rec) => rec.seq > 0);
+    if (served.length === 0) return later;
+    if (await requestDone(meta.get(WRITER_KEY)) !== this.lastWrite) this.notAlone = true;
+    this.lastWrite = Math.random().toString(36).slice(2);
+    meta.put(this.lastWrite, WRITER_KEY);
+    if (!this.notAlone) return later;
+    const standing = await Promise.all(served.map((rec) =>
+      requestDone(entities.get(`${rec.type}:${rec.id}`)) as Promise<MirrorRecord | undefined>));
+    served.forEach((rec, at) => {
+      const there = standing[at];
+      if (there !== undefined && there.seq > rec.seq) later.set(rec, there);
+    });
+    return later;
   }
 
   /**
@@ -1181,6 +1224,9 @@ export class IndexedDbMirrorStore extends BaseMirrorStore {
     const entities = tx.objectStore(ENTITIES);
     const onDisk = await carriedOnDisk(entities);
     entities.clear();
+    // The clear below takes the mark too, and an emptied disk holds nothing later than what comes next.
+    this.lastWrite = undefined;
+    this.notAlone = false;
     // Straight back in, before this transaction commits.
     for (const rec of wipeKeepUnion(onDisk, keep.filter((rec) => !isCalendarQueueType(rec.type)))) entities.put(rec, `${rec.type}:${rec.id}`);
     meta.clear();

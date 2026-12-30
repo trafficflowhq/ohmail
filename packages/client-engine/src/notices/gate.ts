@@ -12,8 +12,8 @@ import type { NoticedEvent } from "./make.js";
  */
 export type NoticePermission = "granted" | "denied" | "default" | "unsupported";
 
-/** Where a send a person scheduled stands: it waits, it went wrong, or it is a plain draft again. */
-export type SendStanding = "waiting" | "failed" | "draft";
+/** Where a send a person scheduled stands: it waits, it went, it went wrong, or it is a plain draft again. */
+export type SendStanding = "waiting" | "sent" | "failed" | "draft";
 
 /**
  * The account's named devices as its settings record says them: three whole numbers, and nothing
@@ -37,7 +37,7 @@ export interface NoticeDevices {
 export interface NoticeSample {
   readonly ohboxUnread: number;
   readonly screenerWaiting: number;
-  /** Every draft that has not been sent, by its id. One that was waiting and is listed no more was sent. */
+  /** Every draft and every letter sent from one, by its id. One that is listed no more was thrown away. */
   readonly sends: ReadonlyMap<string, SendStanding>;
   /** The account's named devices; `null` where this surface is not told. */
   readonly devices: NoticeDevices | null;
