@@ -34,6 +34,7 @@ import {
   writeImageQualityLevel,
 } from "@ohmail/app-logic/write/image-quality";
 import { mailboxChipKey, subjectDisplayKey, watchStored } from "@ohmail/app-logic/storage/persisted-ui";
+import { TEXT_SIZE_KEY } from "@ohmail/app-logic/text/text-size";
 import { useFaceSettings } from "./face-settings.js";
 import { useText } from "../../text/index.js";
 
@@ -76,7 +77,8 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
     () => t("faceFailed"),
     report,
   );
-  const [size, showSize] = useState(textSize.read);
+  // The size follows the jar like the other reading choices: another window's save is the shown one.
+  const { value: size, show: showSize } = useRefreshableChoice(null, textSize.read, textSizeKeys);
   const reading = useReadingChoices(scope);
   const trash = useTrashInSidebar();
   const canFetchImages = host.wires.images !== NONE;
@@ -183,6 +185,8 @@ const verbKeys = (scope: string | null): readonly string[] =>
   scope === null ? [afterVerbKeyFor(null)] : [afterVerbKeyFor(scope), afterVerbKeyFor(null)];
 
 const subjectKeys = (scope: string | null): readonly string[] => [subjectDisplayKey(scope)];
+
+const textSizeKeys = (): readonly string[] => [TEXT_SIZE_KEY];
 
 const chipKeys = (scope: string | null): readonly string[] => [mailboxChipKey(scope)];
 

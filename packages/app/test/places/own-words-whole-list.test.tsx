@@ -314,8 +314,11 @@ it.each([
   await waitFor(() => expect(files.getAttribute("aria-pressed")).toBe("false"));
   expect(address.read()).not.toContain("lantern");
   if (way === "elsewhere") expect(address.read()).toContain("/m/outside");
+  const written = address.writes.length;
   type("Search", "candle");
   await waitFor(() => expect((search as HTMLInputElement).value).toBe("candle"));
+  // The address takes the words once the field rests, under the same private name.
+  await waitFor(() => expect(address.writes.length).toBeGreaterThan(written), { timeout: 3_000 });
   const shared = address.read();
   act(() => address.visit(first));
   await screen.findByRole("textbox", { name });

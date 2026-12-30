@@ -276,6 +276,7 @@
     "tooLarge": "{size} · zu groß, um sie zu holen",
     "listFailed": "Die Dateien dieser Nachricht ließen sich nicht laden.",
     "listOffline": "Prüfe deine Verbindung und versuche es erneut.",
+    "offlineAttachments": "Offline. Anhänge lassen sich nicht prüfen.",
     "listTimeout": "ohmail hat nicht rechtzeitig geantwortet.",
     "listSignedOut": "Deine Sitzung ist beendet, darum konnte ohmail nicht antworten.",
     "listRetry": "Erneut versuchen",

@@ -169,7 +169,7 @@ describe("the Cloud-door mirror carries a bought suggestion", () => {
     const store = new MemoryMirrorStore();
     await store.load();
     await store.applyChanges([change("message", message.id, "create", 1, message), { ...served, seq: 2 }]);
-    const [sender] = screenerSegments(store as unknown as EntityReader, new Date()).waiting;
+    const [sender] = screenerSegments(store as unknown as EntityReader, new Date(advice.boughtAt)).waiting;
     const row = joinSuggestion(sender!, undefined);
     const place = rowPlace(true, { segment: "waiting", scopeOf: () => "sender" } as never,
       { waiting: [row], unsubClaimOf: () => "none" } as never,
