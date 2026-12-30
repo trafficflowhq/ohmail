@@ -277,6 +277,9 @@ export function useConnectionFeed(feed: ConnectionFeed): void {
   useLayoutEffect(() => () => connection.set(NO_CONNECTION), [connection]);
 }
 
+/** How a bar that stands for picked letters names itself in the frame's list of bars. */
+const PICKED = "picked ";
+
 /**
  * A list's selection bar stands while `shown`. `clear` lets the chosen letters go: with it the choice is a layer
  * over its list, which Back ends before it leaves the place. Under a letter that stands over the list it is not
@@ -288,12 +291,17 @@ export function useSelectionBar(shown: boolean, clear?: () => void): void {
   const { bars, api } = useInner();
   const covered = api.plan.columns === 1 && api.route.open !== null;
   useOpenLayer(shown && clear !== undefined && !covered, () => clear?.());
-  const id = useId();
+  const id = (clear === undefined ? "" : PICKED) + useId();
   useLayoutEffect(() => {
     if (!shown) return;
     bars.set([...bars.read().filter((bar) => bar !== id), id]);
     return () => bars.set(bars.read().filter((bar) => bar !== id));
   }, [bars, id, shown]);
+}
+
+/** Whether letters are picked now: a bar stands that can let them go. A bar for anything else says nothing about it. */
+export function useSelectionStanding(): boolean {
+  return useSignal(useInner().bars).some((bar) => bar.startsWith(PICKED));
 }
 
 /**

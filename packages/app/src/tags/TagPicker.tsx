@@ -6,6 +6,7 @@ import { newTagName } from "../settings/tags/model.js";
 import { useText } from "../text/index.js";
 import { searchForms } from "../text/search-forms.js";
 import { tagHue } from "./colours.js";
+import { tagNameTooLong } from "./name-length.js";
 
 // An imported name may hold repeated spaces; compare the way the server looks a name up.
 // The NFC form catches names whose accent was typed as a combining mark; folded catches sigma and ss spellings.
@@ -16,6 +17,31 @@ const runs = (value: string) => JSON.stringify(value.trim().match(/\s+/gu) ?? []
 
 // The name as it reads on screen: hidden break controls go, an all-invisible name keeps its own form.
 const visible = (nfc: string) => displayNameKey(nfc) || nfc;
+
+/** The typed name once in every form the ranking compares it against. */
+type Typed = {
+  readonly sought: { readonly plain: string; readonly nfc: string; readonly folded: string };
+  readonly typed: { readonly plain: string; readonly nfc: string; readonly folded: string };
+  readonly runs: string;
+  readonly visible: string;
+};
+
+// Rank the shown names: exact spelling first, then folded; a folded match whose typed whitespace
+// runs agree ranks one better, so spacing-telling imports stay apart. Ties keep the earlier name.
+const rankOf = (name: string, typed: Typed) => {
+  const raw = searchForms(name);
+  const form = normalized(name);
+  const folded = form.folded === typed.sought.folded;
+  const checks = [
+    raw.plain === typed.typed.plain,
+    raw.nfc === typed.typed.nfc,
+    form.nfc === typed.sought.nfc || (visible(form.nfc) === typed.visible && runs(name) === typed.runs),
+    folded && runs(name) === typed.runs,
+    folded,
+    true,
+  ];
+  return checks.findIndex(Boolean) + 1;
+};
 
 export function TagPicker({
   anchor,
@@ -38,6 +64,7 @@ export function TagPicker({
   onClose: () => void;
 }) {
   const t = useText("tag");
+  const tagsWords = useText("tags");
   const field = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const draft = newTagName(tags, query);
@@ -50,37 +77,27 @@ export function TagPicker({
       form.folded.includes(sought.folded)
     );
   });
-  // Rank the shown names: exact spelling first, then folded; a folded match whose typed whitespace
-  // runs agree ranks one better, so spacing-telling imports stay apart. Ties keep the earlier name.
-  const typedForms = searchForms(query.trim());
-  const typedRuns = runs(query);
-  const typedVisible = visible(sought.nfc);
-  const rankOf = (name: string) => {
-    const raw = searchForms(name);
-    const form = normalized(name);
-    const folded = form.folded === sought.folded;
-    const checks = [
-      raw.plain === typedForms.plain,
-      raw.nfc === typedForms.nfc,
-      form.nfc === sought.nfc || (visible(form.nfc) === typedVisible && runs(name) === typedRuns),
-      folded && runs(name) === typedRuns,
-      folded,
-      true,
-    ];
-    return checks.findIndex(Boolean) + 1;
+  const typed: Typed = {
+    sought,
+    typed: searchForms(query.trim()),
+    runs: runs(query),
+    visible: visible(sought.nfc),
   };
   let best: TagDTO | undefined;
   let bestRank = 7;
   for (const tag of shown) {
-    const rank = rankOf(tag.name);
+    const rank = rankOf(tag.name, typed);
     if (rank < bestRank) {
       best = tag;
       bestRank = rank;
     }
   }
   // A folded spelling alone is not enough to say the typed name is taken: keep Create.
+  // A name over the service's ceiling is refused there, so no Create stands; the rename field's
+  // sentence for it says why, in the place the line would have stood.
+  const over = draft !== null && !draft.taken && tagNameTooLong(draft.name);
   const create =
-    onCreate && draft && !draft.taken && (best === undefined || bestRank > 3) ? draft.name : null;
+    onCreate && draft && !draft.taken && !over && (best === undefined || bestRank > 3) ? draft.name : null;
   const toggle = (id: string) => onToggle(id, !assigned.includes(id));
   return (
     <Menu
@@ -130,6 +147,8 @@ export function TagPicker({
           <MenuItem icon="plus" onPress={() => onCreate?.(create)}>
             {t("pickerCreate", { name: create })}
           </MenuItem>
+        ) : over ? (
+          <MenuNote>{tagsWords("rename.tooLong")}</MenuNote>
         ) : tags.length === 0 && sought.plain === "" ? (
           <MenuNote>{t("pickerNone")}</MenuNote>
         ) : null}

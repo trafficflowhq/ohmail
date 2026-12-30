@@ -857,10 +857,11 @@ describe("AuthService — TOTP (fallback 2FA)", () => {
     const est = await h.svc.totpVerify(h.ctxFor(), { loginToken: ch1.loginToken, code });
     expect(est.status).toBe("authenticated");
 
-    // Same code, same 30s window, brand-new login token → replay rejected.
+    // Same code, same 30s window, brand-new login token → replay rejected, in groups as well. A code cut short is refused alike.
     const ch2 = await h.svc.login(h.ctxFor(), { email: "gil@x.example", password: "account-signin-password" });
-    await expect(h.svc.totpVerify(h.ctxFor(), { loginToken: ch2.loginToken, code }))
-      .rejects.toMatchObject({ code: "credential_refused", httpStatus: 401 });
+    for (const again of [code, `${code.slice(0, 3)} ${code.slice(3)}`, code.slice(1)])
+      await expect(h.svc.totpVerify(h.ctxFor(), { loginToken: ch2.loginToken, code: again }))
+        .rejects.toMatchObject({ code: "credential_refused", httpStatus: 401 });
 
     // A fresh code in the NEXT window works again.
     h.clock.advance(30_000);

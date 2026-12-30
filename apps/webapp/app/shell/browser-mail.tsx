@@ -32,7 +32,7 @@ import { useMailState } from "@ohmail/app-logic/mail-state";
 import { detachedComposeEditorIsLive, receiveComposeWindowFiles, setComposerScope } from "@ohmail/app-logic/writing/compose";
 import { navigatorOs } from "@ohmail/app-logic/writing/support";
 import { ReaderInvitation } from "../components/ReaderInvitation";
-import { invitationPart, readerInvitationVia, type InvitationReply } from "../components/ReaderInvitation";
+import { invitationFileOf, readerInvitationVia, type InvitationReply } from "../components/ReaderInvitation";
 
 export type { GapLettersWire, OrganizerNoticeWire } from "@ohmail/app/host";
 export type { JunkWire } from "@ohmail/app-logic/screener/junk-window";
@@ -42,15 +42,12 @@ export { NO_STAGE_PARTS, type MailHostParts, type MailPaneParts } from "@ohmail/
 export { prepareWriting } from "@ohmail/app/mail";
 
 const READER_LOOK = { usePdf: usePdfLook };
-const readerInvitationFile: MailReaderHost["invitationFile"] = (message, files) => message.invitation
-  ? invitationPart(message, files.eventsOf(message.id, { attachmentTiles: true }))?.partId
-  : undefined;
 const readerCopy = (text: string) => browserCopy(text);
 
 /** A browser host's reader over the mail ground: one for the page's life. */
 export const BROWSER_READER = mailReader({
   body: letterBody, look: READER_LOOK, invitation: ReaderInvitation,
-  invitationFile: readerInvitationFile, copy: readerCopy,
+  invitationFile: invitationFileOf, copy: readerCopy,
 });
 
 /**
@@ -60,7 +57,7 @@ export const BROWSER_READER = mailReader({
 export function browserReaderVia(reply: InvitationReply): ReaderEntry {
   return mailReader({
     body: letterBody, look: READER_LOOK, invitation: readerInvitationVia(reply),
-    invitationFile: readerInvitationFile, copy: readerCopy,
+    invitationFile: invitationFileOf, copy: readerCopy,
   });
 }
 
