@@ -225,7 +225,8 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     bundle: true,
     format: "esm",
     platform: "browser",
-    target: ["es2020", "chrome120", "safari15"],
+    // Android starts in no older web view (`OLDEST_WEBVIEW_MAJOR`), and every iPhone the app runs on is newer.
+    target: ["chrome120", "safari15"],
     jsx: "automatic",
     // The JSX functions stand under names of this build (web/jsx-runtime.js), which the minifier shortens.
     jsxImportSource: WEB,
