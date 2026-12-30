@@ -14,10 +14,14 @@
  *  5. Bounds: a body and a number in flight, refused past them.
  *  6. The same live session must still hold an account binding. Reject foreign account answers.
  *     Headers out by allow-list.
+ *
+ * One path is this door's own: a large file of a letter, whose upload native carries (`staged-uploads.ts`). It passes
+ * the same checks and only a Cloud mail session has it.
  */
 import { pairLink, type ShellSession } from "../net/pairing";
 import type { Body, Headers, PairGrant, PhoneAccountRequest, Refused, Requests } from "./bridge-kinds";
 import { RELAY_ROUTES } from "./relay-routes";
+import { StagedUploads, stagedTicketOf, type PlainFetch } from "./staged-uploads";
 
 type HttpAsk = Requests["http"]["ask"];
 type HttpAnswer = Requests["http"]["answer"];
@@ -55,6 +59,9 @@ const HEADERS_IN = new Set(["content-type", "accept", "idempotency-key", "if-non
 const NATIVE_STAMPS = new Set(["x-ohmail-client", "x-ohmail-accepts"]);
 const HEADERS_OUT = new Set(["content-type", "retry-after", "x-sync-seq", "x-ohmail-account", "content-disposition"]);
 
+/** The route that mints an upload ticket for one large file of a letter. */
+const STAGING_MINT = "/attachments/staging";
+
 /** The largest body either way, and the most requests in flight at once. */
 export const BODY_MAX = 32 * 1024 * 1024;
 export const IN_FLIGHT_MAX = 16;
@@ -65,6 +72,8 @@ export interface HttpDoorDeps {
   readonly live: () => { readonly session: ShellSession; readonly scope: string } | null;
   /** The launch order (pins, install generation, owed wipes) has finished. */
   readonly ready: () => boolean;
+  /** The transport of a file's upload to a named address: it adds nothing and refuses a redirect. Absent, no uploads. */
+  readonly upload?: PlainFetch;
   /** Counts, by what was refused: numbers only. */
   readonly count?: (what: string) => void;
 }
@@ -123,7 +132,11 @@ function jsonOf(answer: HttpAnswer): Record<string, unknown> | null {
 function bodyOf(b: Body | null): string | Uint8Array | undefined {
   if (b === null) return undefined;
   if (b.as === "text") return b.text;
-  return Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0));
+  // A loop, not `Uint8Array.from`: a photo is fifteen million letters, and one call for each holds the app up.
+  const text = atob(b.b64);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+  return bytes;
 }
 
 const TEXTUAL = /^(text\/|application\/(json|problem\+json|x-www-form-urlencoded|javascript)|message\/)/i;
@@ -235,8 +248,17 @@ function namesAnotherAccount(text: string, account: string): boolean {
 
 export class HttpDoor {
   private inFlight = 0;
+  /** The uploads of the session that stands: another session begins with none. */
+  private uploads: { readonly session: ShellSession; readonly staged: StagedUploads } | null = null;
 
   constructor(private readonly deps: HttpDoorDeps) {}
+
+  /** Large files leave the phone for the Cloud alone, for its mail page alone. */
+  private uploadsOf(session: ShellSession): StagedUploads | null {
+    if (this.deps.upload === undefined || this.deps.calendarOnly || session.standalone || session.profile.flavor !== "managed") return null;
+    if (this.uploads?.session !== session) this.uploads = { session, staged: new StagedUploads(this.deps.upload) };
+    return this.uploads.staged;
+  }
 
   /** Account management exposes only pairing metadata, a new one-use link, or a status. */
   async account(ask: Exclude<PhoneAccountRequest, { do: "deletePage" | "settingsPage" }>, signal: AbortSignal): Promise<AccountResult> {
@@ -364,7 +386,11 @@ export class HttpDoor {
     if (!this.deps.ready()) return answerOf(503, "not_ready");
     const [path, query = ""] = splitQuery(ask.path);
     const method = ask.method;
-    if (!oneSpelling(path) || !RELAY_ROUTES.some((spec) => matches(spec, method, path))
+    const uploads = accountSession ? null : this.uploadsOf(live.session);
+    const mints = method === "POST" && path === STAGING_MINT;
+    const ticket = uploads === null || query !== "" ? null : stagedTicketOf(method, path);
+    if (!oneSpelling(path) || (ticket === null && !RELAY_ROUTES.some((spec) => matches(spec, method, path)))
+      || (mints && uploads === null)
       || (this.deps.calendarOnly && !accountSession && !CALENDAR_PAGE_ROUTES.some((spec) => matches(spec, method, path)))
       || (NATIVE_ONLY.some((spec) => matches(spec, method, path)) &&
         (!accountSession || !ACCOUNT_NATIVE_ROUTES.some((spec) => matches(spec, method, path))))) {
@@ -392,6 +418,10 @@ export class HttpDoor {
     if (this.deps.calendarOnly) headers["x-ohmail-calendar-only"] = "1";
     this.inFlight += 1;
     try {
+      if (uploads !== null && ticket !== null) {
+        const put = await uploads.put(ticket, sent as BodyInit | undefined, signal);
+        return stillHere() ? put : { refused: "foreignScope" };
+      }
       const send = () => live.session.send(`${path}${query}`, {
         method, headers, body: sent as BodyInit | undefined, signal, credentials: "omit",
       } as RequestInit);
@@ -418,6 +448,9 @@ export class HttpDoor {
       res.headers.forEach((value, name) => {
         if (HEADERS_OUT.has(name.toLowerCase())) out.push([name.toLowerCase(), value]);
       });
+      if (mints && uploads !== null && res.ok) {
+        return { status: res.status, headers: out as Headers, body: { as: "text", text: uploads.keep(body?.as === "text" ? body.text : "") } };
+      }
       return { status: res.status, headers: out as Headers, body };
     } catch (fault) {
       if (!stillHere()) return { refused: "foreignScope" };

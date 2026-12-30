@@ -83,6 +83,7 @@ import {
   type ShellOutcome,
   type ShellSession,
 } from "./pairing";
+import { plainFetch } from "./plain-fetch";
 import { awaitBrowserApproval, browserSignInOrigin, probeBrowserSignIn } from "./approval";
 import { approvalBrowser } from "./approval-native";
 import { resolveApiBase, type BaseVerdict } from "./server-base.js";
@@ -207,12 +208,6 @@ export interface Connection {
 
 const ConnectionContext = createContext<Connection | null>(null);
 
-/** Keep approval and sign-out on the native transport that honors a redirect refusal. */
-const approvalFetch: NonNullable<PairingEnv["approvalFetchImpl"]> = async (url, init) => {
-  const { fetch } = await import("expo/fetch");
-  return fetch(url, init as Parameters<typeof fetch>[1]);
-};
-
 export function useConnection(): Connection {
   const c = useContext(ConnectionContext);
   if (c === null) throw new Error("useConnection outside ConnectionProvider");
@@ -289,7 +284,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       const calendarOnly = APP.app === "ohcal";
       return {
         profiles: nativeServerProfiles(),
-        approvalFetchImpl: approvalFetch,
+        approvalFetchImpl: plainFetch,
         calendar: calendarLifecycle(),
         calendarOnly,
         engineDeps: nativeEngineDeps(),
@@ -1150,7 +1145,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         return superseded();
       }
 
-      const fetchImpl = pairingFetch({ ...env, fetchImpl: approvalFetch });
+      const fetchImpl = pairingFetch({ ...env, fetchImpl: plainFetch });
       const selfHosted = address !== null;
       const kind = mobileDeviceKind(Platform.OS);
       const approved = await awaitBrowserApproval({

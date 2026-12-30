@@ -104,7 +104,7 @@ async function phonePage(
     const listeners: ((e: { data: string }) => void)[] = [];
     const reply = (m: object) => setTimeout(() => { for (const l of listeners) l({ data: JSON.stringify(m) }); }, 0);
     const answers: Record<string, object> = {
-      config: given, kept: { words: [], refused: [] }, keptRows: { rows: [] }, keepRows: { kept: true }, keep: { kept: true },
+      config: given, kept: { words: [], refused: [] }, keptRows: { rows: [], more: false }, keepRows: { kept: true }, keep: { kept: true },
       "phone.name": { rows: [] }, "phone.organize": { rows: [] },
     };
     w.ohmailShell = {

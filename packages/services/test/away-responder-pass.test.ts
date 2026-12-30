@@ -5,7 +5,7 @@ import { makeTestDb } from "@trafficflow/db/testing";
 import {
   awayReplies, awayResponders, awaySenderState, folderState, mailboxes, messageBodies, messages, bindDb,
 } from "@trafficflow/db";
-import type { OutboundMessage, SendAdapter } from "@trafficflow/core";
+import { SentCopyAppendFailed, type OutboundMessage, type SendAdapter } from "@trafficflow/core";
 import type { AwayPile } from "@trafficflow/core/away-scope";
 import { runAwayResponderPass } from "../src/away-responder-pass.js";
 
@@ -64,7 +64,7 @@ interface Fake {
 }
 
 /** No network. Records what was handed to a transport, and which mailboxes were dialled. */
-function fakeAdapter(opts: { throwOnOpen?: boolean; throwOnSend?: boolean } = {}): Fake {
+function fakeAdapter(opts: { throwOnOpen?: boolean; throwOnSend?: boolean; copyFails?: boolean } = {}): Fake {
   const delivered: OutboundMessage[] = [];
   const opened: string[] = [];
   let closed = 0;
@@ -78,6 +78,7 @@ function fakeAdapter(opts: { throwOnOpen?: boolean; throwOnSend?: boolean } = {}
         send: async (m: OutboundMessage) => {
           if (opts.throwOnSend) throw new Error("smtp said no");
           delivered.push(m);
+          if (opts.copyFails) throw new SentCopyAppendFailed(m.messageId, new Error("the copy timed out"));
           return { providerMessageId: `<p-${delivered.length}>` };
         },
         messageInSent: async () => false,
@@ -475,6 +476,16 @@ describe("nothing is spent when the pass cannot send", () => {
     const good = fakeAdapter();
     await run(w, good);
     expect(good.delivered).toHaveLength(0);
+  });
+
+  it("a reply the server took is `sent` also when its copy in Sent could not be written", async () => {
+    const w = await world({ throttle: "always" });
+    const id = await arrive(w);
+    const fake = fakeAdapter({ copyFails: true });
+    expect(await run(w, fake)).toMatchObject({ sent: 1, unverified: 0 });
+    expect(await ledger(w, id)).toMatchObject({ outcome: "sent", sentAt: expect.any(Date) });
+    await run(w, fake);
+    expect(fake.delivered).toHaveLength(1);
   });
 });
 
