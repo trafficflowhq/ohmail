@@ -609,6 +609,43 @@ it("keeps the full sticky Paper heading solid while letter text passes underneat
   }
 }, 20_000);
 
+it("keeps the first letters of the sender's name beside a long time in large text on a phone", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) =>
+      route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
+    );
+    await page.goto(`${ORIGIN}/?device=phone&open=lt-order&screen=reading`);
+    const head = page.locator("[data-read-column] .oh-messagehead").first();
+    await head.waitFor();
+    await page.evaluate(() => {
+      /* Text size 150 percent, as Settings stamps it. */
+      document.documentElement.style.setProperty("zoom", "1.5");
+      document.documentElement.style.setProperty("--ui-zoom", "1.5");
+      return document.fonts.ready;
+    });
+    const seen = await head.evaluate((el) => {
+      const name = el.querySelector<HTMLElement>(".oh-messagehead-name")!;
+      const when = el.querySelector<HTMLElement>(".oh-messagehead-when")!;
+      name.textContent = "Nora Meyer";
+      when.textContent = "yesterday 01:01";
+      const letters = document.createRange();
+      letters.setStart(name.firstChild!, 0);
+      letters.setEnd(name.firstChild!, 3);
+      const right = (box: DOMRect) => Math.round(box.right);
+      const card = el.closest(".oh-message")!.getBoundingClientRect();
+      return {
+        cut: right(letters.getBoundingClientRect()) - right(name.getBoundingClientRect()),
+        room: right(card) - right(when.getBoundingClientRect()),
+      };
+    });
+    expect(seen.cut, "the name's first three letters").toBeLessThanOrEqual(0);
+    expect(seen.room, "the letter's edge after the time").toBeGreaterThan(8);
+  } finally {
+    await page.close();
+  }
+}, 20_000);
+
 it("preserves the spaces after commas in folded recipients", async () => {
   const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
   try {
