@@ -4431,7 +4431,8 @@
     "searchList": "Search this list"
   },
   "cursor": {
-    "placed": "First message selected. Press again: {label}"
+    "placed": "First message selected. Press again: {label}",
+    "placedHere": "Message selected. Press again: {label}"
   },
   "viewError": {
     "openingDemo": "The demo is loading",

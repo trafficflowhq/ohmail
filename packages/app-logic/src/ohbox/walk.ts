@@ -73,6 +73,11 @@ function rowAt(held: Element | null): string | null {
   return row?.getAttribute("data-id") ?? null;
 }
 
+/** The letter whose row holds the keyboard, itself or one of its small buttons: the first stop a placed cursor takes. */
+export function keyboardRow(scroller: HTMLElement | null): string | null {
+  return rowAt(heldIn(scroller));
+}
+
 export function walkSteps({
   order,
   at,
