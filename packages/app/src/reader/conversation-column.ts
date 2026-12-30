@@ -27,6 +27,7 @@ import {
 } from "@ohmail/app-logic/reading";
 import { useFilterPosition } from "./reading-position.js";
 import type { Route } from "../frame/contract.js";
+import { columnTagOffers } from "./tag-palette-offers.js";
 import { NONE } from "../host/index.js";
 import type { FrameHost } from "../frame/contract.js";
 import {
@@ -35,6 +36,7 @@ import {
   usePaletteOffers,
   useReaderPosition,
   useResumingReader,
+  useSelectionStanding,
 } from "../frame/commands.js";
 import { useOwnGone } from "../frame/own-gone.js";
 import { fragmentOf } from "../frame/route.js";
@@ -129,14 +131,11 @@ export function useConversationColumn(
   const palette = useText("palette");
   const tag = route.place === "ohbox" ? null : verbs.tag;
   const tags = tag === null ? [] : (mirror?.list<TagEntity>("tag") ?? []);
+  /* While letters are picked in a list beside this column, the command is off: one letter's toggle is not the set's. */
+  const standing = useSelectionStanding();
   usePaletteOffers(
     "mail",
-    tags.map(({ id, name }) => ({
-      id: `mail.tag.${id}`,
-      label: palette("tagToggle", { name }),
-      icon: "tags",
-      run: () => tag?.(id, name, !verbs.tagged.includes(id)),
-    })),
+    columnTagOffers((name) => palette("tagToggle", { name }), tags, verbs.tag, verbs.tagged, standing),
     true,
   );
   useReaderKeys(keysHere && opened !== null, { verbs, visit });

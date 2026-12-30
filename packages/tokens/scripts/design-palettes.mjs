@@ -70,16 +70,42 @@ function namesOf(sets) {
   return names;
 }
 
+const hex = (n) => Number(n).toString(16).padStart(2, "0");
+
+/** A value as the table writes it: a colour in small letters without its sign, a see-through one as ~ with its six digits and its share. */
+function short(value) {
+  const written = value
+    .replace(/^#(?=[\da-f]{6}$)/, "")
+    .replace(
+      /rgba\((\d+),(\d+),(\d+),0(\.\d+)\)/g,
+      (_, r, g, b, share) => `~${hex(r)}${hex(g)}${hex(b)}${share}`,
+    );
+  if (whole(written) !== value || /^-?$|["\\|]/.test(written))
+    refuse(`${value}: the table cannot write this value`);
+  return written;
+}
+
+/** The value again, as the table's own reader answers it. */
+const whole = (written) =>
+  written
+    .replace(/^[\da-f]{6}$/, "#$&")
+    .replace(
+      /~(..)(..)(..)(\.\d+)/g,
+      (_, r, g, b, share) => `rgba(${[r, g, b].map((c) => parseInt(c, 16))},0${share})`,
+    );
+
 export function monoPaletteSetsTs({ sets }, header) {
   const names = namesOf(sets);
   const first = Object.values(sets)[0];
   const line = (slug, set) => {
-    const values = ["light", "dark"].map((scheme) =>
-      names.map((name) =>
-        set !== first && set[scheme][name] === first[scheme][name] ? 0 : (set[scheme][name] ?? null),
-      ),
+    const values = ["light", "dark"].flatMap((scheme) =>
+      names.map((name) => {
+        const value = set[scheme][name];
+        if (set !== first && value === first[scheme][name]) return "";
+        return value === undefined ? "-" : short(value);
+      }),
     );
-    return `  \`${JSON.stringify([slug, set.mode, ...values])}\`,\n`;
+    return `  "${[slug, set.mode, ...values].join("|")}",\n`;
   };
   return `${header}
 export interface MonoPaletteSet {
@@ -88,10 +114,8 @@ export interface MonoPaletteSet {
   readonly dark: Readonly<Record<string, string>>;
 }
 
-/** A value, 0 for the first palette's own, null for a token the scheme does not have. */
-type Value = string | 0 | null;
-
-/* The names stand once and each palette is one line of JSON with its values: the phone reads this file at every start. */
+/* The names stand once and each palette is one line: its slug, its mode, its light values, its dark ones. Nothing between two
+   bars is the first palette's own value, - a token the scheme does not have. The phone reads this file at every start. */
 const NAMES =
   "${names.join(" ")}".split(
     " ",
@@ -101,21 +125,35 @@ ${Object.entries(sets)
   .map(([slug, set]) => line(slug, set))
   .join("")}];
 
-const read = SETS.map((line) => JSON.parse(line) as [string, MonoPaletteSet["mode"], Value[], Value[]]);
+const read = SETS.map((line) => line.split("|"));
 
-function tokens(values: readonly Value[], first: readonly Value[]): Readonly<Record<string, string>> {
+/** A colour in small letters stands without its sign, a see-through one as ~ with its six digits and its share. */
+const whole = (written: string): string =>
+  written
+    .replace(/^[\\da-f]{6}$/, "#$&")
+    .replace(
+      /~(..)(..)(..)(\\.\\d+)/g,
+      (_, r: string, g: string, b: string, share: string) =>
+        \`rgba(\${[r, g, b].map((c) => parseInt(c, 16)).join()},0\${share})\`,
+    );
+
+function tokens(values: readonly string[], from: number): Readonly<Record<string, string>> {
   const out: Record<string, string> = {};
   NAMES.forEach((name, i) => {
-    const value = values[i] === 0 ? first[i] : values[i];
-    if (typeof value === "string") out[name] = value;
+    const value = values[from + i] || read[0]![from + i]!;
+    if (value !== "-") out[name] = whole(value);
   });
   return out;
 }
 
 export const MONO_PALETTE_SETS: Readonly<Record<string, MonoPaletteSet>> = Object.fromEntries(
-  read.map(([slug, mode, light, dark]) => [
-    slug,
-    { mode, light: tokens(light, read[0]![2]), dark: tokens(dark, read[0]![3]) },
+  read.map((values) => [
+    values[0]!,
+    {
+      mode: values[1] as MonoPaletteSet["mode"],
+      light: tokens(values, 2),
+      dark: tokens(values, 2 + NAMES.length),
+    },
   ]),
 );
 `;

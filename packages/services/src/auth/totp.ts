@@ -25,9 +25,17 @@ export function totpNow(secret: string, now: Date): string {
 }
 
 /**
+ * The code's digits as a person hands them over. Authenticator apps draw a code in groups ("123 456") and a copy keeps
+ * the space, a dash or an invisible mark between them: none of these is part of the code.
+ */
+const digitsOf = (token: unknown): string =>
+  typeof token === "string" ? token.replace(/[\s\p{Cf}\p{Pd}]/gu, "") : "";
+
+/**
  * Verify a TOTP code at `now`, tolerating ±`window` steps of clock skew, and
  * REJECT any token whose time step is `<= afterStep` — the single-use-per-timestep
- * guard. Returns the matched `timeStep` so the caller can persist it.
+ * guard. Returns the matched `timeStep` so the caller can persist it. What is not six
+ * digits is a code that does not match, never an error: the library throws for it.
  */
 export function verifyTotp(args: {
   secret: string;
@@ -36,10 +44,12 @@ export function verifyTotp(args: {
   window: number;
   afterStep: number | null;
 }): TotpVerification {
+  const token = digitsOf(args.token);
+  if (!/^[0-9]{6}$/.test(token)) return { valid: false, timeStep: null };
   const epoch = Math.floor(args.now.getTime() / 1000);
   const r = verifySync({
     secret: args.secret,
-    token: args.token,
+    token,
     epoch,
     epochTolerance: args.window * PERIOD,
     ...(args.afterStep != null ? { afterTimeStep: args.afterStep } : {}),

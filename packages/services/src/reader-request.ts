@@ -8,7 +8,7 @@ import {
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  capabilityForKind, REQUEST_PAYLOAD_MAX_BYTES, REQUEST_SET_MAX, type RequestKind,
+  capabilityForKind, REQUEST_PAYLOAD_MAX_BYTES, REQUEST_SET_MAX, type RequestKind, type RequestRefusalReason as RequestRefusal,
 } from "@trafficflow/core/adapters/organizer-lease";
 import { requestRefusalReason } from "@trafficflow/core/reader-refusal";
 import type { ServiceContext } from "./context.js";
@@ -275,9 +275,12 @@ export async function writeReaderRequest(
     /** Supplied when the caller has already minted the id (an idempotency claim needs it early). */
     requestId?: string;
     decidedAt?: Date;
+    /** Why this holder takes no such request: it is noted as refused, so a later read says so too. */
+    refused?: RequestRefusal;
   },
 ): Promise<PendingRequest> {
-  assertPayloadFits(input.kind, input.payload);
+  // The ceiling is the mailbox record's; a refused row is never made into one.
+  if (input.refused === undefined) assertPayloadFits(input.kind, input.payload);
   const erasedAt = await readAccountErasedAt(tx, dialect(ctx.db), ctx.accountId);
   if (erasedAt != null) throw new AccountErasedError(ctx.accountId);
 
@@ -290,6 +293,7 @@ export async function writeReaderRequest(
     payload: input.payload,
     decidedAt: input.decidedAt ?? ctx.now(),
     requireOrganizerFolders: true,
+    ...(input.refused === undefined ? {} : { refused: input.refused }),
   });
   return { pending: true, requestId, holder: input.holder };
 }

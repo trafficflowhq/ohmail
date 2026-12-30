@@ -1,12 +1,12 @@
 import { useLayoutEffect, useState } from "react";
 import { InvitationLetterCard, LinkedInvitation, type InvitationLetterProps, type ReaderInvitationProps } from "@ohmail/app/reader";
-import type { DistinctCalendarEvent } from "@ohmail/client-engine";
+import { mayFetchUnasked, type DistinctCalendarEvent } from "@ohmail/client-engine";
 import { useDemoMode } from "@ohmail/app-logic/engine";
-import { useDoors } from "@ohmail/app-logic/reader/doors";
+import { useDoors, type AttachmentsChrome } from "@ohmail/app-logic/reader/doors";
 import { correspondentName } from "@ohmail/app-logic/text/format";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
-import { linkedOutlookEvent, owaInvitationStub, owaStubDrawn, type IcsEventPreview, type IcsTime } from "@trafficflow/core/ics";
+import { isCalendarMime, linkedOutlookEvent, owaInvitationStub, owaStubDrawn, type IcsEventPreview, type IcsTime } from "@trafficflow/core/ics";
 import { useFrame } from "@ohmail/app/frame";
 import { cssRect } from "@ohmail/ui/viewport";
 import { api } from "../api-client";
@@ -38,6 +38,29 @@ export function invitationPart(
 ) {
   const invitation = message.invitation;
   return invitation ? events.find(({ event }) => matches(event, invitation)) : undefined;
+}
+
+/** Whether the letter stands with a meeting card: a request or its cancellation. */
+const activeInvitation = (invitation: MessageInvitationDTO | null | undefined) =>
+  !!invitation && (invitation.method === requestMethod || invitation.method === cancelMethod);
+
+/**
+ * The file a meeting card stands for, which the letter's own list leaves out. While the letter's one calendar file is on
+ * its way to the card, the card has not said that it takes it: it is left out then as well, so that it does not appear
+ * for a moment and go. Only a file that is being fetched is, for that ends by itself: where nothing is fetched without a
+ * press (Trash, Spam), where the read failed, and in a letter without a card or with several calendar files, it stands.
+ */
+export function invitationFileOf(
+  message: NonNullable<ReaderInvitationProps["message"]>,
+  files: Pick<AttachmentsChrome, "eventsOf" | "eventsPending" | "itemsOf">,
+): string | undefined {
+  if (!message.invitation) return undefined;
+  const taken = invitationPart(message, files.eventsOf(message.id, { attachmentTiles: true }))?.partId;
+  if (taken !== undefined || !activeInvitation(message.invitation) || files.eventsPending?.(message.id) !== true) return taken;
+  if (!mayFetchUnasked(message, undefined, true)) return undefined;
+  const list = files.itemsOf(message.id);
+  const calendars = list.state === "ready" ? list.items.filter((item) => isCalendarMime(item.mimeType)) : [];
+  return calendars.length === 1 && calendars[0]!.state === "loading" ? calendars[0]!.id : undefined;
 }
 
 const pad = (value: number, digits = 2) => String(value).padStart(digits, "0");
@@ -110,18 +133,18 @@ export function readerInvitationVia(send: InvitationReply) {
     const { host } = useFrame();
     const events = files?.eventsOf(messageId) ?? [];
     const invitation = message?.invitation;
-    const activeInvitation = invitation && (invitation.method === requestMethod || invitation.method === cancelMethod);
+    const active = activeInvitation(invitation);
     const action = message && invitationPart(message, events);
     const linked = message && !invitation && !events.length && full && text && owaInvitationStub(text) && (!html || owaStubDrawn(text, html));
-    const compactTarget = useCompactTarget(topSlot, full && (!!activeInvitation || !!linked || events.length > 0));
+    const compactTarget = useCompactTarget(topSlot, full && (active || !!linked || events.length > 0));
     const note = <InvitationNote message={{ invitationWithoutEvent }} text={text} html={html} full={full} className="rd-invitation-note" />;
     const reply = (body: InvitationAnswerBody, key: string) => send(messageId, body, key, host.session.scope);
     return (
       <>
         {/* A letter whose event is known (from its calendar part, or looked up for an Outlook Web App link) shows its card instead. */}
         {linked && message ? <LinkedInvitation message={message} compactTarget={compactTarget} reply={reply}
-          match={(records) => linkedOutlookEvent(text, message, records)} fallback={note} /> : !activeInvitation && note}
-        {message && invitation && activeInvitation && <InvitationLetterCard key={messageId}
+          match={(records) => linkedOutlookEvent(text, message, records)} fallback={note} /> : !active && note}
+        {message && invitation && active && <InvitationLetterCard key={messageId}
           message={message} invitation={invitation} {...detailsOf(message, invitation, action?.event)}
           compactTarget={compactTarget} filePending={files?.eventsPending?.(messageId) === true}
           detailsFrom={action ? undefined : (events) => {
@@ -130,7 +153,7 @@ export function readerInvitationVia(send: InvitationReply) {
           }}
           reply={reply}
         />}
-        <IcsEventCards reader={{ compactTarget: activeInvitation ? null : compactTarget, demo }} events={action ? events.filter((row) => row !== action) : events} />
+        <IcsEventCards reader={{ compactTarget: active ? null : compactTarget, demo }} events={action ? events.filter((row) => row !== action) : events} />
       </>
     );
   };

@@ -1,7 +1,7 @@
 import type { ProfileChangeWire } from "@ohmail/wire";
 import { and, eq, ne } from "drizzle-orm";
 import {
-  listProfileRequestsNaming, mailboxes, REFUSAL_VISIBLE_FOR_MS, type OrganizerRequestRow, type Tx,
+  accountWritesHere, listProfileRequestsNaming, mailboxes, REFUSAL_VISIBLE_FOR_MS, type OrganizerRequestRow, type Tx,
 } from "@trafficflow/db";
 
 export type { ProfileChangeWire } from "@ohmail/wire";
@@ -16,6 +16,23 @@ export interface ProfileChangeReading {
    * because its own row is never written. Empty on an install that organizes a mailbox.
    */
   applied: Record<string, unknown>;
+  /** The mailboxes read here, each with who organizes it; none on an install that organizes a mailbox. */
+  readers: ReadonlyMap<string, ProfileHolder>;
+  /** The requests naming `field`, newest first, over those mailboxes. */
+  requests: readonly OrganizerRequestRow[];
+  /**
+   * When {@link change} last moved: the newest request's own instant until every holder applied it, then the last
+   * acknowledgment. An app that does not read `change` takes a moved instant for the answer to its request.
+   */
+  movedAt: Date | null;
+  /** When this install was told to take over from the organizer: a save since then is written here. */
+  takesOverSince: Date | null;
+}
+
+/** Who organizes a mailbox read here: one word per install, and since when. */
+export interface ProfileHolder {
+  key: string;
+  since: Date | null;
 }
 
 /** A payload member as an object of sub-keys; the legacy posture string reads as `{ ohboxPolicy }`. */
@@ -49,6 +66,8 @@ function stateOf(
 async function liveMailboxes(db: Tx, accountId: string) {
   return db.select({
     id: mailboxes.id, role: mailboxes.organizerRole, name: mailboxes.organizedByName,
+    kind: mailboxes.organizedByKind, install: mailboxes.organizedByInstallId, since: mailboxes.organizedSince,
+    takeoverAt: mailboxes.takeoverAuthorizedAt,
   }).from(mailboxes).where(and(eq(mailboxes.accountId, accountId), ne(mailboxes.status, "disabled")));
 }
 
@@ -68,7 +87,9 @@ export async function readProfileChange(
 ): Promise<ProfileChangeReading> {
   const fields = typeof field === "string" ? [field] : field;
   const live = await liveMailboxes(db, accountId);
-  if (live.length === 0 || live.some((m) => m.role === "organizer")) return { change: null, applied: {} };
+  if (live.length === 0 || live.some((m) => m.role === "organizer")) {
+    return { change: null, applied: {}, readers: new Map(), requests: [], movedAt: null, takesOverSince: null };
+  }
   const nameOf = new Map(live.map((m) => [m.id, m.name ?? null]));
 
   const rows = (await listProfileRequestsNaming(db, accountId, fields)).filter((r) => nameOf.has(r.mailboxId));
@@ -78,7 +99,22 @@ export async function readProfileChange(
     if (r.state !== "applied") continue;
     for (const [k, v] of Object.entries(membersOf(fields[0]!, r) ?? {})) if (!(k in applied)) applied[k] = v;
   }
-  return { change: stateOf([...newestPerMailbox(rows).values()], nameOf, now), applied };
+  // Each organizer's own newest answer; one that takes no change has a refused row from the save itself.
+  // A refusal nobody was ever asked about goes with the organizer it was written for.
+  const latest = [...newestPerMailbox(rows).values()].filter((r) => {
+    const since = r.state === "refused" && r.sentAt === null ? live.find((m) => m.id === r.mailboxId)?.since : null;
+    return !since || since <= r.decidedAt;
+  });
+  const change = stateOf(latest, nameOf, now);
+  const takeovers = live.flatMap((m) => m.takeoverAt === null ? [] : [m.takeoverAt.getTime()]);
+  const answered = latest.map((r) => (r.resolvedAt ?? r.decidedAt).getTime());
+  return {
+    change, applied, requests: rows,
+    // Two installs can carry one name: the install's own id tells them apart where it is known.
+    readers: new Map(live.map((m) => [m.id, { key: m.install ?? (m.name === null ? m.id : JSON.stringify([m.kind, m.name])), since: m.since }])),
+    movedAt: change?.state === "applied" ? new Date(Math.max(...answered)) : rows[0]?.decidedAt ?? null,
+    takesOverSince: takeovers.length > 0 && await accountWritesHere(db, accountId) ? new Date(Math.min(...takeovers)) : null,
+  };
 }
 
 /**

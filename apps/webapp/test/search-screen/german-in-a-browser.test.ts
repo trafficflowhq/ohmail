@@ -60,7 +60,11 @@ async function faultsOf(row: Row, lang: "de" | "en"): Promise<string[]> {
         if (!own || !el.checkVisibility()) continue;
         const cs = getComputedStyle(el);
         const clips = cs.textOverflow === "ellipsis" || cs.overflowX === "hidden" || cs.overflowX === "clip";
-        const wide = el.scrollWidth > el.clientWidth + 1 && cs.display !== "inline";
+        // A place's word that does not fit stands whole below the visible line: it is away, not cut.
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        const away = cs.flexWrap === "wrap" && words.getBoundingClientRect().top >= el.getBoundingClientRect().bottom - 1;
+        const wide = !away && el.scrollWidth > el.clientWidth + 1 && cs.display !== "inline";
         if (wide) found.push(`${clips ? "cut" : "overflows"}: "${el.textContent!.trim().slice(0, 60)}"`);
         if (/\b(search|screener)\.[a-zA-Z]+\b/.test(el.textContent!))
           found.push(`key shown: "${el.textContent!.trim().slice(0, 60)}"`);

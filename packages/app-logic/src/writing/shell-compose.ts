@@ -147,6 +147,13 @@ import {
   useReplyAutosave,
   type ReplyDraftForm,
 } from "./reply-autosave.js";
+import {
+  claimKeptReply,
+  keptReplyForm,
+  keptReplyLanes,
+  takeableReplies,
+  useAfterFirstSync,
+} from "./kept-replies.js";
 import { readReplyDraftWrite, recordReplyDraftWrite, withReplyDraftWrite } from "./reply-draft-write.js";
 import {
   forwardSourcesForSave,
@@ -224,6 +231,7 @@ import {
   recordForEndedSend,
   releaseSendLock,
   sendRecordNames,
+  sendRecordOnLane,
   sendRecordsNaming,
 } from "./send-lock.js";
 import { offerComposeWindowFiles, takeComposeWindowFiles } from "./compose-window-files.js";
@@ -6490,8 +6498,10 @@ export function useShellCompose({
         visit.opened();
         return;
       }
-      for (const parent of [opened, ...messages.filter((message) => message.id !== opened.id)]) {
-        if (engine.messageIsGone(parent.id)) continue;
+      const parents = [opened, ...messages.filter((message) => message.id !== opened.id)].filter(
+        (message) => !engine.messageIsGone(message.id),
+      );
+      for (const parent of parents) {
         const reply = accountReplyRow(parent.id, parent);
         const forward = accountReplyRow(inlineForwardKey(parent.id), parent);
         const row = reply && (!forward || reply.updatedAt >= forward.updatedAt) ? reply : forward;
@@ -6499,25 +6509,12 @@ export function useShellCompose({
         const key = visit.reloadedReply;
         const mode = key === parent.id ? "reply" : key === inlineForwardKey(parent.id) ? "forward" : null;
         const kept = key && mode ? readReplyMeta(key, scope) : undefined;
-        if (
-          key &&
-          mode &&
-          !(mode === "reply" ? reply : forward) &&
-          heldReplyRow(key) === null &&
-          !kept?.row &&
-          replySendState(key).phase === "idle" &&
-          !sendPendingInOutbox(engine, key) &&
-          !sendPendingInDurableOutbox(engine, key)
-        ) {
+        if (key && mode && !(mode === "reply" ? reply : forward) && !kept?.row && laneIsFree(key)) {
           const body = readReplyDraft(key, scope);
           const here = writtenHere(body);
           const ours = !kept?.by || (kept.by.tab === here.tab && kept.by.words === here.words);
           if (!isRichEmpty(body) && ours) {
-            draftOriginal.current = reader.get("message", parent.id) == null ? parent : null;
-            replyAutosave.restore(key);
-            if (mode === "reply") restoreLocalReplyVersions(key, body);
-            if (kept?.envelope) adoptLaneEnvelope(key, kept.envelope, kept.envelopeText, parent, mode);
-            showInlineDraft(parent, mode, body, { original: parent, opened: visit.opened });
+            showKeptReply({ lane: key, mode, body, meta: kept ?? {} }, parent, visit.opened);
             return;
           }
         }
@@ -6530,8 +6527,82 @@ export function useShellCompose({
         }
         return;
       }
+      showReplyOfClosedWindow(parents, visit);
     },
   );
+  /** No message of the letter has a draft: words a window kept for one of them stand in it again. */
+  const showReplyOfClosedWindow = (
+    parents: readonly EngineMessage[],
+    visit: { current: () => boolean; opened: () => void },
+  ): void => {
+    const lanes = keptReplyLanes(scope);
+    const here = parents.flatMap((parent) => [parent.id, inlineForwardKey(parent.id)]);
+    const frame = draftFrame.current;
+    void takeableReplies(
+      here.filter((lane) => lanes.includes(lane)),
+      scope,
+    ).then(async ([kept]) => {
+      const parent = kept && parents.find((message) => message.id === kept.parentId);
+      if (!kept || !parent) return;
+      const fits = (): boolean =>
+        frame === draftFrame.current &&
+        visit.current() &&
+        replyToRef.current === null &&
+        !engine.messageIsGone(parent.id) &&
+        accountReplyRow(kept.lane, parent) === null &&
+        neverSent(kept.lane);
+      if (fits() && (await claimKeptReply(kept, engine.store, scope, namedRowFate)) && fits())
+        showKeptReply(kept, parent, visit.opened);
+    });
+  };
+  /** Nothing of this lane is being sent, and no row is held for it. */
+  const laneIsFree = (lane: string): boolean =>
+    heldReplyRow(lane) === null &&
+    replySendState(lane).phase === "idle" &&
+    !sendPendingInOutbox(engine, lane) &&
+    !sendPendingInDurableOutbox(engine, lane);
+  /** Nor did a window press Send on these words and close before it heard: they may have gone out. */
+  const neverSent = (lane: string): boolean => laneIsFree(lane) && !sendRecordOnLane(lane, scope);
+  const showKeptReply = (
+    kept: { lane: string; mode: "reply" | "forward"; body: RichValue; meta: ReplyEditorMeta },
+    parent: EngineMessage,
+    opened: () => void,
+  ): void => {
+    const { lane, mode, body, meta } = kept;
+    draftOriginal.current = reader.get("message", parent.id) == null ? parent : null;
+    replyAutosave.restore(lane);
+    if (mode === "reply") restoreLocalReplyVersions(lane, body);
+    if (meta.envelope) adoptLaneEnvelope(lane, meta.envelope, meta.envelopeText, parent, mode);
+    showInlineDraft(parent, mode, body, { original: parent, opened });
+  };
+
+  /**
+   * REPLIES NOBODY SAVED BECOME DRAFTS, once after a start: a window closed inside the pause left its words on this
+   * device, where Drafts and every other device cannot show them. A letter that has a draft gets no second one.
+   */
+  const writeKeptReplies = useStableCallback(async (): Promise<void> => {
+    const owner = scope;
+    const frame = draftFrame.current;
+    for (const kept of await takeableReplies(keptReplyLanes(owner), owner)) {
+      const { lane, parentId, mode } = kept;
+      if (frame !== draftFrame.current) return;
+      if (engine.messageIsGone(parentId) || replyToRef.current === parentId || !neverSent(lane)) continue;
+      const answers = (d: EngineDraft): boolean =>
+        mode === "reply"
+          ? d.inReplyToMessageId === parentId && !d.invitationReply
+          : d.forwardOfMessageId === parentId && d.inReplyToMessageId == null;
+      const has = engine
+        .read()
+        .list<EngineDraft>("draft")
+        .some(
+          (d) => answers(d) && holdOf(engine, { lane, draftId: d.id, session: null }, owner).kind === "free",
+        );
+      if (has || !(await claimKeptReply(kept, engine.store, owner, namedRowFate))) continue;
+      const parent = engine.read().get<EngineMessage>("message", parentId) ?? null;
+      await replyAutosave.keep(keptReplyForm(kept, parent, owner));
+    }
+  });
+  useAfterFirstSync(engine, writeKeptReplies);
 
   /**
    * The address book for the reply's recipient rows — the same ranked selector the compose

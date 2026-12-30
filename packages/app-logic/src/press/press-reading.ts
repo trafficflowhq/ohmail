@@ -81,13 +81,24 @@ export function pressReading(
       .map((rule) => rule.id);
   /** A rule of somebody inside the press still files their next letter elsewhere. */
   const elsewhere = () => inside().some((rule) => canonicalDestination(rule.destination) !== there);
+  /** The highest number a sentence of this press has said; a later running number below it would go back. */
+  let soFar = 0;
+  const remember = (count: number) => {
+    if (count > soFar) soFar = count;
+  };
   const last = (key: ScreeningToastKey, note: Note, said?: number) => {
     const verdict = stayed(false);
     const now = told(note);
     /* Why something stayed is said whatever the number; the number alone only where it is another one. */
-    if (verdict && verdict.key !== "none")
-      toast(verdictSentence((k, values) => t(`screening.${k}`, values), verdict, note.sender, note.place));
-    else if (now.count !== said) toast(t(`screening.${elsewhere() ? "verdictAll" : key}`, now));
+    if (verdict && verdict.key !== "none") {
+      // The pass is on: a number below one already said would read as fewer letters moved, so the
+      // numberless sentence stands in its place. The last sentence is the truth and says its number.
+      if (verdict.key === "applying" && verdict.count < soFar) toast(t("screening.verdictApplyingRest"));
+      else {
+        remember(verdict.count);
+        toast(verdictSentence((k, values) => t(`screening.${k}`, values), verdict, note.sender, note.place));
+      }
+    } else if (now.count !== said) toast(t(`screening.${elsewhere() ? "verdictAll" : key}`, now));
   };
   const watch = (done: () => void): boolean => {
     const ruleIds = standing();
@@ -99,13 +110,16 @@ export function pressReading(
     /** The sentence at the answer, and the last one once the pass is through. */
     say(key: ScreeningToastKey, note: Note) {
       if (!facts || !plan.retro || NOT_WRITTEN.has(key)) return toast(t(`screening.${key}`, told(note)));
+      remember(note.count);
       if (!watch(() => last(key, note)) && stayed(true)?.key !== "applying") return last(key, note);
       const now = told(note);
+      remember(now.count);
       toast(t(`screening.${now.count > 0 ? "toastCheckingOlder" : "verdictApplyingRest"}`, now));
     },
     /** After an offer that already said its own number: a word only where the pass came to another one. */
     whenFiled(key: ScreeningToastKey, note: Note) {
       if (!facts || !plan.retro) return;
+      remember(note.count);
       const done = () => last(key, note, note.count);
       if (!watch(done) && retroOf(engine.verbRead(), standing()) === "done") done();
     },

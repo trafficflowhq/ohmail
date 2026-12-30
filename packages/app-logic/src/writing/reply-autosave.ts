@@ -21,6 +21,7 @@ import {
 import type { DraftVersions } from "./draft-reply-control.js";
 import { AUTHORED_PARAGRAPH_STYLE, hasEditedQuotedHistory, richToHtml, type RichValue } from "./rich-text.js";
 import { readReplyMeta, replyDraftKey, replyMetaKey, writeReplyMeta } from "./mail-send.js";
+import { onPageLeft } from "./page-left.js";
 import { readReplyDraftWrite, recordReplyDraftWrite, withReplyDraftWrite } from "./reply-draft-write.js";
 
 /** What the open reply editor would store — `null` while no reply editor is open. */
@@ -144,6 +145,8 @@ export interface ReplyAutosave {
   needsSave: (lane: string) => boolean;
   /** Before a restart: the open editor's words are written now, as its pause would write them. */
   flush: () => Promise<void>;
+  /** Words a window that is gone kept and never saved, written as its pause would have. Not for a lane shown here. */
+  keep: (form: ReplyDraftForm) => Promise<boolean>;
   waitForWrite: (lane: string) => Promise<void>;
 }
 
@@ -539,6 +542,16 @@ export function useReplyAutosave(
     return () => window.clearTimeout(timer);
   }, [lane, signature, writable, writeNow, wireClear]);
 
+  // The page is left with the editor open: its pause may never end, so the words go now.
+  useEffect(() => onPageLeft(() => {
+    const left = formRef.current;
+    if (left === null) return;
+    void wireClear(left.lane).then(() => {
+      const now = formRef.current;
+      if (now !== null && now.lane === left.lane) void writeNow(now, true);
+    });
+  }), [wireClear, writeNow]);
+
   /* Declared ABOVE the close's save: at unmount the cleanups run in this order, so the composer is gone before it. */
   useEffect(() => {
     composerGone.current = false;
@@ -801,6 +814,14 @@ export function useReplyAutosave(
     if (f !== null) await writeNow(f, true);
     await settleWrites(); // a fork or carry the write started
   }, [settleWrites, writeNow]);
+  const keep = useCallback(async (f: ReplyDraftForm): Promise<boolean> => {
+    await wireClear(f.lane);
+    if (formRef.current?.lane === f.lane || lastOf.current.has(f.lane)) return false;
+    // The last words this lane showed, for a create of theirs that lands meanwhile.
+    lastOf.current.set(f.lane, f);
+    restore(f.lane);
+    return writeNow(f, true);
+  }, [restore, wireClear, writeNow]);
   return {
     restoreFiles: (lane, id) => sources.current.set(lane, { id, binding: bindingOf(lane) }),
     restoringFiles: (lane) => sources.current.get(lane)?.binding === bindingOf(lane),
@@ -825,6 +846,7 @@ export function useReplyAutosave(
     opened,
     needsSave,
     flush,
+    keep,
     waitForWrite: wireClear,
     saveRefused: lane !== null && refused?.lane === lane && refused.binding === bindingOf(lane),
   };

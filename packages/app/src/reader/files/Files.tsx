@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { formatFileSize as sizeOf } from "@ohmail/ui/file-size";
 import { FileNotArrived, Files as KitFiles } from "@ohmail/ui/mail";
 import { fileLookOf, isAuthListFailure, listRetryIsOffered } from "@ohmail/app-logic/reader";
+import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { NONE } from "../../host/index.js";
 import { useLocale, useText } from "../../text/index.js";
 import { FilePreview, isLinkList, type PdfLook } from "../look/FilePreview.js";
@@ -22,19 +23,30 @@ function listFailureKey(code: string | null): string {
 
 function ListNotice({ list }: { list: Extract<ReaderFileList, { state: "failed" | "loading" }> }) {
   const t = useText("attachments");
+  const online = useBrowserOnline();
+  /* Offline, a failed check is the line itself: say what could not be checked. No retry can work until it is back. */
+  const offline = !online && list.code === "network";
   if (list.state === "loading") {
     if (!list.retrying) return null;
     /* Asked again by itself: without a line the notice says what to look at, and there is nothing to press. */
+    if (offline) return <FileNotArrived state="list" line={t("offlineAttachments")} />;
     return list.code === "network" ? (
       <FileNotArrived state="list" line={t("listOffline")} />
     ) : (
       <FileNotArrived state="list" line={t("listRetrying")} way={{ label: t("listRetry"), busy: true }} />
     );
   }
-  const way = listRetryIsOffered(list.code, list.retryable)
-    ? { label: t("listRetry"), onPress: list.onRetry }
-    : undefined;
-  return <FileNotArrived state="list" line={t(listFailureKey(list.code))} way={way} />;
+  const way =
+    online && listRetryIsOffered(list.code, list.retryable)
+      ? { label: t("listRetry"), onPress: list.onRetry }
+      : undefined;
+  return (
+    <FileNotArrived
+      state="list"
+      line={offline ? t("offlineAttachments") : t(listFailureKey(list.code))}
+      way={way}
+    />
+  );
 }
 
 /** A press on a file in a host with a viewer of its own: the file comes through the door first, then the viewer opens. */

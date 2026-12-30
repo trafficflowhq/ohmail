@@ -164,7 +164,7 @@ async function deleteAndReachUndo(): Promise<HTMLElement> {
   await vi.waitFor(() => expect(resumed()).not.toBeNull());
   await key("Escape");
   await vi.waitFor(() => expect(resumed()).toBeNull());
-  await key("ArrowLeft");
+  // The first step gave the keys to the list, and the letter it opened did not take them.
   const row = document.activeElement;
   expect(row?.closest('.oh-row[data-listing][data-id]')?.querySelector(".oh-row-open")).toBe(row);
   await key("ArrowRight");

@@ -799,6 +799,9 @@ const EXPECTED_LEVEL: Record<string, "info" | "error"> = {
   // (the replay still carries the rules and the next answer asks again), so neither is an error.
   cloud_rules_refreshed: "info",
   cloud_rules_refresh_deferred: "info",
+  // The one-time read of stored suggestions an older build kept less of. `deferred`: a door that does not answer
+  // postpones it to the next pull. The class-reduced `err` and the reason, never an id.
+  cloud_suggestion_repair_deferred: "info",
   // The mirror belongs to exactly one hosted account; a change of served address discards it whole
   // and re-bootstraps clean (`cloud-engine.ts`'s `enforceMirrorOwner`). The line names NEITHER
   // address — the prior and served mailboxes are the identifying signal this census exists to keep

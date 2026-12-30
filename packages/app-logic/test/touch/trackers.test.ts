@@ -85,7 +85,7 @@ describe("a finger on a row", () => {
     expect(swipeEnd(turned, false)).toBe("right");
   });
 
-  it("draws the row by the phone's travel once claimed, and not before", () => {
+  it("draws the row by the finger's own travel once claimed, and not before", () => {
     expect(swipeDrawn(run([[8, 0]]))).toBe(0);
     expect(
       swipeDrawn(
@@ -94,7 +94,7 @@ describe("a finger on a row", () => {
           [112, 0],
         ]),
       ),
-    ).toBeCloseTo(88, 10);
+    ).toBe(112);
     expect(
       swipeDrawn(
         run([

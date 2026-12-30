@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Menu, MenuItem, Page, RadioLines, RefusalLine, Slot } from "@ohmail/ui/base";
 import { DoorSheet } from "../stage/DoorSheet.js";
 import { DoorFields, DoorForm } from "../stage/DoorForm.js";
+import { useSentCode } from "../stage/spent-code.js";
 import { Said, SaidWith } from "../../text/Said.js";
 import { SentenceBlank } from "../../text/SentenceBlank.js";
 import type { JoinState } from "./door.js";
@@ -107,12 +108,18 @@ function AuthenticatorStep(p: StepProps<"factor"> & { authenticator: Authenticat
   const { door, join, progress, authenticator } = p;
   const { pending, busy, fields } = door;
   const code = useRef<HTMLInputElement>(null);
+  const sentCode = useSentCode(code);
   /* The code is the step's one blank: it takes the focus on arrival, and again when its code is refused. */
   useEffect(() => {
     code.current?.focus();
-  }, [door.refusal]);
+    if (door.refusal !== null) sentCode.refused("code", door.refusal);
+  }, [door.refusal, sentCode]);
+  const activate = (): void => {
+    sentCode.sent();
+    door.activate();
+  };
   return (
-    <DoorForm onSubmit={door.activate}>
+    <DoorForm onSubmit={activate}>
       <Page
         smaller="fit"
         aside={progress}
@@ -163,7 +170,10 @@ function AuthenticatorStep(p: StepProps<"factor"> & { authenticator: Authenticat
                 inputMode="numeric"
                 refused={door.refusal !== null}
                 value={fields.otp}
-                onChange={(v) => door.type("otp", digitsOf(v))}
+                onChange={(v) => {
+                  sentCode.touched();
+                  door.type("otp", digitsOf(v));
+                }}
               />
             ),
           })}

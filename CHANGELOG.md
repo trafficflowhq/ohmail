@@ -21,6 +21,150 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.52] — 2026-12-30
+
+### German landline numbers can be tapped
+
+A German landline number written with its digits in one group is a link to call
+now.
+
+### A question no longer comes over a letter you are writing
+
+On the first day ohmail asks which of the people you wrote to may go straight to your Ohbox. The question could open over a letter just as you were typing, and the words went nowhere. While you write it now waits as a notice, and opens when you press Review.
+
+### The away reply is shown as it really is
+
+Where another ohmail organizes your mailbox, the page for the away reply showed
+an old setting of this device, even while replies were going out. It shows the
+reply in force now, and a change you just made stays on the page until that
+ohmail has answered.
+
+### A drop on a folder that refuses keeps the letters picked
+
+Twelve letters dragged onto a folder that answers "Archive is being changed" stay picked, so the next try
+needs no new picking. The picks now leave once the move's answer is yes, and stay on a refusal or a failure.
+
+### No misleading number beside a person in a narrowed search
+
+A person's row in Search counts all your mail with them. While the search is narrowed by dates, unread or another filter, that number would answer a different question, so it is left out.
+
+### New mail does not wait after an update of the server
+
+When the server had just been updated or restarted, a new letter could take several minutes to appear while every mailbox was read through once. Each Inbox is looked at first now.
+
+### Writing to the guests of a meeting reaches every guest
+
+A guest whose address is stored in its own letters, for example with an umlaut in its domain, is now written to as well: "Write to invitees" asks for the address in the form mail is sent in. Two spellings of one address count once, and an address of your own is left out in either spelling.
+
+### Selecting while you read, swiping rows, and the bar of an open event
+
+While you read a letter, Shift with an arrow no longer picks rows in the list behind it. A swiped row follows your finger to the end, and with large text the pull at a list's top and the sidebar do too. In a small window, nothing covers the buttons of an open event any more.
+
+### An invitation's calendar file no longer appears for a moment and goes
+
+When you open an invitation, its calendar file does not stand under the letter for a moment before the meeting card takes its place. A calendar file in any other letter stands as before.
+
+### Edit an event with the phone on its side
+
+With the phone turned sideways, the fields of an event were squeezed so far that the times could not be tapped. The whole card scrolls there now, and every field can be reached.
+
+### An address on a new line links to itself
+
+An e-mail address typed at the start of a new line could be linked together with the last word of the line above, so the link went to an address that does not exist. The link now holds the address alone, and a web address there is linked too.
+
+### A list pasted behind a word starts on its own line
+
+Paste a list behind words and it now stands whole under them. Before, its first item was glued to the words and the list began with the second one. Words behind the cursor go on under the list, and no empty line is left over.
+
+### A pasted list with empty lines stays one list
+
+Many programs copy a list with an empty line between its items. Pasted into a letter it stays one list now, where only the first item was one before.
+
+### The number a screening press says never goes down
+
+While a screening press is still filing older mail, its sentences no longer show a number lower
+than one already shown for the same press; where they would, they show the sentence without a
+number. The last sentence, once the pass is through, keeps showing the whole number.
+
+### Names and places keep a gap
+
+With large text on a phone, a sender's name and the place of a letter could run
+together in a row. They keep a gap now, and the place gives way when there is no
+room for both.
+
+### After a wrong code, the next one takes its place
+
+When a sign-in code was refused, the next one was written behind it and refused as well. The refused code is selected now, so typing or pasting replaces it.
+
+### A letter you throw away is no longer announced as sent
+
+A letter set to go later and then discarded was told as sent in a notification. Only a letter that really went is.
+
+### Offline letters say what is missing
+
+Without a connection, an open letter says that its attachments cannot be
+checked.
+
+### Two windows of ohmail no longer undo each other
+
+With ohmail open in two tabs, a letter moved or deleted in one could stand in its old folder again after the next start, when the other tab's answer came in late.
+
+### A smaller start package
+
+The colour tables of the looks are written shorter, so the phone and the computer read eighteen kilobytes less at every start. Every colour is the same as before.
+
+### A list of people copied from a spreadsheet becomes names with their address
+
+Pasting a name column beside an address column now settles into one chip per line, in either order. Lines that are not one name and one address stay as they were.
+
+### A reply typed and left at once is still there
+
+If you closed ohmail within two seconds of typing a reply, the words stayed on your device but the letter only offered Reply and Drafts did not list them. They stand in the letter again now, and appear in Drafts. When you leave the page, the words are saved right away.
+
+### Search results stay when their letters move
+
+After screening a sender out or letting them back in from a search, up to fifty results vanished from the list while the count still named the rest. They stay in their places now and show where each letter is.
+
+### A tag name over the limit says so in the tag menu
+
+Typing a name longer than a tag's name may be in the tag menu no longer offers a "Create" line.
+In its place stands the same sentence the rename field uses: use 40 characters or fewer.
+
+### A tag's command in the palette keeps off while letters are picked
+
+In a tag's list, the palette's "Tag:" commands stand off while letters are picked, instead of silently tagging the one letter open beside the list. With nothing picked they work as before, tagging that open letter once.
+
+### The question before a tag is deleted names how many letters really carry it
+
+The number shown when you delete a tag counts every letter that carries it, not only the ones the find field
+currently shows. The list itself stays narrowed by the find field as before.
+
+### A new text size reaches every open tab
+
+Another open tab takes over a new text size at once, without a reload.
+
+### The sender's name in a confirmation is no longer cut
+
+When you move a letter, the line that confirms it in the list takes a third row where it needs one, so a long sender's name stays readable beside Undo.
+
+### A sign-in code pasted with a space works
+
+Authenticator apps show a code in two groups, and a copy keeps the space. ohmail answered such a code with "internal error". It now reads the six digits, and anything that is not a code is refused with the usual sentence.
+
+### Addresses with umlauts can be typed as they are read
+
+An address with an umlaut or another script in its domain is accepted in To, Cc
+and Bcc the way every line shows it.
+
+### New mail shows at once, even while something else is being read
+
+A letter that arrived in the moment an open window was reading the result of a change could take up to a minute and a half to appear.
+
+### Your line stays in view when a phone folds or turns
+
+While you write, the line you are on is still on screen after a phone is folded,
+opened or turned.
+
 ## [2.2.51] — 2026-12-30
 
 ### Small fixes in search and the calendar
@@ -27040,7 +27184,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.51...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.52...HEAD
+[2.2.52]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.52
 [2.2.51]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.51
 [2.2.50]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.50
 [2.2.49]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.49

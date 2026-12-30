@@ -120,6 +120,11 @@
     -webkit-line-clamp: 3;
   }
 
+  /* The narrow list column keeps the same third line beside Undo, so the sender is never cut. */
+  [data-report-wrap] .oh-report[data-report-action]:not([data-multiline]) .oh-report-said {
+    -webkit-line-clamp: 3;
+  }
+
   :root[data-face="mono"] .oh-report {
     min-height: var(--h-m);
     box-shadow: none;

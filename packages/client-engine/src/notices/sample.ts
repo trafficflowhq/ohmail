@@ -10,9 +10,12 @@ import { senderKey } from "../own-address.js";
 import type { EntityReader } from "../store.js";
 import type { CalendarSample, NoticeDevices, NoticeSample, SendStanding } from "./gate.js";
 
-/** Where an unsent draft stands. Only a send with an appointment waits; one handed back with its failure went wrong. */
-function standingOf(draft: Pick<EngineDraft, "status" | "sendError">): SendStanding {
-  if (draft.status === "scheduled") return "waiting";
+/**
+ * Where an unsent draft stands. Only a send with an appointment waits, and it keeps its time until it went; one handed
+ * back with its failure went wrong.
+ */
+function standingOf(draft: Pick<EngineDraft, "status" | "sendAt" | "sendError">): SendStanding {
+  if (draft.status === "scheduled" || (draft.sendAt && draft.status !== "unverified")) return "waiting";
   return typeof draft.sendError === "string" && draft.sendError !== "" ? "failed" : "draft";
 }
 
@@ -113,7 +116,7 @@ export function noticeSampleOf(
 } {
   const sends = new Map<string, SendStanding>();
   for (const draft of reader.list<EngineDraft>("draft")) {
-    if (draft.status !== "sent") sends.set(draft.id, standingOf(draft));
+    sends.set(draft.id, draft.status === "sent" ? "sent" : standingOf(draft));
   }
   const resurfaced = resurfacedThreads(reader);
   const view = ohboxView(reader);

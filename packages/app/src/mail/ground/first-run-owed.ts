@@ -23,6 +23,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useDemoMode } from "@ohmail/app-logic/engine";
+import { isTypingTarget } from "@ohmail/app-logic/keys/keymap";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { useDecisionReopensOncePerLaunch } from "@ohmail/app-logic/mailboxes/first-run/decision-reopen";
 import {
@@ -67,6 +68,19 @@ export function seedNoticeOwed(
     review.phase.at === "ready" &&
     !review.nothing
   );
+}
+
+/**
+ * THE FIRST OFFER NEVER TAKES THE KEYBOARD. Its read answers some seconds after the app opened, and by then a person may
+ * be writing: the stage makes the app inert, a browser drops the focus of an inert box, and the words go nowhere. Then
+ * the review waits as the notice. Asked once, as the offer falls due, so a stage that stands is not taken away by what
+ * is typed on it.
+ */
+function useGivesWay(due: boolean, writing: () => boolean): boolean {
+  const [kept, keep] = useState<"stage" | "notice" | null>(null);
+  const way = due ? (kept ?? (writing() ? "notice" : "stage")) : null;
+  if (way !== kept) keep(way);
+  return way === "notice";
 }
 
 /** Once work starts, leave setup to the Ohbox notice. A late read must never take focus. */
@@ -133,22 +147,34 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
   useEffect(() => {
     if (!offer.owed) setAsked(false);
   }, [offer.owed]);
+  const due = seedStands(offer, review, asked);
+  const frame = useFrameElement();
+  const waits = useGivesWay(
+    due && !offer.reopened && !asked,
+    () =>
+      route.stage === null &&
+      (route.place === "write" || isTypingTarget(frame?.current?.ownerDocument.activeElement ?? null)),
+  );
   /* A question about letters waits while the calendar is on screen, and stands over the mail when that is. */
-  useStageOwed("firstRun", !isCalendarPlace(route.place) && seedStands(offer, review, asked));
+  const onMail = !isCalendarPlace(route.place);
+  useStageOwed("firstRun", onMail && due && !waits);
   const t = useText("seed");
   const people =
     review.phase.at === "ready" ? review.phase.review.candidates.filter((c) => !c.alreadyDecided) : [];
-  const notice: FrameNotice | null = seedNoticeOwed(offer, review, asked)
-    ? {
-        kind: "sentPeople",
-        title: t("noticeTitle", { count: people.length }),
-        line: t("noticeLine"),
-        acts: [
-          { label: t("noticeReview"), onPress: () => setAsked(true) },
-          { label: t("later"), kind: "quiet", onPress: offer.later },
-        ],
-      }
-    : null;
+  /* A read that failed while the person wrote has nobody to show: it stays owed, and the next start reads again. */
+  const noticed = seedNoticeOwed(offer, review, asked) || (waits && review.phase.at === "ready");
+  const notice: FrameNotice | null =
+    onMail && noticed
+      ? {
+          kind: "sentPeople",
+          title: t("noticeTitle", { count: people.length }),
+          line: t("noticeLine"),
+          acts: [
+            { label: t("noticeReview"), onPress: () => setAsked(true) },
+            { label: t("later"), kind: "quiet", onPress: offer.later },
+          ],
+        }
+      : null;
   useNotice(notice);
   const stage =
     !demo &&

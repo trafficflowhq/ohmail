@@ -2,8 +2,8 @@
  * Internationalized domains, for the screen only. {@link displayAddress} answers what a HUMAN
  * should read — applied at render sites only, never before a mutation, a rule match, a screening
  * identity, a dedup key, or anything that reaches SMTP/IMAP or the API: those keep the stored
- * A-label form for ever. The decode is one-way, and the two places an address is both shown and
- * typed (compose recipients, the connect form) are left alone — their content IS the wire value.
+ * A-label form for ever. The decode is one-way. Where a person types an address as they read it,
+ * {@link wireAddress} gives the stored form back before anything else sees it.
  */
 
 /**
@@ -180,6 +180,29 @@ export function displayAddress(address: string): string {
   const domain = address.slice(at + 1);
   const shown = displayDomain(domain);
   return shown === domain ? address : address.slice(0, at + 1) + shown;
+}
+
+/** A typed international domain: letters with their marks, digits, dots and hyphens inside a label, one of them no ASCII. */
+const TYPED_DOMAIN = /^(?=.*[^\0-\x7f])(?=.*\.)(?!-)(?!.*(?:\.-|-\.|-$))[\p{L}\p{M}\p{N}.-]+$/u;
+
+/**
+ * THE WAY BACK: a typed or pasted address → the form the mail system carries, `post@müller.example` as
+ * `post@xn--mller-kva.example`. The platform's own ToASCII does it, and only where its answer reads as what was
+ * typed: it also turns signs into others ("shop²" into "shop2"), and a letter goes to the domain on the screen or
+ * nowhere. An ASCII domain, and anything no domain can hold, comes back as the identical string, for the caller's own
+ * check to judge.
+ */
+export function wireAddress(address: string): string {
+  const at = address.lastIndexOf("@");
+  const domain = address.slice(at + 1);
+  if (at < 0 || !TYPED_DOMAIN.test(domain)) return address;
+  try {
+    const wire = new URL(`http://${domain}/`).hostname;
+    const same = displayDomain(wire) === domain.normalize("NFC").toLowerCase();
+    return same ? address.slice(0, at + 1) + wire : address;
+  } catch {
+    return address;
+  }
 }
 
 /**

@@ -1,6 +1,4 @@
 import type { AnswerOf, RequestOf } from "@ohmail/wire";
-import { readProfileChange } from "@trafficflow/services/mail";
-import type { Tx } from "@trafficflow/db";
 import { serviceContext } from "../context.js";
 import { answer } from "../responses.js";
 import type { Route } from "../router.js";
@@ -8,15 +6,9 @@ import { away, readBody } from "./shared.js";
 
 /**
  * §5.16 — away / autoresponder (2 endpoints). GET returns the single per-account
- * row or a default disabled shape; PUT upserts it (full replace). `startsAt` must
+ * row or a default disabled shape, on a reader the one its organizer holds; PUT upserts it (full replace). `startsAt` must
  * be ≤ `endsAt` when both are set → else 400. REST-only, account-scoped.
  */
-/** On a reader, where this install's last away change went — the row says a refusal with it. */
-async function changeOf(ctx: ReturnType<typeof serviceContext>): Promise<Pick<AnswerOf<"GET /away-responder">, "change">> {
-  const { change } = await readProfileChange(ctx.db as unknown as Tx, ctx.accountId, "awayResponder", ctx.now());
-  return change === null ? {} : { change };
-}
-
 export const awayRoutes: Route[] = [
   {
     method: "GET",
@@ -26,8 +18,7 @@ export const awayRoutes: Route[] = [
     cost: "read",
     handler: async (req, deps) => {
       const ctx = serviceContext(deps, req);
-      const dto = await away(deps).get(ctx);
-      return answer<"GET /away-responder">()({ ...dto, ...(await changeOf(ctx)) });
+      return answer<"GET /away-responder">()(await away(deps).pane(ctx));
     },
   },
   {
@@ -46,7 +37,7 @@ export const awayRoutes: Route[] = [
       // responder on a mixed account, so an ordinary one-install answer is unchanged byte for byte.
       if (result.pending) {
         return answer<"PUT /away-responder">()(
-          { ...result.responder, pending: true, travel: result.travel, ...(await changeOf(ctx)) },
+          { ...(await away(deps).pane(ctx)), pending: true, travel: result.travel },
           { status: 202 },
         );
       }

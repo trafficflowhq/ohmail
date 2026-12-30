@@ -78,6 +78,44 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.52" date="2026-12-30">
+      <description>
+        <ul>
+          <li>German landline numbers can be tapped</li>
+          <li>A question no longer comes over a letter you are writing</li>
+          <li>The away reply is shown as it really is</li>
+          <li>A drop on a folder that refuses keeps the letters picked</li>
+          <li>No misleading number beside a person in a narrowed search</li>
+          <li>New mail does not wait after an update of the server</li>
+          <li>Writing to the guests of a meeting reaches every guest</li>
+          <li>Selecting while you read, swiping rows, and the bar of an open event</li>
+          <li>An invitation's calendar file no longer appears for a moment and goes</li>
+          <li>Edit an event with the phone on its side</li>
+          <li>An address on a new line links to itself</li>
+          <li>A list pasted behind a word starts on its own line</li>
+          <li>A pasted list with empty lines stays one list</li>
+          <li>The number a screening press says never goes down</li>
+          <li>Names and places keep a gap</li>
+          <li>After a wrong code, the next one takes its place</li>
+          <li>A letter you throw away is no longer announced as sent</li>
+          <li>Offline letters say what is missing</li>
+          <li>Two windows of ohmail no longer undo each other</li>
+          <li>A smaller start package</li>
+          <li>A list of people copied from a spreadsheet becomes names with their address</li>
+          <li>A reply typed and left at once is still there</li>
+          <li>Search results stay when their letters move</li>
+          <li>A tag name over the limit says so in the tag menu</li>
+          <li>A tag's command in the palette keeps off while letters are picked</li>
+          <li>The question before a tag is deleted names how many letters really carry it</li>
+          <li>A new text size reaches every open tab</li>
+          <li>The sender's name in a confirmation is no longer cut</li>
+          <li>A sign-in code pasted with a space works</li>
+          <li>Addresses with umlauts can be typed as they are read</li>
+          <li>New mail shows at once, even while something else is being read</li>
+          <li>Your line stays in view when a phone folds or turns</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.51" date="2026-12-30">
       <description>
         <ul>
@@ -141,17 +179,6 @@
           <li>The keyboard and the finger stay where they are in the Screener, Junk and the lists</li>
           <li>The keyboard keeps its place in menus, search and the reading column</li>
           <li>The keyboard stays where you work, and the Screener's switch says its threshold</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.47" date="2026-12-29">
-      <description>
-        <ul>
-          <li>Contacts, meetings and rules are found the way people write them</li>
-          <li>Photos from an iPhone open in the phone's viewer, and the keyboard stays with what you were doing</li>
-          <li>Pictures in letters open faster on the phone, and totals, trips and time zones are read the way people expect</li>
-          <li>Screen readers say which letter, which time and which place</li>
-          <li>Text of large old letters stays, meeting files are all kept, and lists keep the place you chose</li>
         </ul>
       </description>
     </release>

@@ -209,6 +209,12 @@ export function selectionKeys({
   togglePick,
   clearPicked,
 }: SelectionKeyParts): { range: KeyBinding[]; pick: KeyBinding; clear: KeyBinding } {
+  /* In the letter the browser keeps Shift with an arrow, and select-all, for its text: the press is not taken. */
+  const letterOf = (e: KeyboardEvent) => (e.target as Element | null)?.closest?.(".fr-reading") ?? null;
+  const inList = (e: KeyboardEvent): boolean => computeZone() === "list" && letterOf(e) === null;
+  /* News and Receipts are read in one column with their rows, so a range walks them there too. */
+  const onRows = (e: KeyboardEvent): boolean =>
+    computeZone() === "list" && letterOf(e)?.querySelector("[data-stream-item]") !== null;
   /* Key repeat is allowed: a held Shift and arrow walks the range down the list. */
   const extend = (chord: string, dir: 1 | -1, label: string): KeyBinding => ({
     chord,
@@ -216,6 +222,7 @@ export function selectionKeys({
     place: "lists",
     label,
     disabled: empty,
+    when: onRows,
     run: () => extendPick(dir),
   });
   return {
@@ -232,8 +239,7 @@ export function selectionKeys({
         place: "lists",
         label: t("keySelectAll"),
         disabled: empty,
-        when: (e) =>
-          computeZone() === "list" && (e.target as Element | null)?.closest?.(".fr-reading") == null,
+        when: inList,
         // One held press is one choice: a repeat would clear the whole selection again.
         run: (e) => {
           if (!e.repeat) chooseAll();
