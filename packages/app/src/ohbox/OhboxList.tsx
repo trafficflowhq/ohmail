@@ -21,6 +21,7 @@ import { ListTail, Sheet } from "@ohmail/ui/mail";
 import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { useMovingRows } from "../place-list/use-moving-rows.js";
+import { useOhboxStop } from "./list-stop.js";
 import { QuickElsewhere, QuickNone } from "../place-list/QuickFind.js";
 import { SelectionFoot } from "../place-list/SelectionFoot.js";
 import { MailboxProfileOffer } from "../profile-import/ground.js";
@@ -340,50 +341,46 @@ function OhboxRows({
   const t = useText("ohbox");
   const quick = quickTerms(useQuickState("ohbox").words).length > 0;
   const { end, below } = useFirstScreen(model, coldPhone);
+  const shared = { model, displayOnly: replacing, counts, beside };
+  const { newTo, prevTo, stopKey } = useOhboxStop(model, end);
   return (
     <>
       {model.groupedResurfaced.length > 0 ? (
         <OhboxGroup
-          model={model}
-          displayOnly={replacing}
-          counts={counts}
-          beside={beside}
+          {...shared}
           name={t("resurfacedGroup")}
           rows={model.groupedResurfaced}
           from={0}
           to={model.groupedResurfaced.length}
           heading
+          stopKey={stopKey}
         />
       ) : null}
       <div aria-hidden data-window-top="" style={{ height: model.win.padTop }} />
       {model.newCount > 0 ? (
         <OhboxGroup
-          model={model}
-          displayOnly={replacing}
-          counts={counts}
-          beside={beside}
+          {...shared}
           name={t("newForYou")}
           rows={model.groupedNew}
           from={model.newFrom}
-          to={Math.min(model.newTo, Math.max(0, end - model.newBase))}
+          to={newTo}
           heading={model.showNewLabel}
           headingIndex={0}
           rowBase={model.newBase}
+          stopKey={stopKey}
         />
       ) : null}
       {model.prevCount > 0 ? (
         <OhboxGroup
-          model={model}
-          displayOnly={replacing}
-          counts={counts}
-          beside={beside}
+          {...shared}
           name={t("previouslySeen")}
           rows={model.groupedPrev}
           from={model.prevFrom}
-          to={Math.min(model.prevTo, Math.max(0, end - model.prevBase))}
+          to={prevTo}
           heading={model.showPrevLabel && end > model.prevLabelAt}
           headingIndex={model.prevLabelAt}
           rowBase={model.prevBase}
+          stopKey={stopKey}
         />
       ) : null}
       {below > 0 ? <div aria-hidden style={{ height: below }} /> : null}

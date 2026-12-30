@@ -14,6 +14,7 @@ import type { PaneProps } from "../frame/contract.js";
 import { useFrame } from "../frame/index.js";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { LetterRows, ListColumn, ListMenu, usePlaceLabel } from "../place-list/index.js";
+import { OneStop } from "../place-list/list-stop.js";
 import { drawnOf } from "../place-list/WindowRows.js";
 import { useText, type Text } from "../text/index.js";
 import { unreadIdsOf } from "../place-list/mark-all-read.js";
@@ -211,7 +212,7 @@ function EveryTag({
   const place = usePlaceLabel();
   let next = 0;
   return (
-    <>
+    <OneStop>
       <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
       {model.groups.map((g) => {
         const heading = next;
@@ -253,6 +254,6 @@ function EveryTag({
         );
       })}
       {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-    </>
+    </OneStop>
   );
 }

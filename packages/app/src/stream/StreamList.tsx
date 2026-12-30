@@ -40,12 +40,14 @@ import "./stream.css";
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
 import { useMailRowSelection, type RowSelection } from "../place-list/use-row-selection.js";
+import { useListStop } from "../place-list/list-stop.js";
 import { RowSlice } from "../place-list/WindowRows.js";
 
 function ItemRow({
   m,
   index,
   position,
+  stop,
   model,
   t,
   locale,
@@ -58,6 +60,8 @@ function ItemRow({
   m: EngineMessage;
   index: number;
   position: { at: number; of: number } | undefined;
+  /** No row is the open one: this row takes Tab. */
+  stop: boolean;
   model: StreamModel;
   t: Text;
   locale: string;
@@ -84,7 +88,8 @@ function ItemRow({
   const amountSaid = amount && !saysTotal(m.subject ?? "", amount) ? amount : null;
   const file = m.hasAttachments ? t("item.file") : undefined;
   const pick = selection.rowProps(m.id);
-  const { selected, press } = useStagedRow(m.id, (model.openId ?? model.standingId) === m.id);
+  const open = (model.openId ?? model.standingId) === m.id;
+  const { selected, takesTab, press } = useStagedRow(m.id, open, stop);
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(
     selection.active ? null : m,
     contact.screen(m),
@@ -122,7 +127,7 @@ function ItemRow({
       listing={{
         name: m.subject ? `${byline}: ${m.subject}` : byline,
         selected: selection.ids.length ? pick.picked === true : selected,
-        stop: selected,
+        stop: takesTab,
         place: position,
         spoken: [t("item.keyboardOpen"), unread ? message("rowUnread") : null, file, amountSaid]
           .filter(Boolean)
@@ -238,9 +243,18 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhe
   });
   const lineStamp = model.lineAt ? lineStampOf(model.lineAt, new Date(), locale) || undefined : undefined;
   /* One run of rows above the line and one under it: the line has a slot of its own between them. */
+  const above = line ? fresh : model.items.length;
+  const drawnFrom = (first: number, count: number, slot: number) => ({
+    from: Math.max(first, win.start - slot),
+    to: Math.min(first + count, win.end - slot),
+  });
+  const parts = [drawnFrom(0, above, 0), drawnFrom(above, model.items.length - above, 1)];
+  const stop = useListStop(
+    parts.flatMap(({ from, to }) => (from < to ? model.items.slice(from, to).map((item) => item.id) : [])),
+    cursor?.id ?? null,
+  );
   const run = (label: string, first: number, count: number, slot: number) => {
-    const from = Math.max(first, win.start - slot);
-    const to = Math.min(first + count, win.end - slot);
+    const { from, to } = drawnFrom(first, count, slot);
     return from >= to ? null : (
       <RowSlice
         label={label}
@@ -251,6 +265,7 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhe
           <ItemRow
             key={m.id}
             answered={reply?.conversations.get(m.id)?.messages.at(-1)}
+            stop={m.id === stop && m.id !== cursor?.id}
             {...{ m, index, position, model, t, locale, sentLabel, rowPeople, selection, contact }}
           />
         )}
@@ -280,7 +295,7 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhe
       }
     >
       <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
-      {run(t("list.label"), 0, line ? fresh : model.items.length, 0)}
+      {run(t("list.label"), 0, above, 0)}
       {line && win.start <= fresh && fresh < win.end ? (
         <div data-index={fresh}>
           <GroupHeading count={lineStamp}>{t("waterline.label")}</GroupHeading>

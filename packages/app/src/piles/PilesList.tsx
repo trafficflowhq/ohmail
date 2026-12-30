@@ -1,6 +1,7 @@
 import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { readSide, readTurn, useRowSwipe } from "../touch/index.js";
+import { useListStop } from "../place-list/list-stop.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
 import { drawnOf, RowSlice } from "../place-list/WindowRows.js";
 /**
@@ -37,6 +38,7 @@ function PileItem({
   selection,
   contact,
   index,
+  stop,
   model,
   tl,
   locale,
@@ -46,6 +48,7 @@ function PileItem({
   selection: RowSelection;
   contact: RowContact;
   index: number;
+  stop: boolean;
   model: PilesModel;
   tl: Text;
   locale: string;
@@ -96,11 +99,11 @@ function PileItem({
       }
       onOpen={m ? () => model.open(row) : undefined}
       listing={{
-        name: `${name}: ${subject}`,
+        name: subject ? `${name}: ${subject}` : name,
         /* The day and the hour stand beside the button, not in it: said here, as an Ohbox row says when it came. */
         spoken: [when, m && (m.unread ? ohbox("row.unread") : ohbox("row.read"))].filter(Boolean).join(" · "),
         selected: selection.ids.length ? pick.picked === true : open,
-        stop: open,
+        stop: open || stop,
         place: { at: index + 1, of: model.rows.length },
       }}
       mark={{ id: row.key, index }}
@@ -131,6 +134,11 @@ function PileColumn({ plan, route, model }: Pick<PaneProps, "plan" | "route"> & 
       cursor === null ? undefined : { id: cursor, index: model.rows.findIndex((row) => row.key === cursor) },
     listKey: useQuickState(model.pile).words,
   });
+  const drawn = model.rows.slice(win.start, win.end);
+  const stop = useListStop(
+    drawn.map((row) => row.key),
+    drawn.find((row) => row.message !== null && row.message.id === cursor)?.key ?? null,
+  );
   const triage = useText("triage");
   const tl = useText("later");
   const tp = useText("parked");
@@ -200,13 +208,13 @@ function PileColumn({ plan, route, model }: Pick<PaneProps, "plan" | "route"> & 
           <Empty label={t("empty")} announceLabel />
         )
       ) : (
-        <RowSlice
-          label={t("title")}
-          items={model.rows.slice(win.start, win.end)}
-          drawn={drawnOf(win, model.rows.length)}
-        >
+        <RowSlice label={t("title")} items={drawn} drawn={drawnOf(win, model.rows.length)}>
           {(row, index) => (
-            <PileItem key={row.key} {...{ row, index, selection, contact, model, tl, locale, rowPeople }} />
+            <PileItem
+              key={row.key}
+              stop={row.key === stop}
+              {...{ row, index, selection, contact, model, tl, locale, rowPeople }}
+            />
           )}
         </RowSlice>
       )}

@@ -2489,7 +2489,7 @@ function climb(input: MailStateInputs): MailState {
    * different folders leaves the strip with no way to say which mailbox each belongs to.
    */
   const opening = connected.filter((m) => !importOver(m, growth, sync, pulled, mailboxes, now));
-  const mixed = opening.length > 0 && opening.length < mailboxes.length;
+  const mixed = opening.length > 0 && opening.length < live.length; // a removed mailbox is no mailbox beside it
   const stopped = (mixed ? opening : connected)
     .map((m) => m.firstSyncStopFolder)
     .filter((f) => typeof f === "string" && f !== "");

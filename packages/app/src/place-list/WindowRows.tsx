@@ -1,6 +1,7 @@
 import { useListWindow } from "@ohmail/app-logic/lists";
 import { Rows, type RowListing } from "@ohmail/ui/mail";
 import { useRef, type ReactNode, type Ref, type RefObject } from "react";
+import { useListStop } from "./list-stop.js";
 
 /** Where a drawn row stands: its slot in the measured column, and its place in its own list as it is said. */
 type DrawRow<T> = (item: T, index: number, place: RowListing["place"]) => ReactNode;
@@ -59,6 +60,7 @@ export function WindowRows<T>({
   scroller,
   cursor,
   idOf,
+  noStop,
   listKey,
   children,
 }: {
@@ -67,27 +69,28 @@ export function WindowRows<T>({
   scroller: RefObject<HTMLDivElement | null>;
   cursor: string | null;
   idOf: (item: T) => string;
+  /** The items that never take Tab for the list: a heading between the rows, a row on its way out. */
+  noStop?: (item: T) => boolean;
   /** Which list this is — the section's words: a changed filter holds nothing of the last list. */
   listKey?: string;
-  children: DrawRow<T>;
+  /** `stop`: this row takes Tab for the list. */
+  children: (item: T, index: number, place: RowListing["place"], stop: boolean) => ReactNode;
 }) {
   const sectionRef = useRef<HTMLDivElement>(null);
+  const at = cursor === null ? -1 : items.findIndex((item) => idOf(item) === cursor);
   const win = useListWindow({
     scrollerRef: scroller,
     sectionRef,
     count: items.length,
-    cursor:
-      cursor === null ? undefined : { id: cursor, index: items.findIndex((item) => idOf(item) === cursor) },
+    cursor: cursor === null ? undefined : { id: cursor, index: at },
     listKey,
   });
+  const drawn = items.slice(win.start, win.end);
+  const rows = noStop === undefined ? drawn : drawn.filter((item) => !noStop(item));
+  const stop = useListStop(rows.map(idOf), cursor, sectionRef);
   return (
-    <RowSlice
-      label={label}
-      rowsRef={sectionRef}
-      items={items.slice(win.start, win.end)}
-      drawn={drawnOf(win, items.length)}
-    >
-      {children}
+    <RowSlice label={label} rowsRef={sectionRef} items={drawn} drawn={drawnOf(win, items.length)}>
+      {(item, index, place) => children(item, index, place, idOf(item) === stop)}
     </RowSlice>
   );
 }

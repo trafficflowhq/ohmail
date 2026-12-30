@@ -540,7 +540,10 @@
       "reading": "Die Dateien der Nachricht werden gelesen …",
       "embedded": "{filename} (eingebettet)",
       "tooLarge": "Die weitergeleiteten Dateien sind über {limit}. Entferne einige, um sie zu senden.",
-      "totalTooLarge": "Das ist über den {limit}, die dein Mailserver annimmt. Entferne einige Dateien, um sie zu senden."
+      "totalTooLarge": "Das ist über den {limit}, die dein Mailserver annimmt. Entferne einige Dateien, um sie zu senden.",
+      "allGo": "Die Dateien der Nachricht gehen mit.",
+      "keptGo": "Die behaltenen Dateien gehen mit.",
+      "removedGo": "Dein Server sendet auch die entfernten Dateien mit."
     },
     "sendAs": {
       "question": "Als {name} senden?",

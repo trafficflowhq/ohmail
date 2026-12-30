@@ -35,8 +35,15 @@ export const SEATED: OhboxAt = {
 const ROW = `${SEATED.list} .oh-row[data-id]`;
 const PRIMARY = `${ROW} > .oh-row-open`;
 const ROW_SLOT = `${SEATED.list} .oh-row-slot`;
+/** A row's small button (one of its verbs): the keys follow it like the row's own, unless its menu is open. */
+const ROW_BUTTON = `${ROW_SLOT} button:not([aria-expanded="true"])`;
 const SCROLLER = `${SEATED.list} .ob-scroll`;
 const OPEN_ROW = `${SEATED.list} .oh-row[data-open] .oh-row-open`;
+
+/** The row a small button stands in: the slot's own row. */
+function buttonRow(el: HTMLElement): HTMLElement | null {
+  return el.closest<HTMLElement>(ROW_SLOT)?.querySelector<HTMLElement>(ROW) ?? null;
+}
 
 /** A letter's row in the list, by the id it carries: its own id first, then a row folding the letter among the ones
    it stands for (read off the rows: an id is never spelled into a selector). */
@@ -214,17 +221,21 @@ export function useListKeepsKeyboard(page: Page): void {
 }
 
 /**
- * FOCUS FOLLOWS THE CURSOR while it stands on a row or on the list: `j` moved the open row, so a focused row (or the
- * list a verb left it on) hands its focus to the new one. Focus elsewhere (a field, the reading column, the body) is
- * never taken.
+ * FOCUS FOLLOWS THE CURSOR while it stands on a row, on the list, or on a row's small button: `j` moved the open
+ * row, so a focused row (or the list a verb left it on, or a small button of a row that is no longer the one)
+ * hands its focus to the new one. Focus elsewhere (a field, the reading column, the body) or on the new row's own
+ * small button is never taken.
  */
 export function useRowFocusFollow(openId: string | null, page: Page): void {
   useEffect(() => {
     const doc = page();
     if (openId === null || doc === null) return;
     const cur = doc.activeElement;
-    if (!(cur instanceof HTMLElement) || !(cur.matches(PRIMARY) || cur.matches(SCROLLER))) return;
-    if (cur.parentElement?.dataset.id === openId) return;
+    if (!(cur instanceof HTMLElement)) return;
+    const onRow = cur.matches(PRIMARY) || cur.matches(SCROLLER);
+    const onButton = cur.matches(ROW_BUTTON) && buttonRow(cur)?.dataset.id !== openId;
+    if (!onRow && !onButton) return;
+    if (onRow && cur.parentElement?.dataset.id === openId) return;
     const next = rowOf(doc, openId);
     if (next && next !== cur) next.querySelector<HTMLElement>(".oh-row-open")?.focus({ preventScroll: true });
   }, [openId, page]);

@@ -44,7 +44,7 @@ type StorageMailbox = { id: string; address: string; displayName?: string | null
 const HUES = Object.values(design.tagHues);
 
 const STATE = {
-  active: "active", trialing: "trial", grace: "overdue", past_due: "overdue", closed: "closed", erased: "closed",
+  active: "active", trialing: "trial", grace: "trialEnded", past_due: "overdue", closed: "closed", erased: "closed",
 } as const;
 const PLAN = { solo: "Solo", plus: "Plus", pro: "Pro" } as const;
 
