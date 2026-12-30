@@ -56,6 +56,10 @@ export const SCHEDULED_SEND_EXPIRY_MS = 24 * 60 * 60 * 1000;
 export const SCHEDULED_SEND_EXPIRED_SENTENCE =
   "The scheduled time passed more than a day ago, so this was not sent. Review the message and send it again.";
 
+/** The Drafts sentence for an appointment whose key an earlier attempt had already ended without a delivery. */
+export const SCHEDULED_SEND_FAILED_BEFORE_SENTENCE =
+  "A prior send attempt under this schedule failed and was not delivered.";
+
 /**
  * A SERVER'S KEPT FILES NEVER OUTLIVE THEIR LETTER (mail 0180). The pass's own expiry above reaches
  * only an account the eligibility gate lets through, so a paused account's appointment with files
@@ -308,7 +312,7 @@ async function sendOne(
       // own word that the reservation is terminal, which is exactly the proof the close's
       // 'sending' exclusion exists to demand.
       await closeAppointment(ctx, row,
-        "A prior send attempt under this schedule failed and was not delivered.", log,
+        SCHEDULED_SEND_FAILED_BEFORE_SENTENCE, log,
         { includeSending: true });
       return "failed";
     }

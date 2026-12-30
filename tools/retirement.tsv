@@ -1329,6 +1329,7 @@ packages/app-logic/test/borders.test.ts	artifact	through test/support/borders-ce
 packages/app/test/account/invites/invite-expiry-whole-on-phone-in-a-browser.test.tsx	source-text	the invite list and product styles laid out at phone width in Chromium	layer 2	settings	
 packages/app/test/borders.test.ts	artifact	through test/support/borders-census.ts: lists its own source folder and reads what the bundler builds from it	layer 5	lift-a	
 packages/app/test/calendar/day-agenda-in-a-browser.test.ts	artifact	builds the calendar frame and checks the Agenda at changing window widths in Chromium	none	cal-views	
+packages/app/test/calendar/event-added-field-focus.test.ts	artifact	builds the calendar page and types into the rows added to a new event in Chromium	none	cal-views	
 packages/app/test/calendar/event-bar-above-grid.test.ts	artifact	builds the calendar page and presses an open event's bar in Chromium	none	cal-views	
 packages/app/test/calendar/follows.test.tsx	source-text	through test/support/browser-page.ts: the product sheets laid out in Chromium	layer 2	cal-views	
 packages/app/test/calendar/landscape-event-fields.test.ts	artifact	builds the calendar page and edits an event on a phone turned sideways in Chromium	none	cal-views	
@@ -1378,6 +1379,8 @@ packages/app/test/states/places-in-a-browser.test.ts	artifact	builds the places'
 packages/app/test/states/reader-german-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and reads the comparison's manifest for every reading state's window, and draws each in German and English in a real browser	none	reader	
 packages/app/test/states/reader-read-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and reads the read rule and the wide window in a real browser	none	reader	
 packages/app/test/states/reader-requests-in-a-browser.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and records what it asks for in a real browser	none	reader	
+packages/app/test/states/reader-short-recipient.test.ts	artifact	builds the reader's states page (the feature bundled, the tokens' sheets) and measures the folded recipient in a narrow window in a real browser	none	reader	
+packages/app/test/states/reply-name-room.test.ts	artifact	builds the write surface's states page and measures the folded reply's name in a narrow window in Chromium	none	writing	
 packages/app/test/states/servers-in-a-browser.test.ts	artifact	builds the servers' states page (the feature bundled, the tokens' sheets) and measures the page's edges on a phone's and a tablet's width in a real browser	none	phone-shell	
 packages/app/test/states/streams-read-in-a-browser.test.ts	artifact	builds the streams' states page (the place bundled, the tokens' sheets) and reads the read rule in a real browser	none	places	
 packages/app/test/states/touch-in-a-browser.test.ts	artifact	builds the touch layer's page (the feature bundled, the tokens' sheets) and reads its list under a finger in a real browser	none	phone-touch	

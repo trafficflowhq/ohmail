@@ -51,7 +51,15 @@ export type EventFormItem =
     }
   | { kind: "status"; text: string }
   /** Several lines: the notes. Enter is a new line here. */
-  | { kind: "notes"; value: string; label: string; placeholder?: string; onChange?: (value: string) => void }
+  | {
+      kind: "notes";
+      value: string;
+      label: string;
+      placeholder?: string;
+      /** The field itself, for whoever adds the row to bring it the focus. */
+      ref?: Ref<HTMLTextAreaElement>;
+      onChange?: (value: string) => void;
+    }
   /** A quiet word between two things: "to", "Invite". */
   | { kind: "word"; text: string }
   /** A quiet line that is cut where the row ends: a call's address. */

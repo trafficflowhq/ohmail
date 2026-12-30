@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { RepeatMenu } from "./RepeatMenu.js";
 import { repeatLine } from "./EventActionQuestion.js";
 import { endTimeEdit, pickerChoices } from "./time-picker-options.js";
@@ -7,6 +7,7 @@ import { EventForm, type CalendarTone, type EventFormProps, type EventFormRow } 
 import type { CalendarRecord } from "@ohmail/app-logic/calendar";
 import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
 import { ShowAsMenu } from "./ShowAsMenu.js";
+import { useFrame } from "../frame/commands.js";
 import { calendarRow, DraftCalendarMenu, type CalendarChooser } from "./DraftCalendarMenu.js";
 import { ZoneMenu } from "./ZoneMenu.js";
 import { useEditorRows, type EditorRows } from "./use-editor-rows.js";
@@ -35,7 +36,12 @@ interface Props {
   readonly cancel?: EventFormProps["cancel"];
 }
 
-function notesRow(draft: EventDraft, change: Props["change"], t: Text): EventFormRow[] {
+function notesRow(
+  draft: EventDraft,
+  change: Props["change"],
+  t: Text,
+  field: RefObject<HTMLTextAreaElement | null>,
+): EventFormRow[] {
   return draft.notes === null
     ? []
     : [
@@ -47,6 +53,7 @@ function notesRow(draft: EventDraft, change: Props["change"], t: Text): EventFor
               kind: "notes",
               value: draft.notes,
               label: t("create.notes"),
+              ref: field,
               onChange: (notes) => change({ notes }),
             },
           ],
@@ -77,6 +84,28 @@ function repeatRow(
       ],
     };
   }
+}
+
+/**
+ * A field revealed by its add button takes the focus once it has mounted, so the words typed next go into it and
+ * not into the title. On the phone the place opens a sheet, which brings its field itself.
+ */
+function useFieldReveal(anchor: RefObject<HTMLInputElement | null>, phone: boolean) {
+  const pending = useRef<"place" | "notes" | null>(null);
+  const notesField = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const which = pending.current;
+    if (which === null) return;
+    pending.current = null;
+    if (which === "notes") notesField.current?.focus();
+    else if (!phone) anchor.current?.focus();
+  });
+  return {
+    reveal: (which: "place" | "notes") => {
+      pending.current = which;
+    },
+    notesField,
+  };
 }
 
 /** What can still be added, in the order the filled rows have. */
@@ -112,6 +141,8 @@ export function DraftFields({
     placeSource,
     draft.zone ?? calendar?.timeZone,
   );
+  const phone = useFrame().plan.device === "phone";
+  const { reveal, notesField } = useFieldReveal(place.anchor, phone);
   const rows: EventFormRow[] = fixedTime
     ? [{ id: "when", icon: "clock", items: [{ kind: "word", text: fixedTime }] }]
     : whenRows({
@@ -156,7 +187,7 @@ export function DraftFields({
   );
   if (chooser.note && !chooser.choose)
     rows.push({ id: "calendar-note", items: [{ kind: "word", text: chooser.note }] });
-  rows.push(...notesRow(draft, change, t));
+  rows.push(...notesRow(draft, change, t, notesField));
   const adds: NonNullable<EventFormProps["adds"]>[number][] = [
     ...details.adds,
     ...(!ordinaryOnly && !repeatFixed && !draft.repeat
@@ -169,6 +200,7 @@ export function DraftFields({
             word: t("create.place"),
             icon: "pin" as const,
             onPress: () => {
+              reveal("place");
               change({ place: "" });
               place.open?.();
             },
@@ -181,7 +213,10 @@ export function DraftFields({
             id: "notes",
             word: t("create.notes"),
             icon: "note" as const,
-            onPress: () => change({ notes: "" }),
+            onPress: () => {
+              reveal("notes");
+              change({ notes: "" });
+            },
           },
         ]
       : []),

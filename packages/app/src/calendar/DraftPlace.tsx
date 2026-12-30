@@ -39,7 +39,8 @@ export function useDraftPlace(
     },
   };
   const held = useSaidOnArrival(Boolean(phone && sheet && value !== null && places.unavailable));
-  if (value === null) return { rows: [], overlay: null, open: phone ? open : undefined };
+  if (value === null)
+    return { rows: [], overlay: null, open: phone ? open : undefined, anchor: places.anchor };
 
   const input: EventFormItem = phone
     ? { kind: "openText", label, placeholder, value, ref: opener, onPress: open }
@@ -63,6 +64,7 @@ export function useDraftPlace(
   return {
     rows: [{ id: "place", icon: "place", items }] satisfies EventFormRow[],
     open: phone ? open : undefined,
+    anchor: places.anchor,
     overlay: phone
       ? sheet && (
           <Overlay

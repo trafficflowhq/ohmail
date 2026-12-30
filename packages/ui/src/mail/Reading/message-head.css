@@ -733,6 +733,23 @@
       grid-column: 3 / -1;
     }
   }
+
+  /* The folded line shares the name's narrow column under a pointer: its word stays whole, the line breaks between
+     the words instead of inside one, and the details drop to a line below rather than squeeze the word apart. */
+  :root[data-device="fold"][data-touch="0"]:not([data-pose="land"])
+    .oh-messagehead:not([data-preview], [data-stream-window] *)
+    > .oh-messagehead-to[data-folded] {
+    flex-wrap: wrap;
+  }
+
+  :root[data-device="fold"][data-touch="0"]:not([data-pose="land"])
+    .oh-messagehead:not([data-preview], [data-stream-window] *)
+    > .oh-messagehead-to[data-folded]
+    > .oh-messagehead-field:only-of-type
+    > .oh-messagehead-person:not([data-details]) {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
 }
 
 /* On a receipt the name and timestamp keep their line before the address takes the spare room. */
