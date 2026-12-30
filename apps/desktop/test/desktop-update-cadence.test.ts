@@ -13,6 +13,7 @@ import {
   putUpdateAway,
   resetUpdateStoreForTests,
   RESTART_FLUSH_MS,
+  setSendsGoFirst,
   setSendWaits,
   UPDATE_PERIOD_MS,
 } from "@ohmail/app-logic/doors/app-update";
@@ -1449,6 +1450,52 @@ describe("a quit or a close, answered by this window", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(said, "the quit waited out the shell's bound, or was answered twice").toEqual([1]);
     stop();
+  });
+
+  it("a letter that still offers Undo is sent before the window answers", async () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    const a = asker();
+    setSendsGoFirst(async () => {
+      order.push("asked to send");
+      await new Promise((done) => setTimeout(done, 900));
+      order.push("sent");
+      return true;
+    });
+    try {
+      const stop = startLeaveSave({ asked: a.asked, saved: async () => void order.push("leave_saved") });
+      await vi.advanceTimersByTimeAsync(0);
+      a.ask();
+      await vi.advanceTimersByTimeAsync(899);
+      expect(order, "the window went while the letter was on its way").toEqual(["asked to send"]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(order).toEqual(["asked to send", "sent", "leave_saved"]);
+      stop();
+    } finally {
+      setSendsGoFirst(null);
+    }
+  });
+
+  it("a server that does not answer the letter, or refuses it, does not hold the quit past RESTART_FLUSH_MS", async () => {
+    vi.useFakeTimers();
+    const said: string[] = [];
+    try {
+      for (const [name, run] of [
+        ["silent", () => new Promise<boolean>(() => {})],
+        ["refused", () => Promise.reject(new Error("no line"))],
+      ] as const) {
+        const a = asker();
+        setSendsGoFirst(run);
+        const stop = startLeaveSave({ asked: a.asked, saved: async () => void said.push(name) });
+        await vi.advanceTimersByTimeAsync(0);
+        a.ask();
+        await vi.advanceTimersByTimeAsync(RESTART_FLUSH_MS);
+        stop();
+      }
+      expect(said).toEqual(["silent", "refused"]);
+    } finally {
+      setSendsGoFirst(null);
+    }
   });
 
   it("listens on the shell's event and answers leave_saved after the save", async () => {
