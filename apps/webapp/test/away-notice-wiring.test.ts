@@ -60,8 +60,9 @@ describe("the shell wiring, pinned by source", () => {
     expect(supplies).toContain("away: awayFeed?.wire ?? NONE");
     expect(awaySettings).toContain("const wire = host.wires.away");
     expect(awaySettings).toContain("const runsOn = host.capabilities.awayRunsOn");
-    expect(awaySettings).toContain("wire.save(");
-    expect(awayNotice).toMatch(/const row = await transport.save\(next\);\s+pending = null;\s+remember\(row, \+\+serial\);/);
+    expect(awaySettings).toContain("useAwayControls(");
+    expect(mounted("packages/app/src/settings/away/use-away-controls.ts")).toContain("wire.save(");
+    expect(awayNotice).toMatch(/transport\.save\(next\)\.then\(\(row\) => \{\s+pending = null;\s+remember\(row, \+\+serial\);/);
     expect(awayNotice).toContain("feed?.subscribe");
     expect(awayNotice).toContain("feed?.read");
   });

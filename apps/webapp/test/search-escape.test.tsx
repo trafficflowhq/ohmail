@@ -97,7 +97,10 @@ describe("Escape in Search: clear, then leave", () => {
 
     await key("Escape");
     expect(searchInput(container).value, "Escape did not clear the query").toBe("");
-    expect(window.location.hash, "one Escape must not also leave").toBe("#/search");
+    expect(window.location.hash, "one Escape must not also leave").toMatch(/^#\/search(?:\?|$)/);
+    // The address follows the field once it rests: a reload now asks nothing.
+    await tick(1_100);
+    expect(window.location.hash).toBe("#/search");
 
     await key("Escape");
     expect(news(container)).toBeTruthy();

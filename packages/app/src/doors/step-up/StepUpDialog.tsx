@@ -18,6 +18,7 @@ import {
 } from "react";
 import { Button, Dialog, Field, RefusalLine } from "@ohmail/ui/base";
 import { useText, type Text } from "../../text/index.js";
+import { useSentCode } from "../stage/spent-code.js";
 import { useCeremonyGeneration } from "./ceremony-generation.js";
 import type { StepUpDoor, StepUpFactor, StepUpFactors, StepUpProps, StepUpRefusal } from "./door.js";
 import "./placement.css";
@@ -232,7 +233,12 @@ function useStepUp(props: Props) {
   const [refusal, setRefusal] = useState<StepUpRefusal | null>(null);
   const detail = useId();
   const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
-  useFactorsOnOpen(door, hands, end, { factors: setFactors, factor: setFactor, refusal: setRefusal });
+  const sentCode = useSentCode(field);
+  const over = useCallback((): void => {
+    end();
+    sentCode.touched();
+  }, [end, sentCode]);
+  useFactorsOnOpen(door, hands, over, { factors: setFactors, factor: setFactor, refusal: setRefusal });
 
   /* A code's field takes the keys as its way appears; the kit's dialog has put them on its first button by then. */
   // On the approval page the device and the warning must be read before the field.
@@ -242,9 +248,9 @@ function useStepUp(props: Props) {
   }, [factor, inlineApproval]);
   /** The one way out: the ceremony ends first, and only then does the place get its page back. */
   const leave = useCallback((): void => {
-    end();
+    over();
     hands.current.onCancel();
-  }, [end]);
+  }, [over]);
   const alternative = hasNoFactors(factors) ? noFactor : undefined;
   const ready = !alternative && (factor === "passkey" || typed.trim().length > 0);
   /* One check at a time, whatever the draw has caught up with: a second press while one is on its way sends nothing. */
@@ -256,6 +262,7 @@ function useStepUp(props: Props) {
     setRefusal(null);
     // BEFORE the first wait: this press belongs to the ceremony it started in.
     const gen = ceremony.begin();
+    sentCode.sent();
     void door.verify(factor, factor === "passkey" ? "" : typed).then((out) => {
       checking.current = false;
       if (out.ok) {
@@ -278,9 +285,15 @@ function useStepUp(props: Props) {
         return;
       }
       setRefusal(out.refusal);
+      sentCode.refused(factor, out.refusal.word);
     });
   };
+  const type = (text: string): void => {
+    sentCode.touched();
+    setTyped(text);
+  };
   const use = (way: StepUpFactor): void => {
+    sentCode.touched();
     setFactor(way);
     setTyped("");
     setRefusal(null);
@@ -298,7 +311,7 @@ function useStepUp(props: Props) {
         said={said}
         describedBy={props.approval ? undefined : factor === "code" ? `${detail} ${detail}-hint` : detail}
         typed={typed}
-        type={setTyped}
+        type={type}
         field={field}
         submit={press}
       />

@@ -72,7 +72,7 @@ const CALL =
   /(?:^|[^\p{L}])(?:tel|phone|telephone|mobile?|cell|handy|natel|call|ring|dial|hotline|whatsapp|ruf)(?:nummer|efon|efonnummer|ephone)?(?:[.:]| (?:is|ist|me|us|on|at|an|unter|number|no\.?))*[ :.]{0,3}$/iu;
 /** North America: three, three and four, the only national form that does not begin with a zero. */
 const AMERICAN = /^(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}$/;
-const NATIONAL = /^\(?0\d{1,4}\)?(?:[ ./-]\d{2,7}){1,6}$|^0\d{8,10}$/;
+const NATIONAL = /^\(?0\d{1,4}\)?(?:[ ./-]\d{2,7}){1,6}$|^0\d{8,10}$|^\(?0\d{1,4}\)?[ ./-]\d{8,9}$/;
 const DAY = /^\(?\d{1,2}[./-]\d{1,2}[./-](?:19|20)?\d{2}(?!\d)/;
 
 /** A number with its country: one that exists, as long as its numbers are, and not a sum in groups of three. */

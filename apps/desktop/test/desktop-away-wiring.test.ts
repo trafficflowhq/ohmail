@@ -30,12 +30,13 @@ describe("the wiring, pinned by source", () => {
     const settings = mounted("settings/away/AwaySettings.tsx");
     expect(settings).toContain("const wire = host.wires.away");
     expect(settings).toContain("const runsOn = host.capabilities.awayRunsOn");
-    expect(settings).toContain("wire.save(");
+    expect(settings).toContain("useAwayControls(");
+    expect(mounted("settings/away/use-away-controls.ts")).toContain("wire.save(");
   });
 
   it("the shared files name none of the transport — no bridge, no Tauri, no engine", () => {
     expect(shell).not.toMatch(/bridgeFetch|__TAURI/);
-    for (const file of ["AwayPane.tsx", "AwaySettings.tsx", "notice.ts", "model.ts"]) {
+    for (const file of ["AwayPane.tsx", "AwaySettings.tsx", "use-away-controls.ts", "notice.ts", "model.ts"]) {
       expect(mounted(`settings/away/${file}`), file).not.toMatch(/bridgeFetch|bridge-fetch|__TAURI|@tauri-apps|@ohmail\/client-engine/);
     }
     expect(frame).toMatch(/import \{ AwaySettings, awayFeedOver, useAwayNotice \} from "@ohmail\/app\/settings\/away"/);

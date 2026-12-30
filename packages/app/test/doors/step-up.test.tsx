@@ -55,7 +55,14 @@ function fakeDoor(
 
 function draw(
   door: StepUpDoor,
-  o: { words?: Words; locale?: "en" | "de"; pending?: boolean; line?: string; withOwner?: boolean } = {},
+  o: {
+    words?: Words;
+    locale?: "en" | "de";
+    pending?: boolean;
+    line?: string;
+    withOwner?: boolean;
+    approval?: Parameters<typeof StepUpDialog>[0]["approval"];
+  } = {},
 ) {
   const hands = {
     onVerified: vi.fn(),
@@ -77,6 +84,7 @@ function draw(
         onCancel={hands.onCancel}
         onDiscarded={hands.onDiscarded}
         onOwnerAbsent={o.withOwner === false ? undefined : hands.onOwnerAbsent}
+        approval={o.approval}
       />
     </TextProvider>,
   );
@@ -260,13 +268,123 @@ describe("the step-up dialog: each refusal in its own words", () => {
       expect(dialog().textContent).toContain(sentence);
       expect(onVerified).not.toHaveBeenCalled();
       expect(onCancel).not.toHaveBeenCalled();
-      fireEvent.change(screen.getByRole("textbox", { name: W.codeLabel }), { target: { value: "222222" } });
+      const field = screen.getByRole<HTMLInputElement>("textbox", { name: W.codeLabel });
+      expect(document.activeElement).toBe(field);
+      expect([field.selectionStart, field.selectionEnd], "the next code stands behind this one").toEqual([
+        0, 6,
+      ]);
+      fireEvent.change(field, { target: { value: "222222" } });
       fireEvent.click(screen.getByRole("button", { name: new RegExp(W.verify) }));
       await settle();
       expect(verify).toHaveBeenCalledTimes(2);
       expect(onVerified).toHaveBeenCalledTimes(1);
     });
   }
+
+  it("a code being typed while the last one is answered is left as it is", async () => {
+    const answer = later<StepUpVerified>();
+    draw(fakeDoor(CODE_ONLY, [answer.promise]).door);
+    await settle();
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: W.codeLabel });
+    fireEvent.change(field, { target: { value: "111111" } });
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(W.verify) }));
+    await settle();
+    fireEvent.change(field, { target: { value: "22" } });
+    answer.resolve({ ok: false, refusal: { word: "bad_code" } });
+    await settle();
+    expect(dialog().textContent).toContain(W.badCode);
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["22", 2, 2]);
+  });
+
+  it("a late answer leaves another way's code alone, and the page of somebody who left", async () => {
+    const answers = [later<StepUpVerified>(), later<StepUpVerified>()];
+    draw(
+      fakeDoor(
+        ALL,
+        answers.map(({ promise }) => promise),
+      ).door,
+    );
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: W.useCode }));
+    fireEvent.change(screen.getByRole("textbox", { name: W.codeLabel }), { target: { value: "111111" } });
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(W.verify) }));
+    fireEvent.click(screen.getByRole("button", { name: W.useRecovery }));
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: W.recoveryLabel });
+    fireEvent.change(field, { target: { value: "111111" } });
+    answers[0]!.resolve({ ok: false, refusal: { word: "bad_code" } });
+    await settle();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([6, 6]);
+
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(W.verify) }));
+    fireEvent.click(screen.getByRole("button", { name: W.cancel }));
+    field.blur();
+    answers[1]!.resolve({ ok: false, refusal: { word: "bad_recovery" } });
+    await settle();
+    expect(document.activeElement).not.toBe(field);
+  });
+
+  it("the ways that cannot be read while a code is on its way do not take the keys", async () => {
+    const read = later<StepUpRefusal>();
+    const { door } = fakeDoor("never", [later<StepUpVerified>().promise]);
+    door.factors = () => read.promise.then((refusal) => ({ ok: false, refusal }));
+    draw(door, { approval: { automatic: true, confirm: "Confirm", deny: "Not me", onDeny: vi.fn() } });
+    const field = document.querySelector("input")!;
+    fireEvent.change(field, { target: { value: "111111" } });
+    fireEvent.submit(field.form!);
+    const deny = screen.getByRole("button", { name: "Not me" });
+    deny.focus();
+    read.resolve({ word: "slowed" });
+    await settle();
+    expect(document.body.textContent).toContain(W.slowed);
+    expect(document.activeElement).toBe(deny);
+  });
+
+  it("a refusal that lands after the account was found gone takes no keys", async () => {
+    const read = later<StepUpRefusal>();
+    const verdict = later<StepUpVerified>();
+    const { door } = fakeDoor("never", [verdict.promise]);
+    door.factors = () => read.promise.then((refusal) => ({ ok: false, refusal }));
+    const { onOwnerAbsent } = draw(door);
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: W.codeLabel });
+    fireEvent.change(field, { target: { value: "111111" } });
+    fireEvent.submit(field.form!);
+    read.resolve({ word: "owner_absent" });
+    await settle();
+    expect(onOwnerAbsent).toHaveBeenCalledTimes(1);
+    const cancel = screen.getByRole("button", { name: W.cancel });
+    cancel.focus();
+    verdict.resolve({ ok: false, refusal: { word: "bad_code" } });
+    await settle();
+    expect(document.activeElement).toBe(cancel);
+  });
+
+  it("a recovery code nobody judged stays ready to be sent again; a spent one is chosen", async () => {
+    const answers: StepUpVerified[] = [
+      { ok: false, refusal: { word: "slowed" } },
+      { ok: false, refusal: { word: "bad_recovery" } },
+    ];
+    draw(fakeDoor(ALL, answers).door);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: W.useRecovery }));
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: W.recoveryLabel });
+    fireEvent.change(field, { target: { value: "abcd-efgh" } });
+    const chosen: (number | null)[] = [];
+    for (let press = 0; press < 2; press++) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(W.verify) }));
+      await settle();
+      chosen.push(field.selectionStart);
+    }
+    expect(chosen).toEqual([9, 0]);
+  });
+
+  it("where nothing was sent the keys stay where they are, so an approval's warning is read first", async () => {
+    draw(fakeDoor({ word: "slowed" }).door, {
+      approval: { automatic: true, confirm: "Confirm", deny: "Not me", onDeny: vi.fn() },
+    });
+    await settle();
+    expect(document.body.textContent).toContain(W.slowed);
+    expect(document.activeElement).toBe(document.body);
+  });
 
   it("a lock of one minute says one minute", async () => {
     const { door } = fakeDoor(ALL, [{ ok: false, refusal: { word: "locked", minutes: 1 } }]);

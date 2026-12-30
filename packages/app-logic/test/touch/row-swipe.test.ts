@@ -3,19 +3,17 @@ import {
   SWIPE_CLAIM_DX,
   SWIPE_CLAIM_RATIO,
   SWIPE_FIRE_DX,
-  SWIPE_MAX_DX,
   swipeEnd,
   swipeStart,
   swipeMove,
   swipeClaims,
-  swipeOffset,
   swipeVerbFor,
 } from "@ohmail/app-logic/touch";
 
 /*
  * THE PHONE'S SWIPE ARITHMETIC, AS IT SHIPPED: the table of cases a list's touch layer is built on. A finger claims a
- * row at 12 across when it moves 1.6 times more across than down, fires at 76, and the row is drawn a third of the
- * way past 76, never past 88.
+ * row at 12 across when it moves 1.6 times more across than down, and fires at 76. How far the row is drawn is the
+ * row's own.
  */
 
 describe("the claim", () => {
@@ -33,7 +31,7 @@ describe("the claim", () => {
   });
 
   it("keeps the shipped numbers", () => {
-    expect([SWIPE_CLAIM_DX, SWIPE_CLAIM_RATIO, SWIPE_FIRE_DX, SWIPE_MAX_DX]).toEqual([12, 1.6, 76, 112]);
+    expect([SWIPE_CLAIM_DX, SWIPE_CLAIM_RATIO, SWIPE_FIRE_DX]).toEqual([12, 1.6, 76]);
   });
 });
 
@@ -47,19 +45,6 @@ describe("the verb", () => {
     [-300, "later"],
   ])("a release at %d presses %s", (dx, verb) => {
     expect(swipeVerbFor(dx)).toBe(verb);
-  });
-});
-
-describe("the drawn travel", () => {
-  it.each([
-    [40, 40],
-    [76, 76],
-    [94, 82],
-    [112, 88],
-    [4000, 88],
-    [-4000, -88],
-  ])("a finger at %d draws the row at %d", (dx, drawn) => {
-    expect(swipeOffset(dx)).toBeCloseTo(drawn, 10);
   });
 });
 

@@ -6,7 +6,7 @@
  */
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { useEffect, type ReactNode } from "react";
-import { useFrame } from "../frame/commands.js";
+import { useFrame, useSelectionStanding } from "../frame/commands.js";
 import { useTagsPreference } from "./preference.js";
 import { useTagsLive } from "@ohmail/app-logic/tags";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
@@ -28,7 +28,9 @@ function EnabledTagsSeat({ children }: { readonly children: ReactNode }): ReactN
   const model = useTagsLive(args, usePlaceListOwn());
   const { list, tags } = model;
   const opened = list.rows.find((row) => row.id === list.openId) ?? null;
-  useLetterTagOffers(tags, opened, list.verbs?.toggleTag);
+  const standing = useSelectionStanding();
+  /* While the list's selection bar stands, its letters are picked: the command is off, not on the open letter. */
+  useLetterTagOffers(tags, opened, list.verbs?.toggleTag, standing ? 1 : 0);
   useSwitchEnded(args.route, model.list.rows.length > 0 || model.empty);
   return <TagsAbove model={model}>{children}</TagsAbove>;
 }

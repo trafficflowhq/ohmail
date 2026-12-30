@@ -230,7 +230,7 @@ function useOhboxListFocus(
   useRowFocusFollow(model.selected?.id ?? null, page.read);
   useStagedKeys(model.staged, page.read);
   useListKeepsKeyboard(page.read);
-  const onDrop = useFolderDrop(model.drag.onDrop, model.clearPicked);
+  const onDrop = useFolderDrop(model.drag.onDrop, model);
   useRailDrag({ ...model.drag, onDrop, rows: `${SEATED.list} .oh-row[data-id]`, page: page.read });
 }
 

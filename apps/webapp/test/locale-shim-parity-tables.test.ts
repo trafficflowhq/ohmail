@@ -106,7 +106,7 @@ describe("the non-hook copy tables and the catalogue say the same thing", () => 
     "untilPick", "untilClear", "untilOn", "untilPast", "untilExpired",
     "localNote", "phoneNote", "hostNote", "save", "saving", "saved",
     "asked", "applied", "changedElsewhere", "failed", "failedStillOn",
-    "failedStillOff", "incomplete", "unreachable", "unsavedStillOff", "unsavedStillOn",
+    "failedStillOff", "incomplete", "unreachable", "unsavedStillOff", "unsavedStillOn", "unsavedWaiting",
     "leaveAsk", "leaveDiscard", "leaveKeep", "notice", "noticePileOhbox",
     "noticePileReads", "noticePileReceipts", "noticePileScreener", "noticeNone", "noticeSettings",
   ];

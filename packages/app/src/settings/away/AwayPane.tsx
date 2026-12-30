@@ -5,7 +5,7 @@ import { SettingArea, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui
 import { useText, type Text } from "../../text/index.js";
 import {
   awayPilesAfter,
-  awayUnsaved,
+  awayEdited,
   refusedOf,
   type AwayAudience,
   type AwayModel,
@@ -27,7 +27,9 @@ const PILE_WORD = {
 
 /**
  * Settings › Away responder. Every control edits a draft; Save writes the whole row. The switch's note and every
- * refusal say which responder is STORED, and an unsaved edit says it has not reached it. There is one Save: at the foot,
+ * refusal say which responder is STORED, and an unsaved edit says it has not reached it. A change waiting for its
+ * answer is what the form shows, and the line at the foot says so: the note still says what is in force. There is one
+ * Save: at the foot,
  * with its answer beside it, or on a phone (`discardEdit`) with Discard at the top, in reach while the form scrolls. A
  * held leave asks before the edit is dropped.
  */
@@ -52,8 +54,8 @@ export function AwayPane({
       <SettingsSheet wants={{ word: own("notRead"), line: t("unreachable") }} />
     ) : null;
   }
-  const { outcome } = model.state;
-  const unsaved = awayUnsaved(draft, saved, rules);
+  const { outcome, travels } = model.state;
+  const unsaved = awayEdited(model.state, rules);
   const save = (
     <Button kind="ink" size="s" disabled={pending} onPress={() => model.save()}>
       {pending ? t("saving") : t("save")}
@@ -62,7 +64,7 @@ export function AwayPane({
   const wants = unsaved
     ? {
         word: settings("notSaved"),
-        line: saved.enabled ? t("unsavedStillOn") : t("unsavedStillOff"),
+        line: travels ? t("unsavedWaiting") : saved.enabled ? t("unsavedStillOn") : t("unsavedStillOff"),
         acts: discardEdit ? (
           <>
             {save}

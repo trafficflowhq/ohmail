@@ -257,6 +257,104 @@ describe("a wipe in one tab fences every other tab's writes", () => {
   });
 });
 
+// ══ TWO TABS, ONE LATE ANSWER ════════════════════════════════════════════════════════════════
+
+describe("a tab whose answer comes late leaves what another tab wrote since", () => {
+  const at = (id: string, seq: number, op: "update" | "delete", folder: string): SyncChange => ({
+    type: "message", op, id, seq, updatedAt: NOW.toISOString(), entity: op === "delete" ? null : { ...msg(id), folder },
+  } as SyncChange);
+  const one = (change: SyncChange, cursor: Cursor): SyncResponse => ({
+    changes: { creates: [], updates: change.op === "update" ? [change] : [], moves: [], deletes: change.op === "delete" ? [change] : [] },
+    cursor, hasMore: false, serverTime: NOW.toISOString(),
+  });
+  async function twoTabs() {
+    const factory = new IDBFactory();
+    const [late, other] = [new IndexedDbMirrorStore({ owner: OWNER, factory }), new IndexedDbMirrorStore({ owner: OWNER, factory })];
+    await late.load();
+    await late.applyResponse(page(["m1", "m2"], 10, "c-10"));
+    await other.load();
+    const folderNext = async (id: string) => {
+      const next = new IndexedDbMirrorStore({ owner: OWNER, factory });
+      await next.load();
+      const letter = next.get<EngineMessage & { folder?: string }>("message", id);
+      const found = { folder: letter?.folder ?? null, cursor: next.getCursor() };
+      next.close();
+      return found;
+    };
+    // The disk itself: a start repairs some of what it reads.
+    const onDisk = (key: string) => new Promise<{ seq: number; entity: unknown } | undefined>((resolve, reject) => {
+      const open = factory.open(late.sharedDiskName());
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const get = open.result.transaction("entities", "readonly").objectStore("entities").get(key);
+        get.onsuccess = () => { open.result.close(); resolve(get.result as { seq: number; entity: unknown } | undefined); };
+        get.onerror = () => reject(get.error);
+      };
+    });
+    return { late, other, folderNext, onDisk };
+  }
+
+  it("a letter moved in the other tab is where it was moved to at the next start", async () => {
+    const { late, other, folderNext } = await twoTabs();
+    await other.applyResponse(one(at("m1", 12, "update", "Projects"), "c-12"));
+    await late.applyResponse(one(at("m1", 11, "update", "Archive"), "c-11"));
+    // The other tab's next answer is empty: the server has nothing after its place.
+    await other.applyResponse({ ...one(at("m1", 12, "update", "Projects"), "c-12"), changes: { creates: [], updates: [], moves: [], deletes: [] } });
+    expect(await folderNext("m1")).toEqual({ folder: "Projects", cursor: "c-12" });
+    late.close();
+    other.close();
+  });
+
+  it("the second of two late answers brings nothing back either", async () => {
+    const { late, other, folderNext } = await twoTabs();
+    await other.applyResponse(one(at("m1", 14, "update", "Projects"), "c-14"));
+    await late.applyResponse(one(at("m2", 11, "update", "Archive"), "c-11"));
+    await late.applyResponse(one(at("m1", 12, "update", "Archive"), "c-12"));
+    expect((await folderNext("m1")).folder).toBe("Projects");
+    late.close();
+    other.close();
+  });
+
+  it("an event the other tab wrote later keeps no detail once its calendar is shared as busy", async () => {
+    const { late, other, onDisk } = await twoTabs();
+    const calendar = (seq: number, access: string) => ({
+      type: "calendar", op: "update", id: "cal", seq, updatedAt: NOW.toISOString(), entity: { id: "cal", access },
+    }) as unknown as SyncChange;
+    const event = (seq: number, title: string) => ({
+      type: "calendar_event", op: "update", id: "ev", seq, updatedAt: NOW.toISOString(),
+      entity: { id: "ev", calendarId: "cal", title, notes: "private", place: null, callLink: null, organizer: null, myAnswer: null },
+    }) as unknown as SyncChange;
+    await late.applyChanges([calendar(11, "full"), event(12, "Before")]);
+    await other.applyChanges([calendar(11, "full"), event(13, "Later")]);
+    await late.applyResponse(one(calendar(14, "busy"), "c-14"));
+    const row = await onDisk("calendar_event:ev");
+    expect([row?.seq, (row?.entity as { title: string; notes: string | null }).title, (row?.entity as { notes: string | null }).notes])
+      .toEqual([13, "", null]);
+    late.close();
+    other.close();
+  });
+
+  it("a letter deleted in the other tab does not come back", async () => {
+    const { late, other, folderNext } = await twoTabs();
+    await other.applyResponse(one(at("m1", 12, "delete", ""), "c-12"));
+    await late.applyResponse(one(at("m1", 11, "update", "Archive"), "c-11"));
+    expect((await folderNext("m1")).folder).toBeNull();
+    late.close();
+    other.close();
+  });
+
+  it("the tab's own newer answer still lands, and so does one of the same version", async () => {
+    const { late, other, folderNext } = await twoTabs();
+    await other.applyResponse(one(at("m1", 12, "update", "Projects"), "c-12"));
+    await late.applyResponse(one(at("m1", 13, "update", "Archive"), "c-13"));
+    expect(await folderNext("m1")).toEqual({ folder: "Archive", cursor: "c-13" });
+    await late.applyResponse(one(at("m2", 14, "update", "Receipts"), "c-14"));
+    expect(await folderNext("m2")).toEqual({ folder: "Receipts", cursor: "c-14" });
+    late.close();
+    other.close();
+  });
+});
+
 // ══ ARM 4 — THE ABANDONED SNAPSHOT PREFIX ════════════════════════════════════════════════════
 
 const AS_OF_A = 100;

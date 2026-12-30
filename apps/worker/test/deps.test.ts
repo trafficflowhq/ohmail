@@ -562,6 +562,9 @@ describe("worker dependency boundary", () => {
       "profile-import-ask-worker.test.ts",
       "push-wake.e2e.pg.test.ts",
       "reader-decision-two-stores.test.ts",
+      // The press an install that only reads composes is `MessageService`'s own: a hand-written request would be a
+      // copy of the payload the organizer files by. The import boundary still holds.
+      "reader-rule-press-move.test.ts",
       "reader-rule-rows-settle-on-the-ack.test.ts",
       "release-stranded-claim.test.ts",
       "request-capability-gate.test.ts",

@@ -45,7 +45,6 @@ export interface Exemption {
  */
 export const EXEMPT: Record<string, Exemption[]> = {
   "packages/ui/src/mail/Lists/row-place.tsx": [
-    { text: "[aria-haspopup]", why: "a selector — the row's menu button, handed the keys" },
     { text: "--oh-row-actions", why: "a CSS custom property's name, set as a slot's style" },
   ],
   "packages/ui/src/composites/RailNav.tsx": [

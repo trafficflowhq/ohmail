@@ -81,16 +81,16 @@ export const decideNotices: NoticeGate = (before, after, choices, permission, ca
     if (count !== null) out.push({ kind: "screener", count });
   }
 
-  // A send that waited for its time. Gone from the unsent drafts: it went. Handed back with its
-  // failure: it did not, and silence would report that as sent. A plain draft again: the person's
-  // own change of mind, which is no event.
+  // A send that waited for its time. Its row says that it went, or it was handed back with its
+  // failure: silence would report that as sent. A plain draft again, or thrown away with the row
+  // gone: the person's own change of mind, which is no event.
   if (may("scheduled")) {
     let sent = 0;
     let failed = 0;
     for (const [id, was] of before.sends) {
       if (was !== "waiting") continue;
       const now = after.sends.get(id);
-      if (now === undefined) sent += 1;
+      if (now === "sent") sent += 1;
       else if (now === "failed") failed += 1;
     }
     const went = noticeCount(sent);

@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, message, mountShell, NOW, press, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
 import { typeInto } from "./fixtures/rich-editor-driver";
 
-beforeEach(() => stubDom());
+beforeEach(() => {
+  // Words typed in one case and never saved would stand in the letter again in the next.
+  window.localStorage.clear();
+  stubDom();
+});
 afterEach(unmountAll);
 
 async function newsReply() {

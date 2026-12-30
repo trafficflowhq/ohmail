@@ -7,6 +7,8 @@
     --oh-tg-end: var(--s2);
     --oh-tg-foot: var(--cal-grid-foot);
     --oh-tg-air: var(--cal-grid-air);
+    /* The grid's layers close here: no edge sign lies over an open event's bar or card. */
+    isolation: isolate;
   }
   .oh-tg[data-dense] {
     --t-ev: var(--t-meta);

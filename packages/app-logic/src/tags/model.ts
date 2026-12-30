@@ -63,6 +63,7 @@ export interface TagsModel {
   readonly empty: boolean;
   readonly stamp: (iso: string) => string;
   readonly tagsOf: (m: EngineMessage) => readonly TagDTO[];
+  /** Every letter carrying the tag, however the find field narrows the list — the number a delete names. */
   readonly countOf: (tagId: string) => number;
   readonly judge: (tagId: string, draft: string) => RenameAnswer;
   readonly rename: (tagId: string, name: string) => void;
@@ -141,7 +142,17 @@ export function useTagsList(input: TagsInput): TagsModel {
       .map((id) => tagsById.get(id))
       .filter((x): x is TagDTO => x !== undefined),
   );
-  const countOf = useStableCallback((id: string) => carrying.get(id)?.length ?? 0);
+  /* The count before a delete names every letter carrying the tag, as the side bar counts, whatever the find
+     field narrows; a letter without labels carries none. */
+  const whole = useMemo(() => {
+    const of = new Map<string, number>();
+    for (const m of input.messages)
+      for (const id of distinctLabelIds(m)) {
+        of.set(id, (of.get(id) ?? 0) + 1);
+      }
+    return of;
+  }, [input.messages]);
+  const countOf = useStableCallback((id: string) => whole.get(id) ?? 0);
   const judge = useStableCallback((id: string, draft: string) => judgeTagName(tags, id, draft));
   const facts = { settled, count: tagId === null ? tags.length : rows.length, pending: owed };
   const surface = listSurface(facts);

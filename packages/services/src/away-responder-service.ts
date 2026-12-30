@@ -1,4 +1,4 @@
-import type { AwayResponderBody, AwayResponderDTO } from "@ohmail/wire";
+import type { AwayResponderBody, AwayResponderDTO, AwayResponderRead } from "@ohmail/wire";
 import { lockSettingsStamp, moveSettingsStamp, recordChanges } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import { awayResponders } from "@trafficflow/db";
@@ -11,8 +11,11 @@ import {
   type AwayPile,
 } from "@trafficflow/core/mail";
 import { AWAY_THROTTLES, type AwayThrottle } from "./away-responder-pass.js";
+import { awayStanding, statedAway } from "./away-standing.js";
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
+import { mailboxProfileRows } from "./dto/materialize.js";
 import { ServiceError } from "./errors.js";
+import { readProfileChange } from "./profile-change.js";
 import { planAccountFanOut } from "./reader-request.js";
 import {
   fanOutProfileEdit, profileTravelled, type ProfileTravel,
@@ -116,6 +119,28 @@ export class AwayResponderService {
     const [row] = await ctx.db.select().from(awayResponders)
       .where(eq(awayResponders.accountId, ctx.accountId)).limit(1);
     return row ? toDTO(row) : DEFAULT_SHAPE;
+  }
+
+  /**
+   * THE PANE'S READ. On an account organized elsewhere it answers the responder that is in force there
+   * ({@link awayStanding}), where the last change went, and what is still asked for. Whoever sends reads {@link get}.
+   */
+  async pane(ctx: ServiceContext): Promise<AwayResponderRead> {
+    const local = await this.get(ctx);
+    const reading = await readProfileChange(asTx(ctx), ctx.accountId, "awayResponder", ctx.now());
+    if (reading.readers.size === 0) return local;
+    const { change, movedAt, requests, takesOverSince } = reading;
+    if (takesOverSince !== null && local.updatedAt !== null && Date.parse(local.updatedAt) >= takesOverSince.getTime()) return local;
+    const standing = awayStanding(reading, await mailboxProfileRows(ctx.db, ctx.accountId), ctx.now());
+    const travelling = requests.find((r) => r.state === "pending" || r.state === "sent");
+    const asked = change?.state === "asked" && travelling !== undefined
+      ? statedAway((travelling.payload as { awayResponder?: unknown }).awayResponder) : null;
+    return {
+      ...local, ...standing,
+      ...(movedAt === null ? {} : { updatedAt: movedAt.toISOString() }),
+      ...(change === null ? {} : { change }),
+      ...(asked === null ? {} : { asked }),
+    };
   }
 
   /** PUT /away-responder — full replace / upsert of the account's single row. */

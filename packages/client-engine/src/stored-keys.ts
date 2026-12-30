@@ -759,7 +759,7 @@ export const STORED_KEYS = [
   {
     key: "ohmail-mirror:", family: true, store: "indexedDB", owner: "engine",
     at: ["packages/client-engine/src/idb.ts"],
-    holds: "one account's device copy of its mail: records, the outbox of queued acts, the sync cursor (`cursor`), its owner (`__owner`) and its generation (`__gen`)",
+    holds: "one account's device copy of its mail: records, the outbox of queued acts, the sync cursor (`cursor`), its owner (`__owner`), its generation (`__gen`) and the open window that wrote last (`__writer`)",
     words: true, erased: "both", mark: "kept",
   },
   {

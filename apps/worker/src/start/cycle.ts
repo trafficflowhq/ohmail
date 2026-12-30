@@ -79,9 +79,11 @@ export function cycleSection(scope: WorkerScope): void {
       // scheduled history sweep across the split. Even a fresh wake cannot
       // turn the second half into another INBOX check and starve filing.
       const fullVisits = new Map<MailboxRuntime, boolean>();
+      // Right after a start every mailbox owes its full walk at once. One whose import is done gets
+      // the INBOX check first, so that nobody's new mail waits for the walks of all the others.
       const checkInbox = (rt: MailboxRuntime): boolean =>
-        rt.wokenAt !== null && rt.lastSuccessAt !== null && rt.adapter instanceof ImapAdapter && !fullVisits.has(rt)
-        && !scope.folderWakes.has(rt);
+        rt.wokenAt !== null && (rt.lastSuccessAt !== null || !rt.initialImportPending) && rt.adapter instanceof ImapAdapter
+        && !fullVisits.has(rt) && !scope.folderWakes.has(rt);
       const woken = (rt: MailboxRuntime): boolean => rt.lastSuccessAt !== null && rt.wokenAt !== null;
       const settled = (rt: MailboxRuntime): boolean => rt.lastSuccessAt !== null && !woken(rt);
       /**
@@ -301,7 +303,7 @@ export function cycleSection(scope: WorkerScope): void {
       function reorderPending(): void {
         const now = Date.now();
         const rank = (rt: MailboxRuntime): number =>
-          checkInbox(rt) ? -2 : fullVisits.has(rt) ? -1 : rt.lastSuccessAt === null ? 0
+          checkInbox(rt) ? -2 : rt.lastSuccessAt === null ? 0 : fullVisits.has(rt) ? -1
             : rt.nextImportAt !== null && rt.nextImportAt > now ? 4
               : rt.wokenAt !== null ? 1 : rt.longTurns ? 2 : rt.nextImportAt === null ? 3 : 4;
         // `Array.prototype.sort` is stable per spec, so equal-rank entries keep their order.
@@ -314,7 +316,8 @@ export function cycleSection(scope: WorkerScope): void {
           // background wakes. Keep the oldest wake first within each group.
           if (ra === -2 || ra === 0 || ra === 1) {
             const priority = Number(b.pendingPull !== undefined) - Number(a.pendingPull !== undefined);
-            if (priority || ra === 0) return priority;
+            // Of those never served since the start, a first import goes before a walk that is only owed again.
+            if (priority || ra === 0) return priority || Number(b.initialImportPending) - Number(a.initialImportPending);
             return (a.wokenAt ?? 0) - (b.wokenAt ?? 0);
           }
           return 0;
@@ -1340,7 +1343,7 @@ export function cycleSection(scope: WorkerScope): void {
             });
           }
           const providerOnly = scope.arrivals.delete(rt) && inboxOnly && !rt.initialImportPending
-            && !rt.owesBacklog && rt.nextImportAt === null && !visits.has(rt.mailboxId);
+            && rt.lastSuccessAt !== null && !rt.owesBacklog && rt.nextImportAt === null && !visits.has(rt.mailboxId);
           scope.folderWakes.delete(rt);
           rt.wokenAt = null;
           const pacedImport = rt.nextImportAt !== null;
