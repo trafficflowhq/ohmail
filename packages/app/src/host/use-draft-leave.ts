@@ -10,13 +10,16 @@ export function useDraftLeave(
   holdLeave: LeaveQuestion,
   revision: unknown,
   refusal: unknown = null,
+  saving = false,
 ) {
   const [choice, setChoice] = useState<Choice | null>(null);
   const hold = useRef(holdLeave);
   hold.current = holdLeave;
+  const savingNow = useRef(saving);
+  savingNow.current = saving;
   const physicalChoice = useRef<Choice["physical"]>(undefined);
   const lastRevision = useRef(revision);
-  /** The leave that waits for the save asked for in its question. An edit made meanwhile takes it back. */
+  /** The leave that waits for a save: one asked for in its question, or one held while a save runs. An edit made meanwhile takes it back. */
   const afterSave = useRef<Choice["leave"] | null>(null);
   const stillDirty = useRef(dirty);
   stillDirty.current = dirty;
@@ -39,6 +42,11 @@ export function useDraftLeave(
     let detach = () => {};
     const release = hold.current((leave, physical) => {
       detach();
+      // A save under way holds the press: the page goes once the saved row holds the edit.
+      if (savingNow.current && !physical) {
+        afterSave.current = leave;
+        return;
+      }
       if (physicalChoice.current !== physical) physicalChoice.current?.keep();
       physicalChoice.current = physical;
       afterSave.current = null;

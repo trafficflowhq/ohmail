@@ -1,3 +1,4 @@
+import { useEditingReply } from "../write/open-message-draft.js";
 import { useKeyboardStays } from "./column-keyboard.js";
 import { cssRect } from "@ohmail/app-logic/geometry";
 import type { EngineMessage, TagEntity } from "@ohmail/wire";
@@ -115,7 +116,7 @@ export function useConversationColumn(
     standsDown: sent.claims,
   });
   const active = ordered[walk.here];
-  useKeepReaderEntry(entry, scroller.current, active?.id);
+  useKeepReaderEntry(entry, scroller.current, active?.id, useEditingReply(messages));
   const verbs = useVerbs(
     opened ?? pending ?? null,
     visit,
@@ -245,6 +246,7 @@ function useKeepReaderEntry(
   { browser, scope, fragment, heights }: ReturnType<typeof useReaderEntry>,
   port: HTMLElement | null,
   square: string | undefined,
+  reply: string | undefined,
 ): void {
   const memory = useReaderPosition();
   useLayoutEffect(() => {
@@ -272,7 +274,7 @@ function useKeepReaderEntry(
       if (!letter.isConnected || port.clientHeight === 0) return;
       last = win.performance.now();
       const offset = rememberPassage();
-      if (scope !== null) browser.keepReaderPosition?.(scope, fragment, { square, offset });
+      if (scope !== null) browser.keepReaderPosition?.(scope, fragment, { square, offset, reply });
     };
     const remember = () => {
       win.clearTimeout(timer);
@@ -292,7 +294,7 @@ function useKeepReaderEntry(
       port.removeEventListener("scrollend", keep);
       win.removeEventListener("pagehide", keep);
     };
-  }, [browser, fragment, scope, port, square, heights, memory]);
+  }, [browser, fragment, scope, port, square, reply, heights, memory]);
 }
 
 /** The sticky head fades into the letter once content starts passing under it. */

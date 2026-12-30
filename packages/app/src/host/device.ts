@@ -128,6 +128,7 @@ export interface ListEntryPosition {
 
 /** The address bar, owned by the shell. The frame reads and writes the fragment through it, never `location`. */
 export interface ReaderEntryPosition {
+  readonly reply?: string;
   readonly square: string;
   readonly offset: number;
 }

@@ -33,7 +33,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const apart = searchBy === "people";
   const q = useQuestion(searchBy, storePressed, linkWords && (() => narrowingFromLink(linkWords)));
   const { narrowing, isNarrowed } = q;
-  useSearchFilterLink(input, saved, narrowing);
+  const keepQuestion = useSearchFilterLink(input, saved, narrowing);
   /* The question follows the field's keys as soon as they leave room; a drawing a newer key overtook is dropped. */
   const asking = useDeferredValue(query);
   const trimmed = wordsAsked(asking, searchBy);
@@ -141,6 +141,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     },
     submit: () => {
       // After this press: Enter opens the hit that stands, and asking again takes it off the list first.
+      keepQuestion();
       if ((trimmed || isNarrowed) && store.available) startTransition(store.retry);
     },
   };
