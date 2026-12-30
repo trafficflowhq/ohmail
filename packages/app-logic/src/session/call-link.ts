@@ -32,7 +32,8 @@ export function dialled(text: string): string | null {
   // One sign between two groups. Anything else in the row, and it is not one number.
   if (!/^\+?\d+(?:[ ./-]\d+)*$/.test(plain)) return null;
   const digits = plain.replace(/\D/g, "");
-  const [least, most] = international ? [8, 15] : [9, 11];
+  // Within a country only a number with its leading zero runs to twelve: 0221 and eight digits.
+  const [least, most] = international ? [8, 15] : [9, digits.startsWith("0") ? 12 : 11];
   if (digits.length < least || digits.length > most || (international && digits.startsWith("0"))) return null;
   return `tel:${international ? "+" : ""}${digits}`;
 }

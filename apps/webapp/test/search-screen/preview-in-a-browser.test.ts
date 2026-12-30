@@ -444,6 +444,7 @@ it.each([1440, 390])("opens older Receipts in Search at %i px", (width) => inBro
   await row(page, 2).waitFor();
   await row(page, 6).waitFor();
   for (const id of [1, 3, 4, 5]) expect(await row(page, id).count()).toBe(0);
+  await expect.poll(() => hash(page), { timeout: 5_000 }).toContain("q=glaze");
   await page.reload();
   await receipts.waitFor();
   await until.waitFor();
@@ -562,7 +563,8 @@ it.each(["date", "words"] as const)("Back leaves Search after an automatic close
       setValue.call(input, input.value + " study");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await expect.poll(() => hash(page)).toBe("#/search?q=clay+study");
+    // The address takes the words once the field has rested for a second.
+  await expect.poll(() => hash(page), { timeout: 5_000 }).toBe("#/search?q=clay+study");
     expect(await field(page).inputValue()).toBe("clay study");
   }
   await page.goBack();
@@ -580,7 +582,8 @@ it.each([0, 10, 20])("keeps every character while closing an open result at %i m
   await input.selectText();
   await input.pressSequentially("clay study", { delay });
   await subject.waitFor({ state: "detached" });
-  await expect.poll(() => hash(page)).toBe("#/search?q=clay+study");
+  // The address takes the words once the field has rested for a second.
+  await expect.poll(() => hash(page), { timeout: 5_000 }).toBe("#/search?q=clay+study");
   expect(await input.inputValue()).toBe("clay study");
   await page.goBack();
   await expect.poll(() => hash(page)).toBe("#/ohbox");

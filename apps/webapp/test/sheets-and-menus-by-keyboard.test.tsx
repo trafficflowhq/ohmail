@@ -160,8 +160,7 @@ async function standOn(index: number): Promise<string> {
   for (let i = 0; i < 12 && cursorEl()?.dataset.id !== id; i += 1) await key("j");
   const row = cursorEl();
   expect(row?.dataset.id).toBe(id);
-  // The cursor walk opens the reader. Walk through the list to the rail, then back to the same row.
-  await key("ArrowLeft");
+  // The walk opens the reader and leaves the keys on the row. Walk to the rail, then back to the same row.
   expect(focused()).toBe(cursorEl()?.querySelector(".oh-row-open"));
   await key("ArrowLeft");
   const rail = screen.getByRole("navigation", { name: "Places" });

@@ -9,7 +9,7 @@
  * font scale. The desktop's paint-blocking boot stamp uses the import-free values module.
  */
 
-import { durableSet, localStorageDoor } from "@ohmail/client-engine/durable";
+import { durableSet, localStorageDoor, onLocalStorageChanged } from "@ohmail/client-engine/durable";
 import {
   DEFAULT_TEXT_SIZE,
   TEXT_SIZE_KEY,
@@ -65,6 +65,20 @@ export function applyTextSize(size: TextSize, root?: HTMLElement | null): void {
 export function setTextSize(size: TextSize, root?: HTMLElement | null): void {
   unsaved = durableSet(TEXT_SIZE_KEY, String(size), "ui.textSize") === "lost" ? size : undefined;
   applyTextSize(size, root);
+}
+
+/**
+ * THE OTHER WINDOW'S CHOICE, read back here and handed to the caller to put on screen — the
+ * caller applies it through {@link applyTextSize}, the same door a press uses, and never writes
+ * the key again. A removed or unreadable value follows as the default; a followed change ends
+ * this window's unsaved write.
+ */
+export function onOtherWindowTextSize(change: (size: TextSize) => void): () => void {
+  return onLocalStorageChanged((key) => {
+    if (key !== null && key !== TEXT_SIZE_KEY) return;
+    unsaved = undefined;
+    change(readTextSize());
+  });
 }
 
 /**

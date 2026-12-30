@@ -43,6 +43,7 @@ function ForwardWriter({ children }: { children: ReactNode }) {
     reply: forward === null ? null : { mode: "forward", messageId: forward },
     forwardAsk: forward === null ? null : message.sensitivity?.category,
     draftReply: { offered: false },
+    replyBody: { text: "", html: "" },
     replySendState: () => ({ phase: "idle" }),
     closeReply: () => setForward(null),
     outgoing: () => null,

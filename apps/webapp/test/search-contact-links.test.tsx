@@ -82,6 +82,6 @@ describe("the sender on a search result", () => {
     await press(within(document.body).getByRole("menuitem", { name: "Screening" }));
     const card = within(document.body).getByRole("dialog", { name: /Options for |Screening for / });
     expect(card.textContent).toContain(named);
-    expect(window.location.hash).toBe("#/search");
+    expect(window.location.hash, "a result opened").toMatch(/^#\/search(?:\?q=invoice)?$/);
   });
 });

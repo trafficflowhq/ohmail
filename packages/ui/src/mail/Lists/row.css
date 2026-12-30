@@ -453,9 +453,11 @@
     margin-inline-end: var(--oh-row-time-gap);
   }
 
-  /* As with the address, a word that cannot fit wraps whole below the visible line. */
+  /* As with the address, a word that cannot fit wraps whole below the visible line. It needs the row's own gap to
+     the name as well: on a full line the two would read as one word. */
   .oh-row-first > .oh-where::before {
     content: "";
+    width: var(--oh-row-time-gap);
     height: 1lh;
   }
 
