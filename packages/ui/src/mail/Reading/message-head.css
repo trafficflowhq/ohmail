@@ -10,6 +10,7 @@
     --oh-messagehead-short: 2ch;
     --oh-messagehead-few: 4ch;
     --oh-messagehead-least: calc(var(--t-ui) * 2.5);
+    --oh-messagehead-kept: min(4.5em, 20%);
     --oh-messagehead-below: 18px;
     --oh-messagehead-reach: -7px -3px calc(-1 * var(--oh-messagehead-below));
     --oh-messagehead-touch: 44px;
@@ -532,8 +533,20 @@
     column-gap: var(--s2);
   }
 
-  /* The stamp shares the name's row. The address can use the whole line beside the avatar below it. */
+  /* The stamp shares the name's row. The address can use the whole line beside the avatar below it. Short of room, as
+     with large text, the name keeps its first letters and a day with its time takes two lines. */
   :root[data-device="phone"] .oh-messagehead:not([data-preview], [data-stream-window] *) {
+    grid-template-columns: var(--av) minmax(var(--oh-messagehead-kept), 1fr) auto;
+
+    &[data-noted] {
+      grid-template-columns: var(--av) minmax(var(--oh-messagehead-kept), 1fr) auto auto;
+    }
+
+    .oh-messagehead-when {
+      text-align: end;
+      white-space: normal;
+    }
+
     > .oh-messagehead-sender {
       grid-column: 1 / -1;
       grid-template-columns: subgrid;
