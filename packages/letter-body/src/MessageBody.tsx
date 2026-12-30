@@ -5478,10 +5478,22 @@ export function MessageBody({
     if (frameKey === null || loadedKey !== frameKey) return;
     const doc = frameRef.current?.contentDocument;
     if (!doc) return;
-    doc.documentElement.toggleAttribute("data-ohmail-dark", dark);
-    fitDarkPaint(doc, scrollAncestors);
-    if (!dark || !document.documentElement.hasAttribute("data-webkit-gtk")) return;
-    if (!window.matchMedia) return () => releaseDarkPaint(doc);
+    const look = (on: boolean) => {
+      doc.documentElement.toggleAttribute("data-ohmail-dark", on);
+      fitDarkPaint(doc, scrollAncestors);
+    };
+    look(dark);
+    if (!dark) return;
+    // Paper is white: the letter prints as it was sent, and takes the dark look again after it.
+    const print = (e: Event) => look(e.type === "afterprint");
+    window.addEventListener("beforeprint", print);
+    window.addEventListener("afterprint", print);
+    const stop = () => {
+      window.removeEventListener("beforeprint", print);
+      window.removeEventListener("afterprint", print);
+      releaseDarkPaint(doc);
+    };
+    if (!window.matchMedia || !document.documentElement.hasAttribute("data-webkit-gtk")) return stop;
     // Moving between monitors may change the buffer scale without resizing the column.
     let scale: MediaQueryList;
     const watch = () => {
@@ -5492,7 +5504,7 @@ export function MessageBody({
     watch();
     return () => {
       scale.removeEventListener("change", changed);
-      releaseDarkPaint(doc);
+      stop();
     };
   }, [dark, loadedKey, frameKey]);
   useEffect(() => {

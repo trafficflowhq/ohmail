@@ -154,17 +154,29 @@ export async function takeDroppedFiles(): Promise<readonly DroppedSource[] | nul
 }
 
 /**
- * The desktop window's last word on a drop: one that carries files and that nothing took is
- * prevented, so WebKit inserts no path wherever it landed. It attaches nothing, and a file input
- * keeps its own drop.
+ * The window's last word on a drop: one that carries files and that nothing took is prevented, so
+ * WebKit inserts no path wherever it landed. It attaches nothing, and a file input keeps its own
+ * drop. A browser asks before the drop too, and opens the file itself unless `hover` says no there.
  */
-export function installFileDropGuard(target: Window): () => void {
-  const onDrop = (e: DragEvent): void => {
-    if (e.defaultPrevented || !dropCarriesFiles(e.dataTransfer)) return;
+export function installFileDropGuard(target: Window, { hover = false } = {}): () => void {
+  const untaken = (e: DragEvent, carries: boolean): boolean => {
+    if (e.defaultPrevented || !carries) return false;
     const aimed = e.target as { tagName?: unknown; type?: unknown } | null;
-    if (aimed?.tagName === "INPUT" && aimed.type === "file") return;
+    return !(aimed?.tagName === "INPUT" && aimed.type === "file");
+  };
+  const onDrop = (e: DragEvent): void => {
+    if (untaken(e, dropCarriesFiles(e.dataTransfer))) e.preventDefault();
+  };
+  const onOver = (e: DragEvent): void => {
+    // `Files` alone: while a drag is held its data reads empty, and a link or a picture of the page looks like a withheld file.
+    if (!hover || !untaken(e, typesOf(e.dataTransfer).includes("Files"))) return;
     e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
   };
   target.addEventListener("drop", onDrop);
-  return () => target.removeEventListener("drop", onDrop);
+  target.addEventListener("dragover", onOver);
+  return () => {
+    target.removeEventListener("drop", onDrop);
+    target.removeEventListener("dragover", onOver);
+  };
 }
