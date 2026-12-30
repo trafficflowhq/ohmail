@@ -918,6 +918,7 @@ export {
 export {
   HISTORY_PAGE_ROWS,
   HISTORY_PAGE_CACHE_ROWS,
+  STORE_ROWS_BY_ID,
   UUID_MAX,
   uuidSuccessor,
   timelineSegments,

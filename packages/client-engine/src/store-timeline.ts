@@ -10,7 +10,7 @@ import { errorClassOf, type OhmailEngine, type ServerSearchFacets, type ServerSe
 import { searchConversationKeyOf } from "./selectors.js";
 import {
   HISTORY_PAGE_ROWS, segmentAt, storeInstantOf, storeKeyOf, storeSearchList, timelineSegments,
-  type StoreKeyset, type StoreMonthSeek, type StoreSearchKey, type StoreTimeline, type TimelineSegment,
+  type StoreKeyset, type StoreMonthSeek, type StorePage, type StoreSearchKey, type StoreTimeline, type TimelineSegment,
 } from "./store-pages.js";
 import type { SearchPhaseVerdict, WindowSearchPhases } from "./search-phases.js";
 
@@ -763,7 +763,7 @@ export class StoreTimelineWalker {
    * way: where they agree with the walk its positions move by `s`; a change below the pages read
    * (an older arrival, a message taken away) re-reads the frame, the drawn rows standing meanwhile.
    */
-  private placeTop(timeline: StoreTimeline, page: { items: EngineMessage[]; nextCursor: string | null }): void {
+  private placeTop(timeline: StoreTimeline, page: StorePage): void {
     const old = this.engine.peekStorePage("all");
     const items = page.items;
     let s = 0;

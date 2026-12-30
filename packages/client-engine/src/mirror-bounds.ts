@@ -232,7 +232,8 @@ export const MIRROR_BOUNDS: Record<KnownMirrorEntityType, MirrorBound> = {
     at: "HISTORY_PAGE_CACHE_ROWS",
     why: "the store's History pages, held in the engine's memory and never in the store; a put "
       + "evicts the page farthest in time until the rows fit, so History reaching the first message "
-      + "leaves the mirror's own count where the window put it",
+      + "leaves the mirror's own count where the window put it. One row a letter stays findable by "
+      + "id after its page went, under a ceiling of its own (STORE_ROWS_BY_ID)",
   },
   outbox_abandoned: {
     by: "person",

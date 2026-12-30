@@ -1041,7 +1041,7 @@ export abstract class EngineLifecycle extends EngineTrash {
           // The instant index is an index of the mail that just went. A build walking the old
           // rows would install it over the new mirror and hand back hits that open nothing.
           this.invalidateSearchIndex();
-          this.storePages.clear();
+          this.storePages.wipe();
           // The wipe took the mail with it, so nothing has been received any more: every row comes
           // back over the wire and would otherwise be counted a second time. The wipe emptied meta
           // with it, so there is no written count left for the next boot to read back.
