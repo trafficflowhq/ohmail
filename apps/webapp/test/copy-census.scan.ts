@@ -397,6 +397,11 @@ export const HANDED_READERS: Record<string, HandedReaders> = {
     readers: { t: "" },
     glue: { mounted: "press" },
   },
+  /* Mark all read is made by the dispatch spine, which hands it the reader it holds itself. */
+  "packages/app-logic/src/press/mark-all-read.ts": {
+    readers: { t: "" },
+    glue: { mounted: "press" },
+  },
   "packages/app-logic/src/lists/selection.ts": {
     readers: { t: "ohbox" },
     glue: { mounted: "ohbox" },

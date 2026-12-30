@@ -1201,7 +1201,7 @@
     "aiHold": {
       "admitted": "Du hast diesen Absender oder diese Liste schon einmal zugelassen.",
       "returned": "Du hast eine Nachricht dieses Absenders zurückgeholt.",
-      "decided": "Du hast schon über Post dieses Absenders entschieden.",
+      "decided": "Du hast schon über Mails dieses Absenders entschieden.",
       "meeting": "Das ist eine Einladung zu einem Treffen.",
       "notice": "Die Absenderadresse ist bestätigt und das Unternehmen ist bekannt.",
       "reply": "Das ist eine Antwort auf eine Nachricht von dir.",

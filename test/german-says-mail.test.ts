@@ -61,6 +61,7 @@ const THIRD_PARTY_KONTO: Record<string, string> = {
   "reply.forwardAsk.security_alert": "a security alert about an account at some other service",
   "write.reply.ask.verification": "a mail verifying an account at some other service",
   "write.reply.ask.security_alert": "a security alert about an account at some other service",
+  "screener.aiHold.verification": "a mail verifying an account at some other service",
   "providerPicker.note_microsoft": "the Microsoft account's security defaults, and work accounts at Microsoft",
   "join.mailboxMicrosoftAfterSetup": "the Microsoft account an app password is allowed on",
   "providerPicker.note_yahoo": "the Yahoo account's security page and its password",

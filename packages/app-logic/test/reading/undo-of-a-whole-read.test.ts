@@ -317,6 +317,28 @@ describe("an Undo of Mark all read that meets something newer", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("puts the stream's line back where it stood", async () => {
+    const inNews = (id: string, hour: number) => {
+      const at = new Date(Date.UTC(2026, 11, 30, hour)).toISOString();
+      return letter(id, { folder: "ohmail/News", date: at, sortAt: at });
+    };
+    const { engine } = await world([inNews("old", 6), inNews("first", 7)]);
+    const { press, toasts } = seat(engine);
+    const { result } = renderHook(() =>
+      useStreamWrites(engine, "reads", press, { done: (count) => `${count} read` }),
+    );
+    const line = () =>
+      engine.read().get<{ newestSeenId?: string }>("view_meta", waterlineIdOf("reads"))?.newestSeenId;
+    result.current.onLeaveSeen({ upToId: "old", messageIds: [] });
+    await settled();
+    result.current.markAllRead(["first"], "first");
+    await settled();
+    expect(line()).toBe("first");
+    toasts[0]!.undo!();
+    await settled();
+    expect(line()).toBe("old");
+  });
+
   it.each(["refused", "undone"] as const)(
     "keeps the line of a later visit to the stream: %s",
     async (end) => {

@@ -20,14 +20,18 @@ import { PLANE_PRICING } from "./helpers/plane-pricing.js";
  * say for cold outreach, and the sender check turned that answer into a hold because none of its
  * hard signals fired. The distribution headers with no relationship are that evidence now.
  *
- * The controls get the same Spam answer from the model, the worst case: a stranger's personal
- * letter without distribution headers, a transactional notice and a reply to the account's own
- * mail never become Spam on the model's word alone.
+ * A Spam answer of 90 percent and more is the answer, for whatever stranger's letter it was given:
+ * nothing in the account speaks for that sender. Under 90 percent the controls stay with the
+ * person: a stranger's personal letter without distribution headers and a transactional notice
+ * never become Spam on such an answer alone. A reply to the account's own mail never does.
  */
 const NOW = new Date(Date.UTC(2026, 11, 14, 12));
 const SPAM: ClassifierResult = {
   destination: "ohmail/Quarantine", confidence: 0.93, spam: true, rationale: "Unsolicited sales offer from a stranger.",
 };
+/** The same answer from a model that is less sure. */
+const LIKELY_SPAM: ClassifierResult = { ...SPAM, confidence: 0.85 };
+const IS_SPAM = { decision: "no", destination: "ohmail/Quarantine", spam: true };
 
 class FixedClassifier implements ClassifierPort {
   seen: ClassifierInput[] = [];
@@ -116,12 +120,19 @@ describe("a cold sales pitch sent as a mailing", () => {
     const w = await world();
     await hold(w, letter);
     const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
-    expect(res.suggestions[0]).toMatchObject({ decision: "no", destination: "ohmail/Quarantine", spam: true });
-    // Advice the person sees, never confident enough for automatic filing (0.9).
-    expect(res.suggestions[0]!.confidence).toBeLessThan(0.9);
+    // The model's own score, high enough for automatic filing (0.9).
+    expect(res.suggestions[0]).toMatchObject({ ...IS_SPAM, confidence: 0.93 });
     expect(w.classifier.seen[0]!.headersDigest).toContain("list-unsubscribe");
     const page = await w.svc.list(w.ctx, {});
-    expect(page.items[0]!.aiSuggestion).toMatchObject({ decision: "no", destination: "ohmail/Quarantine", spam: true });
+    expect(page.items[0]!.aiSuggestion).toMatchObject(IS_SPAM);
+  });
+
+  it("a less sure answer is advice the person sees, never sure enough for automatic filing", async () => {
+    const w = await world(LIKELY_SPAM);
+    await hold(w, ENGLISH_PITCH);
+    const res = await w.svc.suggest(w.ctx, { senders: [ENGLISH_PITCH.from] });
+    expect(res.suggestions[0]).toMatchObject(IS_SPAM);
+    expect(res.suggestions[0]!.confidence).toBeLessThan(0.9);
   });
 });
 
@@ -146,10 +157,15 @@ describe("letters that still reach the person or wait for them", () => {
       headers: MAILING,
     }],
   ])("%s is held for the person when the model says Spam", async (_label, letter: Letter) => {
-    const w = await world();
-    await hold(w, letter);
-    const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
+    const likely = await world(LIKELY_SPAM);
+    await hold(likely, letter);
+    const res = await likely.svc.suggest(likely.ctx, { senders: [letter.from] });
     expect(res.suggestions[0]).toMatchObject({ decision: "hold", destination: "ohmail/Screener", spam: false });
+    // At 90 percent and more the answer stands: nobody in this account ever had to do with the sender.
+    const sure = await world();
+    await hold(sure, letter);
+    const said = await sure.svc.suggest(sure.ctx, { senders: [letter.from] });
+    expect(said.suggestions[0]).toMatchObject(IS_SPAM);
   });
 
   it("a supplier's invoice the model files as a receipt keeps that answer", async () => {
@@ -165,8 +181,11 @@ describe("letters that still reach the person or wait for them", () => {
     expect(res.suggestions[0]).toMatchObject({ decision: "yes", destination: "ohmail/Receipts", spam: false });
   });
 
-  it("a reply to a letter the account sent reaches the Ohbox, mailing headers or not", async () => {
-    const w = await world();
+  it.each([
+    [LIKELY_SPAM, { decision: "yes", destination: "INBOX", reasonCode: "correspondent" }],
+    [SPAM, { decision: "hold", destination: "ohmail/Screener", spam: false, holdReason: "correspondent" }],
+  ])("a reply to a letter the account sent is never Spam, mailing headers or not", async (answer, advice) => {
+    const w = await world(answer);
     await sent(w, "sales@mg.messebau.example.test", "Angebot Messestand");
     await hold(w, {
       from: "sales@mg.messebau.example.test",
@@ -175,11 +194,11 @@ describe("letters that still reach the person or wait for them", () => {
       headers: MAILING,
     });
     const res = await w.svc.suggest(w.ctx, { senders: ["sales@mg.messebau.example.test"] });
-    expect(res.suggestions[0]).toMatchObject({ decision: "yes", destination: "INBOX", reasonCode: "correspondent" });
+    expect(res.suggestions[0]).toMatchObject(advice);
   });
 
   it("a mailing-list post is held for the person when the model says Spam", async () => {
-    const w = await world();
+    const w = await world(LIKELY_SPAM);
     const letter: Letter = {
       from: "anna@community.example.test",
       subject: "Meetup next Thursday",
