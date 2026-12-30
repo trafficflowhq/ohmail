@@ -243,7 +243,7 @@ function FactorStep(p: {
       acts={
         <>
           {factor === "passkey" ? (
-            <Button size="l" disabled={busy} onPress={door.passkey}>
+            <Button size="l" disabled={busy || offered.length === 0} onPress={door.passkey}>
               {busy ? login("working") : login("passkey")}
             </Button>
           ) : (

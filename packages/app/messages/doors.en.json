@@ -54,6 +54,8 @@
     "badCode": "That code didn't work. Codes expire quickly — try the newest one.",
     "badRecovery": "That recovery code didn't work. Each recovery code works once, so try another one from your current list.",
     "badPasskey": "That passkey wasn't accepted. Try again, or use another method.",
+    "signInExpired": "This sign-in has expired. Start over and enter your password again.",
+    "noPasskeyHere": "This browser can’t use passkeys. Sign in with a browser or a device that can.",
     "passkey": "Continue with passkey",
     "totpLabel": "Six-digit code from your authenticator app",
     "totpVerify": "Verify code",

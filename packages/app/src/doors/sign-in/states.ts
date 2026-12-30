@@ -28,7 +28,7 @@ export function signInStateOf(state: SignInState, selfHosted: boolean): SignInSt
   if (refusal === "said") return "busy";
   if (state.at === "password")
     return refusal === "bad_credentials" ? "wrong" : selfHosted ? "server" : "form";
-  if (refusal === "bad_passkey") return "passkey";
-  if (refusal === "bad_code" || refusal === "bad_recovery") return "refused";
+  if (refusal === "bad_passkey" || refusal === "no_passkey_here") return "passkey";
+  if (refusal === "bad_code" || refusal === "bad_recovery" || refusal === "expired") return "refused";
   return state.factor === "passkey" ? "factor" : state.factor;
 }
