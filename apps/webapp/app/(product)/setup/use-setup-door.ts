@@ -77,8 +77,8 @@ export function useSetupDoor(): SetupCeremony {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
-  /** A redeem that succeeded while register did not — kept so a retry never re-burns the token. */
-  const [minted, setMinted] = useState<{ code: string; email: string } | null>(null);
+  /** A redeem that succeeded while register did not — kept so a retry never re-burns the token, and only for that token. */
+  const [minted, setMinted] = useState<{ code: string; email: string; token: string } | null>(null);
 
   /**
    * The gate, re-runnable (the unreachable screen's "try again" is this function). The session
@@ -126,18 +126,20 @@ export function useSetupDoor(): SetupCeremony {
         // A revoke's wipe this browser still owes is done before the token is spent.
         await revokedWipeSettled();
         const address = email.trim();
-        let code = minted !== null && minted.email === address ? minted.code : null;
-        if (code === null && minted !== null) {
+        // The server reads an address without its capitals: the same one typed differently is no other.
+        const held = minted !== null && minted.token === token.trim() ? minted : null;
+        let code = held !== null && held.email.toLowerCase() === address.toLowerCase() ? held.code : null;
+        if (code === null && held !== null) {
           // The token was already spent for a DIFFERENT address. Re-redeeming cannot work and
           // the register below would refuse the mismatched code — say the real remedy instead.
-          setError((w) => w.t("tokenSpent", { email: minted.email }));
+          setError((w) => w.t("tokenSpent", { email: held.email }));
           return;
         }
         if (code === null) {
           try {
             const out = await pair.redeemInvite({ token: token.trim(), email: address });
             code = out.invite.code;
-            setMinted({ code, email: address });
+            setMinted({ code, email: out.invite.email, token: token.trim() });
           } catch (err) {
             // The one wire refusal that needs this form's own sentence — see the header.
             setError(codeOf(err) === "pairing_invalid" ? (w) => w.t("badToken") : (w) => registerSaid(err, w.join));
@@ -155,6 +157,13 @@ export function useSetupDoor(): SetupCeremony {
         // `/join` would still land on the right step if it ever answered.)
         router.replace("/join");
       } catch (err) {
+        if (codeOf(err) === "invite_expired") {
+          // The code the token was exchanged for has run out, and nobody mailed an invite here: a fresh token from
+          // the server's log starts again.
+          setMinted(null);
+          setError((w) => w.t("badToken"));
+          return;
+        }
         setError((w) => registerSaid(err, w.join));
       } finally {
         setBusy(false);

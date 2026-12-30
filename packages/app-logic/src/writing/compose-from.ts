@@ -127,7 +127,8 @@ export function foldAddress(address: string): string {
  * — a recipient whose base IS one of the account's own — and the cost of wrong is a declined
  * auto-switch. {@link foldAddress} deliberately does NOT do this: the reply helpers filter
  * recipients out of an envelope, where a wrong guess drops somebody from a reply — the expensive
- * direction. A local part beginning with `+` is left whole: no base in front of the tag.
+ * direction. Reply all alone asks it, of a letter that names the reader no other way.
+ * A local part beginning with `+` is left whole: no base in front of the tag.
  */
 function ownAddressKey(address: string): string {
   const folded = foldAddress(address);
@@ -420,12 +421,14 @@ export function replyAllRecipients(
   /** An older letter can lack the whole To line; treat it as empty, as above for Cc. */
   const listed = parent.to ?? [];
   const plain = replyRecipients(parent, ownAddresses, mailboxAddress) ?? [parent.from];
+  // A letter that names no address of the reader's as it is reached them under a `+` tag of one: that tag is the reader.
+  const byTag = ![parent.from, ...listed, ...cc].some((r) => mine.has(foldAddress(r.address)));
   /** One appearance per address across BOTH lines, the plain reply's people and the reader excluded. */
   const seen = new Set(plain.map((p) => foldAddress(p.address)));
   const others = (list: readonly EmailAddress[]): EmailAddress[] =>
     list.filter((r) => {
       const a = foldAddress(r.address);
-      if (a === "" || mine.has(a) || seen.has(a)) return false;
+      if (a === "" || mine.has(a) || (byTag && mine.has(ownAddressKey(a))) || seen.has(a)) return false;
       seen.add(a);
       return true;
     });

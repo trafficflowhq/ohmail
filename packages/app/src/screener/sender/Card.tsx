@@ -138,7 +138,7 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
       anchor={anchor}
       label={t("place.keyCard")}
       closeWhenFull={screening("auditClose")}
-      onKey={may ? (event) => placeKey(event, (dest) => view.decide(dest, false, applyRetro)) : undefined}
+      onKey={may ? (event) => placeKey(event, view, applyRetro) : undefined}
       person={{ name: whoOf(sender), address: displayAddress(sender.from.address) }}
       copy={
         clipboard === NONE
@@ -216,7 +216,7 @@ function OpenCard({ view, sender, anchor, choosing, actions }: CardProps) {
 }
 
 /** The letter after `s`: the place it names, as in every other place of the app. */
-function placeKey(event: KeyboardEvent, decide: (dest: DecisionDestination) => void): boolean {
+function placeKey(event: KeyboardEvent, view: ScreenerView, applyRetro: boolean | undefined): boolean {
   const dest = DECISION_ORDER.find((place) => DECISION_KEY[place] === event.key);
   if (
     dest === undefined ||
@@ -230,7 +230,7 @@ function placeKey(event: KeyboardEvent, decide: (dest: DecisionDestination) => v
   )
     return false;
   event.preventDefault();
-  decide(dest);
+  view.decideByKey(dest, false, applyRetro);
   return true;
 }
 

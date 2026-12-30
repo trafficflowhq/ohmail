@@ -10,11 +10,11 @@ import { ScreenerAboveContext } from "../screener/contract.js";
 import type { PlaceEntry } from "../frame/contract.js";
 import { NewsSeat, StreamList, StreamReading } from "../stream/index.js";
 
-function useNewsCount(): { count: string; hot: boolean } | null {
+function useNewsCount(): { count: number; hot: boolean } | null {
   const fresh = useStreamNew("news");
   const pendingCounts = useContext(ScreenerAboveContext)?.model.pendingCounts;
   const count = fresh === null ? 0 : fresh + (pendingCounts?.reads ?? 0);
-  return count > 0 ? { count: String(count), hot: false } : null;
+  return count > 0 ? { count, hot: false } : null;
 }
 
 export const newsPlace: PlaceEntry = {

@@ -171,6 +171,19 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     why: "The phone's `dayStamp` labels account dates with their weekday, with a fallback on runtimes that "
       + "refuse the locale. `monthStamp` labels the month text is kept from.",
   },
+  "packages/app/src/folder/FolderRail.tsx": {
+    calls: 2,
+    why: "Not a date: `toLocaleString` on the unread counts beside the folders, so a count over a thousand is "
+      + "grouped the way the reader's language groups it.",
+  },
+  "packages/app/src/frame/RailHost.tsx": {
+    calls: 1,
+    why: "Not a date: `toLocaleString` on a place's count in the side bar, grouped as the folders beside it are.",
+  },
+  "packages/app/src/frame/rail-count.ts": {
+    calls: 1,
+    why: "Not a date: `toLocaleString` on a place's count in the phone's dock, grouped as the side bar's is.",
+  },
   "packages/app-logic/src/calendar/grid/words.ts": {
     calls: 2,
     why: "The calendar's weekday heads, short and full, for the Week and Day grid: a calendar day's name, "

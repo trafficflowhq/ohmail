@@ -419,7 +419,14 @@ describe.skipIf(!PG_UP)("the Screener pages exactly once, on real Postgres", () 
       expect(query).toMatch(/where \((?:"messages"\.)?"account_id" = \$\d+ and (?:"messages"\.)?"id" in \(\$\d+\)\)$/i);
       expect(params.slice(-2)).toEqual([accountId, ids[0]]);
     }
-    const heldReads = reads.filter((read) => !history.includes(read));
+    // What the person decided about the same address before: decided placements only, never this sender's held bag.
+    const decided = reads.filter(({ query }) => query.includes("wanted(local_part, upper_bound)"));
+    for (const { query, params } of decided) {
+      expect(query).toMatch(/auto_filing_undone_at is not null or placement\.decided_at is not null/i);
+      expect(query).toMatch(/lower\(from_address\) >= wanted\.local_part and lower\(from_address\) < wanted\.upper_bound/i);
+      expect(params).toContain(accountId);
+    }
+    const heldReads = reads.filter((read) => !history.includes(read) && !decided.includes(read));
     expect(heldReads.length, "no held read was captured — the assertion would be vacuous")
       .toBeGreaterThan(0);
     for (const { query, params } of heldReads) {

@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { mailDocCacheFor, type MailDocInputs } from "../src/mail-doc-cache";
-import { setBodyWords } from "../src/words";
+import { sanitizeMailHtml } from "../src/MessageBody";
+import { setBodyWords, type BodyWords } from "../src/words";
 
 /**
  * A kept document carries the words it was built with (a picture named "Picture" under English).
@@ -52,5 +53,37 @@ describe("the kept document and the body's language", () => {
     } finally {
       setBodyWords(null);
     }
+  });
+});
+
+/** German words for the link-title sentence, the shape the web shell's catalogue hands down. */
+function germanWords(): BodyWords {
+  return {
+    locale: "de",
+    translatorOf: (namespace) =>
+      namespace === "bodyText"
+        ? (key, values) => (key === "linkTitle" ? `Führt zu ${values?.host}` : "")
+        : null,
+  };
+}
+
+describe("where a link leads is said in the reader's language", () => {
+  const letter = `<p><a href="https://shop.example/offers">Shop</a></p>`;
+
+  it("the title of a sender-format link reads in the words of the reader", () => {
+    setBodyWords(germanWords());
+    expect(sanitizeMailHtml(letter).html).toContain('title="Führt zu shop.example"');
+    setBodyWords({ locale: "en", translatorOf: () => null });
+    expect(sanitizeMailHtml(letter).html).toContain('title="Goes to shop.example"');
+  });
+
+  it("the same letter built in English and then in German carries each language's sentence", () => {
+    setBodyWords({ locale: "en", translatorOf: () => null });
+    const englishDoc = sanitizeMailHtml(letter).html;
+    setBodyWords(germanWords());
+    const germanDoc = sanitizeMailHtml(letter).html;
+    expect(englishDoc).toContain('title="Goes to shop.example"');
+    expect(germanDoc).toContain('title="Führt zu shop.example"');
+    expect(germanDoc).not.toContain("Goes to");
   });
 });

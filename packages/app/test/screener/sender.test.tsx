@@ -429,7 +429,11 @@ describe("the unsubscribe question", () => {
     expect(asked.decided).toBeUndefined();
     expect(writes).not.toHaveBeenCalled();
     fireEvent.click(question().getByRole("button", { name: title }));
+    // A press of its own on the next sender: the second tap of a hurried pair would decide nobody.
+    const now = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + 1_000);
     place(key);
+    clock.mockRestore();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(asked.decided?.map(({ id, dest }) => [id, dest])).toEqual([
       ["lena", dest],

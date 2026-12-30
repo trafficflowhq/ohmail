@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
-  monthlyAiUses, mailboxes, messages, folderState, drafts, kbEntries, auditLog,
+  accounts, monthlyAiUses, mailboxes, messages, folderState, drafts, kbEntries, auditLog,
   workflows, workflowRuns, changeLog, threads, type Tx,
 } from "@trafficflow/db";
 import { makeSonnetDrafter, WorkflowExecutor, type AnthropicLike, type WorkflowRunRow } from "@trafficflow/core";
@@ -296,6 +296,25 @@ describe("WorkflowExecutor — reversible steps apply + audit_log inverse", () =
     expect(changes[0]!.op).toBe("create");
     const [audit] = await db.select().from(auditLog).where(eq(auditLog.accountId, accountId));
     expect(audit!.inverse).toMatchObject({ tool: "draft_reply", draftId: d[0]!.id });
+  });
+
+  it("draft_reply asks no model while the account's AI switch is off, also where nothing is metered", async () => {
+    const db = await makeTestDb();
+    const { accountId, mailboxId } = await seedAccount(db);
+    await db.insert(accounts).values({ id: accountId, name: "switched off", aiEnabled: false });
+    const msgId = await seedMessage(db, accountId, mailboxId, {});
+    const steps = [{ tool: "draft_reply" as const, args: { messageId: msgId } }];
+    const drafter = mockDrafter();
+
+    const off = await runner.runOne(deps(db, drafter), await seedWorkflowRun(db, accountId, steps));
+    expect(off).toMatchObject({ status: "failed" });
+    expect(drafter.calls).toBe(0);
+    expect(await db.select().from(drafts).where(eq(drafts.accountId, accountId))).toEqual([]);
+
+    await db.update(accounts).set({ aiEnabled: true }).where(eq(accounts.id, accountId));
+    const on = await runner.runOne(deps(db, drafter), await seedWorkflowRun(db, accountId, steps));
+    expect(on.status).toBe("succeeded");
+    expect(drafter.calls).toBe(1);
   });
 
   it("a multi-paragraph reply keeps its shape in the markup and its words in the text", async () => {

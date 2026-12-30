@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 const rows = readFileSync("packages/app/src/screener/list/Rows.tsx", "utf8");
 const list = readFileSync("packages/app/src/screener/ScreenerList.tsx", "utf8");
 const css = readFileSync("packages/ui/src/mail/Lists/row.css", "utf8");
-const shared = readFileSync("packages/ui/src/mail/Lists/Row.tsx", "utf8");
+const shared = readFileSync("packages/ui/src/mail/Lists/row-face.tsx", "utf8");
 
 describe("the Screener's decided piles are dimmed and its queue is not", () => {
   it("the screened-out pile is dimmed, like the spam pile beside it", () => {

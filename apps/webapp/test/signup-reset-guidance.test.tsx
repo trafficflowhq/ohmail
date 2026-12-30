@@ -93,6 +93,15 @@ async function mount(
         input!.dispatchEvent(new Event("input", { bubbles: true }));
       });
     },
+    press: async (words: string) => {
+      const button = [...host.querySelectorAll("button")].find((one) => one.textContent === words);
+      expect(button, words).toBeDefined();
+      await act(async () => button!.click());
+    },
+    asked: (door: string) =>
+      vi.mocked(fetch).mock.calls
+        .filter(([to]) => String(to).endsWith(door))
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>),
     submit: async () => {
       const button = host.querySelector<HTMLButtonElement>('button[type="submit"]');
       expect(button).not.toBeNull();
@@ -108,6 +117,31 @@ it("the reset request and its confirmation link back to sign-in from a direct vi
   await ui.submit();
   expect(ui.text()).toContain(en.passwordReset.sendAgain);
   expect(ui.signIn()).toEqual([en.passwordReset.signIn]);
+});
+
+it("a mistyped address is put right from the page that says a link is on its way", async () => {
+  const ui = await mount(en, "request");
+  const onItsWay = (to: string) => en.passwordReset.sent.replace("{email}", to).replace(/\.$/, "");
+  await ui.type(en.passwordReset.emailLabel, "lena@peple.test");
+  await ui.submit();
+  expect(ui.text()).toContain(onItsWay("lena@peple.test"));
+  await ui.press(en.passwordReset.sendAgain);
+  await ui.press(en.passwordReset.changeAddress);
+  // The line is open again with what was typed, to be corrected and not typed anew.
+  expect(ui.field(en.passwordReset.emailLabel)?.value).toBe("lena@peple.test");
+  expect(document.activeElement, "the keyboard stands in the line").toBe(ui.field(en.passwordReset.emailLabel));
+  // The second tap of a double tap meets Send: the address it was opened to change is not written to again.
+  await ui.submit();
+  // Nor is it another address for its capitals.
+  await ui.type(en.passwordReset.emailLabel, "Lena@Peple.test");
+  await ui.submit();
+  await ui.type(en.passwordReset.emailLabel, "lena@peple.test");
+  expect(ui.asked("/password/reset")).toHaveLength(2);
+  expect(ui.field(en.passwordReset.emailLabel)?.value).toBe("lena@peple.test");
+  await ui.type(en.passwordReset.emailLabel, "lena@people.test");
+  await ui.submit();
+  expect(ui.text()).toContain(onItsWay("lena@people.test"));
+  expect(ui.asked("/password/reset").map((b) => b.email)).toEqual(["lena@peple.test", "lena@peple.test", "lena@people.test"]);
 });
 
 it("the new-password form and its confirmation link back to sign-in in German", async () => {

@@ -54,6 +54,11 @@ function snapshotOf(
   if (made === null) throw new Error("no snapshot was made");
   return made;
 }
+/** The reader's zone rules with one bare-offset spelling answered as a fixed offset, as the phone's reader answers it. */
+const offsetRules = (spelling: string, minutes: number) => ({
+  offsetAt: (tzid: string, atMs: number) =>
+    tzid === spelling ? minutes * 60_000 : intlZones().offsetAt(tzid, atMs),
+});
 const listed = (s: CalendarSnapshot) =>
   s.days.map((d) => [d.date.dom, d.events.map((e) => e.eventId), d.more]);
 
@@ -358,6 +363,38 @@ describe("the phone's snapshot", () => {
       events: 0,
       first: null,
     });
+  });
+
+  it("a phone naming its zone as a bare offset keeps its days and its reminders, with the offset written without its colon", () => {
+    const records = [
+      event("standup", "20261116", {
+        title: "Standup",
+        alarms: [{ minutesBefore: 10, method: "notice" }],
+      }),
+      event("fair", "20261118", wholeDay("20261118", "20261119")),
+    ];
+    const delhi = snapshotOf(records, { zone: "+05:30", zones: offsetRules("+05:30", 330) });
+    const read = readCalendarSnapshot(JSON.parse(JSON.stringify(delhi)));
+    expect(read).not.toBeNull();
+    expect(read!.zone).toBe("+0530");
+    expect(read!.days).toEqual(delhi.days);
+    expect(read!.alerts).toEqual(delhi.alerts);
+    const kolkata = snapshotOf(records, { zone: "Asia/Kolkata" });
+    expect(delhi.days).toEqual(kolkata.days);
+    expect(delhi.alerts).toEqual(kolkata.alerts);
+  });
+
+  it("a phone behind UTC by a half hour writes its offset without the colon", () => {
+    const made = snapshotOf([event("standup", "20261116")], {
+      zone: "-03:30",
+      zones: offsetRules("-03:30", -210),
+    });
+    expect(made.zone).toBe("-0330");
+  });
+
+  it("a named zone and UTC pass through the record as they are", () => {
+    expect(snapshotOf([], { zone: "Europe/Zurich" }).zone).toBe("Europe/Zurich");
+    expect(snapshotOf([], { zone: "UTC" }).zone).toBe("UTC");
   });
 
   it("none for a scope that is no account's, and the record it answers reads closed again as it is", () => {

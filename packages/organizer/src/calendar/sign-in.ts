@@ -51,6 +51,8 @@ export interface SealedCredential {
   readonly keyVersion: number;
   readonly meta: unknown;
   readonly updatedAt: string;
+  /** When these words were stored, as the row's own times are read. */
+  readonly storedAt: Date;
 }
 
 /** The host's key ring could not open a sealed value: the host's fault, never the person's. Nothing is written for it. */
@@ -65,7 +67,7 @@ export class CalendarKeyRingFault extends Error {
 export async function sealedCredentialOf(tx: Tx, key: ConnectionKey, provider: ProviderWord): Promise<SealedCredential | null> {
   const [row] = await tx.select({
     secretEnc: calCredentials.secretEnc, keyVersion: calCredentials.keyVersion, meta: calCredentials.meta,
-    updatedAt: sql<string>`cast(${calCredentials.updatedAt} as text)`,
+    updatedAt: sql<string>`cast(${calCredentials.updatedAt} as text)`, storedAt: calCredentials.updatedAt,
   })
     .from(calCredentials)
     .where(and(eq(calCredentials.accountId, key.accountId), eq(calCredentials.connectionId, key.id), eq(calCredentials.kind, CREDENTIAL_KIND[provider])))

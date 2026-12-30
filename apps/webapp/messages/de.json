@@ -225,7 +225,7 @@
     "inviteRequiredAfterAll": "Dieser Server verlangt weiterhin einen Einladungscode. Wenn du einen hast, füg ihn hier ein; sonst schreib an support@ohmail.app, dann klären wir das.",
     "inviteRequiredAfterAllSelfHost": "Dieser Server verlangt weiterhin einen Einladungscode. Wenn du einen hast, füg ihn hier ein; sonst frag die Person, die diesen Server betreibt, nach einem.",
     "refusedEmail": "Diese Adresse ist nicht vollständig. Prüf den Teil nach dem @, zum Beispiel gmail.com.",
-    "refusedPassword": "Das Passwort braucht mindestens 12 Zeichen und höchstens 1024.",
+    "refusedPassword": "Das Passwort braucht mindestens 12 Zeichen und höchstens 256.",
     "refusedName": "Dein Name fehlt.",
     "missingEmail": "Deine E-Mail-Adresse fehlt.",
     "shortPassword": "Das Passwort braucht 12 Zeichen oder mehr.",
@@ -1201,7 +1201,7 @@
     "aiHold": {
       "admitted": "Du hast diesen Absender oder diese Liste schon einmal zugelassen.",
       "returned": "Du hast eine Nachricht dieses Absenders zurückgeholt.",
-      "decided": "Du hast schon über Post dieses Absenders entschieden.",
+      "decided": "Du hast schon über Mails dieses Absenders entschieden.",
       "meeting": "Das ist eine Einladung zu einem Treffen.",
       "notice": "Die Absenderadresse ist bestätigt und das Unternehmen ist bekannt.",
       "reply": "Das ist eine Antwort auf eine Nachricht von dir.",
@@ -4033,6 +4033,8 @@
     "status_full": "Voll",
     "status_provider": "Anbieter gestört",
     "status_erasing": "Wird gelöscht",
+    "status_blocked": "Steht still",
+    "status_signin": "Anmeldung beendet",
     "lineProvider": "Anbieter",
     "upToDate": "Aktuell",
     "details": "Details",
@@ -4429,7 +4431,8 @@
     "searchList": "Diese Liste durchsuchen"
   },
   "cursor": {
-    "placed": "Erste Nachricht ausgewählt. Noch einmal drücken: {label}"
+    "placed": "Erste Nachricht ausgewählt. Noch einmal drücken: {label}",
+    "placedHere": "Nachricht ausgewählt. Noch einmal drücken: {label}"
   },
   "viewError": {
     "openingDemo": "Die Demo wird geladen",
@@ -6362,7 +6365,7 @@
     "phoneStateMetaFolderFull": "Wird nicht synchronisiert — der Ordner ohmail/_meta auf diesem Server enthält mehr Nachrichten, als ohmail lesen kann. Verschiebe dort abgelegte Mails in einen anderen Ordner und lass die Nachrichten von ohmail stehen (ihr Betreff beginnt mit „ohmail“). ohmail macht dann von selbst weiter.",
     "phoneStateMetaUndeletable": "Wird nicht synchronisiert — der Mailserver lässt ohmail seine eigenen Nachrichten in ohmail/_meta nicht entfernen. Gib diesem Ordner die Berechtigung zum Löschen oder frag deinen Anbieter. ohmail macht dann von selbst weiter.",
     "phoneStateOrganizerFoldersUnavailable": "Deine Mails werden weiter synchronisiert. Das Einsortieren und die geteilten Einstellungen pausieren, weil dein Mailserver die Ordner nicht zulässt, die ohmail braucht.",
-    "pinChanged": "Die Identität dieses Computers hat sich geändert, seit du dich mit ihm gekoppelt hast, deshalb hat ohmail angehalten, statt ihm zu vertrauen. Wenn du ohmail auf diesem Computer neu installiert oder aus einem Backup wiederhergestellt hast, öffne dort Einstellungen › Geräte und kopple dieses Handy mit einem neuen Code erneut. Wenn nicht, antwortet etwas in deinem Netz an seiner Stelle.",
+    "pinChanged": "Die Identität dieses Computers hat sich geändert, seit du dich mit ihm gekoppelt hast, deshalb hat ohmail angehalten, statt ihm zu vertrauen. Wenn du ohmail auf diesem Computer neu installiert oder aus einem Backup wiederhergestellt hast, vergiss ihn auf diesem Handy unter Server und kopple es dann mit einem neuen Code aus Einstellungen › Geräte dort. Wenn nicht, antwortet etwas in deinem Netz an seiner Stelle.",
     "serverSettingsHostHeld": "{0} organisiert dieses Postfach auf diesem Server. Auf diesem Handy hat sich nichts geändert.",
     "serverSettingsHostHeldUnnamed": "Ein anderes ohmail organisiert dieses Postfach auf diesem Server. Auf diesem Handy hat sich nichts geändert.",
     "serverSettingsHostWhileOrganizing": "Solange dieses Handy dieses Postfach organisiert, bleibt sein Eingangsserver, wie er ist. Beende das Organisieren hier, ändere den Server und organisiere dann wieder hier.",
@@ -7687,6 +7690,7 @@
     },
     "create": {
       "noWriteAccess": "Du kannst in keinem deiner Kalender Termine anlegen.",
+      "signInAgain": "Melde dich bei {name} erneut an, um Termine hinzuzufügen.",
       "openAccounts": "Öffne „Kalender-Accounts“ in den Einstellungen.",
       "loadingCalendars": "Deine Kalender werden noch geladen.",
       "added": "Hinzugefügt: {title}, {when}",
@@ -8363,7 +8367,10 @@
       "reading": "Die Dateien der Nachricht werden gelesen …",
       "embedded": "{filename} (eingebettet)",
       "tooLarge": "Die weitergeleiteten Dateien sind über {limit}. Entferne einige, um sie zu senden.",
-      "totalTooLarge": "Das ist über den {limit}, die dein Mailserver annimmt. Entferne einige Dateien, um sie zu senden."
+      "totalTooLarge": "Das ist über den {limit}, die dein Mailserver annimmt. Entferne einige Dateien, um sie zu senden.",
+      "allGo": "Die Dateien der Nachricht gehen mit.",
+      "keptGo": "Die behaltenen Dateien gehen mit.",
+      "removedGo": "Dein Server sendet auch die entfernten Dateien mit."
     },
     "sendAs": {
       "question": "Als {name} senden?",
@@ -8532,6 +8539,7 @@
     "sent": "Wenn {email} einen ohmail-Account hat, ist ein Link unterwegs.",
     "expires": "Er ist 30 Minuten lang gültig.",
     "sendAgain": "Neuen Link senden",
+    "changeAddress": "Adresse ändern",
     "checkingLink": "Dein Link wird geprüft.",
     "checkRefused": "Der Link konnte nicht geprüft werden. Versuche es gleich noch einmal.",
     "retryCheck": "Erneut versuchen",

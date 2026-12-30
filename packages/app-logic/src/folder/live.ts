@@ -83,10 +83,12 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
     return oldest === undefined ? undefined : storeKeyOf(oldest);
   }, [messages]);
   const older = useOlderMail(engine, "folder", derived, folder?.id, below, (id) => {
+    if (engine.storePageRowGone?.(id) === true) return "ban";
     return folderTailVerdict(
       engine.read().get<EngineMessage>("message", id),
       folder?.id,
       folder ?? undefined,
+      engine.storePageRowById?.(id),
     );
   });
   const { held } = args.press.deleting;
@@ -214,10 +216,10 @@ function useFolderMove(args: PlaceLiveArgs, words: FolderMoveWords): FolderMove 
   const { mailboxes: facts } = useMailState();
   const { press, report } = args;
   const into = useStableCallback((m: EngineMessage) => {
-    /* Until the mail state's facts answer, the mailbox's word for its Junk is unknown: no folder is offered. */
-    if (facts === null) return [];
-    const junkFolder = facts.find((f) => f.id === m.mailboxId)?.junkFolder ?? null;
-    return foldersToMoveInto(engine.verbRead(), m, { junkFolder });
+    /* Until the facts name the letter's mailbox, its word for its Junk is unknown: no folder is offered. */
+    const told = facts?.find((f) => f.id === m.mailboxId);
+    if (told === undefined) return [];
+    return foldersToMoveInto(engine.verbRead(), m, { junkFolder: told.junkFolder ?? null });
   });
   const send = useStableCallback((source: string, m: EngineMessage, folder: FolderEntity) => {
     const read = engine.verbRead();

@@ -1,10 +1,10 @@
 import { noteRowEntered, rowClickProps, rowEvents, type RowHoldProps } from "./row-clicks.js";
 import { useId, type CSSProperties, type ReactNode } from "react";
-import { Avatar, Sign } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./row.css";
-import { SelectionCircle, SelectionMark, type CircleSelection } from "./SelectionCircle.js";
+import { SelectionCircle, type CircleSelection } from "./SelectionCircle.js";
 import { OwnRoom, RowVerbs } from "./RowVerbs.js";
+import { RowFace } from "./row-face.js";
 import { RowFirst } from "./row-first.js";
 import { RowSecond, RowWarning } from "./row-second.js";
 import { RowPlaceFace, type RowPlace } from "./row-place.js";
@@ -205,6 +205,8 @@ export function Row(props: RowProps) {
   const swipe = rowSwipe(props.swipe);
   const { listing, mark, place, selection, tick, hold } = props;
   const el = useKeysFollowStop(listing?.stop);
+  /* A row that is not the list's tab stop keeps its buttons out of the Tab order. */
+  const tab = listing?.stop === false ? -1 : undefined;
   const circle = props.people[0] ? selection : undefined;
   const slotted = Boolean(props.swipe || offersVerbs(props) || own || place || circle);
   /* WebKitGTK does not expose aria-description; a description a hidden node carries, it does. */
@@ -312,9 +314,9 @@ export function Row(props: RowProps) {
       {props.swipe?.tray && <SwipeActions swipe={props.swipe} places={Boolean(place?.choices)} />}
       {swipe.back}
       {row}
-      {circle ? <SelectionCircle {...{ picked, hold }} selection={circle} style={swipe.style} /> : null}
-      <RowVerbs {...props} travel={swipe.style} />
-      {place ? <RowBeside {...props} place={place} travel={swipe.style} /> : null}
+      {circle ? <SelectionCircle {...{ picked, hold, tab }} selection={circle} style={swipe.style} /> : null}
+      <RowVerbs {...props} travel={swipe.style} tab={tab} />
+      {place ? <RowBeside {...props} place={place} travel={swipe.style} tab={tab} /> : null}
     </div>
   );
 }
@@ -341,45 +343,11 @@ function slotMarks(props: RowProps) {
   };
 }
 
-/** The circle or circles, the sign of a section, and the check a pick turns it into. */
-function RowFace({ people, peopleMore, peopleLabel, sign, entry, unread, tick, stream, picked }: RowProps) {
-  const [lead, second] = people;
-  const face = (
-    <>
-      {lead ? (
-        <Avatar name={lead.name} address={lead.address} unread={unread && !tick && !stream} />
-      ) : sign ? (
-        <Sign icon={sign} unread={entry && unread} />
-      ) : null}
-      {peopleMore ? (
-        <span className="oh-row-more" aria-hidden="true">
-          {peopleMore}
-        </span>
-      ) : second ? (
-        <Avatar name={second.name} address={second.address} size="xs" />
-      ) : null}
-    </>
-  );
-  const pair = second || peopleMore ? "" : undefined;
-  const art = (
-    <span
-      className="oh-row-face-art"
-      data-pair={pair}
-      role={peopleLabel ? "img" : undefined}
-      aria-label={peopleLabel}
-      title={peopleLabel}
-    >
-      {face}
-    </span>
-  );
-  return <span className="oh-row-face">{picked ? <SelectionMark /> : art}</span>;
-}
-
 /**
  * The place beside the row. The row's two lines stand here once more, unseen and unsaid, so the place's controls
  * lie exactly over the room the row keeps for them, whatever the lines hold and however the row folds.
  */
-function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }) {
+function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties; tab?: number }) {
   return (
     <span className="oh-row-beside" style={props.travel}>
       <RowFirst {...props} onWhen={undefined} twin />
@@ -393,7 +361,7 @@ function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }
             {props.preview}
           </span>
         ) : null}
-        <RowPlaceFace place={props.place} />
+        <RowPlaceFace place={props.place} tab={props.tab} />
       </span>
     </span>
   );

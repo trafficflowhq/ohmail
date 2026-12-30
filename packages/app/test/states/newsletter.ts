@@ -1,5 +1,5 @@
-/** The two alternatives of a shop mailing. A wide card inside a fluid wrapper. */
-export function newsletter() {
+/** The two alternatives of a shop mailing. A wide card inside a fluid wrapper; `plain` names no colour of its own. */
+export function newsletter(plain = false) {
   const link = "https://post.example/view?edition=winter&item=" + "abcdef0123456789".repeat(80);
   const text = [
     `Klicke [hier](${link}), um die Winterpost zu lesen.`,
@@ -15,7 +15,7 @@ export function newsletter() {
      </td></tr>`,
   );
   const html = `<table width="100%"><tr><td align="center">
-    <table width="960" style="width:960px;min-width:960px;background:#fff8ef;color:#253c40">
+    <table width="960" style="width:960px;min-width:960px${plain ? "" : ";background:#fff8ef;color:#253c40"}">
       <tr><td style="padding:32px;font:44px Georgia">Winterpost</td></tr>
       ${cards.join("")}
     </table></td></tr></table>`;

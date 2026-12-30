@@ -159,14 +159,11 @@ export function noticeWordingOf(say: NoticeSay): NoticeWording {
 }
 
 /**
- * The kinds the page draws. Not `scheduled` yet: the copy cannot tell a scheduled message that went
- * out from one cancelled and discarded elsewhere, and "went out" must not be said of one that did
- * not. It joins once the copy keeps its own mark of a sent draft. The calendar's alerts are rung by
- * the one caller's own book while the page lives (this surface sets nothing ahead); its summary is
- * the phone's.
+ * The kinds the page draws. The calendar's alerts are rung by the one caller's own book while the
+ * page lives (this surface sets nothing ahead); its summary is the phone's.
  */
 const CARRIES: readonly NoticeKind[] = [
-  "ohbox", "screener", "pairing", "cal_alert", "cal_invitation", "cal_change", "cal_answer", "cal_found",
+  "ohbox", "screener", "scheduled", "pairing", "cal_alert", "cal_invitation", "cal_change", "cal_answer", "cal_found",
 ];
 
 /**
@@ -185,6 +182,9 @@ const TAGS: Partial<Readonly<Record<NoticeKind, string>>> = {
   cal_found: "ohmail-cal-found",
   cal_summary: "ohmail-cal-summary",
 };
+
+/** A letter that came back keeps a notice of its own: the next one that goes out must not take its place. */
+const FAILED_TAG = "ohmail-scheduled-failed";
 
 /**
  * The page's emitter over `page`, in the words `wording` gives at the moment a notice is drawn (the
@@ -215,7 +215,7 @@ export function webNoticeEmitter(
         }
         if (page.focused()) return false;
         if (notice.kind === "ohbox" && !page.visible()) return false;
-        const tag = TAGS[notice.kind];
+        const tag = notice.kind === "scheduled" && notice.outcome === "failed" ? FAILED_TAG : TAGS[notice.kind];
         if (tag === undefined) return false;
         const generic = noticeFields(notice, wording());
         const sender = notice.kind === "ohbox" && notice.count === 1 ? cleanNoticeText(details?.sender ?? "") : null;

@@ -17,8 +17,24 @@ export interface PlaceListLiveOwn extends PlaceVerbsOwn, ListZones {
   readonly rowsSelector?: string;
   /** A restored entry can have an intentionally empty reading column. */
   readonly readerClosed?: boolean;
-  /** The walk's keys as the key sheet names them, and the sentence a placed cursor is said with. */
-  readonly keys: ListWalkSeat["labels"] & { readonly placed: (label: string) => string };
+  /** The walk's keys as the key sheet names them, and the sentences a placed cursor is said with: the list's first
+   * row's, and another row's. */
+  readonly keys: ListWalkSeat["labels"] & {
+    readonly placed: (label: string) => string;
+    readonly placedHere: (label: string) => string;
+  };
+}
+
+/** Of the rows a list drew, the letter whose row holds the keyboard, itself or one of its small buttons, or none:
+ * the focus is read through the rows' own document. */
+function heldRow(rows: readonly HTMLElement[]): string | null {
+  const held = rows.length > 0 ? rows[0]!.ownerDocument.activeElement : null;
+  if (!(held instanceof HTMLElement)) return null;
+  const row =
+    held.closest<HTMLElement>(".oh-row[data-id]") ??
+    held.closest<HTMLElement>(".oh-row-slot")?.querySelector<HTMLElement>(".oh-row[data-id]") ??
+    null;
+  return row?.dataset.id ?? null;
 }
 
 /**
@@ -48,7 +64,7 @@ export function usePlaceListFeed(
 ): PlaceListFeed {
   const { verbs, markSeen, tags, settled, owed } = usePlaceVerbs(args, own, surface);
   const { route, report } = args;
-  const { placed, ...labels } = own.keys;
+  const { placed, placedHere, ...labels } = own.keys;
   const { rowsSelector } = own;
   const list: PlaceListSeat = {
     openId: route.open,
@@ -69,7 +85,10 @@ export function usePlaceListFeed(
         rowsSelector === undefined
           ? undefined
           : (id) => queryAllVisible<HTMLElement>(rowsSelector).some((row) => row.dataset.id === id),
+      keyboardRow:
+        rowsSelector === undefined ? undefined : () => heldRow(queryAllVisible<HTMLElement>(rowsSelector)),
       say: (label) => report(placed(label), { duration: CURSOR_HINT_MS }),
+      sayHere: (label) => report(placedHere(label), { duration: CURSOR_HINT_MS }),
     },
   };
   return { list, settled, owed, tags };

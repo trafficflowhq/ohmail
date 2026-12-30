@@ -24,7 +24,7 @@ import { defaultScopeOf } from "./reach.js";
 import type { ScreenerState } from "./screener-state.js";
 import type { SpamRow } from "./spam-row.js";
 import { useBulkAsk } from "./bulk-ask.js";
-import { firstOf, refused, useDecide, useShown, walk } from "./view-parts.js";
+import { firstOf, refused, useDecide, useOpenSender, useShown, walk } from "./view-parts.js";
 import { useRetryBody } from "./view-conversation.js";
 import { useReleasedFilter } from "./view-release.js";
 
@@ -110,6 +110,8 @@ export interface ScreenerView {
     applyRetro?: boolean,
     alwaysFrom?: string,
   ) => void;
+  /** The same decision from a key, which is no tap: a press after it is taken at once. */
+  readonly decideByKey: ScreenerView["decide"];
   /** Where the open sender's accept files them; null with no real suggestion. */
   readonly accept: DecisionDestination | null;
   /** One press on the displayed sender, including a row other than the one open. */
@@ -280,7 +282,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
   const openWaiting = segment === "waiting" && failedOpen === null ? undecided(open, decided) : null;
   const simulated = useContext(EngineContext)?.demo === true;
   const ask = useBulkAsk(state, segment, scopeOf, simulated, active, segment === "waiting" ? rows : NO_ROWS);
-  const { decide, canCorrect, choose, answerUnsub, unsub, dropUnsub, decisionMotion } = useDecide({
+  const { decide, canCorrect, choose, answerUnsub, unsub, dropUnsub, decisionMotion, tap } = useDecide({
     state,
     segment,
     openId,
@@ -304,7 +306,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     shown !== null && (() => setShown(null)),
     oneColumn && full && close,
   ]);
-  const step = walk(selectable, openId, stand);
+  const step = walk(selectable, openId, tap.acts(stand));
   const keys = screenerKeys({
     words,
     segment,
@@ -313,9 +315,9 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     decide: canCorrect && open ? (dest) => choose(open, dest) : decide,
     suggested: accept,
     applyAll: ask.bulk.suggestedCount > 0 ? () => ask.begin("applySuggestions") : null,
-    card: refused(state.role) ? null : () => setShown((was) => (was === "card" ? null : "card")),
+    card: refused(state.role) ? null : tap.acts(() => setShown((was) => (was === "card" ? null : "card"))),
     go: input.go,
-    undo: () => void input.undo(),
+    undo: tap.acts(() => void input.undo()),
     escape,
   });
   return {
@@ -340,19 +342,20 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     enteredLetter,
     full: oneColumn && full && (open !== null || failedOpen !== null),
     shown,
-    show: setShown,
-    select: (id, then = null, letter) => {
+    show: (what) => (what === null ? setShown : tap.acts(setShown))(what),
+    select: tap.acts((id: string, then: ScreenerShown = null, letter?: string) => {
       setEnteredLetter(letter ?? null);
       setUnpicked(false);
       setFailedId(null);
       openWith(id, then);
       selectAbove(id);
       if (oneColumn && then === null) setFull(true);
-    },
+    }),
     close,
     scopeOf,
     setScope,
-    decide,
+    decide: tap.presses(openId, decide),
+    decideByKey: decide,
     accept,
     choose,
     ask: unsub ?? ask.question,
@@ -361,7 +364,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     decidePicked: refused(state.role) ? undefined : ask.beginPicked,
     answerBulk: ask.answer,
     answerAllSpam: ask.answer,
-    answerUnsub,
+    answerUnsub: tap.presses(null, answerUnsub),
     failedOpen,
     failedRows: state.failedAtGate,
     openFailed: (id) => {
@@ -378,23 +381,3 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
 }
 
 export { senderOf as viewSender, idOf as viewRowId };
-
-/** The first sender is offered only outside a search. */
-function useOpenSender(
-  { selected, select, segment, filtering }: ScreenerViewInput,
-  selectable: readonly string[],
-) {
-  /** A decision left no undecided row to move to: nothing is open until the person picks one. */
-  const [unpicked, setUnpicked] = useState(false);
-  const first = unpicked || filtering ? null : (selectable[0] ?? null);
-  const openId = selected !== null && selectable.includes(selected) ? selected : first;
-  useEffect(() => {
-    if (!filtering && openId !== selected) select(openId);
-  }, [openId, selected, select, filtering]);
-  useEffect(() => setUnpicked(false), [segment, setUnpicked]);
-  const stand = (id: string | null) => {
-    setUnpicked(id === null);
-    select(id);
-  };
-  return { openId, stand, setUnpicked };
-}

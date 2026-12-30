@@ -3564,6 +3564,9 @@ export function useMailSend(
     await Promise.all([...pressing.current]);
     for (const sendKey of [...undoTimers.current.keys()]) closeWindow(sendKey);
     if (queued.current.size > 0) await flushNow();
+    // A letter pressed before a reload is none of this mount's own: the restored send's pull sends it, or already does.
+    const own = queued.current;
+    if ([...durableSends(engine).keys].some((key) => !own.has(key))) await pullLate.current();
     return pressing.current.size === 0 && durableSends(engine).keys.size === 0;
   }, [closeWindow, engine, flushNow]);
   useEffect(() => {
@@ -3880,7 +3883,7 @@ export function useMailSend(
    */
   useEffect(() => {
     let cancelled = false;
-    let running = false;
+    let running: Promise<void> | null = null;
     /**
      * WHEN TO PULL, and a once-at-mount pull is the wrong answer — measured. The boot replay is asynchronous: the
      * mount happens first and the result lands afterwards, so a single pass at mount finds an empty `lateResults` and
@@ -3890,14 +3893,17 @@ export function useMailSend(
      * drain that produced no result for us leaves everything as it was, which is the difference between "the send is
      * over" and "nothing is queued any more".
      */
-    const collect = async (): Promise<void> => {
-      if (running || cancelled) return;
-      running = true;
-      try {
-        await pass();
-      } finally {
-        running = false;
-      }
+    const collect = (): Promise<void> => {
+      if (cancelled) return Promise.resolve();
+      running ??= pass().finally(() => {
+        running = null;
+      });
+      return running;
+    };
+    /* A letter whose window just ended: a pull on its way may have read the queue before that, so its own follows. */
+    const collectNext = async (): Promise<void> => {
+      await running?.catch(() => undefined);
+      await collect();
     };
     /**
      * ASKED DIRECTLY, because the two indirect signals were both wrong and one of them silently. A falling edge on "a
@@ -3946,7 +3952,7 @@ export function useMailSend(
      * release is gone.)
      */
     if (engine.hasLateResults()) void collect();
-    pullLate.current = collect;
+    pullLate.current = collectNext;
     return () => {
       cancelled = true;
       off();

@@ -5,7 +5,7 @@
  * order, an entry each in the rail's order, and under them a group a place draws itself; the foot is fed apart from
  * them. While a shell feeds the whole rail as a model (today's views), that model is drawn instead, foot and all.
  */
-import { Fragment, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useContext, useMemo, useRef, type ReactNode } from "react";
 import { ariaShortcut, useBinding, useModGlyph, type DisabledReason } from "@ohmail/app-logic/keys";
 import { Dock, Rail, type DockPlace } from "@ohmail/ui/mail";
 import type {
@@ -25,9 +25,10 @@ import { isCalendarPlace } from "./product.js";
 import { useSignal } from "./feeds.js";
 import { KeptPlaces } from "./kept-places.js";
 import type { Signal } from "../host/index.js";
-import { useText, useTextLookup, type Text } from "../text/index.js";
+import { useLocale, useText, useTextLookup, type Text } from "../text/index.js";
 import { useRailDropState } from "./rail-drag.js";
-import { RAIL_BOX } from "./rail-keys.js";
+import { RAIL_BOX, useShortcut } from "./rail-keys.js";
+import { railCountHook } from "./rail-count.js";
 import { MailPlaceButton, MailRailFoot, usePlaceContextMenu } from "./MailRailMenu.js";
 import { placeDigits } from "./chords.js";
 import { useHiddenPlaces } from "./hidden-places.js";
@@ -55,19 +56,6 @@ function Entry({ entry, t }: { entry: RailEntryModel; t: Text }) {
   );
 }
 
-/**
- * A control's key, said to a screen reader (`aria-keyshortcuts`), on the kit's control the frame drew: the kit's rail
- * parts take no such attribute of their own yet.
- */
-function useShortcut(control: () => Element | null, shortcut: string | undefined): void {
-  useLayoutEffect(() => {
-    const el = control();
-    if (!el || !shortcut) return;
-    el.setAttribute("aria-keyshortcuts", shortcut);
-    return () => el.removeAttribute("aria-keyshortcuts");
-  });
-}
-
 /** A binding's chord said to a screen reader, or none where the key rests in a list's own field. */
 const boundShortcut = (binding: ReturnType<typeof useBinding>, mod: string) =>
   binding && !binding.focusesListField ? ariaShortcut(binding.chord, mod) : undefined;
@@ -90,15 +78,18 @@ function PlaceRailEntry({
   const t = useText(place.id);
   const tf = useText("frame");
   const tr = useText("rail");
+  const locale = useLocale();
   const rail = place.rail!;
   const counted = rail.useCount?.() ?? null;
   const label = t(rail.label);
+  /* The frame alone writes the count, in the person's language, the way the folder rail writes it. */
+  const count = counted === null ? undefined : counted.count.toLocaleString(locale);
   const hint = refusal === "trash_unavailable" ? t("unavailable") : undefined;
   const disabled = refusal !== undefined;
   const spoken = hint
     ? `${label}. ${hint}`
     : counted
-      ? tf("rail.counted", { place: label, count: counted.count })
+      ? tf("rail.counted", { place: label, count })
       : undefined;
   /* Its key is said to a screen reader only while something binds it: a key that is not bound is said nowhere. */
   const mod = useModGlyph();
@@ -128,12 +119,12 @@ function PlaceRailEntry({
         keyStands={rail.keyStands}
         digit={digit}
         shortcut={shortcut}
-        count={counted?.count}
+        count={count}
         countHot={counted?.hot}
         title={
           counted?.title ??
           (counted && (place.id === "news" || place.id === "receipts")
-            ? tr("readsTitle", { count: Number(counted.count) })
+            ? tr("readsTitle", { count: counted.count })
             : undefined)
         }
         current={current}
@@ -311,6 +302,7 @@ export function DockRail({
   const model = useSignal(feed);
   const [expanded] = useRailOpen();
   const t = useText("frame");
+  const locale = useLocale();
   const words = usePlaceWords();
   const hidden = useHiddenPlaces();
   const kept = useContext(KeptPlaces);
@@ -334,7 +326,8 @@ export function DockRail({
             id: p.id,
             label: words[p.id](p.rail!.label),
             icon: p.rail!.icon,
-            useCount: p.rail!.useCount,
+            /* The dock reads the registration's own hook; the frame writes the number it finds there. */
+            useCount: p.rail!.useCount && railCountHook(p.rail!.useCount, locale),
             current: p.id === route.place,
             onPress: () => commands.go({ place: p.id }, { whole: true }),
           })),

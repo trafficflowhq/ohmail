@@ -134,7 +134,7 @@ async function accountStep(messages: Messages) {
 
 const REGISTER: Array<[string, Answer, keyof Messages["join"]]> = [
   ["an address with no dot after the @", refusal(400, "validation_failed", "email must be a valid address"), "refusedEmail"],
-  ["a password too short", refusal(400, "validation_failed", "password must be between 12 and 1024 characters"), "refusedPassword"],
+  ["a password too short", refusal(400, "validation_failed", "password must be between 12 and 256 characters"), "refusedPassword"],
   ["no name", refusal(400, "validation_failed", "displayName is required"), "refusedName"],
   ["too many signups from one connection", refusal(429, "rate_limited", "Too many signups from this connection."), "refusedTooMany"],
   ["a taken address on the invite path", refusal(409, "email_taken", "There is already an ohmail account for this address. Sign in instead."), "refusedTaken"],

@@ -73,6 +73,57 @@ export function statusKey(
 }
 
 /**
+ * The row's one word for each reason its sync is blocked for. It says what the reason's own sentence says: "Not
+ * syncing" where the mailbox stands still, "Connected" where mail keeps arriving. A reason this app does not know
+ * reads "Not syncing", as its general sentence does.
+ */
+const SYNC_BLOCK_WORDS: Readonly<Record<string, string>> = {
+  mailbox_full: "status_full",
+  provider_unavailable: "status_provider",
+  lease_unreadable: "status_blocked",
+  awaiting_credentials: "status_blocked",
+  at_capacity: "status_blocked",
+  clock_off: "status_blocked",
+  account_closed: "status_blocked",
+  meta_folder_full: "status_blocked",
+  meta_undeletable: "status_blocked",
+  read_limited: "status_connected",
+  organizer_folders_unavailable: "status_connected",
+  organized_elsewhere_local: "status_connected",
+  organized_elsewhere_cloud: "status_connected",
+  organized_elsewhere_mobile: "status_connected",
+  organized_elsewhere_unknown: "status_connected",
+};
+
+/** The facts the row's one word is picked from; the pane's mailbox row carries all of them. */
+export interface RowWordFacts {
+  readonly status: string;
+  readonly unreachableSince?: string | null | undefined;
+  readonly syncBlockedReason?: string | null | undefined;
+  readonly syncBlockedSince?: string | null | undefined;
+  readonly errorCode?: string | null | undefined;
+  readonly errorDetail?: string | null | undefined;
+  readonly erasure?: { readonly remaining: number } | null | undefined;
+}
+
+/**
+ * The word of a mailbox row in Settings, picked in the order of the sentence under it (`rowStateOf`): a failure comes
+ * before a block, and a block counts by its time, whatever reason stands beside it. {@link statusKey} is the settings
+ * menu's and stays as it is. A sign-in the provider ended (`OAUTH_INVALID_GRANT`) has no password that could have been
+ * refused.
+ */
+export function rowWord(m: RowWordFacts): string {
+  if (m.erasure) return "status_erasing";
+  if (m.status === "disabled") return statusKey(m);
+  if (hasMailboxFailure(m)) {
+    if (m.status !== "error" || (m.errorCode !== "auth" && m.errorCode !== "imap_auth")) return statusKey(m);
+    return m.errorDetail === "OAUTH_INVALID_GRANT" ? "status_signin" : "status_auth";
+  }
+  if (m.syncBlockedSince) return SYNC_BLOCK_WORDS[m.syncBlockedReason ?? ""] ?? "status_blocked";
+  return statusKey(m);
+}
+
+/**
  * Why the connect button is not always there. Walked end to end on a live Cloud account: someone not entitled to
  * another mailbox was offered "Connect a mailbox" and walked through every screen this pane has — provider,
  * credentials, the ohmail account password, and a FRESH SECOND FACTOR — and only then did `POST /mailboxes` refuse.

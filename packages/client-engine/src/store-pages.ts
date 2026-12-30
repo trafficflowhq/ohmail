@@ -6,7 +6,7 @@
  * mirror: a page row has no seq, so no delta could update or remove it there.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import type { SyncChange } from "./types.js";
+import { MAILBOX_TYPE, type SyncChange } from "./types.js";
 import { filterKey, type ServerSearchFilters } from "./engine/server-wire.js";
 
 /** Rows one store page asks for — the server's own ceiling on `GET /messages`. */
@@ -14,6 +14,12 @@ export const HISTORY_PAGE_ROWS = 50;
 
 /** Rows the page cache may hold, across every page — three pages; the farthest goes first. */
 export const HISTORY_PAGE_CACHE_ROWS = 150;
+
+/**
+ * How many letters are found by id after their page left the cache: a hundred presses of "Load older mail". A list goes
+ * on drawing such a letter, and a selection goes on naming it.
+ */
+export const STORE_ROWS_BY_ID = 5_000;
 
 /**
  * A position in `key desc, id desc` — the store's reading order, where `date` is the ARRIVAL KEY
@@ -86,13 +92,15 @@ export interface StorePageOpts {
 
 export type StorePageOutcome =
   | { state: "unavailable" }
-  | { state: "ready"; items: EngineMessage[]; nextCursor: string | null }
+  | { state: "ready"; items: EngineMessage[]; nextCursor: string | null; asked?: number }
   | { state: "failed"; errorClass: string };
 
 /** One page as the cache holds it. */
 export interface StorePage {
   items: EngineMessage[];
   nextCursor: string | null;
+  /** When it was asked for, where it is held later than it was answered. */
+  asked?: number;
 }
 
 /** Above every real id: v4 and v7 uuids never carry an `f` version nibble. */
@@ -184,10 +192,20 @@ function updateInstant(m: EngineMessage): number {
  */
 export class StorePageCache {
   private readonly pages = new Map<string, { page: StorePage; at: number; used: number; list: string }>();
+  private readonly letters: LatestRows;
   private tick = 0;
   private rev = 0;
+  /** When the mirror was last wiped: a page asked for before it is not held. */
+  private wiped = 0;
 
-  constructor(private readonly ceiling: number) {}
+  constructor(private readonly ceiling: number, letters = STORE_ROWS_BY_ID) {
+    this.letters = new LatestRows(letters);
+  }
+
+  /** The instant a page is asked for: its answer carries it to {@link put}. */
+  asked(): number {
+    return ++this.tick;
+  }
 
   get(key: string): StorePage | undefined {
     const held = this.pages.get(key);
@@ -196,7 +214,9 @@ export class StorePageCache {
     return held.page;
   }
 
-  put(key: string, page: StorePage, slot?: number, list = "all"): void {
+  put(key: string, page: StorePage, slot?: number, list = "all", asked = page.asked ?? this.asked()): void {
+    this.letters.put(page.items, asked, asked < this.wiped);
+    if (asked < this.wiped) return;
     const at = positionOf(page.items, slot);
     this.pages.set(key, { page, at, used: ++this.tick, list });
     this.rev += 1;
@@ -219,21 +239,20 @@ export class StorePageCache {
     }
   }
 
-  /** The held row with this id: the newest update wins, ties go to the first match. */
+  /** The letter with this id as the store last told it, whether or not its page is still held. */
   find(id: string): EngineMessage | undefined {
-    let best: EngineMessage | undefined;
-    for (const p of this.pages.values()) {
-      const hit = p.page.items.find((m) => m.id === id);
-      if (hit === undefined) continue;
-      if (best === undefined || updateInstant(hit) > updateInstant(best)) best = hit;
-    }
-    return best;
+    return this.letters.get(id) ?? undefined;
   }
 
-  /** The row to show for this id: the incoming row when it is strictly newer than the newest held copy. */
-  resolve(item: EngineMessage): EngineMessage {
-    const hit = this.find(item.id);
-    if (hit === undefined) return item;
+  /** Whether the store took this letter away, or its mailbox: a list that still holds its row does not draw it. */
+  gone(id: string): boolean {
+    return this.letters.get(id) === null;
+  }
+
+  /** The row to show for this id: the incoming row when it is strictly newer than the newest held copy, none where it is gone. */
+  resolve(item: EngineMessage): EngineMessage | null {
+    const hit = this.letters.get(item.id);
+    if (hit === undefined || hit === null) return hit === null ? null : item;
     if (hit !== item && updateInstant(item) > updateInstant(hit)) return item;
     return hit;
   }
@@ -241,18 +260,20 @@ export class StorePageCache {
   /**
    * THE STORE'S LATER WORD ON A HELD ROW — a `/sync` change for an id a page holds replaces that
    * row in place, so a page read before a move or a tag shows the mailbox's answer even after the
-   * mirror's window has pruned the row again. A delete needs nothing here: the mirror keeps its
-   * tombstone, and a page row reads it. Returns whether any row moved.
+   * mirror's window has pruned the row again. A delete leaves the pages as they are: the mirror keeps
+   * its tombstone, and a page row reads it. Returns whether any row moved.
    */
   adopt(changes: readonly SyncChange[]): boolean {
     let moved = false;
     for (const ch of changes) {
-      if (ch.type !== "message" || ch.op === "delete") continue;
+      if (ch.type === MAILBOX_TYPE && ch.op === "delete") this.letters.leave(ch.id);
+      if (ch.type !== "message") continue;
+      moved = this.letters.say(ch, this.asked()) || moved;
+      if (ch.op === "delete") continue;
       for (const [key, held] of this.pages) {
         const k = held.page.items.findIndex((m) => m.id === ch.id);
         if (k < 0) continue;
-        const was = held.page.items[k]!;
-        const next = (ch.entity ?? (ch.op === "move" && ch.move ? { ...was, folder: ch.move.to } : null)) as EngineMessage | null;
+        const next = saidOf(ch, held.page.items[k]!);
         if (next === null) continue;
         const items = held.page.items.slice();
         items[k] = next;
@@ -280,6 +301,118 @@ export class StorePageCache {
     if (list === undefined) this.pages.clear();
     else for (const [k, p] of this.pages) if (p.list === list) this.pages.delete(k);
     this.rev += 1;
+  }
+
+  /** The mirror was wiped: no page stands, one still on its way is not held, and a letter stands until the next word on it. */
+  wipe(): void {
+    this.clear();
+    this.letters.doubt();
+    this.wiped = this.asked();
+  }
+
+  /** Changes with every wipe: a question asked again after one is a question of its own. */
+  era(): number {
+    return this.wiped;
+  }
+}
+
+/** The row a `/sync` change leaves of the one held; `null` where the change says nothing about it. */
+function saidOf(ch: SyncChange, was: EngineMessage): EngineMessage | null {
+  return (ch.entity ?? (ch.op === "move" && ch.move ? { ...was, folder: ch.move.to } : null)) as EngineMessage | null;
+}
+
+interface Told {
+  row: EngineMessage;
+  /** When the answer that brought it was asked for, or the change that said it was heard. */
+  asked: number;
+  /** The change's place in the feed; 0 for a page's row. */
+  seq: number;
+  /** The store took the letter away. */
+  gone: boolean;
+  /** From before the mirror was wiped: any later word replaces it. */
+  unsure: boolean;
+}
+
+/**
+ * EVERY LETTER A PAGE BROUGHT, ONE ROW EACH, as the store last told it. It outlives the page, because a letter on
+ * screen, or one picked further up, outlives it too, and a press looks its letter up here.
+ *
+ * Which word is the later one: a move does not raise a row's update, so between two of the same update the order decides.
+ * A change goes before an answer asked for earlier, by its place in the feed among changes; an answer goes before what
+ * was known when it was asked. A change that is behind such an answer is told again by the feed itself.
+ */
+class LatestRows {
+  private readonly rows = new Map<string, Told>();
+  /** Changes for letters no page has brought yet: an answer on its way may still bring one as it was before. */
+  private readonly heard = new Map<string, Told>();
+  private readonly left = new Set<string>();
+
+  constructor(private readonly ceiling: number) {}
+
+  /** The row, `null` for a letter known to be gone, `undefined` for one never told of. */
+  get(id: string): EngineMessage | null | undefined {
+    const told = this.rows.get(id);
+    if (told === undefined) return undefined;
+    return told.gone || this.left.has(told.row.mailboxId) ? null : told.row;
+  }
+
+  put(items: readonly EngineMessage[], asked: number, unsure: boolean): void {
+    for (const row of items) {
+      const told = this.rows.get(row.id) ?? this.heard.get(row.id);
+      this.heard.delete(row.id);
+      this.rows.delete(row.id);
+      const page: Told = { row, asked, seq: told?.seq ?? 0, gone: false, unsure };
+      this.rows.set(row.id, told !== undefined && stands(told, page) ? told : page);
+    }
+    trim(this.rows, this.ceiling);
+  }
+
+  /** A `/sync` change. A letter taken away is not found any more; one that comes back is. Whether a row moved. */
+  say(ch: SyncChange, asked: number): boolean {
+    const known = this.rows.get(ch.id);
+    const told = known ?? this.heard.get(ch.id);
+    if (told !== undefined && ch.seq < told.seq) return false;
+    const next = { asked, seq: ch.seq, unsure: false };
+    if (ch.op === "delete") {
+      if (known !== undefined) this.rows.set(ch.id, { ...known, ...next, gone: true });
+      return false;
+    }
+    const row = told === undefined ? (ch.entity as EngineMessage | null) : saidOf(ch, told.row);
+    if (!row) return false;
+    if (known !== undefined) {
+      this.rows.set(ch.id, { ...next, row, gone: known.gone && !ch.entity });
+      return true;
+    }
+    this.heard.delete(ch.id);
+    this.heard.set(ch.id, { ...next, row, gone: false });
+    trim(this.heard, this.ceiling);
+    return false;
+  }
+
+  /** A mailbox was removed, and its letters with it, those of an answer on its way too: asked at every {@link get}. */
+  leave(mailboxId: string): void {
+    this.left.add(mailboxId);
+  }
+
+  /** The mirror was wiped: a list may still draw these letters, and every later word replaces them. */
+  doubt(): void {
+    for (const told of this.heard.values()) Object.assign(told, { seq: 0, unsure: true });
+    for (const told of this.rows.values()) Object.assign(told, { seq: 0, unsure: true });
+  }
+}
+
+/** Whether what is known stands against a page's row. */
+function stands(told: Told, page: Told): boolean {
+  if (told.unsure !== page.unsure) return page.unsure;
+  const [was, now] = [updateInstant(told.row), updateInstant(page.row)];
+  return was === now ? told.asked > page.asked : was > now;
+}
+
+/** The longest untouched go first. */
+function trim(rows: Map<string, Told>, ceiling: number): void {
+  for (const id of rows.keys()) {
+    if (rows.size <= ceiling) return;
+    rows.delete(id);
   }
 }
 

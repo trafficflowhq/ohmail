@@ -20,17 +20,25 @@ export const useStreamStaged = (): StagedCursor | undefined => useContext(Stream
 
 const NO_STAGE = () => () => {};
 
-/** Only the old and new cursor rows see a change while the letter waits for the next paint. */
+/**
+ * Only the old and new cursor rows see a change while the letter waits for the next paint. `stop`: the list's Tab stop
+ * where no row is open; it gives Tab up to the cursor too.
+ */
 export function useStagedRow(
   id: string,
   open: boolean,
-): { readonly selected: boolean; readonly press: (go: () => void) => void } {
+  stop: boolean,
+): { readonly selected: boolean; readonly takesTab: boolean; readonly press: (go: () => void) => void } {
   const staged = useStreamStaged();
   const ahead = useSyncExternalStore(staged?.subscribe ?? NO_STAGE, () => {
     const at = staged?.read() ?? null;
-    return at === null ? null : at === id ? true : open ? false : null;
+    return at === null ? null : at === id ? true : open || stop ? false : null;
   });
-  return { selected: ahead ?? open, press: (go) => (staged ? staged.stage(id, go) : go()) };
+  return {
+    selected: ahead ?? open,
+    takesTab: ahead ?? (open || stop),
+    press: (go) => (staged ? staged.stage(id, go) : go()),
+  };
 }
 
 export function StreamState({ model, children }: { model: StreamModel; children: ReactNode }) {

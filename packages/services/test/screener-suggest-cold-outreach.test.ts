@@ -182,8 +182,8 @@ describe("first contacts when the model says Spam", () => {
     const w = await world();
     await hold(w, letter);
     const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
-    expect(res.suggestions[0]).toMatchObject(_label === "a supplier's invoice"
-      ? { ...held, holdReason: "protected" } : { ...decided, confidence: SPAM.confidence });
+    // An unknown sender's invoice speaks for nobody: the account kept no letter of theirs.
+    expect(res.suggestions[0]).toMatchObject({ ...decided, confidence: SPAM.confidence });
     expect(await w.db.select().from(rules)).toHaveLength(0);
   });
 
@@ -293,8 +293,7 @@ describe("genuine first contacts in a business's own words, when the model says 
     const w = await world();
     await hold(w, letter);
     const res = await w.svc.suggest(w.ctx, { senders: [letter.from] });
-    expect(res.suggestions[0]).toMatchObject(_label === "a welcome after a trial sign-up"
-      ? { ...held, holdReason: "protected" } : { ...decided, confidence: SPAM.confidence });
+    expect(res.suggestions[0]).toMatchObject({ ...decided, confidence: SPAM.confidence });
     expect(await w.db.select().from(rules)).toHaveLength(0);
   });
 });
@@ -502,8 +501,9 @@ describe("Spam from an authenticated sender", () => {
 
   it.each(["shared provider", "company conversation", "same sender in Ohbox", "company in Ohbox", "cited letter"])(
     "keeps a protected note for confirmation: %s", async shape => {
-      // A short note from a public provider only reads like a personal one: the Spam answer stands for this letter.
-      const known = shape !== "shared provider";
+      // A short note from a public provider only reads like a personal one, and a letter in News that nobody opened
+      // speaks for no one: the Spam answer stands for this letter.
+      const known = shape !== "shared provider" && shape !== "cited letter";
       const w = await world(answer);
       const from = shape === "shared provider" ? "note@shared.example" : "team@elmwood.example";
       if (shape === "shared provider") {

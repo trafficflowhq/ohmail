@@ -14,9 +14,7 @@ function countOf(pile: PileId): NonNullable<PlaceRail["useCount"]> {
   return function usePileRailCount() {
     const t = useText("rail");
     const count = usePileCount(pile);
-    return count !== null && count > 0
-      ? { count: String(count), hot: false, title: t("pileTitle", { count }) }
-      : null;
+    return count !== null && count > 0 ? { count, hot: false, title: t("pileTitle", { count }) } : null;
   };
 }
 

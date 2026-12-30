@@ -3,7 +3,7 @@ import { FRAME_AT_REST } from "@ohmail/app/frame/namespaces";
 
 /**
  * THE CATALOGUE THE PRODUCT DOCUMENT INLINES — the namespaces its first screens render, whole,
- * and for the five namespaces that sit mostly off the first frame only the keys it draws. The rest
+ * and for the namespaces that sit mostly off the first frame only the keys it draws. The rest
  * arrives as the catalogue chunk `LocaleShell` loads after the document: content-hashed, served
  * immutable, so a returning reader takes it from the cache instead of from every document.
  * `test/product-document-catalog.test.tsx` renders every first screen under this cut and under the
@@ -22,7 +22,13 @@ export const FIRST_SCREEN: Readonly<Record<string, true | readonly string[]>> = 
   ],
   // The shell's frame: rail, dock, palette, list chrome, the key table it registers.
   rail: true, palette: true, ribbon: true, shortcuts: true,
-  triage: true, message: true, tag: true, trash: true,
+  triage: true, message: true, tag: true,
+  // Trash opened by its address draws its list; the words for the mail server's own Trash (`live…`) come with the rest.
+  trash: [
+    "title", "listMenu", "emptyTitle", "deletedAt", "restore", "restoreKey", "toastRestoringTo", "toastRestoreUndone",
+    "toastRestoreFailed", "toastRestoreGone", "restoreReplayRetrying", "restoreReplayFailed", "noErase", "restoring",
+    "unavailable",
+  ],
   // The reading column's words the first screen draws.
   reader: ["gone", "goneTrash", "hint", "back", "pane"],
   ohbox: [

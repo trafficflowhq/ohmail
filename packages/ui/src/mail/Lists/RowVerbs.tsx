@@ -67,6 +67,7 @@ export function RowVerbs({
   selection,
   listing,
   travel,
+  tab,
 }: Pick<
   RowProps,
   | "listing"
@@ -81,7 +82,7 @@ export function RowVerbs({
   | "onWhen"
   | "onOpen"
   | "selection"
-> & { travel?: CSSProperties }) {
+> & { travel?: CSSProperties; tab?: number }) {
   const verbs = [...(quick ? [quick] : []), ...(quicks ?? [])];
   /* Two rows of one list offer the same verbs; the letter's own name tells them apart for every reader. */
   const { attrs: said, words } = useDescriptionWords(verbs.length ? listing?.name : undefined);
@@ -104,6 +105,7 @@ export function RowVerbs({
                   key={verb.id}
                   label={verb.label}
                   tip={verb.tip}
+                  tabIndex={tab}
                   data-place-verb=""
                   data-hot={verb.hot ? "" : undefined}
                   data-shortcut-hint={verb.keyHint}
@@ -121,6 +123,7 @@ export function RowVerbs({
               key={verb.label}
               type="button"
               className="oh-control oh-row-verb"
+              tabIndex={tab}
               onClick={(event) => once(event, verb.onPress)}
               onKeyDown={rowButtonKey}
               {...said}
@@ -134,6 +137,7 @@ export function RowVerbs({
             <VerbButton
               label={turn.label}
               tip={turn.tip}
+              tabIndex={tab}
               data-turn={turn.icon}
               onClick={(event) => aimed(event, turn.onPress, { onOpen, selection })}
             >
@@ -148,6 +152,7 @@ export function RowVerbs({
           type="button"
           className="oh-control oh-row-verb"
           data-own=""
+          tabIndex={tab}
           style={travel}
           onClick={(event) => (stop(event), own.onPress?.())}
           onKeyDown={rowButtonKey}

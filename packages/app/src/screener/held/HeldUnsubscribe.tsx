@@ -72,7 +72,7 @@ export function HeldUnsubscribe({
             : res?.posted
               ? t("unsubSent")
               : t("unsubDone");
-      setResult({ text, again: false });
+      setResult({ text, again: res?.refusal === "previous_attempt_unsettled" });
       if (res?.posted || res?.refusal === "already_recorded") onSent?.();
     } catch (err) {
       /* By its code, never the server's English: a list that refused will answer the same again. */

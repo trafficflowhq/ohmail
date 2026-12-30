@@ -23,9 +23,10 @@
  * nothing read. A letter the address names already spends the arrival, a person who closes the letter keeps it
  * closed, and a row listed later never takes the column.
  *
- * THE PLACER: a letter's verb pressed while no cursor stands places the cursor on the first row, says so, and does
- * nothing else (`../keys/keymap.ts`, `CursorPlacer`). It answers only where the pressed verb can then act: where two
- * columns stand the first letter opens beside the list and the reading column's verbs are live on it. Where one
+ * THE PLACER: a letter's verb pressed while no cursor stands places the cursor on the row that has the keyboard,
+ * else the last row read in this list while it still stands in it, else the first row, says so, and does nothing
+ * else (`../keys/keymap.ts`, `CursorPlacer`). It answers only where the pressed verb can then act: where two
+ * columns stand the placed letter opens beside the list and the reading column's verbs are live on it. Where one
  * column stands it declines, since a list binds no verb on its cursor row and a placed cursor would promise a press
  * that cannot work.
  */
@@ -66,8 +67,12 @@ export interface ListWalkSeat {
   readonly labels: { readonly next: string; readonly prev: string; readonly open: string };
   /** Says that a cursor was placed, naming the pressed key's own label. */
   readonly say?: (label: string) => void;
+  /** Says that a cursor was placed on another row than the first: which message, not which list. */
+  readonly sayHere?: (label: string) => void;
   /** Whether the list has drawn the row that a verb would place the cursor on. */
   readonly rowRendered?: (id: string) => boolean;
+  /** The letter whose row holds the keyboard, itself or one of its small buttons, or none when no row holds it. */
+  readonly keyboardRow?: () => string | null;
   /** Starts the reading time for a letter explicitly opened by the pointer or keyboard. */
   readonly markOpen?: (id: string) => void;
 }
@@ -119,6 +124,17 @@ export interface ListWalk {
 
 /** Enter on something a press already answers is that thing's own. */
 const notOnAButton = (e: KeyboardEvent): boolean => (e.target as HTMLElement | null)?.tagName !== "BUTTON";
+
+/** Where the placer puts the cursor: the row the keyboard holds, else the last row read in this list while it still
+ * stands in it, else the first — the Ohbox's own order (`../ohbox/live.ts`). */
+const chosenRow = (
+  order: readonly string[],
+  held: string | null,
+  kept: string | null,
+  first: string,
+): string =>
+  (held !== null && order.includes(held) ? held : null) ??
+  (kept !== null && order.includes(kept) ? kept : first);
 
 export function useListWalk(input: ListWalkInput): ListWalk {
   const { order, openId, open, columns, arrival, list, enter, land, scrolled, labels, say, markOpen } = input;
@@ -190,12 +206,13 @@ export function useListWalk(input: ListWalkInput): ListWalk {
   }, [list, openId, first, arrival, one, input.readerClosed, arrive]);
 
   const place = useStableCallback((label: string): boolean => {
-    if (one || openId !== null || first === undefined || !say || input.rowRendered?.(first) === false)
-      return false;
+    if (one || openId !== null || first === undefined || !say) return false;
+    const chosen = chosenRow(order, input.keyboardRow?.() ?? null, kept, first);
+    if (input.rowRendered?.(chosen) === false) return false;
     arrived.current = list;
-    setRow({ list, id: first });
-    open(first);
-    say(label);
+    setRow({ list, id: chosen });
+    open(chosen);
+    (chosen === first ? say : (input.sayHere ?? say))(label);
     return true;
   });
 

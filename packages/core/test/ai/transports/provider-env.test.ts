@@ -82,6 +82,18 @@ describe("aiProviderEnv", () => {
       .toBe("OLLAMA_BASE_URL");
   });
 
+  it("an address written with the API's version, or a slash at its end, is the same server", () => {
+    for (const end of ["", "/", "/v1", "/v1/"]) {
+      expect(aiProviderEnv({ TF_AI_PROVIDER: "ollama", OLLAMA_BASE_URL: `http://ollama:11434${end}`, TF_AI_ALLOW_PRIVATE: "1" }))
+        .toMatchObject({ baseUrl: "http://ollama:11434" });
+      expect(aiProviderEnv({ ANTHROPIC_API_KEY: ANTHROPIC, ANTHROPIC_BASE_URL: `https://gateway.example.org/claude${end}` }))
+        .toMatchObject({ baseUrl: "https://gateway.example.org/claude" });
+    }
+    // A gateway's own path stays: Ollama's paths hang off the whole of it.
+    expect(aiProviderEnv({ TF_AI_PROVIDER: "ollama", OLLAMA_BASE_URL: "https://gateway.example.org/team/v1" }))
+      .toMatchObject({ baseUrl: "https://gateway.example.org/team/v1" });
+  });
+
   it("OpenAI takes the desktop's defaults; OpenCode Go takes the operator's two models, from the list", () => {
     expect(aiProviderEnv({ TF_AI_PROVIDER: "openai", OPENAI_API_KEY: OPENAI })).toEqual({
       provider: "openai", apiKey: OPENAI, classifyModel: "gpt-4.1-mini", draftModel: "gpt-4.1",

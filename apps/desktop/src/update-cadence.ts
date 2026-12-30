@@ -19,6 +19,8 @@ import {
   readAskMemory,
   rememberAsk,
   restartHold,
+  RESTART_FLUSH_MS,
+  sendsGoFirst,
   subscribeRestartHold,
   UPDATE_PERIOD_MS,
   writeAskMemory,
@@ -478,8 +480,9 @@ export interface LeaveSaveOptions {
 
 /**
  * A QUIT OR A CLOSE ASKS HERE, so the open editors' pending words are written before the window
- * goes, as before a restart (at most `RESTART_FLUSH_MS`). One ask at a time; the shell goes by
- * itself after its own bound if no answer lands.
+ * goes, as before a restart, and a letter that still offers Undo is sent: whoever leaves has passed
+ * on it. Both at most `RESTART_FLUSH_MS`. One ask at a time; the shell goes by itself after its own
+ * bound if no answer lands. A letter the bound cuts off goes at the next start, under the same key.
  */
 export function startLeaveSave(options: LeaveSaveOptions = {}): () => void {
   const asked = options.asked ?? onLeaveAsked;
@@ -492,7 +495,7 @@ export function startLeaveSave(options: LeaveSaveOptions = {}): () => void {
     answering = true;
     try {
       saveStartListOnClose();
-      await flushBeforeRestart();
+      await Promise.all([flushBeforeRestart(), sendsGoFirst(RESTART_FLUSH_MS)]);
       await saved();
     } catch {
       /* A refused answer: the shell goes after its own bound. */

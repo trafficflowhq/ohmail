@@ -23,7 +23,12 @@ import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { scheduleLabel } from "@ohmail/app-logic/text/format";
 import type { Translator } from "@ohmail/app-logic/text/translator";
 import { useSendText } from "@ohmail/app-logic/writing/mail-send-text";
-import { useMailSend, type MailSendApi, type SendState } from "@ohmail/app-logic/writing/mail-send";
+import {
+  COMPOSE_SEND_KEY,
+  useMailSend,
+  type MailSendApi,
+  type SendState,
+} from "@ohmail/app-logic/writing/mail-send";
 import { SendWaitsRelay } from "../../../packages/app/src/mail/ground/SendWaitsRelay.js";
 import en from "../messages/en.json";
 import type { SignOutResult } from "../app/sign-out";
@@ -97,7 +102,7 @@ const REPLY = {
 };
 
 let root: Root | null = null;
-const net = { offline: false };
+const net: { offline: boolean; hold: Promise<void> | null } = { offline: false, hold: null };
 /** The jar's marker at each moment a letter reached the server. */
 const markerAtDelivery: string[] = [];
 
@@ -120,6 +125,7 @@ async function world(store: MemoryMirrorStore | IndexedDbMirrorStore = new Memor
       withdrawSend: async () => ({ outcome: "withdrawn" }),
       mutate: async (m: EngineMutation, opts: { idempotencyKey: string }) => {
         const marker = readOwnerMarker().kind;
+        await net.hold;
         if (net.offline || marker !== "account") {
           throw new MutationRejectedError("network failure", { code: "network", retryable: true });
         }
@@ -178,6 +184,7 @@ beforeEach(async () => {
   delivered.length = 0;
   markerAtDelivery.length = 0;
   net.offline = false;
+  net.hold = null;
   localStorage.clear();
   // A signed-in jar this tab owns: the account's marker, its session family, the cookie lock, an empty mirror.
   document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
@@ -227,6 +234,65 @@ describe("sign-out while a send waits", () => {
     expect(out.serverRefused).toBeNull();
     expect(out.replaced).toBeUndefined();
     expect(readOwnerMarker().kind).not.toBe("account");
+  });
+
+  it("a new letter pressed before a reload, its window still running, goes before the sign-out too", async () => {
+    const letter = { ...REPLY, inReplyTo: null, subject: "Glaze delivery" };
+    const store = new MemoryMirrorStore();
+    const before = await mount(await world(store));
+    await act(async () => {
+      expect(before().send(letter as never, { undoMs: WINDOW_MS })).toBe(true);
+    });
+    await vi.waitFor(() => expect(before().stateOf(COMPOSE_SEND_KEY).undoUntil).toBeDefined());
+    await act(async () => root!.unmount());
+    const api = await mount(await world(store));
+    expect(api().waits()).toBe(true);
+    await act(async () => tick(50));
+    expect(delivered, "the window still runs").toEqual([]);
+
+    let drained = false;
+    await act(async () => {
+      drained = await api().sendAllNow();
+    });
+    expect(delivered).toHaveLength(1);
+    expect(drained).toBe(true);
+  });
+
+  it.each([
+    ["ends with the press", WINDOW_MS],
+    ["ended by itself a moment before", 1_000],
+  ])("a letter whose window %s, an older one still on its way, goes before the sign-out too", async (_name, undoMs) => {
+    const letter = { ...REPLY, inReplyTo: null, subject: "Kiln rent" };
+    const store = new MemoryMirrorStore();
+    net.offline = true;
+    const before = await mount(await world(store));
+    await act(async () => void before().send(REPLY as never));
+    await vi.waitFor(() => expect(stateOf(before).phase).toBe("queued"));
+    await act(async () => void before().send(letter as never, { undoMs }));
+    await vi.waitFor(() => expect(before().stateOf(COMPOSE_SEND_KEY).undoUntil).toBeDefined());
+    await act(async () => root!.unmount());
+    const api = await mount(await world(store));
+    let answer = (): void => {};
+    net.offline = false;
+    net.hold = new Promise((done) => (answer = done));
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await tick(20);
+    });
+    if (undoMs < WINDOW_MS) await act(async () => tick(undoMs));
+    expect(delivered, "both are still on their way").toEqual([]);
+
+    let drained: boolean | null = null;
+    const all = api()
+      .sendAllNow()
+      .then((ok) => (drained = ok));
+    await act(async () => tick(20));
+    expect(drained, "nothing has reached the server yet").toBeNull();
+    net.hold = null;
+    answer();
+    await act(async () => void (await all));
+    expect(delivered).toHaveLength(2);
+    expect(drained).toBe(true);
   });
 
   it("with no send waiting the press is pending at once, with nothing awaited before it", async () => {

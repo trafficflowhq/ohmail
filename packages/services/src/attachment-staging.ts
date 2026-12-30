@@ -286,7 +286,7 @@ export function makeAttachmentStagingPort(deps: {
         );
       }
       const row = created.ticket;
-      const grant = await deps.storage.signUpload(objectPath, input.contentType);
+      const grant = await deps.storage.signUpload(objectPath, input.contentType, { again: row.contentSha256 !== null });
       return {
         id: row.id,
         uploadUrl: grant.uploadUrl,

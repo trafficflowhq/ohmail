@@ -1095,6 +1095,14 @@ describe("News and Receipts on their own seats, over the mail ground", () => {
 
   it("Mark all read marks the unread letters read and moves the line to the top; its Undo, which z presses, takes both back", async () => {
     const { mail } = seat({ at: "#/reads" });
+    /* The engine's overlay holds the line at once where a press puts it, and the Undo asks where it stands. */
+    const mutate = mail.engine.mutate.bind(mail.engine);
+    vi.spyOn(mail.engine, "mutate").mockImplementation((m) => {
+      if (m.kind === "feed_mark_seen" && m.upToId) {
+        mail.putRow("view_meta:reads_waterline", { newestSeenId: m.upToId });
+      }
+      return mutate(m);
+    });
     const head = within(screen.getByRole("region", { name: "News" })).getByRole("banner");
     fireEvent.click(within(head).getByRole("button", { name: "Mark all 3 unread messages read" }));
     await settle();

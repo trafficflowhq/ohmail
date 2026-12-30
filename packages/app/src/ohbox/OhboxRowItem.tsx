@@ -33,6 +33,8 @@ export interface OhboxRowItemProps {
   row: OhboxRow;
   index: number | undefined;
   place?: { at: number; of: number };
+  /** The row is the list's tab stop: it is open, or its key is the stop's answer. */
+  stop: boolean;
   /** The group's name and this row's one-based place, spoken after the pick verb so alike rows tell apart. */
   pickPosition: string;
   /** A row's menu asked for, the same function for every row. */
@@ -130,6 +132,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   row,
   index,
   place,
+  stop,
   pickPosition,
   onMenu,
   onContact,
@@ -176,7 +179,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
   const file = row.members.some((m) => m.hasAttachments) ? t("row.file") : null;
   const stamp = rowStamp(w.stamp, face);
   const tag = w.tag(row.openTarget);
-  const open = useStagedOpen(model, row) ?? model.rowOpen(row);
+  const { open, takesTab } = useOpenRow(model, row, stop);
   const routes = routesOf(
     receives(w, row) && !model.picked.size ? row.openTarget : null,
     onContact ? (at) => onContact(row.openTarget, at) : undefined,
@@ -218,7 +221,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
       hold={hold}
       swipe={swipe}
       listing={{
-        name: `${who.names}: ${subject}`,
+        name: subject ? `${who.names}: ${subject}` : who.names,
         spoken: spokenOf({
           when: stamp.spoken,
           unread: unread ? t("row.unread") : t("row.read"),
@@ -228,7 +231,7 @@ export const OhboxRowItem = memo(function OhboxRowItem({
         }),
         selected: picked ?? open,
         place,
-        stop: open,
+        stop: takesTab,
       }}
       mark={{
         id: row.openTarget.id,
@@ -318,6 +321,7 @@ function sameRow(a: OhboxRowItemProps, b: OhboxRowItemProps): boolean {
     a.row === b.row &&
     a.committedModel === b.committedModel &&
     a.index === b.index &&
+    a.stop === b.stop &&
     a.pickPosition === b.pickPosition &&
     a.newestFirst === b.newestFirst &&
     a.look.mailboxChip === b.look.mailboxChip &&
@@ -338,18 +342,25 @@ function sameRow(a: OhboxRowItemProps, b: OhboxRowItemProps): boolean {
 
 /**
  * The row is the cursor's ahead of the selection (a press or a step its letter has not followed yet), or it is the
- * open row the cursor left; null for every other row, and for every row while no cursor is staged. Only the two rows
- * whose answer turns are drawn again.
+ * row the cursor left (the open one, or the list's `stop` where none is open); null for every other row, and for every
+ * row while no cursor is staged. Only the rows whose answer turns are drawn again.
  */
-function useStagedOpen(model: OhboxListModel, row: OhboxRow): boolean | null {
+function useStagedOpen(model: OhboxListModel, row: OhboxRow, stop: boolean): boolean | null {
   const staged = model.staged;
   const read = useCallback((): boolean | null => {
     const id = staged.read();
     if (id === null) return null;
     if (row.openTarget.id === id || row.members.some((m) => m.id === id)) return true;
-    return model.rowOpen(row) ? false : null;
-  }, [staged, model, row]);
+    return model.rowOpen(row) || stop ? false : null;
+  }, [staged, model, row, stop]);
   return useSyncExternalStore(staged.subscribe, read, read);
+}
+
+/** Whether the row is drawn as the open one, and whether it takes Tab: a row the cursor left gives up both. */
+function useOpenRow(model: OhboxListModel, row: OhboxRow, stop: boolean) {
+  const staged = useStagedOpen(model, row, stop);
+  const open = staged ?? model.rowOpen(row);
+  return { open, takesTab: staged ?? (open || stop) };
 }
 
 function useSenderCheckChip(face: EngineMessage) {

@@ -98,6 +98,16 @@ describe("the shell's page", () => {
 
   it.each(["ohmail", "ohcal"])("ships %s without native chunk requests by default", async (app) => {
     const built = await buildShell({ out, app });
+    // The licence notes of what each program holds ship beside it, listed like every file, and the program names them.
+    for (const program of ["shell.js", "door.js"]) {
+      const notes = `${program}.LEGAL.txt`;
+      expect(Object.keys(built.files)).toContain(notes);
+      expect(readFileSync(join(out, notes), "utf8")).toContain("@license React");
+      const source = readFileSync(join(out, program), "utf8");
+      expect(source).toContain(notes);
+      expect(source).not.toContain("@license");
+    }
+    expect(readFileSync(join(out, "shell.js.LEGAL.txt"), "utf8")).toContain("@license DOMPurify");
     expect(existsSync(join(out, "chunks"))).toBe(false);
     // Each page ships its one program and both separately selected languages.
     const scripts = Object.keys(built.files).filter((name) => name.endsWith(".js"));

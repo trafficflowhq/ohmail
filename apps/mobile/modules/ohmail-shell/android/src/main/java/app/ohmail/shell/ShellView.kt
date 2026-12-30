@@ -351,10 +351,9 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
     }
   }
 
-  private fun answer(at: String, id: Long, body: JSONObject) {
-    body.put("id", id).put("epoch", at)
-    post(at, body.toString())
-  }
+  private fun answerText(at: String, id: Long, body: JSONObject): String = body.put("id", id).put("epoch", at).toString()
+
+  private fun answer(at: String, id: Long, body: JSONObject) = post(at, answerText(at, id, body))
 
   private fun refused(at: String, id: Long, why: String) = answer(at, id, JSONObject().put("ok", false).put("refused", why))
 
@@ -379,14 +378,17 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
           answer(at, id, JSONObject().put("ok", true).put("kept", ok))
         }
       }
-      "kept" -> keeper.run({ keeper.kept(live)?.let { it to keeper.refused(live) } }, null) { reading ->
-        if (reading == null) return@run refused(at, id, "notKept")
-        val words = JSONArray()
-        for ((k, v) in reading.first) words.put(JSONArray().put(k).put(v))
-        val names = JSONArray()
-        for ((k, digest) in reading.second) names.put(JSONArray().put(k).put(digest ?: JSONObject.NULL))
-        answer(at, id, JSONObject().put("ok", true).put("words", words).put("refused", names))
-      }
+      // Both readings are written out inside the keeper's own run: what the phone has no memory for is refused, never
+      // the end of the app at every start.
+      "kept" -> keeper.run({
+        keeper.kept(live)?.let { kept ->
+          val words = JSONArray()
+          for ((k, v) in kept) words.put(JSONArray().put(k).put(v))
+          val names = JSONArray()
+          for ((k, digest) in keeper.refused(live)) names.put(JSONArray().put(k).put(digest ?: JSONObject.NULL))
+          answerText(at, id, JSONObject().put("ok", true).put("words", words).put("refused", names))
+        }
+      }, null) { text -> if (text == null) refused(at, id, "notKept") else post(at, text) }
       "keepRows" -> {
         if (ask.optString("scope") != live) return refused(at, id, "foreignScope")
         val puts = rowsOf(ask.optJSONArray("puts")) ?: return refused(at, id, "malformed")
@@ -401,12 +403,13 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
       }
       "keptRows" -> {
         if (m.optString("scope") != live) return refused(at, id, "foreignScope")
-        keeper.run({ keeper.keptRows(live) }, null) { rows ->
-          if (rows == null) return@run refused(at, id, "notKept")
-          val out = JSONArray()
-          for (r in rows) out.put(JSONObject().put("type", r.type).put("id", r.id).put("json", r.json))
-          answer(at, id, JSONObject().put("ok", true).put("rows", out))
-        }
+        keeper.run({
+          keeper.keptRows(live)?.let { rows ->
+            val out = JSONArray()
+            for (r in rows) out.put(JSONObject().put("type", r.type).put("id", r.id).put("json", r.json))
+            answerText(at, id, JSONObject().put("ok", true).put("rows", out))
+          }
+        }, null) { text -> if (text == null) refused(at, id, "notKept") else post(at, text) }
       }
     }
   }

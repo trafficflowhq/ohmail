@@ -59,6 +59,8 @@ export interface FakeMail {
   readonly told: { readonly cutlines: unknown[]; readonly sentFolders: unknown[] };
   /** Change a letter, as a drain would. */
   readonly patch: (id: string, over: Partial<EngineMessage>) => void;
+  /** Any other row by its `<type>:<id>` key, as the engine's overlay would hold it. */
+  readonly putRow: (key: string, row: unknown) => void;
   /** A tag arrives or is deleted on another device. */
   readonly syncTag: (id: string, tag: TagEntity | null) => void;
   readonly putBody: (id: string, body: unknown) => void;
@@ -205,6 +207,10 @@ export function fakeMail(
     patch: (id, over) => {
       const m = rows.get(`message:${id}`) as EngineMessage;
       rows.set(`message:${id}`, { ...m, ...over });
+      tell();
+    },
+    putRow: (key, row) => {
+      rows.set(key, row);
       tell();
     },
     syncTag: (id, tag) => {

@@ -54,6 +54,26 @@ describe("proposalGeneratePass", () => {
     expect(await db.select().from(workflows).where(eq(workflows.accountId, accountId))).toHaveLength(0);
   });
 
+  it("an account with AI switched off asks no model, on a host that meters nothing too", async () => {
+    const db = await makeTestDb();
+    const [account] = await db.insert(accounts).values({ name: "switched off", aiEnabled: false }).returning();
+    const accountId = account!.id;
+    await seedSignals(db, accountId, "news@acme-com.example", "ohmail/News", 4);
+    let asked = 0;
+    const counting: WorkflowPort = {
+      propose: async (patterns, call) => {
+        asked += 1;
+        return port.propose(patterns, call);
+      },
+    };
+
+    expect(await proposalGeneratePass(db as unknown as Tx, { accountId, port: counting }, NOW)).toEqual({ generated: 0 });
+    expect(asked).toBe(0);
+    await db.update(accounts).set({ aiEnabled: true }).where(eq(accounts.id, accountId));
+    expect(await proposalGeneratePass(db as unknown as Tx, { accountId, port: counting }, NOW)).toEqual({ generated: 1 });
+    expect(asked).toBe(1);
+  });
+
   it("unconfiguredProposer (no live model) is a clean no-op — proposes nothing", async () => {
     const db = await makeTestDb();
     const accountId = randomUUID();

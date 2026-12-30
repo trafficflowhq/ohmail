@@ -282,6 +282,17 @@ describe("the support mail's diagnostics block", () => {
     ].join("\n"));
   });
 
+  it("names Google's sign-in by the mailbox's own word, or by its address where none came", () => {
+    const provider = (over: object) => supportFacts({
+      surface: "web", build: {}, platform: {},
+      mailboxes: [{ id: "m1", address: "ana@work.example.org", status: "connected", errorCode: null, authKind: "oauth", ...over }],
+    }).mailboxes[0]!.provider;
+    expect(provider({ address: GMAIL })).toBe("gmail");
+    expect(provider({ provider: "gmail" })).toBe("gmail");
+    expect(provider({ provider: "microsoft" })).toBe("microsoft_oauth");
+    expect(provider({})).toBe("microsoft_oauth");
+  });
+
   it("holds no address, host or port from the account it describes", () => {
     const block = supportBlock(facts(), WORDS);
     for (const leak of ["@", "gmail.com", "example.org", "993", "ana"]) expect(block).not.toContain(leak);

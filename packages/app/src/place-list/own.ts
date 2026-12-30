@@ -6,7 +6,7 @@
  * the same record.
  */
 import { useCallback, useMemo } from "react";
-import { cursorPlacementText } from "@ohmail/app-logic/keys";
+import { cursorPlacementText, cursorPlacedHereText } from "@ohmail/app-logic/keys";
 import type { ListAnswer, PlaceListLiveOwn } from "@ohmail/app-logic/place-list";
 import { placeLabelOver, wordsOver } from "@ohmail/app-logic/reader";
 import type { EngineMessage } from "@ohmail/wire";
@@ -61,7 +61,7 @@ export function usePlaceListOwn(): PlaceListOwn {
     [commands, ownAddresses, host],
   );
   /* The walk's keys by the names the Ohbox's own walk has in the key sheet, and the frame's sentence for a cursor
-     a first verb key placed. */
+     a first verb key placed: today's on the first row, the new word on any other. */
   const cursor = useText("cursor");
   const keys = useMemo(
     () => ({
@@ -69,6 +69,7 @@ export function usePlaceListOwn(): PlaceListOwn {
       prev: ohbox("keyPrev"),
       open: ohbox("keyOpen"),
       placed: (label: string) => cursorPlacementText(cursor, label),
+      placedHere: (label: string) => cursorPlacedHereText(cursor, label),
     }),
     [ohbox, cursor],
   );

@@ -126,15 +126,24 @@ function forwardedQuote(
 /** Plain text as html: escaped, line breaks as `<br>`, no formatting added. */
 const plainAsHtml = (s: string): string => escapeHtml(s).replace(/\n/g, "<br>");
 
+/** What could pass for an address beside the real one, or turn it round on the screen. */
+const NO_PLAIN_NAME = /[@<>\p{Cc}\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
+/** The original's sender on one line, `Name <address>`; the address alone without a name, or where the name could mislead. */
+function namedSender(orig: { fromAddress: string; fromName: string | null }): string {
+  const name = cleanDisplayName(orig.fromName?.replace(/\s+/g, " "));
+  return name === "" || NO_PLAIN_NAME.test(name) ? orig.fromAddress : `${name} <${orig.fromAddress}>`;
+}
+
 /** Use the same original words in both alternatives of an ordinary reply. */
 function composeReply(
   note: { text: string; html: string | null },
   original: { fromAddress: string; fromName: string | null; date: Date | null; locale: string | null },
   words: string,
+  zone: string | undefined,
 ): { text: string; html: string } {
   const sender = original.fromName?.replace(/\s+/g, " ").trim() || original.fromAddress;
   const german = original.locale?.split("-")[0] === "de";
-  const date = original.date ? forwardedDate(original.date, undefined, german ? "de" : "en") : null;
+  const date = original.date ? forwardedDate(original.date, zone, german ? "de" : "en") : null;
   const attribution = german
     ? (date ? `Am ${date} schrieb ${sender}:` : `${sender} schrieb:`)
     : (date ? `On ${date}, ${sender} wrote:` : `${sender} wrote:`);
@@ -559,7 +568,10 @@ export interface SendInput {
    * Without it such a forward is refused (403); with it the forward proceeds like any other.
    */
   forwardConfirmed?: boolean;
-  /** The sender's IANA zone and locale, for the date in the quoted header. Unstated: UTC, English. */
+  /**
+   * The sender's IANA zone, for the original's date in a forward's header and a reply's quote, and the locale of the
+   * forward's (a reply is written in the account's language). Unstated: UTC, English.
+   */
   forwardZone?: string;
   forwardLocale?: string;
   /**
@@ -3542,7 +3554,7 @@ export class SendService {
         if (original) {
           const words = (original.text?.trim() || (original.html ? htmlToPlainText(sanitizeQuotedHtml(original.html, new Set())) : ""))
             .replace(/\r\n?/g, "\n").trim();
-          if (words) replyBody = composeReply({ text, html }, original, words);
+          if (words) replyBody = composeReply({ text, html }, original, words, input.forwardZone);
         }
       }
 
@@ -3570,7 +3582,7 @@ export class SendService {
       if (forwardOf) {
         const [orig] = await tx.select({
           id: messages.id, mailboxId: messages.mailboxId, noForward: messages.noForward,
-          subject: messages.subject, fromAddress: messages.fromAddress, date: messages.date,
+          subject: messages.subject, fromAddress: messages.fromAddress, fromName: messages.fromName, date: messages.date,
           locator: messages.nativeLocator,
         }).from(messages)
           .where(and(eq(messages.id, forwardOf), eq(messages.accountId, ctx.accountId)))
@@ -3603,7 +3615,7 @@ export class SendService {
         // can be read. Stored words or at least one part forward from the store; a body the store let
         // go (`storage_cap`, `junk_filed`) has its words read from the mailbox at send. No body row,
         // `expunged`, `too_large`, and nothing at all refuse here, before any byte leaves.
-        const banner = { from: orig.fromAddress, date: orig.date, subject: orig.subject };
+        const banner = { from: namedSender(orig), date: orig.date, subject: orig.subject };
         const clock = { zone: input.forwardZone, locale: input.forwardLocale };
         const hasWords = !!body && ((body.text ?? "").trim() !== "" || (body.html ?? "").trim() !== "");
         const loadable = !!body && body.withheld === null && (hasWords || attRows.length > 0);

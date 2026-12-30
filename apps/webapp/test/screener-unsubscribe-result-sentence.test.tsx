@@ -29,6 +29,10 @@ beforeEach(() => {
 afterEach(teardownShellEnv);
 
 async function press(res: UnsubscribeResult): Promise<string> {
+  return (await pressed(res)).text;
+}
+
+async function pressed(res: UnsubscribeResult): Promise<{ text: string; button: boolean }> {
   const letter = message("m", {
     accountId: "acct_live_1", mailboxId: "mb_1", folder: "ohmail/Screened", subject: "Weekly list",
   });
@@ -44,7 +48,7 @@ async function press(res: UnsubscribeResult): Promise<string> {
       },
     },
   ]);
-  const pressed: string[] = [];
+  const asked: string[] = [];
   const engine = new OhmailEngine({
     store,
     adapter: {
@@ -56,7 +60,7 @@ async function press(res: UnsubscribeResult): Promise<string> {
       withdrawSend: async () => ({ outcome: "unsupported" }),
       fetchBody: async () => null,
       unsubscribe: async (id) => {
-        pressed.push(id);
+        asked.push(id);
         return res;
       },
     },
@@ -74,8 +78,11 @@ async function press(res: UnsubscribeResult): Promise<string> {
   await act(async () => { button.click(); });
   await tick(0);
 
-  expect(pressed).toEqual([letter.id]);
-  return held.getByRole("status").textContent ?? "";
+  expect(asked).toEqual([letter.id]);
+  return {
+    text: held.getByRole("status").textContent ?? "",
+    button: held.queryByRole("button", { name: en.screener.unsubscribe }) !== null,
+  };
 }
 
 const ALREADY = en.screener.unsubAlready;
@@ -98,6 +105,12 @@ describe("the sentence after a press follows the OUTCOME, not the record", () =>
       refusal: "already_recorded", header: "one_click",
     });
     expect(text).toContain(ALREADY);
+  });
+
+  it("a sentence that says to try again leaves the button to do it, and a settled one leaves none", async () => {
+    const answer = { messageId: "m", posted: false, status: null, header: "one_click" as const };
+    expect(await pressed({ ...answer, refusal: "previous_attempt_unsettled" })).toEqual({ text: UNFINISHED, button: true });
+    expect((await pressed({ ...answer, refusal: "already_recorded" })).button).toBe(false);
   });
 
   it("a fresh send says it was sent", async () => {

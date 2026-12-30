@@ -17,6 +17,7 @@ import { subjectOf } from "@ohmail/app-logic/mailboxes/connect/subject";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
 import type { PaneProps, Route, StageEntry } from "../../frame/contract.js";
 import { useFrame } from "../../frame/index.js";
+import { LoadingPane } from "../../frame/lazy-view.js";
 import { fragmentOf } from "../../frame/route.js";
 import { confirmedAccountForScope, NONE } from "../../host/index.js";
 import { useTextLookup } from "../../text/index.js";
@@ -116,8 +117,8 @@ interface RunProps {
  * consent row by the live read, the ground's facts rest as "nothing has happened yet" (its rows are `null`), and a run
  * that began over the resting values would keep them: what a run chooses once, as it opens (the window a re-run shows
  * is what the account stored), would be chosen from nothing. A boot cache is no answer: the device's cached row holds
- * neither the window's scope nor the stamp of setup. So the run's model is mounted only once the ground has answered,
- * and nothing is drawn before.
+ * neither the window's scope nor the stamp of setup. So the run's model is mounted only once the ground has answered;
+ * until then the stage shows the pane of a view still arriving, and no step and nothing of an account.
  */
 function Run(p: RunProps): ReactNode {
   const ground = p.slots.ground();
@@ -132,7 +133,7 @@ function Run(p: RunProps): ReactNode {
       setReads((n) => n - 1);
     }
   };
-  if (ground.rows === null) return null;
+  if (ground.rows === null) return <LoadingPane />;
   const { how, word, list, fromChooser } = runWordsOf(p.route);
   const implicitMailbox =
     word === null ? subjectOf(ground.rows, word, how === "add" ? "add" : "run").mailbox : null;

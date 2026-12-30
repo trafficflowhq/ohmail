@@ -79,7 +79,8 @@ export function useCalendarFileOpen(
         });
         return;
       }
-      if (parsed.length > 1) setEvents(parsed);
+      // A cancelled one is shown before it is taken over, also when it is alone.
+      if (parsed.length > 1 || parsed[0]!.cancelled) setEvents(parsed);
       else openEvent(parsed[0]!);
     },
     [calendarPort, calendarText, commands, engine, openEvent, slot],

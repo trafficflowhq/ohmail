@@ -7,6 +7,7 @@ import { toMailboxFacts } from "./mailbox-facts";
 import { buildToken } from "@ohmail/app-logic/doors/app-update";
 import { startBuildWatch } from "@ohmail/app-logic/doors/build-watch";
 import { mountStartScope } from "@ohmail/app-logic/session";
+import { installFileDropGuard } from "@ohmail/app-logic/write/dropped-files";
 import { mirrorOwnerOf, reviveStandingDown } from "@ohmail/app-logic/session/sync-scheduler";
 import { isCalendarFragment, routeOf, type AnyPlaceId } from "@ohmail/app/frame";
 import { useLocalCopyPending } from "@ohmail/app-logic/engine/context";
@@ -166,6 +167,8 @@ export function CloudShell({ calendarViews, demo, drawMail, edgeOwner, settingsA
   const joinWait = useSyncExternalStore(subscribeOAuthOutcome, oauthLandsInJoin, noJoinLanding);
   /** A sign-in's single-use values leave the address again once the router has written its own. */
   useEffect(() => keepOAuthReturnOffTheAddress(), []);
+  // A file let go beside the letter being written must not be opened by the browser.
+  useEffect(() => installFileDropGuard(window, { hover: true }), []);
   /** Another tab of this browser signed out: the shell goes in the same task and the tab leaves. */
   const { gone: signedOutHere, signingOut, accountChanged, confirmed: listenFor } = useSignedOutElsewhere(resolvedDemo, resolveOwnerOutcome);
   /** This tab's session was revoked from another device: the mail goes, no scrim, and the copy with it. */

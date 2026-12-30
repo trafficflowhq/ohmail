@@ -934,3 +934,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* On paper the stamp names the day and the year: a sheet is read long after "14:37" stopped saying when. */
+@media print {
+  .oh-messagehead-stamp .oh-messagehead-when {
+    display: none;
+  }
+
+  .oh-messagehead-stamp[data-print]::after {
+    content: attr(data-print);
+    position: static;
+    font-size: var(--t-meta);
+    white-space: nowrap;
+  }
+}

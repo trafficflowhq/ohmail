@@ -80,7 +80,8 @@
     "getDesktopOpen": "Holen"
   },
   "cursor": {
-    "placed": "Erste Nachricht ausgewählt. Noch einmal drücken: {label}"
+    "placed": "Erste Nachricht ausgewählt. Noch einmal drücken: {label}",
+    "placedHere": "Nachricht ausgewählt. Noch einmal drücken: {label}"
   },
   "viewError": {
     "openingDemo": "Die Demo wird geladen",

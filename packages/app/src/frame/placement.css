@@ -337,7 +337,7 @@
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  width: min(var(--rail-drawer), 80vw);
+  width: min(var(--rail-drawer), calc(80vw / var(--ui-zoom, 1)));
   max-height: none;
   padding: var(--edge);
   border-radius: 0 var(--r-sheet) var(--r-sheet) 0;

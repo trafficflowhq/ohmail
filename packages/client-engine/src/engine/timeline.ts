@@ -54,9 +54,10 @@ export abstract class EngineTimeline extends EngineArchive {
     const held = opts.fresh ? undefined : this.storePages.get(key);
     if (held !== undefined) return { state: "ready", items: held.items, nextCursor: held.nextCursor };
     const epoch = this.storePageEpoch;
-    const flightKey = `${epoch}:${key}${opts.fresh ? "!" : opts.transient ? "~" : ""}`;
+    const flightKey = `${epoch}:${this.storePages.era()}:${key}${opts.fresh ? "!" : opts.transient ? "~" : ""}`;
     const inFlight = this.storePageCalls.get(flightKey);
     if (inFlight) return inFlight;
+    const asked = this.storePages.asked();
     const call = Promise.resolve()
       .then(() => fn(view, {
         limit,
@@ -68,9 +69,9 @@ export abstract class EngineTimeline extends EngineArchive {
         if (wire === null) return { state: "unavailable" };
         const page = { items: Array.isArray(wire.items) ? wire.items : [], nextCursor: wire.nextCursor };
         if (epoch === this.storePageEpoch && !opts.transient && !opts.fresh) {
-          this.storePages.put(key, page, opts.at, "all");
+          this.storePages.put(key, page, opts.at, "all", asked);
         }
-        return { state: "ready", ...page };
+        return { state: "ready", ...page, ...(opts.fresh ? { asked } : {}) };
       })
       .catch((err: unknown): StorePageOutcome => ({ state: "failed", errorClass: errorClassOf(err) }))
       .finally(() => {
@@ -99,9 +100,14 @@ export abstract class EngineTimeline extends EngineArchive {
     return this.store.record("message", item.id) !== undefined ? null : this.storePages.resolve(item);
   }
 
-  /** The cached page row with this id, if a page holding it is still cached. */
+  /** The letter with this id as the store last told it, if a page brought it: held still, or gone from the cache since. */
   storePageRowById(id: string): EngineMessage | undefined {
     return this.storePages.find(id);
+  }
+
+  /** Whether the store said a page's letter is deleted, or its mailbox removed. */
+  storePageRowGone(id: string): boolean {
+    return this.storePages.gone(id);
   }
 
   /**
@@ -246,6 +252,7 @@ export abstract class EngineTimeline extends EngineArchive {
         nextCursor: held.nextCursor, bounded: false, indexed: null, facets: null,
       };
     }
+    const asked = this.storePages.asked();
     // One row per conversation: Search draws a conversation once, as every other list does.
     const out = await this.searchServer(key.query, {
       limit: HISTORY_PAGE_ROWS, parts: "page", group: "conversation",
@@ -258,7 +265,7 @@ export abstract class EngineTimeline extends EngineArchive {
     // A page the store cut short is asked again, never kept; a request abandoned on the way
     // (its leave aborted, or the visit replaced it) never replaces what a newer visit cached.
     if (out.state === "ready" && !opts.transient && out.partial === undefined && !opts.signal?.aborted) {
-      this.storePages.put(pageKey, { items: out.items, nextCursor: out.nextCursor }, opts.at, storeSearchList(key));
+      this.storePages.put(pageKey, { items: out.items, nextCursor: out.nextCursor }, opts.at, storeSearchList(key), asked);
     }
     return out;
   }
