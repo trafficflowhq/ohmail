@@ -239,7 +239,6 @@
     "pullCurrent": "Auf dem neuesten Stand",
     "pullFailed": "Prüfung fehlgeschlagen",
     "pullArrived": "{count, plural, one {# neue Mail} other {# neue Mails}}",
-    "noActivity": "Keine Aktivität anzuzeigen.",
     "pullPending": "Die Prüfung läuft weiter",
     "pullMailboxFailed": "Prüfung fehlgeschlagen · Postfächer öffnen",
     "pullQuiet": "Geprüft — nichts Neues.",

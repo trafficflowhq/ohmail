@@ -25,8 +25,7 @@
     "save": "Save",
     "cancel": "Cancel",
     "renameAria": "Rename tag",
-    "deleteAsk": "Delete “{name}”?",
-    "deleteWhat": "{count, plural, =0 {Nothing carries it. } one {It's on 1 of your messages. } other {It's on # of your messages. }}The messages stay where they are."
+    "deleteAsk": "Delete “{name}”?"
   },
   "tags": {
     "title": "Tags",

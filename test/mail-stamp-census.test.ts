@@ -204,6 +204,11 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     calls: 1,
     why: "The Calendar repeat picker formats short and long weekday labels for weekly recurrence.",
   },
+  "packages/app/src/place-list/SelectionFoot.tsx": {
+    calls: 1,
+    why: "Not a date: `toLocaleString` on a NUMBER, the count of picked messages, so that a large one is "
+      + "grouped the way the reader's language groups it.",
+  },
   "packages/app/src/place-list/ListMenu.tsx": {
     calls: 1,
     why: "The list menu groups the digits of the unread count in the reader's locale.",

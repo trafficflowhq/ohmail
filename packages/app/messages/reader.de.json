@@ -148,7 +148,6 @@
   "message": {
     "contactAllMail": "Alle Nachrichten",
     "toLabel": "An",
-    "ccLabel": "Cc",
     "details": "Details",
     "detailsAria": "Das genaue Datum und den Ablageort dieser Nachricht anzeigen",
     "moreRecipients": "und {count} weitere",
