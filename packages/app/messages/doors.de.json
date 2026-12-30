@@ -601,6 +601,7 @@
     "sendRefused": "Der Link konnte nicht angefordert werden. Versuche es gleich noch einmal.",
     "sent": "Wenn {email} einen ohmail-Account hat, ist ein Link unterwegs.",
     "expires": "Er ist 30 Minuten lang gültig.",
+    "early": "Ein neuer Link kann fünf Minuten nach dem letzten gesendet werden. Schau auch im Spam-Ordner nach.",
     "sendAgain": "Neuen Link senden",
     "changeAddress": "Adresse ändern",
     "checkingLink": "Dein Link wird geprüft.",

@@ -266,8 +266,8 @@ export interface JunkSearchPage {
 
 /**
  * Origin attribution shared by the list and the search: a live junk row whose message-id matches
- * a mirror row parked at this mailbox's junk path was filed by US on the user's order. Bounded:
- * at most one IN() over the rows' mids. Mutates `origin` in place, and takes out a row whose own
+ * a mirror row parked at this mailbox's junk path was filed by US on the user's order, unless that
+ * row was read there first: then the mail server filed it. Bounded: at most one IN() over the rows' mids. Mutates `origin` in place, and takes out a row whose own
  * letter is filed elsewhere and waits only for its move: every list shows it at its new place.
  */
 async function attributeOrigin(
@@ -292,7 +292,8 @@ async function attributeOrigin(
     rows
       .filter((r) => {
         const loc = r.nativeLocator as { folder?: string } | null;
-        return r.messageIdHeader !== null && loc?.folder !== undefined && loc.folder === junkPathOf.get(r.mailboxId);
+        return r.messageIdHeader !== null && r.setBy !== "external"
+          && loc?.folder !== undefined && loc.folder === junkPathOf.get(r.mailboxId);
       })
       .map((r) => `${r.mailboxId} ${midKey(r.messageIdHeader!)}`),
   );
@@ -311,7 +312,9 @@ async function attributeOrigin(
   const places = await makeDrizzleRepo(deps.db as unknown as Parameters<typeof makeDrizzleRepo>[0])
     .notJunkPlaces(accountId, items.flatMap((it) => letterOf(it)?.id ?? []));
   for (const it of items) {
-    if (it.messageIdHeader !== null && filedByUs.has(`${it.mailboxId} ${midKey(it.messageIdHeader)}`)) {
+    // A copy the mail server put here itself stays the server's, whatever was decided about another copy.
+    if (it.messageIdHeader !== null && letterOf(it)?.setBy !== "external"
+        && filedByUs.has(`${it.mailboxId} ${midKey(it.messageIdHeader)}`)) {
       it.origin = "verdict";
     }
     const place = places.get(letterOf(it)?.id ?? "");
