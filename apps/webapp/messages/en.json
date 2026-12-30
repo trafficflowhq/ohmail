@@ -3341,7 +3341,7 @@
     "working": "Working…",
     "once": "Works once",
     "openApp": "Open ohmail",
-    "fallback": "If nothing opens, type it into “Code from the browser” in the app.",
+    "fallback": "If nothing opens, type it into the field for the code in the app.",
     "safety": "Nobody from ohmail will ever ask you for this code. It is a way into your mail.",
     "cancelledNothingMinted": "No code was created. You cancelled before the check finished.",
     "signInFirst": "Sign in to ohmail in this browser, then open this page again from the app.",

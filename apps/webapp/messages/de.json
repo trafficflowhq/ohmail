@@ -3341,7 +3341,7 @@
     "working": "Läuft …",
     "once": "Gilt einmal",
     "openApp": "ohmail öffnen",
-    "fallback": "Wenn sich nichts öffnet, tipp ihn in der App unter „Code aus dem Browser“ ein.",
+    "fallback": "Wenn sich nichts öffnet, tipp ihn in der App in das Feld für den Code ein.",
     "safety": "Niemand von ohmail wird dich je nach diesem Code fragen. Er ist ein Zugang zu deinen Mails.",
     "cancelledNothingMinted": "Es wurde kein Code erstellt. Du hast abgebrochen, bevor die Prüfung fertig war.",
     "signInFirst": "Melde dich in diesem Browser bei ohmail an und öffne diese Seite dann erneut aus der App.",

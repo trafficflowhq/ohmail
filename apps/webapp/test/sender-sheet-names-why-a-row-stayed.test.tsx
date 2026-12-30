@@ -135,7 +135,9 @@ describe("the sender sheet names why a row stayed", () => {
     expect(r.el.querySelector(".oh-contactcard-now .oh-vh")?.textContent).toBe("156" + " messages — Receipts 151 · News 3 · Ohbox 2");
     expect(r.lines).toEqual([{ text: "151 stay in Receipts: filed in another mail app.", move: "Move them too" }]);
     await clickMounted(within(r.el).getByRole("button", { name: "Move them too" }));
-    await tick(1500);
+    // The letters leave one after the other, and the stand-in database counts every read as time.
+    for (let waited = 0; waited < 10_000 && r.moves.length < 151; waited += 500) await tick(500);
+    await tick(500);
     expect(r.moves).toHaveLength(151);
   });
 

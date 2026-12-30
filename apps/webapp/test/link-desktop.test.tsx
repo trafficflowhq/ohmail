@@ -405,7 +405,7 @@ describe("the desktop link page", () => {
     // The retype path stays on screen beside it. A scheme handler can be absent, or claimed by
     // something that does nothing visible, and a page whose only route forward is a button that
     // quietly did not work is a dead end.
-    expect(el.textContent).toMatch(/If nothing opens, type it into .Code from the browser. in the app/);
+    expect(el.textContent).toMatch(/If nothing opens, type it into the field for the code in the app/);
   });
 
   it("the button DIES WITH THE CODE — it is never a stale link to a spent credential", async () => {
