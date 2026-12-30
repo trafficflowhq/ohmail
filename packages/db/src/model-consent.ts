@@ -21,6 +21,14 @@ export async function readManagedModelConsent(db: Tx, accountId: string, access:
   return await readManagedModelPermission(accountId, access) && await readAiSwitch(db, accountId) === true;
 }
 
+/**
+ * May a model read this account's mail now? The account's own switch answers on every host; a host that meters asks
+ * the plan as well. Without a plan to ask, only a switch turned off says no, as the settings screen reads it.
+ */
+export async function readModelConsent(db: Tx, accountId: string, access: AccessPort | undefined): Promise<boolean> {
+  return access ? readManagedModelConsent(db, accountId, access) : (await readAiSwitch(db, accountId)) ?? true;
+}
+
 /** A withdrawal drops the work. Callers distinguish it from an unavailable model. */
 export class ModelConsentWithdrawn extends Error {
   override readonly name: string = "ModelConsentWithdrawn";
