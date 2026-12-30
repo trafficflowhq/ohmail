@@ -1530,6 +1530,26 @@ export async function detachedComposeEditorIsLive(id: string): Promise<boolean> 
   }
 }
 
+/**
+ * WHOSE WORDS MAY THIS WINDOW TAKE UP: its own, and those of a window that is closed for certain. A window that
+ * still holds its lock keeps what it wrote, and a browser without locks cannot tell, so nothing is taken there.
+ */
+export async function closedComposers(ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const mine = composerId();
+  const others = ids.filter((id) => id !== mine);
+  const closed = new Set(ids.filter((id) => id === mine));
+  const locks = others.length > 0 ? composerLocks() : null;
+  if (locks === null) return closed;
+  try {
+    const { held, pending } = await locks.query();
+    const open = new Set([...(held ?? []), ...(pending ?? [])].map((lock) => lock.name));
+    for (const id of others) if (!open.has(composerLockName(id))) closed.add(id);
+  } catch {
+    // Not known: they stay with their window.
+  }
+  return closed;
+}
+
 export function writeComposeRow(id: string | null, owner: StorageScope): void {
   const key = composeRowKey(owner);
   if (id === null) composeRowInMemory.delete(key);

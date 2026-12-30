@@ -65,6 +65,8 @@ const OWED = {
   onboardingCompletedAt: null,
   screeningBaselineAt: null,
 };
+/** Setup is done and the review was never answered: its first offer. */
+const FIRST = { ...OWED, seedConfirmedAt: null, onboardingCompletedAt: "2026-11-02T00:00:00.000Z" };
 const VERBS = {
   ai: "unset",
   probe: () => new Promise(() => {}),
@@ -80,11 +82,24 @@ const STAGES = mailStages({ firstRun: { factor: NONE, pair: NONE, aiProvider: NO
 /** The review's wire, each read held until the case answers it. */
 function heldReads() {
   const pending: Array<(value: unknown) => void> = [];
-  const read = vi.fn(() => new Promise<unknown>((answer) => pending.push(answer)));
+  const failing: Array<(why: Error) => void> = [];
+  const read = vi.fn(
+    () =>
+      new Promise<unknown>((answer, fail) => {
+        pending.push(answer);
+        failing.push(fail);
+      }),
+  );
   const wire = { read, confirm: vi.fn(async () => ({})) } as unknown as SeedReviewWire;
   return {
     wire,
     read,
+    refuse: async () => {
+      expect(pending).toHaveLength(1);
+      await act(async () => failing.at(-1)!(new Error("no answer")));
+      pending.length = 0;
+      await answered();
+    },
     answer: async (v: unknown) => {
       expect(pending).toHaveLength(1);
       await act(async () => pending.shift()!(v));
@@ -102,7 +117,7 @@ const SOMEONE = {
   truncated: false,
 };
 
-function mount(seed: SeedReviewWire) {
+function mount(seed: SeedReviewWire, consent: typeof OWED | typeof FIRST = OWED) {
   const mail = fakeMail([]);
   const engine = { ...mail.engine, storeCoverage: () => ({ state: "unknown" }) } as unknown as OhmailEngine;
   const made = fakeHost({
@@ -114,7 +129,7 @@ function mount(seed: SeedReviewWire) {
     above: MailGround,
     mailboxes: async () => [MAILBOX],
     wires: {
-      consent: { state: async () => OWED } as unknown as ConsentWire,
+      consent: { state: async () => consent } as unknown as ConsentWire,
       firstRun: VERBS,
       seedReview: seed,
     },
@@ -147,8 +162,8 @@ afterEach(() => {
 });
 
 /** The notice in the frame's one slot, by what it says. */
-const notice = () =>
-  screen.queryAllByRole("status").find((n) => n.textContent?.includes("2 people you wrote to")) ?? null;
+const notice = (says = "2 people you wrote to") =>
+  screen.queryAllByRole("status").find((n) => n.textContent?.includes(says)) ?? null;
 async function reopenReview(seed: ReturnType<typeof heldReads>) {
   expect(seed.read).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Review them" }));
@@ -239,5 +254,72 @@ describe("the review after it was answered", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review them" }));
     await answered();
     expect(seed.read).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the first review, whose read answers some time after the app opened", () => {
+  it("takes the screen where nobody is writing, and typing on it leaves it standing", async () => {
+    const seed = heldReads();
+    mount(seed.wire, FIRST);
+    await answered();
+    expect(stage()).toBeNull();
+    await seed.answer(SOMEONE);
+    await screen.findByRole("button", { name: "Let 2 into Ohbox" });
+    const find = screen.getByRole("textbox", { name: "Find someone by name, address or domain" });
+    find.focus();
+    fireEvent.change(find, { target: { value: "ida" } });
+    await answered();
+    expect(screen.getByRole("checkbox", { name: /Ida Brun/ })).toBeTruthy();
+    expect(notice()).toBeNull();
+  });
+
+  it("leaves the box being typed into live, and waits as a notice that opens it", async () => {
+    const seed = heldReads();
+    mount(seed.wire, FIRST);
+    await answered();
+    subject().focus();
+    fireEvent.change(subject(), { target: { value: "Plans for Fri" } });
+    await seed.answer(SOMEONE);
+    expect(stage()).toBeNull();
+    expect(boxIsLive()).toBe(true);
+    expect(document.activeElement).toBe(subject());
+    /* Done with the words, the person still finds a notice, not a stage that waited for them to stop. */
+    subject().blur();
+    await answered();
+    expect(stage()).toBeNull();
+    expect(notice()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    await screen.findByRole("button", { name: "Let 2 into Ohbox" });
+    expect(notice()).toBeNull();
+  });
+
+  it("a read that failed while they wrote says nothing, and the next start asks again", async () => {
+    const seed = heldReads();
+    mount(seed.wire, FIRST);
+    await answered();
+    subject().focus();
+    await seed.refuse();
+    expect(stage()).toBeNull();
+    expect(boxIsLive()).toBe(true);
+    expect(notice("wrote to")).toBeNull();
+    cleanup();
+    mount(seed.wire, FIRST);
+    await answered();
+    await seed.answer(SOMEONE);
+    await screen.findByRole("button", { name: "Let 2 into Ohbox" });
+  });
+
+  it("Not now on that notice puts the review off as it does on the list", async () => {
+    const seed = heldReads();
+    mount(seed.wire, FIRST);
+    await answered();
+    subject().focus();
+    await seed.answer(SOMEONE);
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await answered();
+    expect(notice()).toBeNull();
+    expect(stage()).toBeNull();
+    expect(screen.getByText("nothing is owed")).toBeTruthy();
+    expect(seed.wire.confirm).not.toHaveBeenCalled();
   });
 });
