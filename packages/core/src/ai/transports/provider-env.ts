@@ -78,9 +78,14 @@ export function aiProviderEnv(env: Record<string, string | undefined>): AiProvid
     if (v.length < 16 || v.length > 512 || /\s/.test(v)) throw new AiProviderEnvError(k, `${k} does not look like an API key`);
     return v;
   };
-  const baseUrl = (k: string): string => {
+  /**
+   * The server's root, taken from an address that ends in `/v1`. The Anthropic client writes the version into each path,
+   * so it would stand twice; Ollama's own paths hang off its root, and `/v1` there is the other API it speaks. A path in
+   * front of it (a gateway's), or a query, is the operator's own.
+   */
+  const baseUrl = (k: string, version: RegExp): string => {
     try {
-      return assertModelBaseUrl(required(k).replace(/\/+$/, ""), allowPrivate, k);
+      return assertModelBaseUrl(required(k).replace(/\/+$/, "").replace(version, "$1"), allowPrivate, k);
     } catch (e) {
       if (e instanceof AiProviderEnvError) throw e;
       throw new AiProviderEnvError(k, (e as Error).message, allowPrivate ? null : PRIVATE_REMEDY);
@@ -112,7 +117,7 @@ export function aiProviderEnv(env: Record<string, string | undefined>): AiProvid
       }
       return {
         provider, apiKey: key, allowPrivate, classifyModel, draftModel,
-        baseUrl: read("ANTHROPIC_BASE_URL") === "" ? null : baseUrl("ANTHROPIC_BASE_URL"),
+        baseUrl: read("ANTHROPIC_BASE_URL") === "" ? null : baseUrl("ANTHROPIC_BASE_URL", /^([^?#]*)\/v1$/),
       };
     }
     case "openai":
@@ -134,7 +139,7 @@ export function aiProviderEnv(env: Record<string, string | undefined>): AiProvid
     case "ollama":
       // No default address: the desktop's 127.0.0.1:11434 is the container itself on this stack.
       return {
-        provider, baseUrl: baseUrl("OLLAMA_BASE_URL"),
+        provider, baseUrl: baseUrl("OLLAMA_BASE_URL", /^(https?:\/\/[^/?#]+)\/v1$/),
         classifyModel: classifyModel ?? DEFAULT_OLLAMA.classifyModel,
         draftModel: draftModel ?? DEFAULT_OLLAMA.draftModel,
       };

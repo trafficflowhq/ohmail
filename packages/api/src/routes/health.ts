@@ -158,7 +158,7 @@ export function healthFault(input: {
       detail:
         `expected ${input.expected ?? mailTierMarkers().expected} schema markers ` +
         `(through ${input.through ?? mailTierMarkers().through}), found ${input.markersFound} — run ` +
-        `'pnpm db:setup:prod' against this database`,
+        `'pnpm db:setup:prod' against this database; a self-hosted server does that itself when it is restarted`,
     };
   }
   if (input.kekError !== null) return { error: "kek_env_invalid", detail: input.kekError };
