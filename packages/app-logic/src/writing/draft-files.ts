@@ -41,6 +41,15 @@ function joined(
 export const filesOfRow = (draft: EngineDraft): ComposeAttachment[] | undefined =>
   draft.files?.map((file) => joined("", file));
 
+/** `now` and what joins it. A file the letter already shows, read back from its row at the same moment, joins it once. */
+export const withJoined = (
+  now: readonly ComposeAttachment[],
+  come: readonly ComposeAttachment[],
+): ComposeAttachment[] => {
+  const shown = new Set(now.map((file) => serverFileOf(file)?.id));
+  return [...now, ...come.filter((file) => !shown.has(serverFileOf(file)?.id))];
+};
+
 const own = (files: readonly ComposeAttachment[] | undefined): ComposeAttachment[] =>
   (files ?? []).filter((file) => forwardSourceOf(file) === undefined);
 
