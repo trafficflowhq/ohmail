@@ -82,7 +82,7 @@ function JunkRow({
 }
 
 /** The search's own line under the rows: one per state, none of them a silent wait. */
-function SearchLines({ junk, localCount }: { junk: ScreenerJunk; localCount: number }) {
+function SearchLines({ junk, localCount, shown }: { junk: ScreenerJunk; localCount: number; shown: number }) {
   const t = useText("screener");
   const { search } = junk;
   const q = search.query.trim();
@@ -105,8 +105,7 @@ function SearchLines({ junk, localCount }: { junk: ScreenerJunk; localCount: num
       ) : null}
       {search.phase === "done" &&
       !search.nextCursor &&
-      search.hits.length === 0 &&
-      localCount === 0 &&
+      shown === 0 &&
       search.mailboxes.every((m) => m.window !== "unreachable" && m.window !== "pending") ? (
         <ListLine said>{t("junkSearchNone", { q })}</ListLine>
       ) : null}
@@ -206,7 +205,10 @@ export function Junk({
           </>
         ) : null}
       </OneStop>
-      {query.length > 0 ? <SearchLines junk={junk} localCount={localCount + beside} /> : null}
+      {/* The server's answer is kept as it came: a letter let out of it since is no match on screen. */}
+      {query.length > 0 ? (
+        <SearchLines junk={junk} localCount={localCount + beside} shown={junk.visible.length + beside} />
+      ) : null}
       {query.length === 0 &&
       junk.items.length === 0 &&
       junk.mailboxes.length > 0 &&

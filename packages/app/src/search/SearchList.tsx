@@ -9,13 +9,12 @@
  * leaves the field; one met inside the words stays words. Elsewhere it is searched as words.
  */
 import type { EngineMessage } from "@ohmail/wire";
-import { Button, useReplacementFocus } from "@ohmail/ui/base";
+import { Button } from "@ohmail/ui/base";
 import { quickSearchFromName, useQuickSearchFrom } from "../place-list/QuickFind.js";
-import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type UIEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
-import { pageModal } from "@ohmail/app-logic/session/modal-gate";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import {
   justFinished,
@@ -39,6 +38,7 @@ import { fragmentOf, routeOf } from "../frame/route.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
 import { useSearchBeside, type SearchBeside } from "./beside.js";
+import { useSearchResultFocus } from "./result-focus.js";
 import { SearchEmpty } from "./SearchEmpty.js";
 import { SearchField } from "./SearchField.js";
 import { SearchFilters } from "./SearchFilters.js";
@@ -158,51 +158,6 @@ function fieldActions(model: SearchListModel, beside: SearchBeside, people: bool
     return false;
   };
   return { typed, pickPerson, enter, typing, sideMatches };
-}
-
-export function useSearchResultFocus(
-  openId: string | null,
-  beside: boolean,
-  scrollerRef: SearchListModel["scrollerRef"],
-  boxRef: SearchListModel["boxRef"],
-): ReturnType<typeof useReplacementFocus> {
-  const previousOpen = useRef(openId);
-  useLayoutEffect(() => {
-    const before = previousOpen.current;
-    previousOpen.current = openId;
-    const scroller = scrollerRef.current;
-    if (before === openId || !scroller) return;
-    /* A dialog on screen owns the focus: moving it to a row behind would land it outside the dialog. */
-    if (pageModal(scroller.ownerDocument) !== null) return;
-    const rowOf = (id: string) =>
-      Array.from(scroller.querySelectorAll<HTMLElement>("[data-hit]"))
-        .find((hit) => hit.dataset.hit === id)
-        ?.querySelector<HTMLElement>(":is(.oh-row-open, .oh-row[tabindex])");
-    // The row the list marks as the open one: its id may be the matching letter, not the open one.
-    const currentRow = () =>
-      scroller.querySelector<HTMLElement>(".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])");
-    const focused = scroller.ownerDocument.activeElement;
-    // Focus inside the whole list — the filter header or the results — stays put.
-    const list = scroller.closest<HTMLElement>("[data-filter-list]") ?? scroller;
-    const inside = focused !== scroller && list.contains(focused);
-    if (openId === null && before !== null && focused !== boxRef.current && !inside) {
-      (rowOf(before) ?? currentRow() ?? boxRef.current)?.focus({ preventScroll: true });
-    } else if (openId !== null && beside) {
-      if (focused === boxRef.current || (before !== null && focused === rowOf(before))) {
-        (rowOf(openId) ?? currentRow())?.focus({ preventScroll: true });
-      }
-    }
-  }, [openId, beside, scrollerRef, boxRef]);
-  /* The walk's press hands its place to the scroller when its line unmounts; a dialog keeps the focus. */
-  const hold = useReplacementFocus(scrollerRef, (host) =>
-    pageModal(host.ownerDocument) === null ? host : undefined,
-  );
-  const keeps = (event: FocusEvent): void => {
-    const press = event.target;
-    if (!(press instanceof HTMLElement)) return;
-    if (event.currentTarget.contains(press) && press.matches(".oh-listline button")) hold.onFocus(event);
-  };
-  return { onBlur: hold.onBlur, onFocus: keeps };
 }
 
 const samePlace = (a: Omit<SearchPosition, "top">, b: Omit<SearchPosition, "top">) =>

@@ -7,7 +7,7 @@
 import type { RefObject } from "react";
 import { renderHook, cleanup } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { useSearchResultFocus } from "../../src/search/SearchList.js";
+import { useSearchResultFocus } from "../../src/search/result-focus.js";
 
 interface World {
   readonly result: HTMLButtonElement;
