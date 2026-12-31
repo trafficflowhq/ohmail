@@ -1445,6 +1445,8 @@ function refusedNoteOf(v: unknown): RefusedNote | null {
  */
 export interface LaneEnvelope {
   mailboxId: string;
+  /** The mailbox picked to send from, `null` where none was; absent in the notes of an earlier version. */
+  picked?: string | null;
   subject: string;
   to: EmailAddress[];
   cc: EmailAddress[];
@@ -1470,7 +1472,8 @@ function envelopeOf(v: unknown): LaneEnvelope | null {
   const bcc = addressesOf(r.bcc);
   if (typeof r.mailboxId !== "string" || r.mailboxId === "" || typeof r.subject !== "string") return null;
   if (to === null || cc === null || bcc === null) return null;
-  return { mailboxId: r.mailboxId, subject: r.subject, to, cc, bcc };
+  const picked = r.picked === null || typeof r.picked === "string" ? { picked: r.picked } : {};
+  return { mailboxId: r.mailboxId, ...picked, subject: r.subject, to, cc, bcc };
 }
 
 /** Likewise for the reply editor's metadata half. */
