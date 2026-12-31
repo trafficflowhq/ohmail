@@ -4474,14 +4474,17 @@ function draws(el: Element, behind: boolean): boolean {
  */
 function settleFrame(frame: HTMLIFrameElement, doc: Document): void {
   const root = doc.documentElement;
-  const rest = root.scrollHeight - root.clientHeight;
+  // WebKit hands the letter its frame's new height only after this task: measured by the old one it would grow twice.
+  const edge = () => Math.max(root.clientHeight, frame.clientHeight);
+  const own = edge();
+  const rest = root.scrollHeight - own;
   if (rest <= 0 || !doc.body || root.hasAttribute("data-ohmail-fitclip")) return;
-  if (reachesBelow(doc, root.clientHeight, true)) {
+  if (reachesBelow(doc, own, true)) {
     const height = frame.clientHeight + rest;
     if (rest > GROW_MAX_PX || height > MAX_FRAME_PX) return;
     frame.style.height = `${height}px`;
     // What a letter sizes by its window has grown with the frame and hangs out by as much again.
-    if (root.scrollHeight <= root.clientHeight || reachesBelow(doc, root.clientHeight, false)) return;
+    if (root.scrollHeight <= edge() || reachesBelow(doc, edge(), false)) return;
   }
   root.setAttribute("data-ohmail-fitclip", "");
 }

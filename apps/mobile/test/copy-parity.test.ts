@@ -174,8 +174,6 @@ const SAME_AS_WEBAPP: Record<string, string> = {
   folderVerbFailed: "rail.folderVerbFailed",
   /* Settings → Folders, and Settings → Look. */
   foldersUseTitle: "settings.folders.useTitle",
-  foldersUseOn: "settings.folders.useOn",
-  foldersUseOff: "settings.folders.useOff",
   foldersMicrocopy: "settings.folders.microcopy",
   foldersFailed: "settings.folders.failed",
   face: "settings.face",
@@ -276,7 +274,6 @@ const SAME_AS_WEBAPP: Record<string, string> = {
   history: "rail.history",
   historyNavSub: "rail.historySubtitle",
   historyExplainer: "history.explainer",
-  historyExplainerMore: "history.explainerMore",
   historyExplainerMoreLabel: "history.explainerMoreLabel",
   historyEmptyTitle: "history.emptyTitle",
   historyEmptyHint: "history.emptyHint",

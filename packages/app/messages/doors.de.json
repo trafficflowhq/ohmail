@@ -545,7 +545,6 @@
     "badRecovery": "Dieser Wiederherstellungscode hat nicht funktioniert. Jeder Code gilt nur einmal, also nimm einen anderen aus deiner Liste.",
     "slowed": "Prüfungen für diesen Account sind nach vielen Fehlversuchen verlangsamt. Warte ein paar Minuten und versuch es nochmal.",
     "refused": "Die Prüfung hat nicht geklappt, also versuch es gleich nochmal.",
-    "cancelledNothingRan": "Es wurde nichts ausgeführt, weil du abgebrochen hast, bevor die Prüfung fertig war.",
     "expired": "Deine Bestätigung ist abgelaufen. Melde dich neu an und versuch es dann nochmal."
   },
   "deleteAccount": {

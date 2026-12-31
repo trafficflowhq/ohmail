@@ -1044,8 +1044,6 @@ export const DE: Deck = {
   historyNavSub: "Alles, was dir gehört, neueste zuerst",
   historyMeta: (n: number) => `${n === 1 ? "1 Nachricht" : `${n} Nachrichten`}`,
   historyExplainer: "Jede Nachricht, die dir gehört, die neueste zuerst — bis zur ersten zurück.",
-  historyExplainerMore:
-    "Verschoben wurde nichts: Jede Nachricht liegt weiter dort, wo dein Mailserver sie hat, und ihre Zeile nennt diesen Ordner. Die Monate und Jahre rechts springen an jede Stelle.",
   historyExplainerMoreLabel: "Was in der Historie liegt, und wo es liegt",
   historyEmptyTitle: "Nichts hier",
   historyEmptyHint: "Deine Mails erscheinen, sobald sie synchronisiert sind.",
@@ -1099,9 +1097,6 @@ export const DE: Deck = {
   folderVerbFailed: "Diese Ordneränderung hat dein Postfach nicht erreicht — nichts wurde geändert.",
 
   foldersUseTitle: "Ordner verwenden",
-  foldersUseOn:
-    "Im Menü siehst du pro Ordner die Anzahl ungelesener Mails.",
-  foldersUseOff: "Ausgeblendete Ordner bleiben in der Suche und in der Historie sichtbar.",
   foldersMicrocopy:
     "Beim Ein- und Ausblenden bleiben deine Mails an ihrem Platz.",
   foldersFailed: "Das ließ sich nicht speichern — versuch es nochmal.",
