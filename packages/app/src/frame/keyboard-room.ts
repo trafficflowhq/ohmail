@@ -98,7 +98,7 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
     const cover = pinched ? 0 : Math.max(0, layout - visual - (viewport?.offsetTop ?? 0));
     const active = doc.activeElement;
     const editing = active?.matches(
-      "input:not([readonly]), textarea:not([readonly]), [contenteditable=true]",
+      "input:not([readonly]), textarea:not([readonly]), [contenteditable=true], [contenteditable=plaintext-only]",
     );
     const given = Math.max(0, height - layout);
     const left = Math.max(0, native - given);

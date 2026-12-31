@@ -126,7 +126,7 @@
   .oh-mo-disc {
     --oh-mo-disc-pad: 0 6px;
     display: inline-grid;
-    place-items: center;
+    place-content: center;
     min-width: 24px;
     height: 24px;
     padding: var(--oh-mo-disc-pad);
@@ -275,13 +275,13 @@
     color: var(--ink2);
   }
   .oh-mo[data-compact] .oh-mo-disc {
-    --oh-mo-disc-pad: 0;
-    min-width: 0;
-    width: min(var(--s6), 100%);
+    --oh-mo-disc-pad: 0 var(--s1);
+    min-width: min(var(--s6), 100%);
     height: var(--s6);
   }
   .oh-mo[data-compact] .oh-mo-date {
-    width: min(var(--s6), 100%);
+    min-width: min(var(--s6), 100%);
+    max-width: 100%;
   }
   .oh-mo[data-compact] .oh-mo-more {
     --oh-mo-more-pad: 0;

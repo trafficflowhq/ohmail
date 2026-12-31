@@ -150,3 +150,58 @@ it.each(["reply", "forward"])(
   },
   60_000,
 );
+
+it.each(["en", "de"])(
+  "the words of an open signature stay on the letter (%s)",
+  async (lang) => {
+    await phone(async (page) => {
+      await openAt(page, html.write, `state=draft&device=phone&lang=${lang}`, 'html[data-ready="1"]');
+      await page.locator(".oh-composer-sigline .oh-composer-word").click();
+      const words = page.locator(".oh-composer-sigline .oh-composer-word");
+      await expect.poll(() => words.count()).toBe(2);
+      const tops = async () => {
+        const line = (await page.locator(".oh-composer-meta").boundingBox())!;
+        const boxes = await Promise.all((await words.all()).map((word) => word.boundingBox()));
+        for (const box of boxes)
+          expect.soft(box!.x + box!.width).toBeLessThanOrEqual(line.x + line.width + 1);
+        return boxes.map((box) => Math.round(box!.y));
+      };
+      const usual = await tops();
+      expect(usual[1], "one line at the usual size").toBe(usual[0]);
+      for (const scale of [1.3, 1.5, 2]) {
+        await wordsOf(page, ".oh-composer-meta", scale);
+        await tops();
+      }
+    });
+  },
+  60_000,
+);
+
+/* Edit is pressed while the keyboard is down; it comes up after, and the phone's window ends above it. */
+it.each([
+  [1, 360, 780, 300],
+  [1.5, 360, 800, 280],
+  [2, 393, 851, 330],
+])(
+  "the signature being written in a reply is seen above the keyboard (text %f)",
+  async (size, width, height, keys) => {
+    await phone(async (page) => {
+      await page.setViewportSize({ width, height });
+      const query = "state=draft&device=phone&lang=de&resize=1&inline=reply";
+      await openAt(page, html.write, query, 'html[data-ready="1"]');
+      await wordsOf(page, ".oh-composer-meta", size);
+      await page.locator(".oh-composer-sigline .oh-composer-word").first().click();
+      await page.setViewportSize({ width, height: height - keys });
+      await page.keyboard.type("a");
+      const seen = () =>
+        page.evaluate(() => {
+          const line = getSelection()!.getRangeAt(0).getClientRects()[0]!;
+          const box = document.querySelector(".oh-composer-scroll")!.getBoundingClientRect();
+          const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, innerHeight)];
+          return (Math.min(line.bottom, bottom) - Math.max(line.top, top)) / line.height;
+        });
+      await expect.poll(seen, { timeout: 4000 }).toBeGreaterThan(0.99);
+    });
+  },
+  60_000,
+);

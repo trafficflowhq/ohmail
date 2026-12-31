@@ -347,6 +347,13 @@
     line-height: var(--oh-lh);
   }
 
+  /* The open signature's own words break the same way: the last one is the way off the letter. */
+  :root[data-device="phone"] .oh-composer-sigline {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--s2);
+  }
+
   :root[data-device="phone"] .oh-composer-meta .oh-composer-word {
     min-height: var(--h-s);
   }

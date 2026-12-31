@@ -7,9 +7,9 @@
 
 .cal-invitation-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
+  gap: 0 var(--s1);
   padding: var(--s3) var(--s3) var(--s1);
 }
 
@@ -24,8 +24,16 @@
 .cal-invitation-picker > [aria-haspopup="menu"] {
   font-size: var(--t-meta);
 }
+
+/* The ways on give their gaps away first; words that still leave no room for them take a line of their own. */
 .cal-invitation-nav {
-  flex-shrink: 0;
+  --cal-invitation-ways: calc(3 * var(--cal-edit-touch));
+
+  flex: 1 1 var(--cal-invitation-ways);
+  justify-content: space-between;
+  gap: 0;
+  max-inline-size: calc(var(--cal-invitation-ways) + 2 * var(--s2));
+  margin-inline-start: auto;
 }
 
 .cal-invitation-nav :disabled {

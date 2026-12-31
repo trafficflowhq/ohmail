@@ -119,7 +119,7 @@ function FolderColumn({
       {find.filtering ? (
         <FolderFindMore find={model.find} shown={rows.length} />
       ) : junk ? null : (
-        <FolderOlder older={older} />
+        <FolderOlder older={older} junk={model.junk} />
       )}
       {move !== null && asked !== null && letter !== undefined ? (
         <FolderMoveAsk
@@ -159,7 +159,7 @@ function findSeatRef(el: HTMLElement | null) {
   return () => focusScrollerOf(el);
 }
 
-function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["older"] }) {
+function FolderOlder({ older, junk }: Pick<ReturnType<typeof useFolderModel>, "older" | "junk">) {
   const olderWords = useText("ohbox");
   const seat = useRef<HTMLElement>(null);
   const setSeat = (el: HTMLElement | null) => {
@@ -184,7 +184,9 @@ function FolderOlder({ older }: { older: ReturnType<typeof useFolderModel>["olde
               <ListLine fine>{olderWords("olderShowing", { count: older.items.length })}</ListLine>
             ) : null}
             {older.exhausted ? (
-              <ListLine fine>{olderWords("olderEnd")}</ListLine>
+              junk ? null : (
+                <ListLine fine>{olderWords("olderEnd")}</ListLine>
+              )
             ) : (
               <Button ref={setSeat} kind="quiet" onPress={load}>
                 {olderWords("olderAction")}

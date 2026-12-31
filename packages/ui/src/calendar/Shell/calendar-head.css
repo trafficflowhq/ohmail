@@ -92,7 +92,8 @@
   .oh-calhead-goto:hover {
     background: var(--hover-ground);
   }
-  .oh-calhead-short {
+  .oh-calhead-short,
+  .oh-calhead-narrow {
     display: none;
   }
   .oh-calhead-sub {
@@ -292,11 +293,34 @@
         margin-inline-start: auto;
       }
       :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date[data-measured] {
-        /* Reserve room for a date, and let the controls move together if it runs short. */
+        /* Reserve room for a date, and let the controls move together if it runs short. The longest word of every
+           title counts (its samples below), and for months their tallest too: the head keeps its height among them. */
         flex: 1 0 110px;
+        min-width: min-content;
       }
-      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date-measure {
+      :root[data-device="phone"]
+        .oh-calhead[data-phone-navigation]
+        .oh-calhead-date:not([data-steady])
+        > .oh-calhead-date-measure {
+        height: 0;
+      }
+      /* The samples and the title share one place; a title shorter than the tallest stands in its middle. */
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date[data-steady] {
+        display: grid;
+        grid-template-columns: minmax(min-content, 1fr);
+      }
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date[data-steady] > * {
+        grid-area: 1 / 1;
+        min-width: 0;
+      }
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-sample {
+        white-space: normal;
+      }
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-wide {
         display: none;
+      }
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-narrow {
+        display: inline;
       }
       :root[data-device="phone"]
         .oh-calhead[data-phone-navigation]
@@ -312,6 +336,15 @@
   }
 
   @container oh-calhead (max-width: 380px) {
+    /* A long month reaches into the empty edge of the arrow after it, whose whole box still takes the press. */
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-tools {
+      position: relative;
+    }
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date[data-measured] {
+      --oh-calhead-reach: calc(-1 * var(--s1));
+
+      margin-inline-end: var(--oh-calhead-reach);
+    }
     :root[data-device="phone"]
       .oh-calhead[data-phone-navigation]
       .oh-calhead-part:is([data-part="before"], [data-part="after"], [data-part="more"])

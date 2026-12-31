@@ -2,7 +2,9 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
+import type { EngineMessage } from "@ohmail/wire";
 import { FOLDERS_ON, listSeat } from "../places/list-seat.js";
+import { letter } from "../reader/support/fake-mail.js";
 
 /**
  * THE MAILBOX'S OWN JUNK FOLDER, OPENED FROM THE FOLDERS. ohmail keeps no copy of what lies in it, so its empty list says
@@ -21,12 +23,16 @@ const facts = (junkFolder: string | null, id = "mb1") =>
 /** A window over the server's Junk that is asked and never answers. */
 const WINDOW = new Proxy({}, { get: () => () => new Promise(() => undefined) }) as never;
 
-function open(name: string, mailboxes: MailboxFacts[], { older = true, junk = true } = {}) {
+function open(
+  name: string,
+  mailboxes: MailboxFacts[],
+  { older = true, junk = true, letters = [] as EngineMessage[] } = {},
+) {
   const listOlder = vi.fn(async () => ({ state: "ready", items: [], nextCursor: null }));
   const seat = listSeat({
     first: "#/folder/fd1",
     consent: FOLDERS_ON,
-    letters: [],
+    letters,
     more: { "folder:fd1": { id: "fd1", name, mailboxId: "mb1" } },
     mailboxes: async () => mailboxes,
     ...(junk ? { junk: WINDOW } : {}),
@@ -50,6 +56,19 @@ it.each([
   expect(page()).not.toContain("Nothing here");
   fireEvent.click(screen.getByRole("button", { name: "Open Spam" }));
   await waitFor(() => expect(address.read()).toContain("spam"));
+});
+
+it("says nothing about the server under a letter that was moved there by hand", async () => {
+  const { listOlder } = open("Junk", [facts("Junk")], {
+    letters: [letter("j1", { subject: "Parcel", folder: "Junk", mailboxId: "mb1" })],
+  });
+  await says("Parcel");
+  const more = await screen.findByRole("button", { name: "Load older mail" });
+  fireEvent.click(more);
+  await waitFor(() => expect(listOlder).toHaveBeenCalled());
+  await waitFor(() => expect(more.isConnected).toBe(false));
+  expect(page()).not.toContain(EVERYTHING);
+  expect(page()).not.toContain("Spam is in the Screener");
 });
 
 it.each([

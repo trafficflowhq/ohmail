@@ -11,6 +11,7 @@ import type {
 import { Icon, type IconName } from "../../icons/Icon.js";
 import { cx } from "../tone.js";
 import { useDescriptionWords } from "../../base/DescriptionWords.js";
+import { useHoursRoom } from "./hours-room.js";
 import { NowLine } from "./NowLine.js";
 import { dayColumn, hourGivesWay, minuteTop } from "./time-grid-layout.js";
 import "./grid-sheet.css";
@@ -297,6 +298,8 @@ export function TimeGrid(props: TimeGridProps) {
     "--oh-tg-hours": hourLabels.length - 1,
     ...(crease ? { "--oh-tg-a": crease, "--oh-tg-b": days.length - crease } : null),
   } as CSSProperties;
+  const axis = useRef<HTMLDivElement>(null);
+  useHoursRoom(axis, secondAxis !== undefined, nowAt !== null);
   return (
     <div
       className={cx("oh-cal-sheet", "oh-tg")}
@@ -318,7 +321,7 @@ export function TimeGrid(props: TimeGridProps) {
       >
         <Edge side="above" days={days} crease={crease} />
         <div className="oh-tg-grid">
-          <div className="oh-tg-axis">
+          <div className="oh-tg-axis" ref={axis}>
             {axisHours}
             {secondAxis ? (
               <div role="group" aria-label={secondAxis.label}>
