@@ -42,7 +42,7 @@ import { useNewDraft } from "./new-event-draft.js";
 import { repeatOnDay, repeatRefusal } from "./repeat.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { DraftFields } from "./DraftFields.js";
-import { changedEntry, readDraftEntry, type NewEventDraft } from "./draft-entry.js";
+import { changedEntry, entryOf, inForm, type NewEventDraft } from "./draft-entry.js";
 import {
   defaultAlarmsOf,
   draftCalendarIsReadOnly,
@@ -114,8 +114,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
   const { seed, written, setDraft, chosen, choose, recovered, clear } = draftState;
   const [suggestions] = useState(() => seed.current?.guests ?? initial?.guests ?? []);
   const today = isoOfDay(now.day);
-  const parsed = useMemo(() => readDraftEntry(written, today), [written, today]);
-  const draft = parsed?.draft ?? written;
+  const { draft, marks, guest } = useMemo(() => entryOf(written, today), [written, today]);
   const discardReport = useDiscardReport(port);
   const target = draftTarget(choices, chosen, preferred);
   const tone = target ? (tones.get(target.id) ?? "neutral") : null;
@@ -145,7 +144,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
   const { invitees, invitation, proposedGuests, saveWithoutGuests } = useNewInvitees(
     draft.invitees,
     suggestions,
-    canInvite ? parsed?.guest : undefined,
+    canInvite ? guest : undefined,
     canInvite,
     iCloud,
     change,
@@ -163,7 +162,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
     void create({ ...draft, invitees }, target, recovered?.writeId);
   };
   const refusal = failure ?? (recovered?.calendar === target?.id ? recovered?.reason : undefined) ?? refused;
-  const guestNamed = !!parsed?.guest || !!draft.invitees?.length || suggestions.length > 0;
+  const guestNamed = !!guest || !!draft.invitees?.length || suggestions.length > 0;
   const noInvitations = guestNamed && connection?.provider === "caldav" && !canInvite && !inviteesRefused;
   const draftCalendar = chosen ?? target?.id ?? null;
   useNewDraftDeparture(written, draftCalendar, recovered, discardReport, busy, request, committed);
@@ -177,7 +176,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
         label: t("create.title"),
         placeholder: t("create.example"),
         value: written.title,
-        found: parsed?.marks,
+        found: marks,
         onChange: (title) => change({ title, typed: true }),
         ref: input,
       }}
@@ -310,7 +309,7 @@ function useNewDraftPreview(
             moveRange: (times) => {
               if (request.current) return;
               const next = draftDropTimes(times, draft.zone ?? zone);
-              setDraft({ ...draft, typed: undefined, ...next });
+              setDraft({ ...inForm(draft), ...next });
             },
           }
         : null,

@@ -6,12 +6,13 @@ import { MailStateContext } from "@ohmail/app-logic/mail-state";
 import { ariaShortcut, useModGlyph, useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 import { COMPOSE_SEND_KEY, undoSendWindow } from "@ohmail/app-logic/writing/mail-send";
-import { headStamp } from "@ohmail/app-logic/reader";
+import { endLanding, headStamp } from "@ohmail/app-logic/reader";
 import { composeLandingMessage } from "@ohmail/app-logic/writing/writing-of";
 import { useFrame } from "../../frame/commands.js";
 import { NONE } from "../../host/index.js";
 import { Letter } from "../../reader/Letter.js";
 import { PartsContext, useParts } from "../../reader/parts.js";
+import { READER_DOM } from "../../reader/read-dom.js";
 import type { LetterDetailsState } from "../../reader/ports.js";
 import { useLocale, useText, useTimeZone } from "../../text/index.js";
 import { useWriteBeside, useWriting } from "../above.js";
@@ -25,7 +26,7 @@ const NOTHING = (): void => undefined;
 const HAND = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
 /**
- * The thread stays at its end while the message settles into it (the panel takes its place under it again, the
+ * The thread stays with the message while it settles into it (the panel takes its place under it again, the
  * message's text lands), until the person scrolls or presses. Every move is the app's own stamped scroll.
  */
 function holdLanding(port: HTMLElement, card: HTMLElement, land: () => void): () => void {
@@ -48,7 +49,7 @@ const UNDO_CHORD = "mod+z";
  * The message a lane has on its way, where one stands. `messageId`: the letter it answers; none for a new letter.
  * `inPlace`: it stands where its editor stood, under the letter it answers in a column of many letters (a stream),
  * and that column stays where the person reads; otherwise it is the conversation's last message and the
- * conversation is held at its end.
+ * conversation is held at its end, or on the message's head where the message is taller than the column.
  */
 export function Outgoing({
   lane,
@@ -245,7 +246,7 @@ function useOutgoingLanding(
     const port = inPlace ? null : el?.closest<HTMLElement>("[data-reading-scroll]");
     if (!el || !port) return;
     const land = (): void => {
-      const top = newestFirst ? 0 : Math.max(0, port.scrollHeight - port.clientHeight);
+      const top = newestFirst ? 0 : endLanding(port, el, READER_DOM);
       if (port.scrollTop !== top) scrollProgrammatically(port, top);
     };
     land();
