@@ -105,6 +105,18 @@ describe("the keys stay above the search while the window shrinks in steps", () 
     w.stop();
   });
 
+  it("lifts a sheet to the keys and no further where a larger text size enlarges the page", () => {
+    const w = world((root) => root.style.setProperty("--ui-zoom", "1.25"));
+    w.resize(390, 844, 544);
+    expect([under(w.root), cover(w.root)], "300 of the window, 240 of the enlarged page").toEqual([
+      "240px",
+      "240px",
+    ]);
+    w.resize(390, 844);
+    expect(under(w.root)).toBe("");
+    w.stop();
+  });
+
   it("lifts nothing twice when the phone is turned with the keys up, whichever of the two is told first", () => {
     for (const steps of [
       [[844, 181, 209]],

@@ -60,10 +60,11 @@
     text-rendering: optimizeLegibility;
   }
 
-  .oh-root,
-  .oh-root *,
-  .oh-root *::before,
-  .oh-root *::after {
+  /* A layer over the window can stand beside the root, on the page itself. */
+  :is(.oh-root, .oh-over),
+  :is(.oh-root, .oh-over) *,
+  :is(.oh-root, .oh-over) *::before,
+  :is(.oh-root, .oh-over) *::after {
     box-sizing: border-box;
   }
 

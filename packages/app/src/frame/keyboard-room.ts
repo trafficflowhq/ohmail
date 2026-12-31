@@ -1,3 +1,4 @@
+import { uiZoom } from "@ohmail/app-logic/geometry";
 import { scrollIntoViewProgrammatically, stampLive } from "@ohmail/app-logic/session/programmatic-scroll";
 import type { KeyboardReading, Signal } from "../host/signals.js";
 
@@ -113,7 +114,8 @@ export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardRe
     /* The window may end above the keys before they are told: it is lower then, and laid out anew once they are. */
     const lower = layout - covered < room || (up && !root.hasAttribute("data-keys-up"));
     room = layout - covered;
-    if (up) say(`${covered}px`);
+    /* A text size chosen for the page enlarges every length written into it, and the window's measures are not. */
+    if (up) say(`${covered / uiZoom(doc)}px`);
     else clear();
     if (written.roomed(lower)) schedule();
   };

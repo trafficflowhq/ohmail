@@ -1384,6 +1384,7 @@ packages/app/test/settings/dates-whole-in-a-browser.test.tsx	source-text	the acc
 packages/app/test/settings/foot-panel-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the action at a Settings page's foot laid out in Chromium	layer 2	settings	
 packages/app/test/settings/frame/place.test.tsx	artifact	loads the product styles through test/support/browser-page.ts to measure the Action settings pane in Chromium	none	frame	
 packages/app/test/states/connect-states.test.tsx	data	reads data files (json): the comparison's registry and its declared rows; its opener's page builder is never called here	none	mailboxes	
+packages/app/test/states/larger-text-in-a-browser.test.ts	artifact	builds the touch layer's and the write surface's states pages (the features bundled, the tokens' sheets) and measures their words at a phone's larger text sizes in Chromium	none	frame	
 packages/app/test/states/ohbox-select-keys-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and picks and deletes its rows with the mouse and keys in Chromium and WebKit	none	ohbox	
 packages/app/test/states/ohbox-window-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and reads its list window in a real browser	none	ohbox	
 packages/app/test/states/ordinary-reply-name.test.ts	artifact	builds the write surface's states page and measures the folded reply's name in a narrow window in Chromium	none	writing	
