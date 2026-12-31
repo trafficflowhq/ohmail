@@ -18,8 +18,8 @@
  * A guard that only proves absence goes green when the feature is deleted, and a guard that only
  * proves presence says nothing about what must not be there. So every "X is absent" below stands
  * beside a "the thing that REPLACED X is present": the sample world must be out of both bundles
- * AND the refusing stub that stands at its module path must be in them — delete the alias and the
- * corpus check fails; delete the demo arm from the shared shell and the stub check fails, which
+ * AND the shared shell's refusal of a demo without it must be in them — import the corpus and the
+ * first check fails; delete the demo arm from the shared shell and the second one does, which
  * is the day this guard gets rewritten rather than quietly passing.
  *
  * ── AND THE ARTIFACT IS DECLARED, NOT SNIFFED ───────────────────────────────────────────────
@@ -150,16 +150,15 @@ const REAL_CLIENT_MARKERS = ["x-csrf-token", "/sync/snapshot"];
 /**
  * THE SAMPLE WORLD, OUT OF EVERY SHIPPED BUNDLE — the no-demo rule, in the bytes.
  *
- * The shared shell keeps a demo arm for the landing page, so the fixtures corpus sits one static
- * import away from every `AppShell` build; `vite.config.ts` aliases the fixtures adapter to a
- * refusing stub in BOTH desktop artifacts, and this is the evidence that the alias held. The
+ * The shared shell keeps a demo arm for the landing page. Only the web's demo page hands it the
+ * corpus (`packages/app-logic/src/session/demo-world.ts`), and `vite.config.ts` would answer an import of
+ * the fixtures adapter with a refusing stub in BOTH desktop artifacts; this is the evidence. The
  * sentinels are the corpus's own invented people — names and a domain that exist nowhere else in
- * the tree — and the PAIRED presence is the stub's refusal sentence: delete the alias and the
- * sentinels appear; retire the demo arm upstream and the stub disappears, either way this fails
- * loudly instead of going quietly green.
+ * the tree — and the PAIRED presence is what the demo arm says when nobody handed it the corpus:
+ * retire that arm upstream and this fails loudly instead of going quietly green.
  */
 const FIXTURE_SENTINELS = ["Giulia Ferrari", "Petra Wyss", "terracotta-milano.example"];
-const NO_FIXTURES_REFUSAL = "ohmail Desktop carries no sample mail";
+const NO_DEMO_REFUSAL = "the demo was asked for before its page was loaded";
 
 /**
  * THE OMARCHY PALETTE MAP — present in the window, absent from the served client.
@@ -225,7 +224,7 @@ const stubPresent = text.includes(STUB_REFUSAL);
 const realPresent = REAL_CLIENT_MARKERS.filter((m) => text.toLowerCase().includes(m));
 const realMissing = REAL_CLIENT_MARKERS.filter((m) => !realPresent.includes(m));
 const fixturesPresent = FIXTURE_SENTINELS.filter((m) => text.includes(m));
-const noFixturesStubPresent = text.includes(NO_FIXTURES_REFUSAL);
+const noDemoRefusalPresent = text.includes(NO_DEMO_REFUSAL);
 const omarchyMapPresent = text.includes(OMARCHY_MAP_MARKER);
 
 /* Captured into variables and compared, never piped into a matcher: a producer that dies inside a
@@ -237,14 +236,13 @@ const failures = [];
 if (fixturesPresent.length > 0) {
   failures.push(
     `the sample world is in this bundle: ${fixturesPresent.join(", ")}. The app has no demo ` +
-      "surface — check the fixtures-adapter alias in vite.config.ts (src/no-fixtures-adapter.ts).",
+      "surface — something imports it, past the fixtures-adapter alias in vite.config.ts (src/no-fixtures-adapter.ts).",
   );
 }
-if (!noFixturesStubPresent) {
+if (!noDemoRefusalPresent) {
   failures.push(
-    "the no-fixtures stub's refusal sentence is missing — either the alias in vite.config.ts " +
-      "stopped applying (and the corpus check above should have fired), or the shared shell's " +
-      "demo arm was restructured and this guard needs rewriting rather than deleting",
+    "the shared shell's refusal of a demo without its page is missing (app-logic/session/demo-world.ts) — " +
+      "its demo arm was restructured, and this guard needs rewriting rather than deleting",
   );
 }
 if (stubPresent) {

@@ -93,7 +93,10 @@ describe("the client may turn the demo ON, never OFF", () => {
     // THE DEMO IS DECIDED AND RETURNED FIRST. It is checked before anything else in the
     // initializer and it returns, so no cookie, no remembered account and no later branch can
     // reach past it and hand a `?demo=1` page an HttpAdapter.
-    expect(src).toMatch(/if \(demo\) return \{ status: "ready", demo, engine: createEngine\(demo\) \};/);
+    // Where the demo's page is still to be loaded the answer is "resolving", from which only the demo can come.
+    expect(src).toMatch(
+      /if \(demo\) return demoHere \? \{ status: "ready", demo, engine: createEngine\(demo\) \} : \{ status: "resolving" \};/,
+    );
   });
 
   /**

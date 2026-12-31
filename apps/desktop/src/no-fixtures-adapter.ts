@@ -1,12 +1,12 @@
 /**
  * THE SAMPLE WORLD, ABSENT — what `packages/client-engine/src/adapters/fixtures-adapter.ts`
  * resolves to in BOTH desktop artifacts (`vite.config.ts` aliases it here for the window
- * bundle and the served host client alike). The shell's demo arm exists for the landing page;
- * a branch never taken (`DesktopGate` passes `demo={false}` structurally) still puts its
- * imports — the whole fixtures corpus of invented mail — into the bundle of an app that opens
- * EMPTY, so the module is replaced, not merely unreached (`scan-artifact.mjs` greps both dists
- * for the sample senders). The value exports below are what the testing adapter entry
- * re-exports; the class throws in its constructor so a reached demo branch fails loudly.
+ * bundle and the served host client alike). The shell's demo arm exists for the landing page,
+ * whose demo page alone hands it the invented mail (`demo-world.ts`). An import that came back
+ * would put the whole fixtures corpus into the bundle of an app that opens EMPTY, so the module
+ * is replaced as well (`scan-artifact.mjs` greps both dists for the sample senders). The value
+ * exports below are what the testing adapter entry re-exports; the class throws in its constructor
+ * so a reached demo branch fails loudly.
  */
 
 /** The demo world's frozen clock. Never read here — `demo` is structurally false — but a date,

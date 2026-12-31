@@ -49,9 +49,10 @@ vi.mock("../../app/(product)/demo/host", async (load) => {
   };
 });
 
-/* The stage is a chunk of its own, loaded in real time while the page's clock is moved by hand. */
+/* The stage and the demo are chunks of their own, loaded in real time while the page's clock is moved by hand. */
 beforeAll(async () => {
   await import("@ohmail/app/mailboxes/first-run");
+  await import("../../app/(product)/demo/DemoShell");
 }, 60_000);
 
 afterEach(closeMailPage);

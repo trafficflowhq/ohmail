@@ -45,7 +45,8 @@ import type { ConsentTransport } from "@ohmail/app-logic/consent/consent-state";
 import type { DraftReplyWire } from "@ohmail/app-logic/writing/draft-reply";
 import { storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { EngineProvider, useEngine, type OwnerResolver, type ProvidedEngine } from "../app/shell/engine";
-import { DEMO_DAY } from "../app/shell/engine-config";
+import { DEMO_NOW } from "@ohmail/testing/adapter";
+import "./_demo-world";
 import type { SupportHost } from "../app/(product)/mailbox/HelpContactPane";
 import { cloudWire as CLOUD_JUNK } from "../app/(product)/mailbox/junk-wire";
 import type { FreshnessProbe, MailboxProbe } from "@ohmail/app-logic/mail-state/mail-state-binding";
@@ -208,7 +209,7 @@ export function hostFromTodaysInputs(
       scopeAccount: null,
       mirrorAccount: null,
       account: support?.accountId ?? null, accountAddress: null, accountDisplayName: null, signOut: NONE, recover: frame.recover,
-      today: props.demo === true ? DEMO_DAY : NONE,
+      today: props.demo === true ? DEMO_NOW : NONE,
     } satisfies HostSession,
     reads: { mailboxes: orNone(props.mailboxFacts), copyAge: orNone(props.mirrorFreshness), access: NONE },
     wires: {

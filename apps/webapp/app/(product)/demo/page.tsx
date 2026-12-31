@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { DemoOpening, DemoShell } from "./DemoShell";
+import { DemoOpening } from "./DemoGate";
+import { DemoShell } from "./DemoShell";
 
 /** The demo shows the managed service, and a send from it carries what a strict ceiling allows. */
 const SAYS = { service: "managed", sendCeiling: "strict" } as const;
