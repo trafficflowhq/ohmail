@@ -12,7 +12,6 @@
     "toInvalid": "Not an address: {entries}",
     "chipListAria": "Recipients",
     "chipAria": "{recipient} — Backspace removes, Alt with an arrow key moves",
-    "ccBcc": "Cc/Bcc",
     "cc": "Cc",
     "bcc": "Bcc",
     "ccPlaceholder": "name@example.com",
@@ -45,7 +44,6 @@
     "attachRemove": "Remove {filename}",
     "attachCompressed": "{from} → {to}",
     "attachQualityLabel": "Quality",
-    "attachQualityScope": "Pictures already attached are re-encoded at this quality too, always from the original. Other files are unchanged.",
     "attachQualityCap": "Some pictures kept their previous size — the total must stay under {size}.",
     "attachDuplicate": "Already attached: {filenames}",
     "draftNote": "Your draft saves automatically.",
@@ -189,13 +187,10 @@
     "sendLaterFilesNotHere": "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it.",
     "sendLaterNoForwards": "Send later isn't available for a forwarded message. Send it now.",
     "sendLaterFilesDays": "A message with files can be scheduled up to {days, plural, one {# day} other {# days}} ahead.",
-    "sendLaterFilesTooFar": "A message with files can be scheduled at most {days, plural, one {# day} other {# days}} ahead. Pick a closer time.",
-    "sendLaterThisComputer": "It goes at that time if ohmail is open on this computer; otherwise when ohmail next opens, up to a day later.",
     "filesNotKept": "{count, plural, one {This message was scheduled with a file that was not kept. Attach it again before you send.} other {This message was scheduled with # files that were not kept. Attach them again before you send.}}",
     "reattachAfterRecovery": "Attach {filenames} again before sending.",
     "removeMissingFiles": "Remove missing attachments",
-    "toastScheduled": "Scheduled for {when}.",
-    "keySchedule": "Schedule send"
+    "toastScheduled": "Scheduled for {when}."
   },
   "draftReply": {
     "verb": "Draft reply",

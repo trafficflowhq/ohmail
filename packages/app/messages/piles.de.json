@@ -16,11 +16,7 @@
     "frSkip": "Überspringen",
     "frEmptyTitle": "„Später“ ist leer.",
     "keyReplyRun": "Antwortrunde starten",
-    "runAria": "Antwortrunde",
-    "runEmpty": "„Später“ ist leer.",
-    "runProgress": "{step} von {total}",
     "runPlaceholder": "Deine Antwort",
-    "runReplyAria": "Antwort",
     "runExit": "verlassen",
     "pileResurfaces": "taucht {when} wieder auf",
     "list": {

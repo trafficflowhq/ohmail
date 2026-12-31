@@ -16,11 +16,7 @@
     "frSkip": "Skip",
     "frEmptyTitle": "Later is empty.",
     "keyReplyRun": "Start the Reply Run",
-    "runAria": "Reply run",
-    "runEmpty": "Later is empty.",
-    "runProgress": "{step} of {total}",
     "runPlaceholder": "Your reply",
-    "runReplyAria": "Reply",
     "runExit": "exit",
     "pileResurfaces": "resurfaces {when}",
     "list": {

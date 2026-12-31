@@ -59,8 +59,6 @@
     "turnDone": "Mark this message done",
     "turnDoneAll": "{count, plural, =0 {Mark this conversation done} other {Mark this conversation done ({count} unread)}}",
     "turnUnread": "Mark this message unread",
-    "rowDoneAria": "Done — stops resurfacing and files under Earlier",
-    "rowDoneScheduledAria": "Done — cancels the return and files under Earlier",
     "toastResurfaceDone": "{count, plural, other {Your mail is in Earlier.}}",
     "toastResurfaceDoneTop": "Done — at the top of Earlier",
     "refusedOrganized": "Nothing changed. {name} organizes this mailbox. Change it there.",
@@ -177,7 +175,6 @@
     "toastRead": "Read",
     "toastMoveFuture": "{count, plural, one {New mail from {sender} goes there too.} other {New mail from these {count} senders goes there too.}}",
     "toastBulkMovedPlain": "{count} · {place}",
-    "sentNote": "Your recent sent mail is included above. Older sent mail stays on your server — find it in Search.",
     "whyRefused": {
       "nobody": "Nothing organizes this mailbox, so a change made here is not carried out. Settings → Mailboxes → Run setup starts organizing it here.",
       "starting": "Organizing here starts within a minute. You can make changes once it has.",
