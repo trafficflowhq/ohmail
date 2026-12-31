@@ -53,6 +53,8 @@ export interface MutationOutcome {
   sentDraftId?: string;
   /** On a settled replay, the draft was still sent at this account sequence. The replay emitted no change. */
   sentDraftThrough?: number;
+  /** A plan the server took once, whose appointment was cancelled, moved or deleted elsewhere since. */
+  planEnded?: true;
   /** The version a `draft_save` left the row at (`DraftDTO.contentRevision`), when the server said. */
   revision?: string;
   /**

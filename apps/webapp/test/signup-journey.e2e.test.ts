@@ -527,8 +527,10 @@ describe.skipIf(!ENABLED)("the signup, from /join to a connected mailbox — a p
         expect(resent.status()).toBe(202);
       };
       await resend();
+      await p.getByText(text.early, { exact: true }).waitFor();
       expect(world.mailer.ofTemplate("password_reset")).toHaveLength(1);
       world.clock.advance(5 * 60_000);
+      await p.clock.setFixedTime(Date.now() + 5 * 60_000);
       await resend();
       await p.getByText(text.expires, { exact: true }).waitFor();
       const resetMails = world.mailer.ofTemplate("password_reset");

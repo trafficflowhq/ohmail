@@ -343,6 +343,14 @@ const ENGINE_SEAM = new Set([
    * keeps one out of a screen.
    */
   "src/net/account.ts",
+  /** The platform's own transport, handed out bare: it names no address and adds nothing to a request. */
+  "src/net/plain-fetch.ts",
+  /**
+   * A LETTER'S LARGE FILE TO THE CLOUD'S STORAGE. It names no address: it dials the one in a ticket the paired server
+   * itself minted for this letter, only over https and only to a named host, with the ticket's headers and no
+   * credential of the session's, over a transport it is handed.
+   */
+  "src/shell/staged-uploads.ts",
 ]);
 
 /**

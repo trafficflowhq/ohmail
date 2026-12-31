@@ -579,3 +579,44 @@ describe("PUT /drafts/:id with ifContentRevision", () => {
     expect((await put(created.id, { body: "x", ifContentRevision: "not-a-revision" })).status).toBe(400);
   });
 });
+
+describe("a plan asked again after its line went", () => {
+  it("is refused once the draft was touched since the save it stands on, and a repeated save says when that was", async () => {
+    const { db, deps, clock } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const mailboxId = await seedMailbox(db, { accountId: s.accountId });
+    const send = async (method: string, path: string, body?: unknown, key?: string) => {
+      const res = await H(req(method, path, {
+        bearer: s.token, ...(key ? { headers: { "idempotency-key": key } } : {}), ...(body ? { body: JSON.stringify(body) } : {}),
+      }), deps);
+      return { status: res.status, seq: res.headers.get("x-sync-seq"), body: await res.json() };
+    };
+    const later = (hours: number) => new Date(clock.now().getTime() + hours * 3_600_000).toISOString();
+    const made = (await send("POST", "/drafts", { mailboxId, subject: "Kiln", body: "One.", to: [{ address: "lee@kiln.example" }] })).body;
+    const path = `/drafts/${made.id}`;
+    const key = crypto.randomUUID();
+    const words = { body: "One. Two.", ifContentRevision: made.contentRevision };
+    clock.advance(1000);
+    const saved = await send("PUT", path, words, key);
+    expect(saved.body.savedAt).toBeUndefined();
+    const plan = (at: string, ifUpdatedAt?: unknown) => send("POST", `${path}/schedule`, {
+      sendAt: at, schedulePress: crypto.randomUUID(), ifContentRevision: saved.body.contentRevision, ...(ifUpdatedAt ? { ifUpdatedAt } : {}),
+    });
+
+    clock.advance(1000);
+    expect((await plan(later(2), saved.body.updatedAt)).body.status).toBe("scheduled");
+    clock.advance(1000);
+    expect((await send("DELETE", `${path}/schedule`)).body.status).toBe("draft");
+
+    clock.advance(1000);
+    const again = await send("PUT", path, words, key);
+    expect(again).toMatchObject({ status: 200, seq: null, body: { savedAt: saved.body.updatedAt, contentRevision: saved.body.contentRevision } });
+    expect(again.body.updatedAt).not.toBe(saved.body.updatedAt);
+    for (const at of [later(2), new Date(FIXED_NOW.getTime() - 1000).toISOString()]) {
+      expect(await plan(at, again.body.savedAt)).toMatchObject({ status: 409, body: { error: { code: "draft_changed" } } });
+    }
+    expect((await plan(later(2), "yesterday")).status).toBe(400);
+    expect((await send("GET", path)).body).toMatchObject({ status: "draft", sendAt: null, sendError: null });
+    expect((await plan(later(2))).body.status).toBe("scheduled");
+  });
+});

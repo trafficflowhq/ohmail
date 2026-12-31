@@ -165,7 +165,7 @@ const CENSUS: ReadonlyArray<readonly [string, string, Kind]> = [
      of the read that named its refs against the one the server states now, through the same
      `uidRefsAtEpoch`. The claim half WAS THE ONE STATED EXCEPTION until 2026-09-12: an unnamed
      epoch there used to resolve to "no change detected" — a takeover confirmed over refs the read
-     could not speak about — and `stated-exception` is deliberately left with no members.
+     could not speak about.
      Here `unknown` PROCEEDS, the opposite arm to the passive skip's and for the opposite reason:
      refusing would strand every mailbox on a connection that states no UIDVALIDITY, and the
      custody read-back after each expunge is the backstop a proof cannot supply. */
@@ -220,6 +220,10 @@ const CENSUS: ReadonlyArray<readonly [string, string, Kind]> = [
      epoch did not survive the read names a different message. Nothing is COMPARED here — the one
      comparison this fact has is `sync.ts#sameStop`, and that one goes through `epoch.ts`. */
   ["packages/core/src/adapters/drizzle-repo.ts", "r.budgetStopUidvalidity == null", "presence"],
+  /* THE ONE STATED EXCEPTION: which of one Sent folder's stored locators is the last, by the pair
+     (epoch, uid), as the statement that reads on from it orders them. No remembered uid is trusted
+     here; a folder without a letter starts at (0, 0), before every stored one. */
+  ["packages/core/src/adapters/drizzle-repo.ts", "epoch === previous.epoch", "stated-exception"],
   /* GENERATIONS THAT ARE NO FOLDER'S. A calendar sign-in's generation names the sealed credential
      it was read from (`generationOf`: the key version and the sealed text), so a turn can tell that
      another sealed a newer one; a staff member's enrollment generation names the bootstrap

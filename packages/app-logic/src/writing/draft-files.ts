@@ -77,6 +77,7 @@ export function withFilesAsPressed(up: DraftFilesUp | null, slot: string, m: Mai
   return {
     ...rest,
     ...(attachments.length > 0 ? { attachments } : {}),
+    ...(m.sendAt ? { attachmentNames: files.map(({ filename }) => filename) } : {}),
     draftFiles,
     ...(draftFilesCarried.length > 0 ? { draftFilesCarried } : {}),
   };

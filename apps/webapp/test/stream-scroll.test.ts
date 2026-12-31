@@ -121,6 +121,9 @@ describe("one scroll owner per reading stream (the source census)", () => {
       src.indexOf("frame.style.height = heightRef.current"));
     expect(fit).toMatch(/^if \(!clampedByCeiling && h > 0\) \{\s*if \(sideways\) \{/);
     expect(fit).toMatch(/root\.setAttribute\("data-ohmail-fitclip", "sideways"\);[^{}]*\} else if \(scale < 1\) \{\s*root\.setAttribute\("data-ohmail-fitclip", ""\);\s*\}\s*\}/);
-    expect(src.match(/setAttribute\("data-ohmail-fitclip"/g)).toHaveLength(2);
+    // The third is a letter whose rest below its frame is empty: nothing of it is left to scroll to.
+    const settled = src.slice(src.indexOf("function settleFrame("), src.indexOf("function sameMeasureInputs("));
+    expect(settled).toMatch(/reachesBelow\(doc, edge\(\), false\)\) return;\s*\}\s*root\.setAttribute\("data-ohmail-fitclip", ""\);/);
+    expect(src.match(/setAttribute\("data-ohmail-fitclip"/g)).toHaveLength(3);
   });
 });

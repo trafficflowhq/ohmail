@@ -42,9 +42,13 @@
     --oh-ecard-width: 372px;
     --oh-ecard-ring: var(--float);
   }
-  /* The unfolded phone: a card never crosses the hinge. */
-  :root[data-device="fold"] .oh-ecard:not([data-frame="inline"]) {
+  /* The unfolded phone under a finger: a card never crosses the hinge. */
+  :root[data-device="fold"][data-touch="1"] .oh-ecard:not([data-frame="inline"]) {
     width: min(var(--oh-ecard-width), calc(50% - 16px));
+  }
+  /* The same window under a pointer: the card keeps its own width inside the pane's edges. */
+  :root[data-device="fold"]:not([data-touch="1"]) .oh-ecard:not([data-frame="inline"]) {
+    width: min(var(--oh-ecard-width), calc(100% - 16px));
   }
   .oh-ecard-head {
     --oh-ecard-head-out: calc(var(--oh-ecard-pad) * -1) calc(var(--oh-ecard-pad) * -1) 0;

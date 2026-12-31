@@ -7,7 +7,7 @@ import {
 } from "@trafficflow/db";
 import {
   awayEligibility, awayNormalizeAddress, awayTextHash, createLogger, endedAtGreeting, isDeliveryReport,
-  mintMessageId, replySubject, SendNotSubmitted,
+  mintMessageId, replySubject, SendNotSubmitted, SentCopyAppendFailed,
   type AwayAudience, type AwaySuppression, type Logger, type SendAdapter,
 } from "@trafficflow/core/mail";
 import { dialect } from "@trafficflow/db/dialect";
@@ -1099,6 +1099,16 @@ async function answerOne(
           "released; the reply is still owed and the next run sends it",
       });
       return "stop";
+    }
+    /* THE MAIL SERVER TOOK THE REPLY; only its copy in Sent could not be written. It is out for certain, so the
+       letter says it was answered. */
+    if (err instanceof SentCopyAppendFailed) {
+      await finalize(db, claim, "sent", null, minted, now());
+      result.sent += 1;
+      log.warn("away_reply_sent_without_copy", {
+        accountId: responder.accountId, mailboxId: candidate.mailboxId, messageId: candidate.id, err: err.cause,
+      });
+      return "go on";
     }
     // THE CLAIM STAYS. SMTP is not transactional, so a throw means the delivery is AMBIGUOUS — it
     // may have reached the server before the failure. Releasing the claim would let the next run

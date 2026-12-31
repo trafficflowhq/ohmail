@@ -1,10 +1,4 @@
-/**
- * THE DOCK'S OWN SEND, where no panel stands under it (a short window, a phone): the one ink capsule in the
- * composer's foot, first as in the panel of a new letter, with the rest of the reply's verbs behind More after it.
- * Where Discard is the only other verb it stands after Send itself, and no More is drawn. It wears the same gate as the
- * panel's Send: off while the reply may not go or is on its way; past the draft ceiling and with nothing to send it
- * stays pressable and its press says why.
- */
+/** Send leads the compact foot. More holds the other actions when a reply offers a choice of sends. */
 import { useState } from "react";
 import { Button, Menu, MenuItem } from "@ohmail/ui/base";
 import { SEND_IN_FLIGHT_PHASES } from "@ohmail/app-logic/writing/mail-send";
@@ -49,11 +43,7 @@ export function DockSend({
       >
         {t("send")}
       </Button>
-      {bare ? null : done === null ? (
-        <Button kind="quiet" size="s" icon="trash" disabled={going && !waits} onPress={discard}>
-          {t("discard")}
-        </Button>
-      ) : (
+      {bare ? null : (
         <Button
           kind="quiet"
           size="s"
@@ -64,18 +54,30 @@ export function DockSend({
           onPress={(event) => setAnchor(event.currentTarget)}
         />
       )}
-      {anchor && done !== null ? (
+      {anchor ? (
         <Menu open portal anchor={anchor} label={more} onClose={close} anchored up right>
           <MenuItem
-            icon="check"
-            disabled={going || !gate.mayGo}
+            icon="clock"
+            disabled={going || !gate.mayGo || w.planWaits || reply.mode === "forward"}
             onPress={() => {
               close();
-              done();
+              gate.setAnchor(anchor);
             }}
           >
-            {tr("sendAndDone")}
+            {t("later.verb")}
           </MenuItem>
+          {done && (
+            <MenuItem
+              icon="check"
+              disabled={going || !gate.mayGo}
+              onPress={() => {
+                close();
+                done();
+              }}
+            >
+              {tr("sendAndDone")}
+            </MenuItem>
+          )}
           <MenuItem
             icon="trash"
             disabled={going && !waits}

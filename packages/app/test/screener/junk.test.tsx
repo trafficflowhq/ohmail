@@ -362,6 +362,22 @@ describe("Search Junk", () => {
     expect(found.textContent).toContain("Prize");
   });
 
+  it("says nothing matches only when ohmail's own Junk shelf shows no match either", () => {
+    for (const [query, none] of [
+      ["spammy", 0],
+      ["zzz", 1],
+    ] as const) {
+      const { junk } = junkOf(
+        { visible: [], held: { ids: new Set(["spammy-1"]), truncated: false } as never },
+        { query, phase: "done" },
+      );
+      mountJunk(junk);
+      expect(screen.queryAllByRole("list", { name: "In ohmail’s Junk folder" })).toHaveLength(1 - none);
+      expect(screen.queryAllByText(`Nothing in Junk matches “${query}”.`)).toHaveLength(none);
+      cleanup();
+    }
+  });
+
   it("a search that failed offers Search again", () => {
     const { junk, got } = junkOf({}, { query: "o", phase: "failed", localCount: 2 });
     mountJunk(junk);

@@ -20,6 +20,7 @@ import {
   effectiveSignatureHtml,
   matchAddresses,
   sendAndDonePlanFor,
+  scheduledSendsList,
 } from "@ohmail/client-engine";
 import type { ConsentState } from "../consent/consent-state.js";
 import { activeFormatZone } from "../text/format-words.js";
@@ -35,7 +36,13 @@ import type { SendSurface } from "../write/files.js";
 import { compressImage, readImageQualityLevel, writeImageQualityLevel } from "../write/image-quality.js";
 import { readComposeRow, readComposeSession } from "./compose.js";
 import { DRAFT_REPLY_COST_CREDITS, NEW_LETTER, type DraftReplyControl } from "./draft-reply.js";
-import { COMPOSE_SEND_KEY, composeStateOnScreen, heldRowUnverified, sendStateFor } from "./mail-send.js";
+import {
+  COMPOSE_SEND_KEY,
+  composeStateOnScreen,
+  heldRowUnverified,
+  sendPendingInDurableOutbox,
+  sendStateFor,
+} from "./mail-send.js";
 import {
   gatedInvalid,
   joinRecipients,
@@ -140,6 +147,23 @@ const filesOf = (compose: ShellCompose) => ({
   setReplyAttachments: compose.setReplyAttachments,
 });
 
+function replyControls(compose: ShellCompose, ctx: WritingContext) {
+  const { engine } = ctx;
+  return {
+    replySendState: compose.replySendState,
+    showSend: compose.showSend,
+    heldReplyRow: compose.heldReplyRow,
+    sendReply: compose.sendReply,
+    plannedReply:
+      ctx.replyTo && compose.replyMode === "reply"
+        ? scheduledSendsList(engine.read()).find((d) => d.inReplyToMessageId === ctx.replyTo && d.sendAt)
+        : undefined,
+    planWaits: ctx.replyTo !== null && sendPendingInDurableOutbox(engine, `later:${ctx.replyTo}`),
+    editScheduled: compose.editScheduled,
+    sendReplyAndDone: (messageId: string) => sendAndDoneFor(compose, ctx.presented, messageId),
+  };
+}
+
 /** The composition as `write` reads it: the record's own members, and the ones a caller derives of it. */
 export function writingOf(compose: ShellCompose, ctx: WritingContext) {
   const { engine, scope, t } = ctx;
@@ -211,11 +235,7 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
     onReplySubject: compose.onReplySubject,
     replyForwardFiles: compose.replyForwardFiles,
     replyBook: compose.replyBook,
-    replySendState: compose.replySendState,
-    showSend: compose.showSend,
-    heldReplyRow: compose.heldReplyRow,
-    sendReply: (messageId: string) => compose.sendReply(messageId),
-    sendReplyAndDone: (messageId: string) => sendAndDoneFor(compose, ctx.presented, messageId),
+    ...replyControls(compose, ctx),
     openReply: compose.openReply,
     openForward: compose.openForward,
     forwardSelection: compose.forwardSelection,
@@ -248,6 +268,7 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
       : null,
     composeHeld: row !== null && send.phase === "unverified" ? { draftId: row } : null,
     composeFilesNotKept: filesNotKeptFor(ctx.drafts, row),
+    replyFilesNotKept: filesNotKeptFor(ctx.drafts, compose.openReplyRow),
     plannedBefore: compose.plannedBefore,
     signatures: ctx.consent.signaturesKnown
       ? { text: ctx.consent.signatures, html: ctx.consent.signaturesHtml }

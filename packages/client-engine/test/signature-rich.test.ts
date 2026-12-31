@@ -179,3 +179,18 @@ describe("withoutSignature — the press's tail taken off the row a refusal left
     expect(withoutSignature({ body: "See you there." }, PLAIN_SIG)).toBeNull();
   });
 });
+
+describe("a signature in a letter as the server keeps it", () => {
+  const set = '<p style="margin:0">';
+  it.each([
+    ["words written plain", { body: "Hello.\nBest regards\nAnna", html: `${set}Hello.</p>${set}<strong>Best regards</strong><br>Anna</p>` }, { body: "Hello.", html: "" }],
+    ["formatted words", { body: "Hello.\nBest regards\nAnna", html: `${set}<em>Hello.</em></p>${set}<strong>Best regards</strong><br>Anna</p>` }, { body: "Hello.", html: "<p><em>Hello.</em></p>" }],
+    ["no words", { body: "Best regards\nAnna", html: `${set}</p>${set}<strong>Best regards</strong><br>Anna</p>` }, { body: "", html: "" }],
+  ])("is taken off %s", (_, letter, bare) => {
+    expect(withoutSignature(letter, TEXT["mb-one"]!, HTML["mb-one"])).toEqual(bare);
+  });
+  it("stays where the letter does not end with it", () => {
+    const html = `${set}<strong>Best regards</strong><br>Anna</p>${set}PS. Tuesday.</p>`;
+    expect(withoutSignature({ body: "Best regards\nAnna\nPS. Tuesday.", html }, TEXT["mb-one"]!, HTML["mb-one"])).toBeNull();
+  });
+});

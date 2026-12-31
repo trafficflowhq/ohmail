@@ -8,6 +8,7 @@ import type { RowPerson } from "@ohmail/ui/mail";
 import type { SearchWords } from "./beside.js";
 import { graphemesOf } from "@ohmail/ui/base";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { searchSpelling } from "@ohmail/app-logic/search/spelling";
 
 /** The subject cut around the matched word: the first term that stands whole in it wins, else the first one that appears at all. */
 export interface MarkedSubject {
@@ -111,7 +112,7 @@ function literalCut(
 function composedToSubject(subject: string, composed: string, at: number, isEnd: boolean): number {
   let folded = 0;
   for (const { index, segment } of graphemesOf(subject)) {
-    const next = folded + segment.normalize("NFC").length;
+    const next = folded + searchSpelling(segment).length;
     if (at < next) return isEnd && at > folded ? index + segment.length : index;
     folded = next;
   }
@@ -124,9 +125,9 @@ function sliceMarked(subject: string, start: number, end: number): MarkedSubject
 
 export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">): MarkedSubject | null {
   if (hit.matches.length === 0) return null;
-  /* The engine indexes and ranks in one composed spelling (NFC), so the cut ranks there first; where the spelling
+  /* The engine indexes and ranks in one spelling, so the cut ranks there first; where the spelling
      differed, both edges map back onto the original characters. Only an unaccented term then retries the original. */
-  const composed = subject.normalize("NFC");
+  const composed = searchSpelling(subject);
   const found = literalCut(composed, hit.matches);
   if (found === null && composed !== subject) {
     const direct = literalCut(subject, hit.matches);

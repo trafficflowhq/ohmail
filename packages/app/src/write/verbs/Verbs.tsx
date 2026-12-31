@@ -63,16 +63,7 @@ export function Verbs({
   const send = sendVerb(t("send"), canSend, going, onSend, resting, said);
   const items: PanelVerb[] = [
     keysHere ? { ...send, ...writingKey(SEND_KEY, mod), shortcutWhileWriting: true } : send,
-    {
-      id: "later",
-      label: t("later.verb"),
-      icon: "clock",
-      wordFirst: 1,
-      pressed: later.open,
-      /* A letter that may not be sent now may not be scheduled either: Later is off while Send rests. */
-      disabled: !canSend || going || forward,
-      onPress: later.onPress,
-    },
+    laterVerb(t("later.verb"), !canSend || going || forward, later),
     { ...discardVerb(t("discard"), discardHeld, onDiscard, discardReason), rank: 0 },
   ];
   // Moving focus to More can dismiss the system keyboard while the person chooses an action.
@@ -149,6 +140,24 @@ export function Verbs({
       ) : null}
     </div>
   );
+}
+
+export function laterVerb(
+  label: string,
+  disabled: boolean,
+  later: VerbsProps["later"],
+  reason?: string | null,
+): PanelVerb {
+  return {
+    id: "later",
+    label,
+    icon: "clock",
+    wordFirst: 1,
+    pressed: later.open,
+    disabled,
+    onPress: later.onPress,
+    ...(reason ? { name: `${label}. ${reason}` } : {}),
+  };
 }
 
 function OpenWindowItem({ action, close }: { action: DetachAction; close: () => void }) {

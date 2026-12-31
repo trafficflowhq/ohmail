@@ -512,6 +512,7 @@ export abstract class EngineHydration extends EnginePastEnd {
     this.noteOfferChanges(changes);
     this.storePages.adopt(changes);
     this.noteCalendarSwitch(changes);
+    this.noteDraftRows(changes);
   }
 
   /**
@@ -870,6 +871,7 @@ export abstract class EngineHydration extends EnginePastEnd {
   }
 
   // Written in a later file of the engine; named here because this one calls them.
+  protected abstract noteDraftRows(changes: readonly SyncChange[]): void;
   protected abstract readCeiling<T>(read: Promise<T>): Promise<T>;
   protected abstract noteCalendarSwitch(changes: SyncChange[]): void;
   protected abstract noteCalendarRead(served: boolean): Promise<void>;

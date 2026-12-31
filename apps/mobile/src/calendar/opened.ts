@@ -2,7 +2,7 @@ import { isMailWidgetAction } from "./mail-widget-record";
 
 /** Native verifies the account before the phone reads a widget's destination. */
 const EVENT = /^[A-Za-z0-9._:-]{1,128}$/;
-const ACCOUNT = /^[0-9a-f]{64}$/;
+const TAG = /^[0-9a-f]{64}$/;
 const WIDGET_DATE = /^(?:d[0-9]{4}-[0-9]{2}-[0-9]{2}|m[0-9]{4}-[0-9]{2}-01|invitations)$/;
 
 /** Older widget links and reminder notifications use a publication identifier. */
@@ -16,16 +16,17 @@ export function calendarWidgetSelection(value: unknown): value is string {
   if (isWidgetGeneration(selector)) {
     return id === undefined && (action === undefined || WIDGET_DATE.test(action) || /^[ej](?:[0-9]|[12][0-9]|3[0-5])$/.test(action));
   }
-  if (!ACCOUNT.test(selector) || action === undefined) return false;
+  if (!TAG.test(selector) || action === undefined) return false;
   if (WIDGET_DATE.test(action)) return id === undefined;
-  return (action === "e" || action === "j") && id !== undefined && EVENT.test(id) && start !== undefined &&
+  return id !== undefined && (action === "r" ? TAG.test(id) : (action === "e" || action === "j") && EVENT.test(id)) &&
+    start !== undefined &&
     /^(?:0|[1-9][0-9]{0,15})$/.test(start) && Number(start) <= 8_640_000_000_000_000 && extra === undefined;
 }
 
 export function mailWidgetSelection(selector: unknown, action: unknown): boolean {
   if (typeof selector !== "string" || typeof action !== "string") return false;
   if (isWidgetGeneration(selector)) return isMailWidgetAction(action);
-  if (!ACCOUNT.test(selector)) return false;
+  if (!TAG.test(selector)) return false;
   if (action.startsWith("a:") || action.startsWith("r:")) return EVENT.test(action.slice(2));
   return isMailWidgetAction(action) && !/^[ra][0-4]$/.test(action);
 }
@@ -37,13 +38,14 @@ export function widgetGeneration(url: string | null, scheme: string): string | n
   return calendarWidgetSelection(generation) ? generation : null;
 }
 
-export interface WidgetTarget { readonly event: string; readonly startMs: number }
+/** A reminder with no visible event still belongs to its day. */
+export interface WidgetTarget { readonly event: string | null; readonly startMs: number }
 export function readWidgetTarget(raw: unknown): WidgetTarget | null {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw) ||
       Reflect.ownKeys(raw).length !== 2 || !Object.prototype.hasOwnProperty.call(raw, "event") ||
       !Object.prototype.hasOwnProperty.call(raw, "startMs")) return null;
   const { event, startMs } = raw as Partial<WidgetTarget>;
-  return typeof event === "string" && EVENT.test(event) && typeof startMs === "number" &&
+  return (event === null || (typeof event === "string" && EVENT.test(event))) && typeof startMs === "number" &&
     Number.isSafeInteger(startMs) && startMs >= 0 ? { event, startMs } : null;
 }
 

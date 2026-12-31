@@ -50,6 +50,15 @@ export function readContentRevision(raw: unknown): string | undefined {
   return raw;
 }
 
+/** When the draft was last touched, as a repeated press knows it; undefined: unstated. */
+export function readUpdatedAt(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string" || Number.isNaN(Date.parse(raw))) {
+    throw new ServiceError("validation_failed", 400, "ifUpdatedAt must be a date and time");
+  }
+  return raw;
+}
+
 /** The sender name a press states it saw, null for none; undefined: unstated. Compared only, never written to a mailbox. */
 export function readSenderName(raw: unknown): string | null | undefined {
   if (raw === undefined || raw === null) return raw;
@@ -297,12 +306,12 @@ export const draftsRoutes: Route[] = [
       // Its receipt is asked for as a create's is, with `undoCreate`, under `draftSaveReceipt`.
       const receiptKey = req.headers.get("idempotency-key") ?? "";
       try {
-        const { draft, seq } = await drafts(deps).update(serviceContext(deps, req), params.id!, patch, {
+        const { draft, seq, savedAt } = await drafts(deps).update(serviceContext(deps, req), params.id!, patch, {
           ...(ifContentRevision ? { ifContentRevision } : {}),
           ...(receiptKey !== "" && draftSaveReceipt(receiptKey).length <= SEND_KEY_MAX ? { receiptKey } : {}),
         });
         recordDraftSave(false);
-        return answer<"PUT /drafts/:id">()(draft, { status: 200, seq });
+        return answer<"PUT /drafts/:id">()(savedAt === undefined ? draft : { ...draft, savedAt }, { status: 200, seq });
       } catch (error) {
         if (error instanceof ServiceError && error.code === "draft_changed" && error.httpStatus === 409) {
           recordDraftSave(true);
@@ -406,7 +415,7 @@ export const draftsRoutes: Route[] = [
       const press = readPressSeen(body.ifContentRevision);
       const { draft, seq } = await schedules(deps).schedule(
         serviceContext(deps, req), params.id!, body.sendAt, undefined, press.revision,
-        schedulePress(req, body.schedulePress), press.files, readSenderName(body.ifSenderName),
+        schedulePress(req, body.schedulePress), press.files, readSenderName(body.ifSenderName), readUpdatedAt(body.ifUpdatedAt),
       );
       return answer<"POST /drafts/:id/schedule">()(draft, { status: 200, seq });
     },

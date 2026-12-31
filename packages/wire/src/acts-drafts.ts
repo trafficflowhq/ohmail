@@ -118,6 +118,8 @@ export type SendAct =
        * there. Frozen at the press, never read again from a later state of the draft, and never matched by a name.
        */
       draftFiles?: DraftFileRef[];
+      /** Beside `draftFiles`, a planned letter's files by name, those on the server too: two may share one. */
+      attachmentNames?: string[];
       /** Beside {@link draftFiles}: files that ride in `attachments` although the server took them already (`DraftPressSeen.carried`). */
       draftFilesCarried?: string[];
       /**
@@ -131,6 +133,8 @@ export type SendAct =
        * bytes and no forward reference, so the adapter refuses the combination.
        */
       sendAt?: string;
+      /** A reply planned from a draft: the saves it could stand at when it was planned here ({@link DraftDTO.savedBy}). */
+      seenBy?: string[];
       /**
        * SEND THE HELD MESSAGE AGAIN — the server sends the row {@link draftId} names under its held
        * attempt's Message-ID, after looking in Sent, with {@link attachments} as the files that went

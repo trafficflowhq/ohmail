@@ -160,10 +160,6 @@ public final class ShellModule: Module {
       Keeper.shared.run({ Keeper.shared.keepRows(scope, puts, []) }) { promise.resolve($0) }
     }
 
-    AsyncFunction("keeperKeptRows") { (scope: String, promise: Promise) in
-      Keeper.shared.run({ Keeper.shared.keptRows(scope)?.map { ["type": $0.type, "id": $0.id, "json": $0.json] } }) { promise.resolve($0) }
-    }
-
     /* Every scope's copy and every cookie deleted: every live view down first, made again after. Answers what the
        store then reads: a record left is listed, with no count (the store gives none); the take-back judges it. */
     AsyncFunction("clearWebData") { (promise: Promise) in

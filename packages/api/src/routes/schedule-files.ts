@@ -3,7 +3,7 @@ import { serviceContext } from "../context.js";
 import type { ApiDeps } from "../deps.js";
 import { answer } from "../responses.js";
 import type { Route } from "../router.js";
-import { decodeSendAttachments, readPressSeen, readSenderName, readStagedIds, schedulePress } from "./drafts.js";
+import { decodeSendAttachments, readPressSeen, readSenderName, readStagedIds, readUpdatedAt, schedulePress } from "./drafts.js";
 import { readBody, schedules } from "./shared.js";
 import type { RequestOf } from "@ohmail/wire";
 
@@ -55,7 +55,7 @@ export const scheduleFilesRoutes: Route[] = [
           keeping,
         },
         press.revision, schedulePress(req, body.schedulePress),
-        press.files, readSenderName(body.ifSenderName),
+        press.files, readSenderName(body.ifSenderName), readUpdatedAt(body.ifUpdatedAt),
       );
       return answer<"POST /drafts/:id/schedule-with-files">()(draft, { status: 200, seq });
     },

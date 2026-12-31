@@ -94,6 +94,17 @@ export interface CreatedDraftRow {
   id: string;
   revision: string | null;
   fingerprint?: string | null;
+  /** The row's `updatedAt` as this save left it; an appointment made and cancelled since moves it, the revision not. */
+  at?: string | null;
+}
+
+/** A draft as the server holds it now. `status` is `draft` only while no appointment and no send has it. */
+export interface DraftStanding {
+  status: string;
+  revision: string | null;
+  at: string | null;
+  by?: string;
+  sendAt?: string;
 }
 
 /** What the worker doorbell (`POST /sync/pull`) answers. */
@@ -242,6 +253,8 @@ export interface EngineAdapter {
    * `EngineDraft.body`.
    */
   fetchDraftBody?(draftId: string): Promise<DraftBodyRead | string | null>;
+  /** How a draft stands now: null when the server has none, undefined when it could not be asked. */
+  draftStands?(draftId: string): Promise<DraftStanding | null | undefined>;
   /** The first autosave's receipt, null for a vacant key, or undefined when the server cannot attest either. */
   draftFromCreate?(key: string): Promise<CreatedDraftRow | null | undefined>;
   draftUndoCreateFor?(draftId: string, keys: readonly string[]): Promise<{ key: string; revision: string } | null>;

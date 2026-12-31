@@ -12,7 +12,6 @@
     "latest": "Neueste Nachricht",
     "pane": "Geöffnete Nachricht",
     "closeColumn": "Schließen",
-    "hintReturn": "zum Zurückgehen",
     "blank": {
       "none": "Nichts geöffnet"
     },
@@ -108,9 +107,6 @@
     "withheldRemoved": "Der Cloud-Speicher war voll und das Postfach ist getrennt. Öffne die Mail auf deinem Mailserver.",
     "liveLoad": "Jetzt laden",
     "liveLoading": "Wird von deinem Mailserver geladen",
-    "liveNote": "Jetzt laden holt sie für diese Ansicht von deinem Mailserver. Gespeichert wird sie nicht.",
-    "liveLoaded": "Für diese Ansicht von deinem Mailserver geladen. Nicht in der Cloud gespeichert.",
-    "liveSettings": "Speicher-Einstellungen",
     "liveGone": "Die Mail ist nicht mehr dort. Durchsuche dein Postfach erneut.",
     "liveTooLarge": "Diese Nachricht ist zu groß, um sie hier zu laden. Auf deinem Mailserver liegt sie vollständig.",
     "liveBusy": "In dieser Stunde wurden zu viele Nachrichten geladen. Versuch es später noch einmal.",
@@ -148,7 +144,6 @@
   "message": {
     "contactAllMail": "Alle Nachrichten",
     "toLabel": "An",
-    "ccLabel": "Cc",
     "details": "Details",
     "detailsAria": "Das genaue Datum und den Ablageort dieser Nachricht anzeigen",
     "moreRecipients": "und {count} weitere",
@@ -176,7 +171,6 @@
     "menuMarkUnread": "Als ungelesen markieren",
     "menuCopy": "Kopieren",
     "menuSelectAll": "Alles auswählen",
-    "marksAria": "Nachrichten in dieser Unterhaltung, älteste zuerst",
     "markFromUnread": "Nachricht {position} von {count}, von {sender}, ungelesen",
     "markFromRead": "Nachricht {position} von {count}, von {sender}, gelesen",
     "markMine": "Nachricht {position} von {count}, von dir gesendet",
@@ -194,8 +188,6 @@
     "openReaderTitle": "Lesen (↵)",
     "protectedLabel": "Bestätigungscode",
     "protectedRedacted": "(geschwärzt)",
-    "expandCard": "Aufklappen",
-    "collapseCard": "Zuklappen",
     "awayAnswered": "Mit der Abwesenheitsantwort beantwortet",
     "awayAnsweredAt": "{label}<stamp> · {when}</stamp>",
     "awayAnsweredAria": "Mit der Abwesenheitsantwort beantwortet {whenLong}",

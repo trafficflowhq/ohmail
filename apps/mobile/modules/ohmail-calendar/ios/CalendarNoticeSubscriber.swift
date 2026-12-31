@@ -7,6 +7,24 @@ final class CalendarNoticeDelegate: NSObject, UNUserNotificationCenterDelegate {
   static let shared = CalendarNoticeDelegate()
 
   func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler done: @escaping () -> Void
+  ) {
+    let request = response.notification.request
+    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+          request.identifier.hasPrefix(CalendarAlerts.head),
+          let selection = request.content.userInfo["reminder"] as? String else { return done() }
+    DispatchQueue.main.async {
+      defer { done() }
+      let scheme = Bundle.main.bundleIdentifier?.hasSuffix(".preview") == true ? "ohcal-preview" : "ohcal"
+      guard let url = URL(string: "\(scheme)://calendar-widget/\(selection)") else { return }
+      // Keep the link inside this app. Expo saves it for startup and delivers it to a running router.
+      let app = UIApplication.shared
+      _ = app.delegate?.application?(app, open: url, options: [:])
+    }
+  }
+
+  func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
   ) {

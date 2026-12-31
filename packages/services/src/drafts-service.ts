@@ -4,7 +4,7 @@ import { draftSavedBy, hasEditedQuotedHistory } from "@trafficflow/core/outbound
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
-  carryBinding, claimIdempotencyKey, drafts, endDraftFiles, keepDraftFiles, livingDraftFileIds, mailboxes, messages, outboundSends, parkDraftFiles, takeParkedDraftFiles, recordChange, recordChanges, settleIdempotencyKey,
+  carryBinding, claimIdempotencyKey, drafts, endDraftFiles, keepDraftFiles, livingDraftFileIds, mailboxes, messages, outboundSends, parkDraftFiles, readIdempotencyKey, takeParkedDraftFiles, recordChange, recordChanges, settleIdempotencyKey,
   threads, unavailableDraftQuoteSources, withoutErasedDraftHistory, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -135,6 +135,8 @@ export const draftSaveReceipt = (key: string): string => `save:${key}`;
 export interface DraftUpdate {
   draft: DraftDTO;
   seq: number | null;
+  /** A save repeated under its key changed nothing: when it first left the draft as it is. */
+  savedAt?: string;
 }
 
 /**
@@ -502,6 +504,17 @@ export class DraftsService {
       // The version pair belongs to the draft, including after its source mailbox is erased.
       // Older editors save the active body alone. Only an explicit patch replaces the other version.
       if (alternate !== undefined) set.replyAlternate = alternate;
+      /* A SAVE ASKED AGAIN UNDER ITS KEY, whose answer was lost: the draft still holds these words, so nothing is
+         written twice, and the answer says when they were. Planned or cancelled since, the draft carries a later time. */
+      if (opts.receiptKey !== undefined && opts.ifContentRevision !== undefined && locked?.status === "draft" && locked.sendKey === null) {
+        const now = draftContentRevision(locked);
+        const receipt = await readIdempotencyKey(tx, ctx.accountId, draftSaveReceipt(opts.receiptKey), ctx.now());
+        const left = receipt?.erasedAt ? null : receipt?.responseJson as { id?: unknown; contentRevision?: unknown; updatedAt?: unknown } | null | undefined;
+        if (left?.id === id && left.contentRevision === now && typeof left.updatedAt === "string"
+          && draftContentRevision({ ...locked, ...set } as typeof locked) === now) {
+          return { draft: await draftAsWritten(ctx, tx, id), seq: null, savedAt: left.updatedAt };
+        }
+      }
       /* THE VERSION THIS EDIT WAS MADE ON. A draft moved off it (another window or device saved
          since) refuses the edit, writing nothing, so neither side's words are lost; one already
          holding exactly these words answers as written. Absent is unconditional, as before. */
@@ -626,7 +639,7 @@ export class DraftsService {
       if (opts.receiptKey !== undefined && opts.ifContentRevision !== undefined) {
         await claimIdempotencyKey(tx, {
           accountId: ctx.accountId, key: draftSaveReceipt(opts.receiptKey), requestHash: draft.contentRevision!, responseStatus: 200,
-          responseJson: { id, status: "draft", contentRevision: draft.contentRevision }, seq: Number(seq), now: ctx.now(),
+          responseJson: { id, status: "draft", contentRevision: draft.contentRevision, updatedAt: draft.updatedAt }, seq: Number(seq), now: ctx.now(),
         });
       }
       return { draft, seq: Number(seq) };

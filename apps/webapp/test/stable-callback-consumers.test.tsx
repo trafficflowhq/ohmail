@@ -116,6 +116,6 @@ describe("a stable factory's consumers", () => {
     // The writer is recreated when either the account engine or the stream changes.
     const writes = read("../../../packages/app-logic/src/streams/writes.ts");
     expect(writes).toContain('{ kind: "feed_mark_seen", view, upToId: commit.upToId, messageIds: [...commit.messageIds] }');
-    expect(writes).toContain("}, [batch, engine, view, mutateAndReport, undoToast, words]);");
+    expect(writes).toContain("}, [batch, engine, view, mutateAndReport, markAllRead, words]);");
   });
 });

@@ -7,7 +7,6 @@
     "toastUntagged": "Tag entfernt.",
     "pickerPlaceholder": "Diese Nachricht taggen …",
     "pickerNone": "Noch keine Tags.",
-    "pickerFoot": "↵ schaltet um",
     "pickerAria": "Tag",
     "pickerTitle": "Tag",
     "pickerCreate": "„{name}“ anlegen",
@@ -19,14 +18,11 @@
     "notOnServer": "Tags speichert ohmail, nicht dein Postfach. Deine Ordner sind echte IMAP-Ordner und bleiben, wenn du gehst; Tags nicht: Wenn du deinen Account löschst, sind sie weg.",
     "toastTaggedMany": "{count, plural, one {1 Nachricht} other {# Nachrichten}} mit „{name}“ getaggt.",
     "toastUntaggedMany": "Tag „{name}“ von {count, plural, one {1 Nachricht} other {# Nachrichten}} entfernt.",
-    "manageAria": "Diesen Tag verwalten",
     "rename": "Umbenennen",
     "delete": "Löschen",
     "save": "Speichern",
     "cancel": "Abbrechen",
-    "renameAria": "Tag umbenennen",
-    "deleteAsk": "„{name}“ löschen?",
-    "deleteWhat": "{count, plural, =0 {Nichts trägt ihn. } one {Er hängt an 1 deiner Nachrichten. } other {Er hängt an # deiner Nachrichten. }}Die Nachrichten bleiben, wo sie sind."
+    "deleteAsk": "„{name}“ löschen?"
   },
   "tags": {
     "title": "Tags",

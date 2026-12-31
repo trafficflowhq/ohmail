@@ -545,7 +545,6 @@
     "badRecovery": "Dieser Wiederherstellungscode hat nicht funktioniert. Jeder Code gilt nur einmal, also nimm einen anderen aus deiner Liste.",
     "slowed": "Prüfungen für diesen Account sind nach vielen Fehlversuchen verlangsamt. Warte ein paar Minuten und versuch es nochmal.",
     "refused": "Die Prüfung hat nicht geklappt, also versuch es gleich nochmal.",
-    "cancelledNothingRan": "Es wurde nichts ausgeführt, weil du abgebrochen hast, bevor die Prüfung fertig war.",
     "expired": "Deine Bestätigung ist abgelaufen. Melde dich neu an und versuch es dann nochmal."
   },
   "deleteAccount": {
@@ -601,6 +600,7 @@
     "sendRefused": "Der Link konnte nicht angefordert werden. Versuche es gleich noch einmal.",
     "sent": "Wenn {email} einen ohmail-Account hat, ist ein Link unterwegs.",
     "expires": "Er ist 30 Minuten lang gültig.",
+    "early": "Ein neuer Link kann fünf Minuten nach dem letzten gesendet werden. Schau auch im Spam-Ordner nach.",
     "sendAgain": "Neuen Link senden",
     "changeAddress": "Adresse ändern",
     "checkingLink": "Dein Link wird geprüft.",

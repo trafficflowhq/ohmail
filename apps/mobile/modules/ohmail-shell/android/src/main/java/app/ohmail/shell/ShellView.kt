@@ -403,11 +403,12 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
       }
       "keptRows" -> {
         if (m.optString("scope") != live) return refused(at, id, "foreignScope")
+        val after = m.optJSONArray("after")?.let { it.optString(0) to it.optString(1) }
         keeper.run({
-          keeper.keptRows(live)?.let { rows ->
+          keeper.keptRows(live, after)?.let { portion ->
             val out = JSONArray()
-            for (r in rows) out.put(JSONObject().put("type", r.type).put("id", r.id).put("json", r.json))
-            answerText(at, id, JSONObject().put("ok", true).put("rows", out))
+            for (r in portion.rows) out.put(JSONObject().put("type", r.type).put("id", r.id).put("json", r.json))
+            answerText(at, id, JSONObject().put("ok", true).put("rows", out).put("more", portion.more))
           }
         }, null) { text -> if (text == null) refused(at, id, "notKept") else post(at, text) }
       }

@@ -49,6 +49,7 @@
       "notMade": "Nothing moved — “{name}” isn’t made yet.",
       "cannot": "This message can't move to “{name}”.",
       "refused": "That move didn't go through.",
+      "stayed": "{count, plural, one {1 message} other {# messages}} stayed where {count, plural, one {it was} other {they were}}.",
       "queued": "Waiting for {by}, which organizes this mailbox.",
       "queuedUnknown": "Waiting for the ohmail that organizes this mailbox.",
       "waitingGone": "Nothing moved — this mailbox no longer has a folder “{name}”.",

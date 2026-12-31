@@ -1,10 +1,4 @@
-/**
- * THE REPLY, docked at the foot of the conversation it answers, which scrolls above it: the kit's composer as a
- * reply, its people folded into names until they are changed, its subject one line of the head, the shell's editor
- * as its text, its files, and for a forward the original's files and, for a letter ohmail flagged, the question
- * first. Every word, person and file lives in the composition, planned by it (`Writing.reply`); this view holds
- * nothing of the letter. Once sent it is a message of the thread (`send/Outgoing.tsx`) and the dock is gone.
- */
+/** The reply dock shows the composition under its conversation. Only an immediate send appears in the thread. */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useReplyRunState } from "@ohmail/app-logic/piles";
 import { Composer } from "@ohmail/ui/mail";
@@ -22,7 +16,7 @@ import { useForwarded } from "./files/Forwarded.js";
 import { fieldIn } from "./head/field.js";
 import { useFromLine } from "./head/From.js";
 import { named, names, replyNote, ReplyPeople } from "./head/ReplyHead.js";
-import { useReplyKeys } from "./keys.js";
+import { isSendKey, useReplyKeys } from "./keys.js";
 import { useWriteParts } from "./parts.js";
 import type { EditorHandle, WriteReply } from "./ports.js";
 import { useReplyGate, useReplyVerbs, useShowsSend } from "./reply-gate.js";
@@ -33,9 +27,9 @@ import { useEmoji } from "./text/Emoji.js";
 import { useMarks } from "./text/Marks.js";
 import { useQuotedHistory } from "./text/QuotedHistory.js";
 import { useSignature } from "./text/Signature.js";
+import { Later } from "./verbs/Later.js";
 import { unwritten } from "./text/unwritten.js";
 
-/** The reader's slot: the open reply, when the letter it answers is one of these. */
 export function ReplySheet({
   letters,
   keysHere = false,
@@ -46,13 +40,11 @@ export function ReplySheet({
   readonly keysHere?: boolean;
   /** At the foot of a reading column. Left out (a stream's card): in the card's own place, where its message stands too. */
   readonly docked?: boolean;
-  /** The order the reading column shows its letters in: the newest at the top. */
   readonly newestFirst?: boolean;
 }) {
   const w = useWriting();
   const reply = w.reply;
   if (reply === null || !letters.includes(reply.messageId)) return null;
-  /* On its way, it is a message of the thread: the composer is back only once it is taken back or edited. */
   if (w.outgoing(laneOf(reply)) !== null) {
     return docked ? null : <Outgoing lane={laneOf(reply)} messageId={reply.messageId} inPlace />;
   }
@@ -115,10 +107,6 @@ function useReplyActions(
   );
 }
 
-/**
- * What the reply's sheet is drawn from: its files, gate, signature, dock, marks and drafter, and the one press its
- * Send, its chord and its signature's order go through.
- */
 function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, newestFirst: boolean) {
   const t = useText("write");
   const w = useWriting();
@@ -156,10 +144,8 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, n
   };
   const marks = useMarks(handle, !going, dock.marksShown);
   useMarksBehindAa(dock.compact === true, marks.format);
-  useReplyModalKeys(keysHere, then, step !== null, sheet);
-  /* Send + Done, asked at every render of the letter as the Ohbox shows it: null where it has nothing to finish. */
+  useReplyModalKeys(keysHere && gate.anchor === null, then, step !== null, sheet);
   useReplyVerbs(reply, gate, () => then("send"));
-  /* The drafter writes replies: a forward's note is never drafted into; a host with no draft wire offers none. */
   const drafted = useDraftOffer(reply.messageId, forward, keysHere);
   const focusOnOpen = reply.focusOnOpen !== false;
   useForwardAsksWhom(forward && focusOnOpen, reply.messageId, sheet, t("to"));
@@ -178,6 +164,20 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, n
     forwarded,
     fromLine,
     gate,
+    later: (
+      <Later
+        anchor={gate.anchor}
+        onClose={() => gate.setAnchor(null)}
+        onPick={(at) => {
+          if (gate.mayGo && !going && !forward) w.sendReply(reply.messageId, at);
+        }}
+        forward={forward}
+        hasFiles={w.replyAttachments.length > 0}
+        attaching={files.model.attaching}
+        narrow={dock.narrow}
+        before={w.plannedBefore}
+      />
+    ),
     signature: signed.signature,
     sheet,
     dock,
@@ -206,22 +206,24 @@ function useMarksBehindAa(
   }, [compact, known, press]);
 }
 
-function ReplyLetter({
-  reply,
-  keysHere,
-  docked,
-  newestFirst,
-}: {
+interface ReplyLetterProps {
   readonly reply: WriteReply;
   readonly keysHere: boolean;
   readonly docked: boolean;
   readonly newestFirst: boolean;
-}) {
+}
+
+function ReplyLetter({ reply, keysHere, docked, newestFirst }: ReplyLetterProps) {
   const { editor: Editor } = useWriteParts();
   const quotedHistory = useQuotedHistory(reply.messageId, reply.mode === "forward");
   const m = useReplyLetter(reply, keysHere, docked, newestFirst);
   const { t, w, forward, going, handle, files, forwarded, gate, sheet, dock, then, marks, drafted, emoji } =
     m;
+  const compose = useText("compose");
+  const notKept =
+    w.replyFilesNotKept && !w.replyAttachments.length
+      ? compose("filesNotKept", { count: w.replyFilesNotKept })
+      : null;
   const send = (): void => then("send");
   const peopleFrom = m.fromLine
     ? { ...m.fromLine, sendState: <ReplySendStatus reply={reply} compact retry={send} /> }
@@ -238,7 +240,16 @@ function ReplyLetter({
           send={<DockSend reply={reply} gate={gate} onSend={send} bare />}
         />
       ) : null}
-      <div className="write-dock" hidden={dock.aside}>
+      <div
+        className="write-dock"
+        hidden={dock.aside}
+        onKeyDownCapture={(event) => {
+          if (event.repeat && isSendKey(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+      >
         <Composer
           ref={sheet}
           inert={files.previewOpen}
@@ -272,10 +283,11 @@ function ReplyLetter({
           forwarded={forwarded.forwarded}
           files={files.files}
           note={replyNote(reply, going, {
+            planned: going ? undefined : w.plannedReply,
             tooLong: gate.longLine ?? gate.empty.line,
             notice: drafted?.notice ?? null,
             refusal: forwarded.refusal,
-            files: files.note,
+            files: files.note ?? notKept,
           })}
           onFiles={files.onFiles}
           heldDrop={files.heldDrop}
@@ -306,6 +318,7 @@ function ReplyLetter({
           />
         </Composer>
       </div>
+      {m.later}
       {marks.card}
       {emoji.menu}
     </>
@@ -322,6 +335,7 @@ function ReplySendStatus({
   readonly retry: () => void;
 }) {
   const w = useWriting();
+  if (reply.send.scheduled) return null;
   return (
     <Status
       at="one"
@@ -335,11 +349,7 @@ function ReplySendStatus({
   );
 }
 
-/**
- * A FORWARD OPENS WITH THE KEYS IN ITS TO LINE: it names nobody yet, and whom it goes to is the first thing it asks
- * (a reply's keys are in its text, the editor's `focusAtMount`). Once per open, the line found by name inside the
- * forward's own sheet, as the reply's opened people find theirs.
- */
+/** A forward opens in the address field. A reply opens in its text. */
 function useForwardAsksWhom(
   focusTo: boolean,
   messageId: string,

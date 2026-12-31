@@ -698,7 +698,7 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     expect(railCount(host, "later")).toBe("1");
     expect(railCount(host, "parked")).toBe("1");
     await key("f");
-    expect(document.body.textContent).toContain(en.triage.runProgress.replace("{step}", "1").replace("{total}", "1"));
+    expect(document.body.textContent).toContain(en.later.run.progress.replace("{step}", "1").replace("{total}", "1"));
   }, 60_000);
 
   /** All of T parked, and a lone parked letter z9 NEWER than T, so z9 is Parked's first row. */

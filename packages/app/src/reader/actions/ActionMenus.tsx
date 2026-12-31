@@ -228,9 +228,7 @@ export function ActionMenus({
           return true;
         }}
       >
-        {actions.map((v) => (
-          <BehindMore key={v.id} verb={v} close={close} more={anchor} rule={false} />
-        ))}
+        {moreActions(actions, close, anchor)}
         {draft && actions.length > 0 ? <MenuRule /> : null}
         <DraftReplyItem draft={draft} close={close} words={words} />
         {calendarAction ? <CalendarItem action={calendarAction} close={close} /> : null}
@@ -325,6 +323,13 @@ function DraftReplyItem({
  * A verb behind More. Resurface and Tag open their own menus in More's place, out of More's button: the press hands
  * the element More was pressed on.
  */
+function moreActions(actions: readonly Placed[], close: () => void, more: RefObject<HTMLElement | null>) {
+  return actions.map((verb, i) => {
+    const rule = actions[i - 1]?.id === "send_later";
+    return <BehindMore key={verb.id} verb={verb} close={close} more={more} rule={rule} />;
+  });
+}
+
 function BehindMore({
   verb,
   close,

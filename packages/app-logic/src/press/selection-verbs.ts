@@ -210,7 +210,7 @@ function pileSet(
   action: "later" | "aside" | "resurface",
   ids: string[],
   resurfaceAt?: string | null,
-  rows = ids.length,
+  rows?: number,
 ): boolean {
   const { t, nowAt, pileSetFor } = cx;
   // The same default the single-message verb uses: the picker's first dated preset, at the account's own hour.
@@ -226,7 +226,7 @@ function pileSet(
       ? [...new Set(ids.flatMap((id) => pileSetFor(id, true)))]
       : triageSubjectIds(setRead(cx), ids);
   void cx.press.mutateSetAndReport(triageSet(subjects, state, when), (applied) => {
-    const count = applied === subjects.length ? rows : applied;
+    const count = applied === subjects.length ? (rows ?? subjects.length) : applied;
     return action === "resurface"
       ? t("ohbox.toastBulkResurface", {
           count,

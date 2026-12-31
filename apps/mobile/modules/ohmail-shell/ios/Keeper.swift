@@ -29,7 +29,7 @@ final class Keeper {
   ]
   static let carried: Set<String> = ["outbox_entry", "outbox_abandoned", "routing_journal", "compose_letter", "compose_file"]
   static let keyMax = 512, valueMax = 10 * 1024 * 1024, wordsMax = 32 * 1024 * 1024
-  static let idMax = 256, rowMax = 64 * 1024 * 1024, rowsMax = 10_000
+  static let idMax = 256, rowMax = 64 * 1024 * 1024, rowsMax = 10_000, portion = 4 * 1024 * 1024
   /** Refused words remembered per scope, as on Android. */
   static let refusedMax = 1_000
 
@@ -209,9 +209,25 @@ final class Keeper {
 
   func prepareCalendar() -> Bool { calendarOnly && scopes().allSatisfy { calendarErasureFences.contains($0) || db($0) != nil } }
 
-  func keptRows(_ scope: String) -> [Row]? {
+  /**
+   * The rows behind `after`, in order, as many as `portion` bytes hold and at least one: a waiting letter carries its
+   * files, and all of them at once are more than a phone has memory for. `more` says that others follow the last one.
+   */
+  func keptRows(_ scope: String, after: (String, String)?) -> (rows: [Row], more: Bool)? {
     guard !calendarFences.contains(scope), !calendarErasureFences.contains(scope), let h = db(scope) else { return nil }
-    return rowsOf(h, "SELECT type, id, json FROM rows ORDER BY type, id", [])?.map { Row(type: $0[0], id: $0[1], json: $0[2]) }
+    let (type, id) = after ?? ("", "")
+    guard let names = rowsOf(h, "SELECT type, id FROM rows WHERE type > ? OR (type = ? AND id > ?) ORDER BY type, id", [type, type, id]) else { return nil }
+    var out: [Row] = []
+    var bytes = 0
+    for name in names {
+      guard let found = rowsOf(h, "SELECT json FROM rows WHERE type = ? AND id = ?", [name[0], name[1]]) else { return nil }
+      // A row in a damaged part of the file: what is still held behind it is read.
+      guard let json = found.first?[0] else { continue }
+      if !out.isEmpty && bytes + json.utf8.count > Keeper.portion { return (out, true) }
+      out.append(Row(type: name[0], id: name[1], json: json))
+      bytes += json.utf8.count
+    }
+    return (out, false)
   }
 
   func scopes() -> [String] {

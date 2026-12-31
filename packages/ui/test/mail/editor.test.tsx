@@ -845,7 +845,16 @@ describe("Composer", () => {
     expect(onFiles).not.toHaveBeenCalled();
     fireEvent.dragEnter(sheet, { dataTransfer: { types: ["Files"], files: [file] } });
     fireEvent.drop(sheet, { dataTransfer: { types: ["Files"], files: [file] } });
-    expect(onFiles).toHaveBeenCalledWith([file]);
+    expect(onFiles).toHaveBeenCalledWith([file], []);
+    // A folder comes as a file of its own name with nothing in it.
+    const items = [
+      { kind: "file", webkitGetAsEntry: () => ({ isDirectory: true, name: "Photos" }) },
+      { kind: "file", webkitGetAsEntry: () => ({ isDirectory: false, name: file.name }) },
+    ];
+    fireEvent.drop(sheet, {
+      dataTransfer: { types: ["Files"], files: [new File([], "Photos"), file], items },
+    });
+    expect(onFiles).toHaveBeenLastCalledWith([file], ["Photos"]);
   });
 
   it("goes from the people to the subject with Tab, past Cc Bcc", () => {
