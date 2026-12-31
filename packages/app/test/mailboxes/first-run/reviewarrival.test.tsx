@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 /**
- * A seed review whose read failed takes the keys off the body: its one "Not now" press holds them and a single Escape
- * answers it. A read still loading keeps whatever held the keys.
+ * A seed review whose read failed takes the keys off the body: its "Try again" press holds them and a single Escape
+ * answers "Not now". A read still loading keeps whatever held the keys, and one that came holds them on no press.
  */
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -70,10 +70,19 @@ describe("the review whose read failed", () => {
     world.review.phase = { at: "unavailable", said: null };
     rerender(<Body {...props} />);
     const button = press();
-    expect(button.textContent).toBe("seed.later");
+    expect(button.textContent).toBe("mailboxes.tryAgain");
     expect(document.activeElement).toBe(button);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(world.later).toHaveBeenCalledTimes(1);
+  });
+
+  it("a review that came gives the keys to no press: Enter confirms nobody", () => {
+    const { rerender } = render(<Body {...props} />);
+    const review = { candidates: [{ address: "lee@kiln.example", name: null, messages: 2 }], excluded: [] };
+    Object.assign(world.review, { phase: { at: "ready", review }, checked: new Set(["lee@kiln.example"]) });
+    rerender(<Body {...props} />);
+    expect(press().textContent).toBe("seed.confirm");
+    expect(document.activeElement?.closest("button")).toBeNull();
   });
 
   it("keeps the press that already holds the keys and answers nothing more", () => {

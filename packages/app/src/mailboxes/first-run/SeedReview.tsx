@@ -107,12 +107,19 @@ export function SeedReview({
   if (phase.at === "unavailable")
     return (
       <Page
+        /* Its own page: a press that holds the keys here is never the one that confirms people on the next. */
+        key="unavailable"
         line={said(phase.said)}
         onKeyDown={dismissOnEscape}
         acts={
-          <Button kind="two" onPress={offer.later}>
-            {say("seed.later")}
-          </Button>
+          <div className="mbx-run-acts" data-again="">
+            <Button kind="ink" busy={phase.asking === true} onPress={review.again}>
+              {say("mailboxes.tryAgain")}
+            </Button>
+            <Button kind="quiet" onPress={offer.later}>
+              {say("seed.later")}
+            </Button>
+          </div>
         }
       >
         <Sentence size="xl" level={1} end="hot">

@@ -62,7 +62,8 @@ export type SeedPhase =
   | { readonly at: "loading" }
   | { readonly at: "ready"; readonly review: SeedReviewRead; readonly error?: SeedSaid }
   | { readonly at: "confirming"; readonly review: SeedReviewRead }
-  | { readonly at: "unavailable"; readonly said: SeedSaid };
+  /** The first read failed; `asking` while it is made again, on the same page, which can still be left. */
+  | { readonly at: "unavailable"; readonly said: SeedSaid; readonly asking?: true };
 
 const newKey = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `seed-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -89,6 +90,8 @@ export interface SeedReview {
   toggle(address: string): void;
   setShown(on: boolean): void;
   confirm(): void;
+  /** The read that failed is made again. It acts only while the phase is unavailable and nothing is asked. */
+  again(): void;
 }
 
 const LOADING: SeedPhase = { at: "loading" };
@@ -164,6 +167,8 @@ export function useSeedReview({
   const [phase, setPhase] = useState<SeedPhase>(LOADING);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
   const [filter, setFilter] = useState("");
+  /* Asking again re-runs this same effect: the counter in its dependencies, never a second copy of the read. */
+  const [reads, setReads] = useState(0);
   /* Who the last read of this wire offered: a read made again keeps the ticks the person took off. */
   const offered = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
@@ -209,7 +214,12 @@ export function useSeedReview({
     return () => {
       live = false;
     };
-  }, [wire, freshOnly, asOf]);
+  }, [wire, freshOnly, asOf, reads]);
+  const again = useCallback(() => {
+    if (phase.at !== "unavailable" || phase.asking) return;
+    setPhase({ ...phase, asking: true });
+    setReads((n) => n + 1);
+  }, [phase]);
   const review = phase.at === "ready" || phase.at === "confirming" ? phase.review : null;
   const nothing = phase.at === "ready" && phase.review.candidates.every((c) => c.alreadyDecided);
   const handBack = useRef(onNothingToDecide);
@@ -264,6 +274,7 @@ export function useSeedReview({
         return next;
       }),
     confirm,
+    again,
   };
 }
 

@@ -33,6 +33,11 @@ export function connectionName(
   return ((way === "caldav" || way === "ics") && connection.serverHost) || t(`way.${way}`);
 }
 
+/** The server refuses a check of an account whose sign-in ended or that is on its way out. */
+export function canBeChecked(connection: Pick<CalendarConnectionRecord, "status">): boolean {
+  return connection.status !== "reconnect" && connection.status !== "removing";
+}
+
 /** A subscription reads an address and never signs in: only the other ways have a sign-in to ask for. */
 export function offersSignIn(connection: Pick<CalendarConnectionRecord, "provider">): boolean {
   return connection.provider !== "ics";

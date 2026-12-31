@@ -211,6 +211,8 @@ const CLASSIFIED: Record<string, { how: "paired" | "paired-by-caller" | "no-new-
      census sees the helper and not the two callers that run inside their own draft transaction. */
   "packages/services/src/schedule-service.ts  ScheduleService.finishSchedule":
     { how: "no-new-pin", why: "the appointment's status change and its receipt; the reply target is not written" },
+  "packages/services/src/schedule-service.ts  ScheduleService.expiredReply":
+    { how: "no-new-pin", why: "says on the saved reply that its time has passed; the reply target is not written" },
   "packages/services/src/schedule-service.ts  ScheduleService.cancel":
     { how: "no-new-pin", why: "an appointment's status; the reply target is not written" },
   "packages/services/src/send-service.ts  SendService.reserve":

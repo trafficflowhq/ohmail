@@ -355,7 +355,7 @@ if the pubkey is missing or empty** — you cannot accidentally ship a build tha
 would trust an unsigned feed.
 
 **Installed at the next restart, by your own setting.** The app checks the feed
-shortly after launch, once a day while it stays open, and whenever the menu item is
+shortly after launch, every hour while it stays open, and whenever the menu item is
 picked. A newer signed release is fetched in the background — `Update::download`
 streams it and verifies the signature, and that is all it does. A line at the foot
 of the sidebar then says it is ready, with Restart beside it. With Settings →
