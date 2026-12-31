@@ -78,17 +78,23 @@ export function FrameSurface({ drawn, attributes, held, children }: FrameRootPro
   useLayoutEffect(() => {
     const root = drawn.current!.ownerDocument.documentElement;
     const before = ROOT_ATTRIBUTES.map((name) => [name, root.getAttribute(name)] as const);
-    for (const name of ROOT_ATTRIBUTES) {
-      const value = attributes[name];
-      if (value === null) root.removeAttribute(name);
-      else root.setAttribute(name, value);
-    }
     return () => {
       for (const [name, value] of before) {
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);
       }
     };
+  }, [drawn]);
+  /* A new window size answers the same words most times: only a word that changed is written. Taken off and put back,
+     the page would be laid out without them in between, and what is scrolled would lose its place. */
+  useLayoutEffect(() => {
+    const root = drawn.current!.ownerDocument.documentElement;
+    for (const name of ROOT_ATTRIBUTES) {
+      const value = attributes[name];
+      if (value === root.getAttribute(name)) continue;
+      if (value === null) root.removeAttribute(name);
+      else root.setAttribute(name, value);
+    }
   }, [drawn, attributes]);
   return (
     <FrameElement.Provider value={drawn}>

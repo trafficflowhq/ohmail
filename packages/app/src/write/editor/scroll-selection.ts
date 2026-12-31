@@ -37,7 +37,8 @@ export function revealWritingRect(
   const top = (rect.top - bounds.top) / scale - margin;
   const bottom = (rect.bottom - bounds.bottom) / scale + margin;
   const delta = top < 0 ? Math.floor(top) : Math.max(0, Math.ceil(bottom));
-  if (delta) scrollProgrammatically(port, port.scrollTop + delta);
+  const to = Math.max(0, port.scrollTop + delta);
+  if (to !== port.scrollTop) scrollProgrammatically(port, to);
 }
 
 /** The caret's box: the browser's own where it stands at the selection's head, else what the editor works out. */
@@ -71,9 +72,61 @@ export function revealWritingSelection(view: EditorView): boolean {
   const caret = caretOf(view);
   // A pixel inside either edge leaves room for fractional font metrics and rounded scroll offsets.
   revealWritingRect(port, caret, 1);
+  const paper = port.closest<HTMLElement>(".oh-sheet-dock .oh-composer");
+  if (paper && paper.scrollHeight > paper.clientHeight + 1) revealInPaper(paper, caretOf(view));
   const box = port.parentElement;
   if (box?.closest("[data-reading-scroll]") && !box.closest("[data-writing-keyboard]")) {
     scrollIntoViewProgrammatically(box, { block: "nearest", inline: "nearest" });
   }
   return true;
+}
+
+/** What scrolls in a docked reply, the innermost first: its text, its lines above the text once files stand below, and
+    its own paper; each with the height it is seen at. */
+export type DockedBoxes = ReadonlyMap<HTMLElement, number>;
+
+export function dockedBoxes(composer: HTMLElement): DockedBoxes {
+  const inner = composer.querySelectorAll<HTMLElement>(".oh-composer-scroll, .oh-composer-envelope");
+  return new Map([...inner, composer].map((box) => [box, box.getBoundingClientRect().height]));
+}
+
+/**
+ * What a docked reply is seen in became lower, by a keyboard, a window or a file below the text: the line or field
+ * being written in is brought back into view, if it was in view while the boxes stood as high as `stood` says. Whoever
+ * had scrolled away from it keeps the place they were reading, and Send where they had brought it. `null`: nothing
+ * became lower, or nothing is to be brought back.
+ */
+export function dockedFieldSeen(
+  composer: HTMLElement,
+  stood: DockedBoxes,
+  now: DockedBoxes,
+): (() => void) | null {
+  if (![...now].some(([box, height]) => height < (stood.get(box) ?? 0) - 1)) return null;
+  const doc = composer.ownerDocument;
+  const field = doc.activeElement;
+  if (!(field instanceof HTMLElement) || !composer.contains(field)) return null;
+  const at = (): DOMRect => {
+    const selection = field.isContentEditable ? doc.getSelection() : null;
+    return (selection && writingCaretRect(field, selection)) || field.getBoundingClientRect();
+  };
+  const around = [...stood.keys()].filter((box) => box.contains(field));
+  const line = at();
+  for (const box of around) {
+    const height = stood.get(box)!;
+    const { top } = box.getBoundingClientRect();
+    // Lines that only wrap the reply's parts have no height of their own.
+    if (height > 0 && (line.top < top - 1 || line.bottom > top + height + 1)) return null;
+  }
+  return () => {
+    for (const box of around) {
+      if (box === composer) revealInPaper(box, at());
+      else if (box.scrollHeight > box.clientHeight)
+        revealWritingRect(box, at(), field.isContentEditable ? 1 : 0);
+    }
+  };
+}
+
+/** In the reply's paper a line stands clear of the edge by its own height: what is written next is seen too. */
+function revealInPaper(paper: HTMLElement, line: Pick<DOMRect, "top" | "bottom">): void {
+  revealWritingRect(paper, line, line.bottom - line.top);
 }
