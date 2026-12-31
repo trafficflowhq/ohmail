@@ -42,7 +42,7 @@
 
   .oh-recipients-label {
     flex: none;
-    width: var(--oh-recipients-label);
+    min-width: var(--oh-recipients-label);
     color: var(--ink2);
     font-weight: var(--w-mid);
   }
@@ -168,8 +168,9 @@
   }
 
   .oh-recipients-line[data-line="people"] > .oh-recipients-label {
+    display: flex;
+    align-items: center;
     height: var(--oh-recipients-chip);
-    line-height: var(--oh-recipients-chip);
   }
 
   .oh-recipients-flow {

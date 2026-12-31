@@ -338,6 +338,19 @@
     display: none;
   }
 
+  /* On a phone the quoted text's word takes a line of its own where larger text leaves the two no room beside each
+     other. The words' own height keeps the line's, so a second one costs no more than it. */
+  :root[data-device="phone"] .oh-composer-meta {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--s4);
+    line-height: var(--oh-lh);
+  }
+
+  :root[data-device="phone"] .oh-composer-meta .oh-composer-word {
+    min-height: var(--h-s);
+  }
+
   .oh-composer-signature {
     --oh-composer-tool: calc((var(--t-read) * var(--lh-read) - var(--h-s)) / 2);
 

@@ -296,6 +296,11 @@
     --oh-row-actions: 0px;
   }
 
+  /* Its middle line is as high as the word in it: less stands above and below, so the usual size keeps the usual row. */
+  :root[data-touch="1"] .oh-row:has(.oh-row-place):where(:not([data-preview-wrap], [data-leaving])) {
+    padding-block: var(--s1);
+  }
+
   /* Match the receiving mailbox label on regular mail, including its text baseline. */
   :root[data-touch="1"] .oh-row-first:has(+ .oh-row-second[data-place]) .oh-tag[data-truncate] {
     display: block;
