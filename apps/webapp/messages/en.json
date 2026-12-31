@@ -1554,6 +1554,8 @@
     "metaCount": "{count, plural, one {1 message} other {# messages}}",
     "emptyTitle": "Nothing here",
     "emptyHint": "It holds no mail. The folder list follows your mail server, so a folder deleted there leaves it.",
+    "spamElsewhere": "Spam is in the Screener",
+    "openSpam": "Open Spam",
     "gone": "“{name}” is no longer on your mail server.",
     "loading": "Loading this folder",
     "step": {

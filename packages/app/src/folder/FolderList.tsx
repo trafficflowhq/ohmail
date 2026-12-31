@@ -2,8 +2,9 @@
  * A FOLDER'S LIST: its name with the way to it (Folders, then each folder above it), how many letters it holds and the
  * list's menu, followed by its rows. A row's own menu moves its letter into another of the mailbox's
  * folders, where the seat hands the Move.
- * Empty, it says the folder holds nothing; gone from the mail server, it says so by name. Its field stands under the
- * way, saying the folder's name: the words narrow what the device holds at once and are asked of the whole folder.
+ * Empty, it says the folder holds nothing, or where a mailbox's own Junk is read; gone from the mail server, it says so
+ * by name. Its field stands under the way, saying the folder's name: the words narrow what the device holds at once and
+ * are asked of the whole folder.
  */
 import { useRef, useState, type ReactNode } from "react";
 import type { EngineMessage } from "@ohmail/wire";
@@ -22,6 +23,7 @@ import { useListFind } from "../place-list/QuickFind.js";
 import { useCursorWindow } from "../place-list/cursor-window.js";
 import { unreadIdsOf } from "../place-list/mark-all-read.js";
 import { useText } from "../text/index.js";
+import { JunkElsewhere } from "./JunkElsewhere.js";
 
 import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
@@ -60,6 +62,7 @@ function FolderColumn({
     name: model.path.at(-1) ?? t("way.all"),
     pending: model.find.pending,
   });
+  const junk = model.junkElsewhere && !find.filtering;
   /* The quiet status says the wait once, whichever read holds it: the search's or the older mail's. */
   const speaksOlder = find.filtering
     ? model.find.loading && rows.length === 0
@@ -107,14 +110,15 @@ function FolderColumn({
       ) : null}
       {model.goneName !== null ? <Empty label={t("gone", { name: model.goneName })} announceLabel /> : null}
       {find.tail}
-      {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} announceLabel /> : null}
+      {junk ? <JunkElsewhere /> : null}
+      {!junk && !find.filtering && model.empty ? <Empty label={t("emptyTitle")} announceLabel /> : null}
       {model.loading ? <Empty label={t("loading")} /> : null}
       <div role="status" className="oh-vh">
         {speaksOlder ? moveWord("olderLoading") : null}
       </div>
       {find.filtering ? (
         <FolderFindMore find={model.find} shown={rows.length} />
-      ) : (
+      ) : junk ? null : (
         <FolderOlder older={older} />
       )}
       {move !== null && asked !== null && letter !== undefined ? (

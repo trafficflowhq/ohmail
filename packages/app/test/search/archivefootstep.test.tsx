@@ -7,7 +7,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SearchListModel } from "@ohmail/app-logic/search";
-import { useSearchResultFocus } from "../../src/search/SearchList.js";
+import { useSearchResultFocus } from "../../src/search/result-focus.js";
 import { SearchVerdictLine } from "../../src/search/SearchVerdictLine.js";
 import type { SaidLine } from "../../src/search/verdict-words.js";
 import { TextProvider, type Messages } from "../../src/text/index.js";
