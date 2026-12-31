@@ -72,7 +72,7 @@ const ofKind = (pages: SnapshotResponse[], kind: string): string[] =>
   pages.flatMap((p) => p.changes.filter((c: SyncChange) => c.type === kind).map((c) => c.id));
 
 describe("the calendar's phase follows the mail's", () => {
-  it("in order, after the mail, its first page leading with the small state, every row at the snapshot's seq", async () => {
+  it("in order, after the mail, its first page leading with the small state, every row at the snapshot's seq; the calendars beside the first mail too", async () => {
     const w = await world();
     const suggestion = randomUUID();
     await w.db.insert(calSuggestions).values({
@@ -83,7 +83,8 @@ describe("the calendar's phase follows the mail's", () => {
     const pages = await walk(w.ctx, served);
     expect(pages.length).toBe(2);
     const [mail, calendar] = pages as [SnapshotResponse, SnapshotResponse];
-    expect(mail.changes.some((c) => c.type.startsWith("calendar"))).toBe(false);
+    // The calendars come at once, for a letter's menu; their events and suggestions wait for the phase.
+    expect(mail.changes.filter((c) => c.type.startsWith("calendar")).map((c) => c.id)).toEqual([w.connectionId, w.calendarId]);
     // The page whose next cursor opens the calendar's phase says the span a device keeps.
     expect(mail.calendarWindow).toEqual(calendarFeed.window);
     expect(calendar.changes.map((c) => c.type)).toEqual(["calendar_connection", "calendar", "calendar_suggestion", "calendar_event"]);
@@ -277,8 +278,10 @@ describe("the calendar's phase follows the mail's", () => {
       .map((c) => `${(c.entity as { startsAt: string }).startsAt}|${c.id}`);
     expect(starts).toEqual([...starts].sort());
     expect(pages.filter((p) => p.changes.some((c) => c.type === "calendar_event")).length).toBeGreaterThanOrEqual(7);
-    // The small state rides the phase's first page only.
-    expect(ofKind(pages, "calendar_connection")).toEqual([w.connectionId]);
+    // The small state rides the walk's first page and the phase's first page only.
+    const leads = pages.filter((p) => p.changes.some((c) => c.type === "calendar_connection"));
+    expect(leads).toEqual([pages[0], pages.find((p) => p.changes.some((c) => c.type === "calendar_event"))]);
+    expect(ofKind(pages, "calendar_connection")).toEqual([w.connectionId, w.connectionId]);
   });
 
   it("loads a moved exception with its finite series from the same calendar", async () => {

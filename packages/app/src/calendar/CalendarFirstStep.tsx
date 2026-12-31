@@ -54,11 +54,31 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
     () => undefined,
   );
   const enabledAt = said?.enabledAt;
+  const goesTo = said?.newEventsCalendarId ?? null;
   const online = useBrowserOnline();
   const pending = () => port.ready?.(enabledAt) === false;
   const loading = useSyncExternalStore(port.subscribe, pending, pending);
-  // Once the mirror knows the switch, an outstanding read invalidates its previous rows.
-  const read = !loading ? "ready" : mirroredSwitch === undefined ? "loading" : "switched";
+  // Once the mirror knows the switch, an outstanding read invalidates its previous rows. A first load brings the
+  // calendars with its first page, and a new event can go on them once the server's answer (this activation, and the
+  // calendar new events go to) is here, that calendar too, and every row came with that page: one left from a load
+  // that broke off did not.
+  const first = useSyncExternalStore(
+    port.subscribe,
+    () => {
+      const { store } = host.engine;
+      if (!pending() || typeof enabledAt !== "string" || store.getCursor() !== "0") return false;
+      const settings = store.entries<{ calendarEnabledAt?: string | null }>("settings")[0];
+      return (
+        settings?.entity?.calendarEnabledAt === enabledAt &&
+        (goesTo === null || store.get("calendar", goesTo) !== undefined) &&
+        (["calendar_connection", "calendar"] as const).every((kind) =>
+          store.entries(kind).every((row) => row.seq === settings.seq),
+        )
+      );
+    },
+    () => false,
+  );
+  const read = !loading ? "ready" : first || mirroredSwitch === undefined ? "loading" : "switched";
   const check =
     typeof enabledAt === "string" && !heldConnection && setup !== NONE ? setup.hasConnections : undefined;
   const [empty, setEmpty] = useState<{ check: NonNullable<typeof check>; enabledAt: string } | null>(null);

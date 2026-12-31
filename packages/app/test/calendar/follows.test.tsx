@@ -157,7 +157,7 @@ function mirror(load: CalendarPort["load"] = "none") {
   };
   const engine = {
     ...SEAM_AT_REST,
-    store: { entries, get: (type: string, id: string) => kinds.get(type)?.get(id) },
+    store: { entries, get: (type: string, id: string) => kinds.get(type)?.get(id), getCursor: () => "1" },
     subscribe,
     read: () => ({ version: () => version }),
   } as unknown as OhmailEngine;
