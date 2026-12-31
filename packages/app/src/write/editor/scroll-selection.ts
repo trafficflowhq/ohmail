@@ -102,28 +102,40 @@ export function dockedFieldSeen(
   now: DockedBoxes,
 ): (() => void) | null {
   if (![...now].some(([box, height]) => height < (stood.get(box) ?? 0) - 1)) return null;
-  const doc = composer.ownerDocument;
-  const field = doc.activeElement;
-  if (!(field instanceof HTMLElement) || !composer.contains(field)) return null;
-  const at = (): DOMRect => {
-    const selection = field.isContentEditable ? doc.getSelection() : null;
-    return (selection && writingCaretRect(field, selection)) || field.getBoundingClientRect();
-  };
-  const around = [...stood.keys()].filter((box) => box.contains(field));
-  const line = at();
-  for (const box of around) {
+  const line = writtenLine(composer)?.();
+  if (!line) return null;
+  const field = composer.ownerDocument.activeElement;
+  for (const box of [...stood.keys()].filter((held) => held.contains(field))) {
     const height = stood.get(box)!;
     const { top } = box.getBoundingClientRect();
     // Lines that only wrap the reply's parts have no height of their own.
     if (height > 0 && (line.top < top - 1 || line.bottom > top + height + 1)) return null;
   }
+  return () => showWrittenLine(composer);
+}
+
+/** The line a reply is written in, or what of it holds the keyboard, measured at each call; nothing while that is elsewhere. */
+function writtenLine(composer: HTMLElement): (() => DOMRect) | null {
+  const doc = composer.ownerDocument;
+  const field = doc.activeElement;
+  if (!(field instanceof HTMLElement) || !composer.contains(field)) return null;
   return () => {
-    for (const box of around) {
-      if (box === composer) revealInPaper(box, at());
-      else if (box.scrollHeight > box.clientHeight)
-        revealWritingRect(box, at(), field.isContentEditable ? 1 : 0);
-    }
+    const selection = field.isContentEditable ? doc.getSelection() : null;
+    return (selection && writingCaretRect(field, selection)) || field.getBoundingClientRect();
   };
+}
+
+/** Bring it into view in each box of the reply it is seen through, the innermost first. */
+export function showWrittenLine(composer: HTMLElement): void {
+  const at = writtenLine(composer);
+  const field = composer.ownerDocument.activeElement as HTMLElement;
+  if (!at) return;
+  for (const box of dockedBoxes(composer).keys()) {
+    if (!box.contains(field)) continue;
+    if (box === composer) revealInPaper(box, at());
+    else if (box.scrollHeight > box.clientHeight)
+      revealWritingRect(box, at(), field.isContentEditable ? 1 : 0);
+  }
 }
 
 /** In the reply's paper a line stands clear of the edge by its own height: what is written next is seen too. */

@@ -11,7 +11,7 @@ import * as Crypto from "expo-crypto";
 import { router, useFocusEffect } from "expo-router";
 import * as SQLite from "expo-sqlite";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, Linking, Platform, StyleSheet, View } from "react-native";
+import { Alert, AppState, BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Copy } from "../copy";
@@ -36,13 +36,13 @@ import { useWake } from "../state/wake";
 import { answerWakePane, wakePaneState } from "./wake-pane";
 import { usePageGround } from "./page-ground";
 import { nativePosture } from "../ui/posture/posture-native";
-import { foldReading, pageKeyboardHeight, watchFolds } from "./glass-facts";
+import { foldReading, pageInsets, pageKeyboardHeight, watchFolds } from "./glass-facts";
 import { watchKeyboardHeight } from "../ui/keyboard-lift";
 import { buildCommit } from "../build-info";
 import { appBuildNumber, appRelease } from "../net/app-release";
 import { BridgeHost } from "./bridge-host";
 import { askDoorAt } from "./door-at";
-import type { NoticePermission, SafeInsets, ShellConfig } from "./bridge-kinds";
+import type { NoticePermission, ShellConfig } from "./bridge-kinds";
 import { HttpDoor } from "./http-door";
 import { saveAttachment } from "./file-save";
 import { FileHold } from "./file-hold";
@@ -113,6 +113,8 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
   const view = useRef<ShellViewHandle | null>(null);
   const lastPlace = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
+  /* The page's pixels are the system's text size, which can change while it stands. */
+  const { fontScale } = useWindowDimensions();
   const topInset = useRef(top);
   topInset.current = top;
   const edges = useRef(insets);
@@ -186,8 +188,8 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       notices: noticeKindsHere({ platform: Platform.OS, app: APP.app, native: notices }),
       facts: {
         posture: foldReading(nativePosture(), topInset.current),
-        insets: pageInsets(edges.current),
-        keyboard: { height: pageKeyboardHeight(Platform.OS, keyboard.current, edges.current.bottom) },
+        insets: pageInsets(native, edges.current),
+        keyboard: { height: pageKeyboardHeight(native, Platform.OS, keyboard.current, edges.current.bottom) },
         online: networkNow() !== "offline",
       },
     };
@@ -416,18 +418,18 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
 
   /* The facts, as they change: each one an event to the page that is open now. */
   useEffect(() => {
-    host.send({ type: "insets", insets: pageInsets(insets) });
-  }, [host, insets.top, insets.right, insets.bottom, insets.left]);
+    host.send({ type: "insets", insets: pageInsets(native, insets) });
+  }, [host, insets.top, insets.right, insets.bottom, insets.left, fontScale]);
   useEffect(() => watchFolds(nativePosture(), (reading) => host.send({ type: "posture", reading }), top), [host, top]);
   useEffect(() => {
     if (keyboard.current > 0) {
-      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, insets.bottom) } });
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(native, Platform.OS, keyboard.current, insets.bottom) } });
     }
-  }, [host, insets.bottom]);
+  }, [host, insets.bottom, fontScale]);
   useEffect(() => {
     const stopKeys = watchKeyboardHeight((height) => {
       keyboard.current = height;
-      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, height, edges.current.bottom) } });
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(native, Platform.OS, height, edges.current.bottom) } });
     });
     const net = onNetworkChange((s) => host.send({ type: "network", online: s !== "offline" }));
     const app = AppState.addEventListener("change", (s) => {
@@ -528,11 +530,6 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       )}
     </View>
   );
-}
-
-/** The edges the page pads itself by: the route pads the top (the status bar) natively. */
-function pageInsets(i: SafeInsets): SafeInsets {
-  return { top: 0, right: i.right, bottom: i.bottom, left: i.left };
 }
 
 function hostOf(origin: string): string {

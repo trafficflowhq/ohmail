@@ -283,6 +283,57 @@ describe.each(["chromium", "webkit"] as const)("%s: Send stays within reach in a
     }
   }, 120_000);
 
+  it.each([
+    [390, 664, 364],
+    [360, 640, 340],
+  ])("taking the only file off above the keyboard leaves the caret in its line, in view: %i by %i", async (width, height, left) => {
+    const page = await shortWindow({ width, height }, true);
+    try {
+      await wrapped(page);
+      await page.locator('.oh-sheet-dock input[type="file"]').setInputFiles({
+        name: "glaze.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Cobalt, 2 kg"),
+      });
+      const off = page.getByRole("button", { name: writeEn.write.files.remove.replace("{filename}", "glaze.txt") });
+      await off.waitFor();
+      await page.locator('.oh-sheet-dock .oh-composer [contenteditable="true"][role="textbox"]').focus();
+      await page.setViewportSize({ width, height: left });
+      await page.locator(".oh-sheet[data-writing-keyboard]").waitFor();
+      await settled(page);
+      await off.click();
+      await off.waitFor({ state: "detached" });
+      await settled(page);
+      expect(await lineInView(page)).toBe("");
+      await page.keyboard.type(" And again.");
+      expect(await page.locator('.oh-sheet-dock .oh-composer [contenteditable="true"]').first().innerText()).toContain(
+        `${SHORT} And again.`,
+      );
+    } finally {
+      await page.context().close();
+    }
+  }, 120_000);
+
+  it("taking a file off leaves the caret in the subject it was in", async () => {
+    const page = await shortWindow();
+    try {
+      await wrapped(page);
+      await page.locator('.oh-sheet-dock input[type="file"]').setInputFiles(
+        ["glaze.txt", "kiln.txt"].map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })),
+      );
+      const subject = page.locator('.oh-sheet-dock [data-line="subject"] input');
+      await subject.focus();
+      for (const name of ["glaze.txt", "kiln.txt"]) {
+        const off = page.getByRole("button", { name: writeEn.write.files.remove.replace("{filename}", name) });
+        await off.click();
+        await off.waitFor({ state: "detached" });
+        expect(await subject.evaluate((field) => field === document.activeElement), `${name} is off`).toBe(true);
+      }
+    } finally {
+      await page.context().close();
+    }
+  }, 120_000);
+
   it("leaves a reply scrolled away from its line where it stands when the window becomes lower", async () => {
     const page = await shortWindow({ width: 720, height: 510 });
     try {
