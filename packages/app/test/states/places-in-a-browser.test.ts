@@ -45,8 +45,13 @@ afterAll(async () => {
   await Promise.all([browser?.close(), door?.close()]);
 });
 
-/** A fault: where it stands (its kind and the element's place in the document, the same in both languages) and what it says. */
-type Fault = { at: string; said: string };
+/**
+ * A fault: where it stands (its kind and the element's place in the document, the same in both languages), what it
+ * says, and the stream card it stands in. A stream draws as many cards as its window holds, which need not be as many
+ * in both languages: what a card says that the English page never drew is no difference between the two.
+ */
+type Fault = { at: string; said: string; card?: string | null };
+type Look = { stood: boolean; faults: Fault[]; cards: string[] };
 
 /** Nothing was added or taken away for a while: a slow machine draws the cards of a stream one after the other. */
 async function settled(page: Page): Promise<void> {
@@ -60,11 +65,7 @@ async function settled(page: Page): Promise<void> {
 }
 
 /** The state at `key` in `lang` at a Text size of 1.5: whether its place stood, and its faults. */
-async function look(
-  page: Page,
-  key: string,
-  lang: "en" | "de",
-): Promise<{ stood: boolean; faults: Fault[] }> {
+async function look(page: Page, key: string, lang: "en" | "de"): Promise<Look> {
   await page.setViewportSize(sizeOf.get(key) ?? { width: 1440, height: 900 });
   const errors: string[] = [];
   const capture = (error: Error) => {
@@ -95,8 +96,10 @@ async function look(
       await document.fonts.ready;
     });
     await settled(page);
-    const faults = await page.evaluate((keyPattern) => {
-      const out: { at: string; said: string }[] = [];
+    const { faults, cards } = await page.evaluate((keyPattern) => {
+      const out: Fault[] = [];
+      const cardOf = (el: Element) =>
+        el.closest("[data-stream-window-item]")?.getAttribute("data-stream-window-item") ?? null;
       const shownKey = new RegExp(keyPattern);
       const history = new URLSearchParams(location.search).get("screen") === "history";
       /* The count runs over what a person sees. A language that carries one more hidden node — a description a
@@ -115,7 +118,12 @@ async function look(
           const aboveFloor = el.clientWidth >= Math.max(96, el.scrollWidth * 0.6);
           if (byline && !aboveFloor)
             out.push({ at: `byline#${i}`, said: "a History address is clipped below its fit floor" });
-          if (!byline) out.push({ at: `wide#${i}`, said: `${clips ? "cut" : "overflows"}: "${words}"` });
+          if (!byline)
+            out.push({
+              at: `wide#${i}`,
+              said: `${clips ? "cut" : "overflows"}: "${words}"`,
+              card: cardOf(el),
+            });
         }
         if (shownKey.test(el.textContent!)) out.push({ at: `key#${i}`, said: `key shown: "${words}"` });
       }
@@ -127,10 +135,12 @@ async function look(
         if (name === "" && !el.getAttribute("aria-labelledby"))
           out.push({ at: `unnamed#${all.indexOf(el)}`, said: `unnamed ${el.tagName.toLowerCase()}` });
       }
-      return out;
+      const drawn = [...document.body.querySelectorAll("[data-stream-window-item]")].map((el) => cardOf(el)!);
+      return { faults: out, cards: drawn };
     }, NAMESPACES.source);
     return {
       stood,
+      cards,
       faults: [...errors.map((e) => ({ at: "error", said: `error: ${e.slice(0, 120)}` })), ...faults],
     };
   } finally {
@@ -218,8 +228,8 @@ describe("the places' states, each drawn", () => {
   });
 
   /** Each key in both languages, four pages at a time. */
-  async function everyKey(): Promise<Map<string, Record<"en" | "de", { stood: boolean; faults: Fault[] }>>> {
-    const out = new Map<string, Record<"en" | "de", { stood: boolean; faults: Fault[] }>>();
+  async function everyKey(): Promise<Map<string, Record<"en" | "de", Look>>> {
+    const out = new Map<string, Record<"en" | "de", Look>>();
     const queue = [...KEYS];
     await Promise.all(
       Array.from({ length: 4 }, async () => {
@@ -241,6 +251,7 @@ describe("the places' states, each drawn", () => {
     for (const key of KEYS) {
       const { en, de } = seen.get(key)!;
       const english = new Set(en.faults.map((f) => f.at));
+      const drawn = new Set(en.cards);
       for (const [lang, side] of [
         ["en", en],
         ["de", de],
@@ -253,6 +264,7 @@ describe("the places' states, each drawn", () => {
       for (const f of de.faults)
         if (
           !english.has(f.at) &&
+          (f.card == null || drawn.has(f.card)) &&
           f.at !== "error" &&
           !f.at.startsWith("key#") &&
           !f.at.startsWith("byline#") &&

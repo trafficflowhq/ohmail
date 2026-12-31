@@ -196,7 +196,8 @@ describe("the place that writes, registered for every host", () => {
   it("cancels an appointment before opening its letter for editing", async () => {
     const row: EngineDraft = {
       ...replyDraft("later", "elsewhere", "Keep the words"), inReplyToMessageId: null,
-      subject: "Later letter", status: "scheduled", sendAt: "2031-12-12T12:00:00.000Z",
+      // Within the year a letter may be planned ahead: only then is its old time offered again.
+      subject: "Later letter", status: "scheduled", sendAt: new Date(Date.now() + 60 * 86_400_000).toISOString(),
       sendFiles: 1, attachmentNames: ["plan.pdf"],
     };
     const { sent, engine, address } = await stand("#/drafts", [row]);
