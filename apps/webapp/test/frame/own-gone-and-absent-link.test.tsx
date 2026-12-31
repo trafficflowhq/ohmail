@@ -11,7 +11,10 @@ import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import readerEn from "../../../../packages/app/messages/reader.en.json" with { type: "json" };
 import { S, act, click, engineOver, msg, setup, shell, storeWith, teardown, tombstone, waitFor } from "../_view-shell";
 
-beforeEach(setup);
+beforeEach(() => {
+  Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
+  setup();
+});
 afterEach(teardown);
 
 const GONE = readerEn.reader.goneShort;

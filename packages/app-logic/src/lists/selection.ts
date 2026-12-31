@@ -56,6 +56,11 @@ export interface ListSelection {
   /** Every row the list shows, the ones out of sight too; pressed again over all of them, none. */
   readonly chooseAll: () => void;
   readonly restorePicked: (ids: readonly string[]) => void;
+  /**
+   * At a press the picks go, except those that `stay`. What it answers gives them back, for a press that was refused:
+   * only in the same list, and only while nobody has picked or let go of a letter since.
+   */
+  readonly letGo: (stay: readonly string[]) => () => void;
 }
 
 const targetOf = (row: SelectableRow<{ readonly id: string }>): string =>
@@ -205,6 +210,14 @@ export function useListSelection<Member extends { readonly id: string }>(
     else setPicked(new Set(hidden.length > 0 ? [...every, ...hidden] : every));
   });
   const restorePicked = useCallback((saved: readonly string[]) => setPicked(new Set(saved)), []);
+  const letGo = useStableCallback((stay: readonly string[]) => {
+    const [had, from, left] = [picked, at.current, new Set(stay)];
+    setPicked(left);
+    if (left.size === 0) anchor.current = null;
+    return () => {
+      if (at.current === from) setPicked((now) => (now === left ? had : now));
+    };
+  });
   return {
     picked: standing,
     pickedIds: hidden.length === 0 ? ids : [...ids, ...hidden],
@@ -216,6 +229,7 @@ export function useListSelection<Member extends { readonly id: string }>(
     extendPick,
     chooseAll,
     restorePicked,
+    letGo,
   };
 }
 

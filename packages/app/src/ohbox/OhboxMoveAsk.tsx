@@ -41,11 +41,10 @@ export function OhboxMoveAsk({
       : undefined;
   const asked = panel?.kind === "screen" ? t("bar.screenTo") : t("moveLabel");
   /* Move (not Screening) offers the folders of the picked letters' mailbox too: one act, one Undo. Letters of another
-     mailbox stay picked, so the next Move offers that one's folders. */
+     mailbox stay picked, so the next Move offers that one's folders; a refusal gives the others back. */
   const folders = useFolderMovePicker(panel?.kind === "move" ? model.pickedIds : [], (stay) => {
     close();
-    if (stay.length > 0) model.restorePicked(stay);
-    else model.clearPicked();
+    return model.letGo(stay);
   });
   return (
     <>

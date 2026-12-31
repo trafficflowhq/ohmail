@@ -1003,7 +1003,12 @@ jobs:
             test -f "$src/Contents/Resources/icon.icns" || { echo "$src has no Contents/Resources/icon.icns for the volume icon" >&2; return 1; }
             rw="$RUNNER_TEMP/rw-$(basename "$out")"
             mnt="$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXX")"
-            hdiutil create -srcfolder "$src" -volname ohmail -fs HFS+ -fsargs "-c c=64,a=16,e=16" -format UDRW "$rw"
+            # A hosted Mac still reading what was just written answers "Resource busy": asked again, three times in all.
+            for try in 1 2 3; do
+              hdiutil create -ov -srcfolder "$src" -volname ohmail -fs HFS+ -fsargs "-c c=64,a=16,e=16" -format UDRW "$rw" && break
+              [ "$try" -lt 3 ] || return 1
+              sleep $((try * 10))
+            done
             size=$(( $(du -sk "$src" | cut -f1) * 1024 / 1000 / 1000 + 1 + 20 ))
             floor="$(hdiutil resize -limits "$rw" | awk 'NR==1 { print int($1 / 2048 + 1) }')"
             [ "$size" -ge "$floor" ] || size="$floor"
