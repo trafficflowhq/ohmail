@@ -134,7 +134,8 @@ export function usePlaceSuggestions(
         .entries<CalendarRecord>("calendar")
         .flatMap(({ entity }) => (entity?.shown && entity.access !== "busy" ? [entity.id] : [])),
     );
-    return ownPlaces(port.events(), readable, typed, exclude)
+    const saved = port.events().filter((e) => !e.neverSent);
+    return ownPlaces(saved, readable, typed, exclude)
       .slice(0, phone ? (typed.trim() ? 2 : 5) : 3)
       .map(([key, { value }]) => ({
         id: `held:${key}`,

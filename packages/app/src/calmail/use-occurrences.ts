@@ -52,7 +52,7 @@ export function useOccurrencesAhead(days: number): Around | null {
       .filter((c): c is CalendarRecord => c !== null);
     const last = addDays(day, days);
     const shown = occurrencesIn({
-      events: port.events(),
+      events: port.events().filter((e) => !e.neverSent),
       calendars,
       query: { from: dayOfIso(day)!, to: dayOfIso(last)! },
       zone,

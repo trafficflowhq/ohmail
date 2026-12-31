@@ -59,7 +59,8 @@ describe.skipIf(!available)("large mailbox reads with the Cloud row lock", () =>
     const [policy] = await api<{ active: boolean }[]>`
       select pg_catalog.row_security_active('public.messages') as active`;
     expect(policy?.active).toBe(true);
-    if (cold) await owner`set statement_timeout = '300s'`;
+    // The filling below may take its time; the reads measured run on a connection of their own.
+    await owner`set statement_timeout = '300s'`;
 
     await owner`insert into accounts (id) values (${account}), (${other})`;
     const suffix = String.fromCharCode(64) + "fixture.invalid";

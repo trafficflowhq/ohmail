@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readDateQuery, readQuickEntry } from "../../src/calendar/quick-entry.js";
+import { readDateQuery } from "../../src/calendar/quick-date.js";
+import { readQuickEntry } from "../../src/calendar/quick-entry.js";
 
 const today = "2026-12-25";
 

@@ -68,7 +68,7 @@ export function withCalendarFields(r: CalendarEventRecord, f: Partial<CalendarEv
 }
 
 /** A new event as the person made it, before any server has it. */
-function made(act: Extract<CalendarEventAct, { kind: "calendar_event_create" }>): CalendarEventRecord {
+export function newEventOf(act: Extract<CalendarEventAct, { kind: "calendar_event_create" }>): CalendarEventRecord {
   const blank: CalendarEventRecord = {
     id: act.eventId, calendarId: act.calendarId, uid: "", recurrenceId: "", thisAndFuture: false, sequence: 0, status: "confirmed",
     title: "", notes: null, place: null, callLink: null, start: act.event.start, end: act.event.end, duration: null,
@@ -98,7 +98,7 @@ export function applyCalendarActs(records: readonly CalendarEventRecord[], acts:
       day.uid === series.uid && day.calendarId === series.calendarId && stoodIn.get(day.id) === stoodIn.get(series.id));
   for (const act of acts) {
     if (act.kind === "calendar_event_create") {
-      if (!byId.has(act.eventId)) byId.set(act.eventId, made(act));
+      if (!byId.has(act.eventId)) byId.set(act.eventId, newEventOf(act));
       continue;
     }
     const r = byId.get(act.eventId);
@@ -340,6 +340,8 @@ export interface EventWithWrites {
   readonly refusal: CalendarWriteFault | CalendarRefusalWord | null;
   /** The refused write a view can send again or let go; `null` for a refusal of our server's, which left nothing. */
   readonly refusedWriteId: string | null;
+  /** A new event our server refused and took no copy of: this device alone holds it. */
+  readonly neverSent?: true;
   readonly replyUnconfirmed?: true;
   readonly removals?: readonly CalendarRemoveScope[];
   readonly occurrenceEdits?: readonly OccurrenceEdit[];

@@ -49,7 +49,8 @@ export { calendarRefusalSentence, pressAndHear, sentenceOf, type Heard } from ".
 export { moveTime, reschedule, resizeSlot, resizeTime, snappedMinute } from "./reschedule.js";
 export * from "./grid/index.js";
 export * from "./spans/index.js";
-export { readDateQuery, readQuickEntry, weekdayDateQuery } from "./quick-entry.js";
+export { readDateQuery, weekdayDateQuery } from "./quick-date.js";
+export { readQuickEntry } from "./quick-entry.js";
 
 export { verifiedCallLink } from "./call-link.js";
 export {
