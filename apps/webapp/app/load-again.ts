@@ -1,4 +1,4 @@
-import { buildReplaced } from "./chunk-loads";
+import { buildReplaced } from "./build-replaced";
 
 /** The gaps between the asks: a third of a second, a second, three seconds. */
 export const ASK_AGAIN_MS: readonly number[] = [300, 1_000, 3_000];
