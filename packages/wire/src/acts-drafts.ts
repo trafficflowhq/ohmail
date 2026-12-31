@@ -133,7 +133,7 @@ export type SendAct =
        * bytes and no forward reference, so the adapter refuses the combination.
        */
       sendAt?: string;
-      /** A reply planned from a draft: the saves it could stand at when it was planned here ({@link DraftDTO.savedBy}). */
+      /** A letter planned from a draft: the saves it could stand at when it was planned here ({@link DraftDTO.savedBy}). */
       seenBy?: string[];
       /**
        * SEND THE HELD MESSAGE AGAIN — the server sends the row {@link draftId} names under its held

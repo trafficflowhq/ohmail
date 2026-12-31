@@ -55,7 +55,7 @@ import {
 import {
   type AbandonedMutation, andDoneOf, byAtN, explicitRead, filingMutation, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED,
   neverLifted, NO_WAITING, OUTBOX_ENTRY_VERSION, OUTBOX_EXPIRED_MESSAGE, type DraftDeliveryReceipt, outboxDraftDelivery, outboxEntryOf, pastCreateDedupe,
-  type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, readLeftBy, replyPlan, retiresAbandoned,
+  type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, plansLetter, readLeftBy, retiresAbandoned,
   OUTBOX_ATTENTION_DELAY_MS, quietOutboxChange, supersedeKey, targetOf, type WaitingSend, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 } from "./outbox-record.js";
 
@@ -152,7 +152,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         m = rest as EngineMutation;
       }
     }
-    if (m.kind === "mail_send" && m.sendAt && m.inReplyTo && m.draftId && m.seenBy === undefined) {
+    if (m.kind === "mail_send" && m.sendAt && m.draftId && m.seenBy === undefined) {
       // A save of this device may still be on its way, or its row not here yet.
       const own = [...(this.savedHere.get(m.draftId) ?? [])].slice(-8);
       m = { ...m, seenBy: [...new Set([this.confirmedDraft(m.draftId)?.savedBy ?? [], own].flat())] };
@@ -1330,7 +1330,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
 
   /** The draft as the server has it, asked directly; an adapter that cannot say is answered by a fresh sync. */
   private async draftStands(id: string): Promise<DraftStanding | null | undefined> {
-    if (this.adapter.draftStands) return this.adapter.draftStands(id);
+    if (this.adapter.draftStands) return this.adapter.draftStands(id).catch(() => undefined);
     const synced = await this.syncFresh().then(() => true, () => false);
     const row = this.store.get<EngineDraft>("draft", id);
     if (!row) return synced ? null : undefined;
@@ -1443,8 +1443,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // An owed Cancel tried again asks the withdraw, never the send.
       ...(e.mutation.kind === "mail_send" && e.withdrawOwed === true ? { withdrawOwed: true as const } : {}),
       ...(persistedWired(e) ? { wired: true as const } : {}),
-      // The person's own word: a reply's plan starts anew.
-      ...(replyPlan(e.mutation) ? { firstAsk: { at: this.now().getTime(), over: null } } : {}),
+      // The person's own word: a letter's plan starts anew.
+      ...(plansLetter(e.mutation) ? { firstAsk: { at: this.now().getTime(), over: null } } : {}),
       // A scheduling request this record's press may have left is remembered on Try again too.
       ...(e.mutation.kind === "mail_send" && e.scheduleAsked === true ? { scheduleAsked: true as const } : {}),
     };
@@ -2964,7 +2964,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
               parent: sentMutation.inReplyTo, at: sentMutation.sendAt,
               ...(outcome.planEnded || this.queue.some((q) => q.mutation.kind === "draft_schedule_cancel" && q.mutation.draftId === outcome.entityId)
                 ? { takenBack: true as const } : {}),
-            } } : {}),
+            } } : outcome.planEnded ? { planEnded: true as const } : {}),
         ...(outcome.alreadyGone ? { alreadyGone: true as const } : {}),
         ...(outcome.sentDraftId ? { sentDraftId: outcome.sentDraftId } : {}),
         ...(outcome.sentDraftThrough === undefined ? {} : { sentDraftThrough: outcome.sentDraftThrough }),
@@ -3912,18 +3912,19 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   private firstAskNow({ mutation: m }: PendingMutation): FirstAsk | undefined {
-    if (!replyPlan(m)) return undefined;
+    if (!plansLetter(m)) return undefined;
     return { at: this.now().getTime(), over: (m.draftId && this.confirmedDraft(m.draftId)?.updatedAt) || null };
   }
 
   /**
-   * A REPLY'S PLAN WHOSE SAVE WAS NEVER ANSWERED IS ASKED AGAIN only while the server still knows the first ask. Later it
+   * A LETTER'S PLAN WHOSE SAVE WAS NEVER ANSWERED IS ASKED AGAIN only while the server still knows the first ask. Later it
    * would read as a new one, over whatever was done to the draft since: sent, planned or taken back on another device.
-   * So it goes on only over a draft nobody has touched, and is given back to the person otherwise.
+   * So it goes on only over a draft nobody has touched, and is given back to the person otherwise. A new letter that never
+   * had a draft goes on: nobody can have acted on what no device has seen.
    */
   private async planMayGoOn(p: PendingMutation): Promise<void> {
     const m = p.mutation;
-    if (!replyPlan(m) || p.createdRow?.at) return;
+    if (!plansLetter(m) || p.createdRow?.at || (!m.inReplyTo && !m.draftId)) return;
     const now = this.now().getTime();
     if (now - (p.firstAsk?.at ?? p.at) < PLAN_REPEAT_MS) return;
     const row = m.draftId && p.firstAsk?.over ? await this.draftStands(m.draftId) : null;

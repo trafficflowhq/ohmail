@@ -2931,6 +2931,8 @@ export function useMailSend(
       earlierWent = false,
       answeredEarlier = false,
       noted: { sendKey: string; note: SentCopyNote } | null = null,
+      /** Planned, and cancelled, moved or deleted on another device since: nobody is told that it is planned. */
+      endedElsewhere = false,
     ) => {
       const copy = noted?.note ?? null;
       /* THE IDENTITY THE PRESS RECORDED — see {@link sentFor}. The fallback is the mutation's own
@@ -2977,7 +2979,7 @@ export function useMailSend(
       if (m.inReplyTo !== null) clearAnsweredPile(engine, m.inReplyTo);
 
       // Only closing waits for the sent beat. A scheduled message keeps its own wording.
-      if (handedOff.current.has(key) && !shown) {
+      if ((handedOff.current.has(key) && !shown) || endedElsewhere) {
         /* LET GO AT THE PRESS AND SHOWN BY NO EDITOR: there is no button to say "Sent" on, so
            nothing waits for a beat. Settled now, while the surface is still the one this
            confirmation was decided about — a beat would judge whatever the person opened in its
@@ -2998,7 +3000,7 @@ export function useMailSend(
       }
       // Send + Done already spoke. Otherwise the lane distinguishes forwarding from replying,
       // and the scheduled time distinguishes making an appointment from delivering a letter.
-      if (released) return;
+      if (released || endedElsewhere) return;
       if (onLine && !earlierWent && !answeredEarlier) {
         // The note, when there is one, says "Sent" itself.
         if (!copyOnLine)
@@ -3364,6 +3366,7 @@ export function useMailSend(
           earlier && res.earlierWordsKept === true,
           earlier,
           note === null ? null : { sendKey: res.key, note },
+          res.planEnded === true,
         );
       } else {
         /* AND THE LANES THAT WILL NEVER CONFIRM SAY SO. A failed, duplicate or unverified send
