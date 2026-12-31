@@ -95,6 +95,8 @@ export function foundOf(input: FoundInput): FoundRow[] {
     input.calendars.filter((c) => c.shown && c.access !== "busy").map((c) => [c.id, c] as const),
   );
   const standing = input.events
+    // One that was never saved is in no calendar, so a letter still offers to add it.
+    .filter((e) => !e.neverSent)
     .map((e) => e.record)
     .flatMap((r) => {
       const calendar = shown.get(r.calendarId);

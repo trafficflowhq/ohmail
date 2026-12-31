@@ -1606,3 +1606,146 @@ it.each(["expiry", "dismissal", "limit", "off"])("keeps only settled server refu
     expect(failed()).toHaveLength(0);
   }
 });
+
+describe("a new event our server refused", () => {
+  const at = Date.UTC(2026, 10, 16, 9);
+  const guest = ["clay", "example.test"].join("@");
+  const keptOne = (): CalendarEventAct => ({
+    kind: "calendar_event_create", eventId: "kept-one", calendarId: "cal-1",
+    event: {
+      title: "Clay day", start: { kind: "zoned", value: "20261117T090000", zone: "Europe/Zurich" },
+      end: { kind: "zoned", value: "20261117T100000", zone: "Europe/Zurich" },
+      notes: null, place: "Studio 2", callLink: null, busy: true, private: false, repeat: null,
+      invitees: [{ address: guest, name: null, role: "required" }], alarms: [],
+    },
+  });
+  const read_only = () => new MutationRejectedError("read only", { status: 403, code: "calendar_read_only" });
+  const whole = [{
+    record: expect.objectContaining({
+      id: "kept-one", title: "Clay day", place: "Studio 2",
+      startsAt: "2026-11-17T08:00:00.000Z", endsAt: "2026-11-17T09:00:00.000Z",
+      invitees: [{ address: guest, name: null, role: "required", answer: "none" }],
+    }),
+    waiting: null, refusal: "calendar_read_only", refusedWriteId: null, neverSent: true,
+  }];
+
+  it("keeps the whole new event, and a queue opened after the restart reads the same back", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const { t } = transport(async () => { throw read_only(); });
+    const open = (key: string) => new CalendarWriteQueue(store, t, { uuid: () => key, now: () => at });
+    const first = open("first");
+    await first.press(keptOne());
+    await first.flush();
+    expect(first.refusedCreates()).toEqual(whole);
+    expect(open("second").refusedCreates()).toEqual(whole);
+  });
+
+  it("keeps nothing for a refused change, or for a create the provider recorded", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    await store.commitLocal([{ type: "calendar_event", id: "kept-one", entity: record("kept-one") }], []);
+    const { t } = transport(async () => { throw read_only(); });
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => "change", now: () => at });
+    await queue.press(update("kept-one", "Changed"));
+    await queue.flush();
+    expect(store.get<{ readonly made?: unknown }>("calendar_settlement", "change")?.made).toBeUndefined();
+    expect(queue.refusedCreates()).toEqual([]);
+
+    const other = new MemoryMirrorStore();
+    await other.load();
+    const { t: taken } = transport(async (_act, key) => ({
+      answer: { write: { id: "w-1", key, state: "refused" as const, reason: "read_only" }, events: [] },
+      seq: null,
+    }));
+    const refused = new CalendarWriteQueue(other, taken, { uuid: () => "written", now: () => at });
+    await refused.press(keptOne());
+    await refused.flush();
+    expect(other.get<{ readonly made?: unknown }>("calendar_settlement", "written")?.made).toBeUndefined();
+    expect(refused.refusedCreates()).toEqual([]);
+  });
+
+  it("keeps nothing for a meeting out of an invitation: its letter has the words and offers to save it again", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const { t } = transport(async () => { throw read_only(); });
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => "invited", now: () => at });
+    await queue.press({ ...keptOne(), invitationMessageId: "letter-1" } as CalendarEventAct);
+    await queue.flush();
+    expect(queue.result("invited")?.kind).toBe("refused");
+    expect(queue.refusedCreates()).toEqual([]);
+  });
+
+  it("lets go of it once the week is over or the mirror holds the event", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    let now = at;
+    const { t } = transport(async () => { throw read_only(); });
+    const open = () => new CalendarWriteQueue(store, t, { uuid: () => "kept", now: () => now });
+    const first = open();
+    await first.press(keptOne());
+    await first.flush();
+    expect(first.refusedCreates()).toHaveLength(1);
+    now += 8 * 86_400_000;
+    expect(open().refusedCreates()).toEqual([]);
+
+    const fresh = new MemoryMirrorStore();
+    await fresh.load();
+    const second = new CalendarWriteQueue(fresh, t, { uuid: () => "kept", now: () => at });
+    await second.press(keptOne());
+    await second.flush();
+    await fresh.commitLocal([{ type: "calendar_event", id: "kept-one", entity: record("kept-one") }], []);
+    expect(second.refusedCreates()).toEqual([]);
+  });
+
+  it("stands on another shown calendar once its own is gone, the writable one first", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const cal = (id: string, access: string, shown = true) =>
+      ({ type: "calendar", id, entity: { id, access, shown, connectionId: "c", name: id } });
+    await store.commitLocal([cal("cal-1", "owner"), cal("cal-2", "reader"), cal("cal-3", "owner", false), cal("cal-4", "writer")], []);
+    const { t } = transport(async () => { throw new MutationRejectedError("gone", { status: 404, code: "not_found" }); });
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => "first", now: () => at });
+    await queue.press(keptOne());
+    await queue.flush();
+    const on = () => queue.refusedCreates().map(({ record: kept }) => kept.calendarId);
+    expect(on()).toEqual(["cal-1"]);
+    await store.commitLocal([], [{ type: "calendar", id: "cal-1" }]);
+    expect(on()).toEqual(["cal-4"]);
+    await store.commitLocal([], [{ type: "calendar", id: "cal-4" }]);
+    expect(on()).toEqual(["cal-2"]);
+  });
+
+  it("let go in one window, it leaves the other window too", async () => {
+    const factory = new IDBFactory();
+    const stores = [0, 1].map(() => new IndexedDbMirrorStore({ owner: "acct-kept", factory }));
+    await Promise.all(stores.map((store) => store.load()));
+    const { t } = transport(async () => { throw read_only(); });
+    const [here, there] = stores.map((store) => new CalendarWriteQueue(store, t, { uuid: () => "kept", now: Date.now }));
+    const stops = [here!.activate(), there!.activate()];
+    try {
+      await here!.press(keptOne());
+      await here!.flush();
+      await vi.waitFor(() => expect(there!.refusedCreates()).toHaveLength(1));
+      await here!.forgetRefusedCreate("kept-one");
+      await vi.waitFor(() => expect(there!.refusedCreates()).toEqual([]));
+    } finally {
+      for (const stop of stops) stop();
+      await Promise.all([here!.flush(), there!.flush()]);
+      for (const store of stores) store.close();
+    }
+  });
+
+  it("sends nothing for it after the restart", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const { t, asked } = transport(async () => { throw read_only(); });
+    const first = new CalendarWriteQueue(store, t, { uuid: () => "first", now: () => at });
+    await first.press(keptOne());
+    await first.flush();
+    const resumed = new CalendarWriteQueue(store, t, { uuid: () => "second", now: () => at });
+    await resumed.flush();
+    expect(asked.filter((row) => row.kind === "calendar_event_create")).toHaveLength(1);
+    expect(resumed.refusedCreates()).toHaveLength(1);
+  });
+});

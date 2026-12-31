@@ -51,7 +51,8 @@ export function useHostCalendarNotices(
   };
   return calendarReadsOf({
     liveScope: () => (ready ? liveCalendarScope(host.engine, session) : null),
-    events: () => port.events(),
+    // A new event our server refused is on this device alone: it alerts nothing and joins no summary.
+    events: () => port.events().filter((event) => !event.neverSent),
     calendars: () => store.entries<CalendarRecord | null>("calendar").flatMap(({ entity }) => entity ?? []),
     suggestions: () =>
       store

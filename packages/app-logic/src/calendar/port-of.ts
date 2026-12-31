@@ -27,6 +27,8 @@ import type {
   CalendarWriteFault,
 } from "@ohmail/wire";
 import type { CalendarPort, CalendarRefusalWord, CalendarVerdict, HeldSpan } from "./port.js";
+import { neverSaved } from "./never-saved.js";
+import { proposalRecovery } from "./proposal-recovery.js";
 import { spanLoadOf } from "./span-load.js";
 
 export { refusalWordOf };
@@ -84,9 +86,8 @@ export function calendarPortOf(parts: PortParts) {
     ...(parts.mayRun ? { mayRun: parts.mayRun } : {}),
   });
   const verdict = verdictReader(queue, verdicts);
-  const drafts = draftReportsOf(parts.engine, listeners, {
+  const drafts = draftReportsOf(parts.engine, listeners, queue, {
     verdict,
-    events: () => queue.events(),
     changed,
     reporting: () => reporting,
   });
@@ -241,14 +242,13 @@ function verdictReader(queue: CalendarWriteQueue, verdicts: ReadonlyMap<string, 
 function draftReportsOf(
   engine: PortParts["engine"],
   listeners: Set<() => void>,
+  queue: CalendarWriteQueue,
   {
     verdict,
-    events: queueEvents,
     changed,
     reporting,
   }: {
     verdict: CalendarPort["verdict"];
-    events: () => EventWithWrites[];
     changed: () => void;
     reporting: () => boolean;
   },
@@ -256,6 +256,8 @@ function draftReportsOf(
   const drafts = new Map<string, () => void>();
   const refusedCreates = new Set<string>();
   const unsentCreates = new Map<string, EventWithWrites>();
+  const watched = new Set<string>();
+  listeners.add(() => void (unsentCreates.size && neverSaved(queue, unsentCreates, watched)));
   const onCalDav = (record: CalendarEventRecord) => {
     const calendar = engine.store.get<CalendarRecord>("calendar", record.calendarId);
     const connection =
@@ -270,10 +272,11 @@ function draftReportsOf(
     recorded?: () => void,
   ) => {
     if (!reporting()) return;
+    if (kind === "create") watched.add(eventId);
     let wasPending = false;
     const provisional =
       kind === "create"
-        ? queueEvents().find(({ record }) => record.id === eventId && onCalDav(record))?.record
+        ? queue.events().find(({ record }) => record.id === eventId && onCalDav(record))?.record
         : undefined;
     const review = () => {
       const row = engine.store.get<CalendarEventRecord>("calendar_event", eventId);
@@ -294,6 +297,7 @@ function draftReportsOf(
             waiting: null,
             refusal: writeFaultOf(answer.word),
             refusedWriteId: null,
+            neverSent: true,
           });
         }
         refuse(answer, mark?.id);
@@ -325,17 +329,21 @@ function draftReportsOf(
     watchCreate: (eventId, key, refuse, recorded) => watch(eventId, key, "create", refuse, recorded),
     watchEdit: (eventId, key, refuse) => watch(eventId, key, "update", refuse),
     events: () => [
-      ...queueEvents().filter(
-        ({ record }) =>
-          !refusedCreates.has(record.id) ||
-          !record.writes.some(
-            (mark) => mark.state === "refused" && mark.act?.kind === "calendar_event_create",
-          ),
-      ),
-      ...unsentCreates.values(),
+      ...queue
+        .events()
+        .filter(
+          ({ record }) =>
+            !refusedCreates.has(record.id) ||
+            !record.writes.some(
+              (mark) => mark.state === "refused" && mark.act?.kind === "calendar_event_create",
+            ),
+        ),
+      ...neverSaved(queue, unsentCreates, watched),
     ],
     forgetUnsentCreate: (eventId: string) => {
       if (unsentCreates.delete(eventId)) changed();
+      // A store that cannot be written keeps the copy; the next start offers it again.
+      return queue.forgetRefusedCreate(eventId).catch(() => {});
     },
   } satisfies Pick<CalendarPort, "watchCreate" | "watchEdit" | "forgetUnsentCreate" | "events">;
   return {
@@ -344,17 +352,9 @@ function draftReportsOf(
       for (const stop of drafts.values()) stop();
       refusedCreates.clear();
       unsentCreates.clear();
+      watched.clear();
     },
   };
-}
-
-function proposalRecovery(queue: CalendarWriteQueue, transport: CalendarWriteTransport) {
-  return transport.recoverProposal
-    ? {
-        recoveredProposals: () => queue.recoveredProposals(),
-        reviewProposal: (key: string, send: boolean) => queue.reviewProposal(key, send),
-      }
-    : {};
 }
 
 function calendarWriteTransport(

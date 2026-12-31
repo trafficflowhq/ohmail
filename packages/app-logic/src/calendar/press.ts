@@ -47,7 +47,7 @@ export function sentenceOf(act: CalendarAct, verdict: CalendarVerdict | null): C
 }
 
 export async function pressAndHear(
-  port: Pick<CalendarPort, "press" | "flush" | "verdict" | "watchLateRefusal">,
+  port: Pick<CalendarPort, "press" | "flush" | "verdict" | "watchLateRefusal" | "forgetUnsentCreate">,
   act: CalendarAct,
   reportLate = true,
 ): Promise<Heard> {
@@ -55,6 +55,9 @@ export async function pressAndHear(
   await port.flush();
   const verdict = port.verdict(key);
   const say = sentenceOf(act, verdict);
+  // Said where it was pressed, with the words still there: the device keeps no copy of its own.
+  if (act.kind === "calendar_event_create" && verdict?.kind === "refused")
+    await port.forgetUnsentCreate?.(act.eventId);
   if (reportLate && (verdict === null || say === "deletePending")) {
     if (act.kind === "calendar_event_delete" && !act.localOnly) port.watchLateRefusal?.(key, act.eventId);
     else port.watchLateRefusal?.(key);

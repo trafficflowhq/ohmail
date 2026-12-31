@@ -244,4 +244,36 @@ describe("calendar event faces", () => {
     expect(busy.viewOnlyReason).toBe("busy");
     expect(busy.signInNeeded).toBeUndefined();
   });
+
+  it("says a new event the server refused is not saved, whatever the calendar's access", () => {
+    const calendar = calendarRecord({ access: "reader" });
+    const connections = new Map([["conn-1", connectionRecord()]]);
+    const shown = shownOn(calendar);
+    const kept = faceOf(
+      {
+        ...shown,
+        writes: { waiting: null, refusal: "calendar_read_only", refusedWriteId: null, neverSent: true },
+      },
+      connections,
+      faceWords,
+      "neutral",
+      null,
+      false,
+    );
+    expect(kept.failedCreate).toBe("calendar_read_only");
+    expect(kept.viewOnly).toBe(false);
+    expect(kept.viewOnlyReason).toBeUndefined();
+    expect(kept.timeEditable).toBe(false);
+    const same = faceOf(
+      { ...shown, writes: { waiting: null, refusal: "calendar_read_only", refusedWriteId: null } },
+      connections,
+      faceWords,
+      "neutral",
+      null,
+      false,
+    );
+    expect(same.failedCreate).toBeUndefined();
+    expect(same.viewOnly).toBe(true);
+    expect(same.viewOnlyReason).toBe("permission");
+  });
 });
