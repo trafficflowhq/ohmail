@@ -59,6 +59,16 @@ export function readUpdatedAt(raw: unknown): string | undefined {
   return raw;
 }
 
+/**
+ * The sender's clock for the date of a quoted letter, at a send and at an appointment alike. A malformed one never refuses
+ * a press: the date then reads in UTC and English, as for a client that states none.
+ */
+export function readClock(body: { forwardZone?: unknown; forwardLocale?: unknown }): { zone?: string; locale?: string } {
+  const zone = unlessMalformed(() => parseReaderZone(body.forwardZone, "forwardZone"));
+  const locale = unlessMalformed(() => parseReaderLocale(body.forwardLocale, "forwardLocale"));
+  return { ...(zone ? { zone } : {}), ...(locale ? { locale } : {}) };
+}
+
 /** The sender name a press states it saw, null for none; undefined: unstated. Compared only, never written to a mailbox. */
 export function readSenderName(raw: unknown): string | null | undefined {
   if (raw === undefined || raw === null) return raw;
@@ -416,6 +426,7 @@ export const draftsRoutes: Route[] = [
       const { draft, seq } = await schedules(deps).schedule(
         serviceContext(deps, req), params.id!, body.sendAt, undefined, press.revision,
         schedulePress(req, body.schedulePress), press.files, readSenderName(body.ifSenderName), readUpdatedAt(body.ifUpdatedAt),
+        readClock(body),
       );
       return answer<"POST /drafts/:id/schedule">()(draft, { status: 200, seq });
     },
@@ -520,10 +531,8 @@ export const draftsRoutes: Route[] = [
       const forwarding = forwardOf !== undefined || again;
       const forwardConfirmed = forwarding && body.forwardConfirmed === true;
       const forwardParts = readForwardParts(body.forwardParts, forwardOf);
-      // The sender's clock for the quoted date. A malformed one never refuses a send: the date
-      // then reads in UTC and English, as for a client that states none.
-      const forwardZone = unlessMalformed(() => parseReaderZone(body.forwardZone, "forwardZone"));
-      const forwardLocale = forwarding ? unlessMalformed(() => parseReaderLocale(body.forwardLocale, "forwardLocale")) : undefined;
+      const { zone: forwardZone, locale } = readClock(body);
+      const forwardLocale = forwarding ? locale : undefined;
       // THE ROW THIS PRESS SAW, version and files alike. Threaded to `SendService.reserve`, which
       // compares them against the row it locks — see `SendInput.ifContentRevision` and `SendInput.seenFiles`.
       const result = await sends(deps).send(

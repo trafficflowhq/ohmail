@@ -401,13 +401,13 @@ export interface Routes {
   "POST /drafts/from-text": { params: None; body: DraftFromTextBody; answer: DraftWrittenAnswer | DraftProposalAnswer };
   "POST /drafts/:id/resolve": { params: Id; body: { outcome: SendResolution; ifUpdatedAt?: string }; answer: DraftDTO };
   /** `ifUpdatedAt`: only while the draft is untouched since then, for a press repeated after its line went. */
-  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; ifSenderName?: string | null; ifUpdatedAt?: ISODateTime }; answer: DraftDTO };
+  "POST /drafts/:id/schedule": { params: Id; body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; ifSenderName?: string | null; forwardZone?: string; forwardLocale?: string; ifUpdatedAt?: ISODateTime }; answer: DraftDTO };
   "DELETE /drafts/:id/schedule": { params: Id; body: never; answer: DraftDTO };
   /** The files the appointment keeps, a page at a time (`?after=<next>`), for the person taking it back to edit. */
   "GET /drafts/:id/schedule/files": { params: Id; body: never; answer: ScheduledFilesPage };
   "POST /drafts/:id/schedule-with-files": {
     params: Id;
-    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; ifSenderName?: string | null; ifUpdatedAt?: ISODateTime; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
+    body: { sendAt: ISODateTime; schedulePress?: string; ifContentRevision?: string | DraftPressSeen; ifSenderName?: string | null; forwardZone?: string; forwardLocale?: string; ifUpdatedAt?: ISODateTime; attachments?: SendAttachmentWire[]; stagedAttachmentIds?: string[] };
     answer: DraftDTO;
   };
   // The files of a draft, where the server keeps them (`/hello` says `draftFiles`): announced, then piece by piece in order.
