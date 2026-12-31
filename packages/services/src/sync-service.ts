@@ -1247,6 +1247,17 @@ export class SyncService {
         }
       }
 
+      // THE CALENDARS THEMSELVES, WITHOUT THEIR EVENTS: a letter's menu offers an event as soon as a calendar can take
+      // it, and the calendar's own phase comes after all the mail. That phase brings these rows again, at this seq.
+      const calendar = await servedCalendar();
+      if (calendar !== null) {
+        const now = ctx.now();
+        const { lead } = await calendar.snapshotPage(db, accountId, {
+          now, window: calendar.window, span: { fromMs: now.getTime(), toMs: now.getTime() }, after: null, limit: 0, excludeSuggestions: true,
+        });
+        for (const r of lead) emit(r.kind, r.id, r.entity, r.updatedAt);
+      }
+
       // THE SETTINGS DOORBELL — one row, always, on page 1 (never null for the caller's own
       // account: a missing row materializes as the default-shaped DTO). Live state like the
       // tags above, and the row that closes the bootstrap race named below: a settings
