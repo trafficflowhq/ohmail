@@ -127,6 +127,14 @@
     text-overflow: ellipsis;
   }
 
+  /* Beside the name the address is one line too, or its domain would stand on the line of who it went to. */
+  :root:not([data-touch="1"]) .oh-messagehead-address .oh-address-domain {
+    overflow: hidden;
+    white-space: nowrap;
+    word-break: normal;
+    text-overflow: ellipsis;
+  }
+
   .oh-messagehead-tools {
     grid-column: 3;
     grid-row: 1;

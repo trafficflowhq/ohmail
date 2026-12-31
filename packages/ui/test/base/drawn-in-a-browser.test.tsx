@@ -1260,6 +1260,43 @@ describe("a message's head", () => {
     60_000,
   );
 
+  /* A narrow letter pane beside the list on a computer: the address stays on the name's line, clear of who it went to. */
+  it.each([
+    ["the open letter", false, 322],
+    ["the open letter", false, 380],
+    ["a card", true, 322],
+  ] as const)(
+    "keeps the sender's address off the line under it: %s (preview %s) at %i",
+    async (_what, preview, width) => {
+      const read = await drawn(
+        <div style={{ width }}>
+          <MessageHead
+            preview={preview}
+            sender={{ name: "Nora Meyer", address: "nora@pottery-workshop.example" }}
+            menu={{ label: "Message" }}
+            stamp={{ when: "Tue 29 Dec 01:05", full: false, title: "Tue 29 Dec 01:05" }}
+            to={[{ word: "to", people: [{ name: "you (mila@preview.example)", own: true }] }]}
+            details={{ label: "details", open: false, lines: [] }}
+          />
+        </div>,
+        () => {
+          const box = (selector: string) =>
+            document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+          const address = box(".oh-messagehead-address");
+          const domain = box(".oh-messagehead-address .oh-address-domain");
+          return {
+            clear: Math.max(address.bottom, domain.bottom) <= box(".oh-messagehead-to").top + 1,
+            name: box(".oh-messagehead-name").width > 20,
+            address: domain.width > 20 && domain.right <= box(".oh-messagehead-tools").left + 1,
+          };
+        },
+        { entry: "mail", window: [900, 500] },
+      );
+      expect(read).toEqual({ clear: true, name: true, address: true });
+    },
+    60_000,
+  );
+
   /* A News card on a phone: the card's head at the width a 412 and a 360 wide phone leave it. The sender reads as the
      reader's head does: the name on one line, the address on one line (its local part cut first), never a word broken. */
   it.each([356, 304])(
