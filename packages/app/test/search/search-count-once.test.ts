@@ -79,4 +79,16 @@ describe("one whole-scope count, formatted once", () => {
     expect(result.count).toBe("0");
     expect(result.lines).toEqual([]);
   });
+
+  it("says at least so many while the whole mailbox is still being searched", () => {
+    expect(saidOf(model({ kind: "searching" }, 13), t as never, "en").count).toBe("saidCountAtLeast 13");
+    expect(saidOf(model({ kind: "searching" }, 0), t as never, "en").count).toBe("0");
+  });
+
+  it.each([
+    ["only this device is asked", { kind: "device" }],
+    ["the server did not answer, which a sentence below says", { kind: "unanswered", refused: false }],
+  ] as const)("gives the number alone where %s", (_when, verdict) => {
+    expect(saidOf(model(verdict, 13), t as never, "en").count).toBe("13");
+  });
 });

@@ -69,7 +69,7 @@ function plainAddressCell(cell: string): boolean {
 
 /** Quote a pasted name when a character in it would otherwise break the chip. */
 function quotedName(name: string): string {
-  return /[",;<>@()]/.test(name) ? `"${name.replace(/"/g, '\\"')}"` : name;
+  return /[",;<>@()]/.test(name) ? `"${name.replace(/["\\]/g, "\\$&")}"` : name;
 }
 
 /**

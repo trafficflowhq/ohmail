@@ -79,12 +79,14 @@ it("keeps the shown list while the minute changes, and works it out again once t
   expect(work).toHaveBeenCalledTimes(1);
   expect(result.current?.now.day).toBe("2026-03-10");
   expect(result.current?.now.minute).toBe(540);
-  expect(result.current?.shown).toBe(mockEvents);
+  const first = result.current?.shown;
+  expect(first).toEqual(mockEvents);
   for (let step = 0; step < 60; step += 1) {
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
     expect(work, `minute act ${step}`).toHaveBeenCalledTimes(1);
+    expect(result.current?.shown, `the same list, minute act ${step}`).toBe(first);
   }
   expect(result.current?.now.minute).toBe(600);
   vi.setSystemTime(Date.parse("2026-03-10T23:59:00.000Z"));
@@ -111,6 +113,7 @@ it("answers every drawn change with the clock's own reading, works out only on a
   let days = 1;
   let reruns = 0;
   let lastKey = "";
+  let lastShown: unknown = null;
   const hook = renderHook(({ span }: { span: number }) => useOccurrencesAhead(span), {
     initialProps: { span: days },
   });
@@ -125,11 +128,12 @@ it("answers every drawn change with the clock's own reading, works out only on a
     expect(clock, message).toEqual({ day, minute: at.minutes, zone: mockZoneName, zones });
     // The moment behind the clock: the same minute, which a repeated hour cannot tell by itself.
     expect(Math.floor(nowMs! / 60_000), message).toBe(Math.floor(Date.now() / 60_000));
-    expect(answer.shown, message).toBe(mockEvents);
+    expect(answer.shown, message).toEqual(mockEvents);
     const key = `${day}|${mockZoneName}|${days}|${mockVersion}`;
     const done = work.mock.calls.length;
     if (key === lastKey) {
       expect(done, `${message} with nothing changed`).toBe(reruns);
+      expect(answer.shown, `${message}: the same list`).toBe(lastShown);
     } else {
       expect(done, `${message} with a change`).toBe(reruns + 1);
       const query = work.mock.calls[done - 1]?.[0]?.query;
@@ -138,6 +142,7 @@ it("answers every drawn change with the clock's own reading, works out only on a
     }
     reruns = done;
     lastKey = key;
+    lastShown = answer.shown;
   };
   settled("the first reading");
   for (let draw = 1; draw <= 24; draw += 1) {
