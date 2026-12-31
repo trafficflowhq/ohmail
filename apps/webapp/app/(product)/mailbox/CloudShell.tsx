@@ -16,7 +16,7 @@ import { LinkWarningPathContext } from "@ohmail/letter-body/link-warning";
 import { MailFrame, useBrowserMail } from "../../shell/browser-mail";
 import { MailboxOpening } from "./MailboxOpening";
 import { EngineProvider, useEngine, useResolvedDemoMode, useResolvedDemoModeFrom } from "../../shell/engine";
-import { DemoFrame, DemoOpening, DemoShell } from "../demo/DemoShell";
+import { DemoFrame, DemoShell, loadDemoPage } from "../demo/DemoDoor";
 import { sendSurfaceFor } from "./send-surface";
 import { useWebFeatureCards } from "./web-feature-cards";
 import { WEB_MAIL_PARTS } from "./mail-parts";
@@ -389,7 +389,7 @@ export function CloudShell({ calendarViews, demo, drawMail, edgeOwner, settingsA
   if (firstPaint === "asking") return <MailboxOpening immediate={showOpening} />;
 
   /* THE DEMO, booted by `?demo=1`: the invented world's host, never the hosted wires (`demo/host.ts`). */
-  if (resolvedDemo) return <DemoShell serverDemo={demo} says={DEMO_SAYS} opening={<DemoOpening />} />;
+  if (resolvedDemo) return <DemoShell serverDemo={demo} says={DEMO_SAYS} />;
 
   const words: WebWords = {
     calendarViews, server, invites: userInvites, subscriptionPage: manageOffered, withdrawManage, storageBlock: storageOffered,
@@ -403,6 +403,7 @@ export function CloudShell({ calendarViews, demo, drawMail, edgeOwner, settingsA
       drawMail={settingsAccount || wakeSession ? "confirmed" : drawMail}
       edgeOwner={edgeOwner}
       firstHello={firstHello}
+      loadDemo={loadDemoPage}
     >
       <AccountCleanupContext.Provider value={showAccountCleanup}>
         <WebFrame words={words} />

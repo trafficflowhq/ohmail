@@ -1,6 +1,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BROWSER_WINDOW, createEngine } from "../app/shell/engine-config.js";
+import "./_demo-world.js";
 
 /**
  * ═══ THE BROWSER'S MIRROR IS A WINDOW, ON THE PATH THE PRODUCT BUILDS ══════════════════════

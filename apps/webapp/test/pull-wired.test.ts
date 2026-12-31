@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { EngineAdapter } from "@ohmail/client-engine";
 import { createEngine } from "../app/shell/engine-config.js";
+import "./_demo-world.js";
 import { createSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
 
 /**

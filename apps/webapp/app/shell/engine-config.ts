@@ -9,10 +9,10 @@ import {
   SYNC_ANSWER_TIMEOUT_MS,
   SYNC_BODY_TIMEOUT_MS,
 } from "@ohmail/client-engine";
-import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
 import { ERASED_DECLARATION, erasedAwareFetch } from "@ohmail/app-logic/session/account-erased";
 import { afterFirstPaint, firstPage, firstRead, starting } from "../bootstrap-answer";
 import { clientDeclaration } from "./client-declaration";
+import { demoAdapter } from "@ohmail/app-logic/session/demo-world";
 import { RELOAD_REMEDY, updateAwareFetch } from "./update-answer";
 import { createSyncGate, registerSyncGate, type WakeStreamLike } from "@ohmail/app-logic/session/sync-scheduler";
 import { retiredSignOutStorageHeld } from "@ohmail/app-logic/storage/storage-owner";
@@ -21,9 +21,6 @@ import { webLane, type ResumeLane } from "@ohmail/app-logic/session/resume-lane"
 import type { CalendarSettingsWire } from "@ohmail/wire";
 import { api, boundApiFamily } from "../api-client";
 import { stagingAdmits, stagingUploadSource } from "../../staging-origin.mjs";
-
-/** The demo's frozen day: the fixtures' world is dated around it, and the demo's host says it is today. */
-export const DEMO_DAY: Date = DEMO_NOW;
 
 /**
  * The engine decision, extracted so it can be TESTED rather than described. Inside `engine.tsx` (a `"use client"`
@@ -245,7 +242,7 @@ export function createEngine(
   // could only delete part of the story Mila is being shown. It is spelled out because the
   // absent branch is now a window: this is the one client that genuinely wants no bound, and
   // it is also the only mirror small enough for that to be true.
-  if (demo) return new OhmailEngine({ adapter: new FixturesAdapter(), storePolicy: { mode: "full" } });
+  if (demo) return new OhmailEngine({ adapter: demoAdapter(), storePolicy: { mode: "full" } });
 
   // FIXTURES ARE NOT A FALLBACK. See {@link EngineUnarmedError}: reaching here without a
   // base used to return the demo world to a real signed-in account, silently.

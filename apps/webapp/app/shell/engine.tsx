@@ -29,6 +29,7 @@ import { mirrorStart } from "@ohmail/app/mail";
 import { IndexedDbMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { isDemoRequested } from "../demo-mode";
 import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/confirm-schedule";
+import { useDemoWorld } from "@ohmail/app-logic/session/demo-world";
 import { cloudLane, cloudPushWakes, cloudWakeStream, createEngine, EngineUnarmedError, syncsWhileHidden } from "./engine-config";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
 import { MailboxOpening } from "../(product)/mailbox/MailboxOpening";
@@ -169,6 +170,7 @@ export function EngineProvider({
   edgeOwner,
   firstHello,
   localWakes,
+  loadDemo,
   children,
 }: {
   demo: boolean;
@@ -191,6 +193,8 @@ export function EngineProvider({
   /** The web shell shares its capability handshake with the wake stream. */
   firstHello?: () => Promise<ServerHello | null>;
   localWakes?: (onWake: () => void) => () => void;
+  /** Loads the demo's page, for a tab whose address turns into the demo's after it opened a mailbox. */
+  loadDemo?: () => Promise<unknown>;
   children: ReactNode;
 }) {
   // A mode change after mount (a client-side navigation from `/` to `/?demo=1`, or the
@@ -200,6 +204,7 @@ export function EngineProvider({
   // than to a live engine, because the account id has to be re-established before anything
   // may touch persistence again.
   const desired = resolveDemo(serverDemo);
+  const demoHere = useDemoWorld(desired, loadDemo);
   useEffect(() => discardRetiredListSwitch(window), []);
   const browserOwner = useSyncExternalStore(listenBrowserSession, readOwner, () => edgeOwner ?? null);
   /* AND THE DEMO'S STORAGE PARTITION, established here because this is where the demo is decided —
@@ -229,7 +234,8 @@ export function EngineProvider({
   const [fatal, setFatal] = useState<unknown>(null);
   const [binding, setBinding] = useState<Binding>(() => {
     const demo = resolveDemo(serverDemo);
-    if (demo) return { status: "ready", demo, engine: createEngine(demo) };
+    // Without its page the demo waits: the effect below builds it once the page is here, and nothing else in its place.
+    if (demo) return demoHere ? { status: "ready", demo, engine: createEngine(demo) } : { status: "resolving" };
     /**
      * A host-built engine is already the answer — checked after the demo,
      * before everything else. After the demo because that ordering is the
@@ -291,6 +297,8 @@ export function EngineProvider({
       return;
     }
     if (binding.status === "ready" ? desired === binding.demo : !desired) return;
+    // The demo's mail is still on its way: the mailbox's engine goes now, the demo's comes with it.
+    if (desired && !demoHere) return setBinding((held) => held.status === "resolving" ? held : { status: "resolving" });
     // Two teardowns, and only one of them is this line's. The engine owns
     // no timers, but it can be BUSY: a drain pages until `hasMore` is false
     // (~37 requests on a cold account), so "replacing the reference is safe
@@ -304,7 +312,7 @@ export function EngineProvider({
     setBinding(
       desired ? { status: "ready", demo: true, engine: createEngine(true) } : { status: "resolving" },
     );
-  }, [desired, binding, provided]);
+  }, [desired, binding, provided, demoHere]);
 
   /**
    * Ask whose mailbox this is, then build the engine that persists it. The middleware proved a session existed and
@@ -318,6 +326,7 @@ export function EngineProvider({
    */
   useEffect(() => {
     if (binding.status !== "resolving" && binding.status !== "warm" && binding.status !== "checking") return;
+    if (desired) return; // The demo has no owner to ask for.
     /**
      * Not on the hydration commit — this line keeps the check to ONE
      * request. The warm open is decided on the render after hydration
@@ -507,7 +516,7 @@ export function EngineProvider({
     // the engine off it, and a dependency on the status alone would let this effect close over a
     // stale one. The early return above is what keeps that cheap — every binding that is not
     // `resolving`, `warm` or `checking` re-runs the effect and leaves immediately.
-  }, [binding, browserPass, edgeOwner, resolveOwner]);
+  }, [binding, browserPass, desired, edgeOwner, resolveOwner]);
 
   /**
    * A fresh session clears an unconfirmed check — the one automatic escape from `unconfirmed`, which

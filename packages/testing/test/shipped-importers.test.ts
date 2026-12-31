@@ -20,7 +20,7 @@ const SKIP = new Set(["node_modules", "dist", ".next", ".expo", "coverage", "src
 
 /** The importers that stand, each with what it takes and why. */
 const DEMO_ARM: Record<string, string> = {
-  "apps/webapp/app/shell/engine-config.ts": "FixturesAdapter and DEMO_NOW: the demo engine and its fixed clock",
+  "apps/webapp/app/(product)/demo/host.ts": "FixturesAdapter and DEMO_NOW: the invented mail the demo's page hands the shell, and its fixed day",
 };
 /** The one manifest that may declare it: the app that carries the demo. */
 const DECLARED_BY = ["apps/webapp"];
@@ -88,9 +88,20 @@ describe("the sample world's importers", () => {
     const source = (file: string) => withoutComments(readFileSync(join(REPO, file), "utf8"));
     const engineConfig = source("apps/webapp/app/shell/engine-config.ts");
     expect(engineConfig).toContain(
-      'if (demo) return new OhmailEngine({ adapter: new FixturesAdapter(), storePolicy: { mode: "full" } });',
+      'if (demo) return new OhmailEngine({ adapter: demoAdapter(), storePolicy: { mode: "full" } });',
     );
-    expect(engineConfig).toContain("export const DEMO_DAY: Date = DEMO_NOW;");
+    expect(source("apps/webapp/app/(product)/demo/DemoShell.tsx")).toContain("giveDemoWorld(inventedMail);");
+    // The rest of the web app reaches the demo's page, and with it the invented mail, only when it is asked for.
+    const web = sources(join(REPO, "apps/webapp/app")).map((f) => relative(REPO, f).split("\\").join("/"));
+    expect(web.length, "the walk read almost nothing").toBeGreaterThan(100);
+    const atOnce = /\bimport\s+(?!type\b)[^;]*?\bfrom\s+"([^"]*)"/g;
+    const outside = web.filter((f) => !f.includes("/demo/") &&
+      [...source(f).matchAll(atOnce)].some((m) => /(?:^|\/)demo\/(?:DemoShell|DemoSettings|host)$/.test(m[1]!)));
+    expect(outside, "a file outside the demo that loads its page at once").toEqual([]);
+    const door = source("apps/webapp/app/(product)/demo/DemoDoor.tsx");
+    expect(door).toContain('import("./DemoShell")');
+    expect(door).toMatch(/import type \{ DemoSays \} from "\.\/host"/);
+    expect(door).not.toMatch(/import \{[^}]*\} from "\.\/(?:DemoShell|host|DemoSettings)"/);
     expect(source("packages/testing/src/adapters/fixtures-adapter.ts")).toContain(
       'this.emit("view_meta", "notifications", fx.notificationSettings)',
     );

@@ -3202,9 +3202,9 @@ describe("the UI bundle's build config", () => {
   /**
    * THE SAMPLE WORLD IS ALIASED OUT OF BOTH ARTIFACTS — the no-demo rule, at the module graph.
    *
-   * The shared shell keeps a demo arm for the landing page, so `engine-config.ts` names
-   * `FixturesAdapter` in a branch a desktop build can never take — and a branch never taken
-   * still puts its import in the bundle, which is the whole fixtures corpus. So the module
+   * The shared shell keeps a demo arm for the landing page. Only the web's demo page hands it
+   * the invented mail, so nothing a desktop build takes imports `FixturesAdapter`; an import
+   * that came back would put the whole fixtures corpus in the bundle. So the module also
    * resolves to a refusing stub, unconditionally: the window bundle and the served host client
    * alike. The SYNC client, by contrast, is aliased in NEITHER — both remaining artifacts are
    * engine-bearing and construct the real `HttpAdapter` (a stub once stood in for it in the
