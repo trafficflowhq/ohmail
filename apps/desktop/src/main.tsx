@@ -23,8 +23,7 @@ import { enableDesktopDroppedFiles, installFileDropGuard } from "@ohmail/app-log
 import { enableExternalLinks, interceptLinkClicks } from "@ohmail/app-logic/session/open-external";
 import { setRenderedLinksBatchSink, watchDocumentLinks } from "@ohmail/letter-body/links";
 import { stampColumns } from "@ohmail/app-logic/lists/column-store";
-import { installTextSizeApplier } from "@ohmail/app-logic/text/text-size";
-import { applyDesktopTextSize } from "./text-zoom.js";
+import { armDesktopTextSize } from "./text-size-windows.js";
 import { setUiVitalsInterval, setUiVitalsSink } from "@ohmail/app-logic/session/ui-vitals";
 import { DesktopLocale } from "./DesktopLocale.js";
 import { RendererReloaded, takeReloadedMark } from "./renderer-reloaded.js";
@@ -208,9 +207,10 @@ startWindowAttentionRelay({
    relaunch — so a rail somebody widened is the width the next launch opens at, without a round
    trip to the sidecar (window chrome is not a mailbox fact). Before `createRoot`. */
 stampColumns();
-/* Settings → Text size reaches this window as the shell's page zoom (`text-zoom.ts`); the boot
+/* Settings → Text size reaches this window as the shell's page zoom (`text-zoom.ts`), and a size
+   chosen in another window is followed through the same door (`text-size-windows.ts`). The boot
    stamp already applied the stored size before the first frame. */
-installTextSizeApplier((size) => void applyDesktopTextSize(size));
+armDesktopTextSize();
 /* Before the provider mounts and arms the crossfade: Linux fades by class (issue #9). */
 configureSchemeTransitions();
 /* WebKitGTK can advertise a different platform in the user agent. */

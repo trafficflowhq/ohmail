@@ -401,6 +401,9 @@ it("one visit asks in order: the session, the new codes, the enrolment, the code
     `${LIST} {}`,
     `${ENROLL} {}`,
     `${ACTIVATE} {code}`,
+    // A refused code may be one whose first answer was lost: what stands is asked beside the refusal.
+    `${SESSION} {}`,
+    `${LIST} {}`,
     `${ACTIVATE} {code}`,
     `${SESSION} {}`,
     `${LIST} {}`,

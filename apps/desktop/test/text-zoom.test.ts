@@ -73,7 +73,7 @@ describe("the size is read before the first frame and the presses take the same 
 
   it("the window's entry installs the shell's door before the first render", () => {
     const main = src("../src/main.tsx");
-    const install = main.indexOf("installTextSizeApplier((size) => void applyDesktopTextSize(size));");
+    const install = main.indexOf("armDesktopTextSize();");
     expect(install).toBeGreaterThan(-1);
     const mount = /\bcreateRoot\(\s*root\s*[,)]/.exec(main);
     expect(mount, "the window mounts its root").not.toBeNull();

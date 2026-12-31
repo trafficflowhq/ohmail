@@ -7419,7 +7419,8 @@
       "readOnlyReason": {
         "permission": "Dein Kalenderanbieter erlaubt nur das Ansehen.",
         "subscription": "Dieser Kalender ist abonniert.",
-        "busy": "Dieser Kalender zeigt nur belegte Zeiten."
+        "busy": "Dieser Kalender zeigt nur belegte Zeiten.",
+        "connection": "Verbinde diesen Kalender in den Einstellungen neu."
       },
       "changeSeries": "{title} ändern",
       "changedScope": "{repeat} · Dieser und folgende ersetzt die Änderungen an diesem Termin. Alle Termine behält seine übrigen Änderungen bei",
