@@ -211,7 +211,7 @@ fetched by the page), host mode's controls — reading its state, probing and
 arming Tailscale, start-at-login, and opening Tailscale's download page as one
 more fixed address the shell owns — the probe a pairing link starts, the
 default-mail-app registration, the active Omarchy theme, the updater's
-state, press and daily check, the window's first-frame report and its text
+state, press and hourly check, the window's first-frame report and its text
 size. Mail does not travel
 over the network from the page — it travels down a pipe to a process on the
 same machine. The engine holds the IMAP connection; the page holds no

@@ -58,15 +58,9 @@ export function timePickerHandlers(
   change: Change,
 ) {
   const duration = draftTimes(draft, zone).minutes;
-  const changeStart = (from: string, keepDuration = menu?.kind === "time" && menu.field === "from") =>
-    change(
-      moveDraftStart(
-        keepDuration ? { ...draft, moveLength: draft.moveLength ?? duration } : draft,
-        draft.day,
-        from,
-        zone,
-      ),
-    );
+  // Any new start keeps the present length; a draft without a readable one changes its start alone.
+  const changeStart = (from: string) =>
+    change(moveDraftStart({ ...draft, moveLength: draft.moveLength ?? duration }, draft.day, from, zone));
   const openTime = (field: "from" | "to", anchor: HTMLElement) => setMenu({ kind: "time", field, anchor });
   const timeKey = (field: "from" | "to", event: KeyboardEvent<HTMLInputElement>) =>
     timeKeys(event, {
@@ -74,7 +68,7 @@ export function timePickerHandlers(
       active: menu?.kind === "time" && menu.field === field,
       show: (anchor) => openTime(field, anchor),
       close: () => setMenu(null),
-      commit: (clock) => (field === "from" ? changeStart(clock, true) : change(endTimeEdit(draft, clock))),
+      commit: (clock) => (field === "from" ? changeStart(clock) : change(endTimeEdit(draft, clock))),
       // An endDay equal to the start day carries no extra day, like a missing one.
       skips: (minutes) =>
         field === "to" &&

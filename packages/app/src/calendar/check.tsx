@@ -4,6 +4,7 @@ import { NONE } from "../host/index.js";
 import { useCalendarMirror, useSetupPort } from "../calsetup/index.js";
 import { useText } from "../text/index.js";
 import { useResultText } from "../text/use-result-text.js";
+import { canBeChecked } from "./connection-notice.js";
 
 type CalendarCheck = { busy: boolean; run: () => void };
 
@@ -37,8 +38,7 @@ export function CalendarCheckScope({ children }: { children: ReactNode }) {
   const latest = useRef(new Map<string, symbol>());
   const [inflight, setInflight] = useState<ReadonlySet<string>>(() => new Set());
   const check = setup === NONE ? NONE : setup.check;
-  const connections =
-    mirror?.connections.filter((c) => c.status !== "reconnect" && c.status !== "removing") ?? [];
+  const connections = mirror?.connections.filter(canBeChecked) ?? [];
   /** A connection in flight only matters while it is still on screen. */
   const overlaps = (ids: ReadonlySet<string>) => connections.some(({ id }) => ids.has(id));
   // A refusal that lands after the connection left the mirror or synced since the press says nothing about the rest.

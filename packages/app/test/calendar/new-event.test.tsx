@@ -507,14 +507,15 @@ it("keeps an explicit time after changing the parsed draft in the form", async (
     target: { value: "Dentist tomorrow 3pm" },
   });
   fireEvent.change(form.getByLabelText("Start time"), { target: { value: "14:30" } });
-  expect(form.getByLabelText("End time")).toHaveProperty("value", "16:00");
+  // The end moves along: the meeting keeps its hour.
+  expect(form.getByLabelText("End time")).toHaveProperty("value", "15:30");
   fireEvent.click(form.getByRole("button", { name: "Add" }));
   expect(press).toHaveBeenCalledWith(
     expect.objectContaining({
       event: expect.objectContaining({
         title: "Dentist",
         start: expect.objectContaining({ value: "20261117T143000" }),
-        end: expect.objectContaining({ value: "20261117T160000" }),
+        end: expect.objectContaining({ value: "20261117T153000" }),
       }),
     }),
   );
@@ -539,7 +540,7 @@ it("keeps words about recurrence in the entered title", async () => {
         title: "Dentist weekly",
         repeat: null,
         start: expect.objectContaining({ value: "20261117T143000" }),
-        end: expect.objectContaining({ value: "20261117T160000" }),
+        end: expect.objectContaining({ value: "20261117T153000" }),
       }),
     }),
   );
@@ -918,7 +919,7 @@ it("shows the overnight end date, opens its picker and refuses equal times", asy
   fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Late firing" } });
   fireEvent.change(form.getByRole("textbox", { name: "Start time" }), { target: { value: "22:00" } });
   const end = form.getByRole("textbox", { name: "End time" });
-  expect(end).toHaveProperty("value", "11:00");
+  expect(end).toHaveProperty("value", "23:00");
   fireEvent.change(end, { target: { value: "22:00" } });
   const add = form.getByRole<HTMLButtonElement>("button", { name: "Add" });
   expect(add.disabled).toBe(true);
