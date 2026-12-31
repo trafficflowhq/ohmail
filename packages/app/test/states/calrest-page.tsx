@@ -27,7 +27,7 @@ import {
 import { fillOver, TextProvider, type Messages } from "../../src/text/index.js";
 import { keySheetOver } from "../../src/keys/sheet/index.js";
 import { fakeHost } from "../support/fake-host.js";
-import { fakeAddress, fakeAppearance, fakeWindow, ROOMS } from "../support/fake-window.js";
+import { fakeAddress, fakeAppearance, fakeWindow, movable, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
 import { NOW_MS, worldOf, ZONE } from "./calrest-world.js";
 import { withWeeklyOutbox } from "../../../../test/support/weekly-outbox.js";
@@ -252,9 +252,13 @@ const made = fakeHost({
   address: fakeAddress(addressOf()),
   appearance: fakeAppearance(look),
 });
+/* `?keys`: a phone app's host, which tells how high its keyboard stands. */
+const keyboard = movable({ height: 0 });
+Object.assign(window, { tellKeys: (height: number) => keyboard.set({ height }) });
 /* Her own addresses, as the host reads her mailboxes: what tells an invitation from an event she organizes. */
 const host = {
   ...made.host,
+  signals: { ...made.host.signals, ...(q.has("keys") ? { keyboard } : {}) },
   reads: { ...made.host.reads, mailboxes: async () => [{ address: "mila@lichtgrat.example" }] },
 };
 

@@ -7,7 +7,7 @@
  * The viewport drives paging. The timeline answers the count and the rail independently of loaded rows.
  */
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { physicalFolderOf, placedThreadMembers, threadMarkOf } from "@ohmail/client-engine";
+import { placedThreadMembers, threadMarkOf } from "@ohmail/client-engine";
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
 import { useFiltering, useQuickLetters, useQuickState } from "../lists/quick-find.js";
@@ -21,6 +21,7 @@ import { useStoreTimeline } from "../session/store-timeline.js";
 import { usePresented } from "../reading/presented-mirror.js";
 import { stampOver } from "../text/format.js";
 import { monthsOf, useHistoryList, type HistoryModel } from "./model.js";
+import { historyFolder } from "./place-of.js";
 
 /** What only History's seat can read. */
 export interface HistoryLiveOwn extends PlaceListLiveOwn {
@@ -29,6 +30,8 @@ export interface HistoryLiveOwn extends PlaceListLiveOwn {
   readonly scroller: RefObject<HTMLDivElement | null>;
   /** A folder as the person reads it: its place's word where it is a place's, else its last part. */
   readonly placeLabel: (folder: string) => string;
+  /** The folder the lists show each letter in, by id; null where only History has it. */
+  readonly shownIn?: ReadonlyMap<string, string | null> | null;
 }
 
 /* The two History sorts, newest first: each row's time is read once and kept as a number, so the
@@ -185,7 +188,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
   const feed = usePlaceListFeed(args, own, messages);
   /* Where the store does not answer, the mirror's facts say whether the list may be called empty; else the store's. */
   const mirrorOnly = filtering || tl.state === "unavailable";
-  const { placeLabel } = own;
+  const { placeLabel, shownIn } = own;
   const folderPaths = useMemo(
     () =>
       new Set(
@@ -215,7 +218,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     settled: mirrorOnly ? feed.settled : tl.state === "ready",
     owed: mirrorOnly ? feed.owed : false,
     placeOf: useStableCallback((m: EngineMessage) => {
-      const folder = physicalFolderOf(m);
+      const folder = historyFolder(m, shownIn);
       return folderPaths.has(JSON.stringify([m.mailboxId, folder])) ? folder : placeLabel(folder);
     }),
     stamp: useMemo(() => stampOver(now), [now]),

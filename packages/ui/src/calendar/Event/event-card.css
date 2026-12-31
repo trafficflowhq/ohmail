@@ -420,9 +420,9 @@
     --oh-ecard-grab-space: calc(var(--s3) + var(--s4) + var(--s1));
     top: auto;
     right: 0;
-    bottom: 0;
+    bottom: var(--oh-inset-keys);
     width: auto;
-    max-height: calc(100% - 56px);
+    max-height: calc(100% - 56px - var(--oh-inset-keys));
     border-radius: var(--oh-ecard-top);
     box-shadow: var(--float);
     transform-origin: 50% 100%;
@@ -574,7 +574,7 @@
   }
   /* Only the fields scroll in a sheet or a floating editor. */
   .oh-ecard[data-frame="sheet"][data-editing] {
-    max-height: 100%;
+    max-height: calc(100% - var(--oh-inset-keys));
   }
   .oh-ecard[data-editing]:not([data-frame="inline"]) {
     display: flex;
@@ -601,15 +601,29 @@
     position: relative;
     inset-block-end: 0;
   }
-  /* A phone on its side leaves the rows of a floating editor no height of their own: the card scrolls as a whole there. */
+  /* A phone on its side and a sheet above the keyboard leave the rows no height of their own: the card scrolls as a
+     whole there, its verbs after the rest, so they never lie on the line that is written. */
   @media (max-height: 32rem) {
-    .oh-ecard[data-editing]:not([data-frame="inline"], [data-frame="sheet"]) > :has(.oh-evform),
-    .oh-ecard[data-editing]:not([data-frame="inline"], [data-frame="sheet"]) .oh-evform {
+    .oh-ecard[data-editing]:not([data-frame="inline"]) > :has(.oh-evform),
+    .oh-ecard[data-editing]:not([data-frame="inline"]) .oh-evform {
       min-height: auto;
     }
-    .oh-ecard[data-editing]:not([data-frame="inline"], [data-frame="sheet"]) .oh-evform-rows {
+    .oh-ecard[data-editing]:not([data-frame="inline"]) .oh-evform-rows {
       overflow-y: visible;
     }
+    .oh-ecard[data-editing]:not([data-frame="inline"]) > .oh-ecard-foot {
+      position: static;
+    }
+  }
+  :root[data-keys-up] .oh-ecard[data-editing]:not([data-frame="inline"]) > :has(.oh-evform),
+  :root[data-keys-up] .oh-ecard[data-editing]:not([data-frame="inline"]) .oh-evform {
+    min-height: auto;
+  }
+  :root[data-keys-up] .oh-ecard[data-editing]:not([data-frame="inline"]) .oh-evform-rows {
+    overflow-y: visible;
+  }
+  :root[data-keys-up] .oh-ecard[data-editing]:not([data-frame="inline"]) > .oh-ecard-foot {
+    position: static;
   }
 
   /* The event's verbs stay at the sheet's foot while its rows scroll. */

@@ -2,7 +2,8 @@
  * THE GLASS: what a phone's host says about its window's edges, written where the frame's sheets read it, and the
  * system's back. The app's room is the whole glass: nothing is kept free at its foot. What scrolls runs to the edge;
  * what is fixed keeps the larger of its own margin and the inset the system reports (`foot.css`), never the two
- * added; under a keyboard the inset counts 0. A host that answers none of these keys gets nothing written.
+ * added; under a keyboard the inset counts 0, and `--kb` is what the keys still cover (`keyboard-room.ts`). A host
+ * that answers none of these keys gets nothing written.
  */
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { foldLineOf, type FoldLine } from "@ohmail/app-logic/touch";
@@ -18,6 +19,18 @@ const SILENT: Signal<null> = { read: () => null, subscribe: () => () => undefine
 
 const px = (n: number) => `${n}px`;
 
+/** One mark on the root, a length or a word; `null`: none. */
+const marked = (root: HTMLElement, name: string): string | null =>
+  name.startsWith("--") ? root.style.getPropertyValue(name) || null : root.getAttribute(name);
+
+function mark(root: HTMLElement, name: string, value: string | null): void {
+  if (name.startsWith("--")) {
+    if (value) root.style.setProperty(name, value);
+    else root.style.removeProperty(name);
+  } else if (value === null) root.removeAttribute(name);
+  else root.setAttribute(name, value);
+}
+
 /** Every mark the glass writes now, by name; a mark left out is not written. */
 function marksOf(
   insets: { bottom: number; left: number; right: number } | null,
@@ -32,7 +45,6 @@ function marksOf(
     marks["--sys-l"] = px(insets.left);
     marks["--sys-r"] = px(insets.right);
   }
-  if (keyboard !== null) marks["--kb"] = px(keyboard);
   if (fold !== null) {
     marks["data-fold"] = fold.orientation === "vertical" ? "book" : "table";
     marks["--fold-at"] = px(fold.at);
@@ -54,35 +66,36 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
   const marks = marksOf(edges, keys === null ? null : keys.height, fold);
   const key = JSON.stringify(marks);
 
+  /* What stood at each name before the glass wrote it: only that is put back. */
+  const before = useRef(new Map<string, string | null>());
   useLayoutEffect(() => {
     const root = drawn.current?.ownerDocument.documentElement;
     if (!root) return;
     const written = JSON.parse(key) as Record<string, string>;
-    const names = Object.keys(written);
-    if (names.length === 0) return;
-    /* Only what is written now is taken back, to what stood before it. */
-    const before = names.map(
-      (name) =>
-        [name, name.startsWith("--") ? root.style.getPropertyValue(name) : root.getAttribute(name)] as const,
-    );
-    for (const name of names) {
-      if (name.startsWith("--")) root.style.setProperty(name, written[name]!);
-      else root.setAttribute(name, written[name]!);
+    /* A mark that stays is never taken off in between: the page would be laid out without it. */
+    for (const [name, value] of before.current) {
+      if (name in written) continue;
+      mark(root, name, value);
+      before.current.delete(name);
     }
-    return () => {
-      for (const [name, value] of before) {
-        if (name.startsWith("--")) {
-          if (value) root.style.setProperty(name, value);
-          else root.style.removeProperty(name);
-        } else if (value === null) root.removeAttribute(name);
-        else root.setAttribute(name, value);
-      }
-    };
+    for (const [name, value] of Object.entries(written)) {
+      const stands = marked(root, name);
+      if (!before.current.has(name)) before.current.set(name, stands);
+      if (stands !== value) mark(root, name, value);
+    }
   }, [drawn, key]);
+  useLayoutEffect(() => {
+    const root = drawn.current?.ownerDocument.documentElement;
+    const stood = before.current;
+    return () => {
+      if (root) for (const [name, value] of stood) mark(root, name, value);
+      stood.clear();
+    };
+  }, [drawn]);
 
   useLayoutEffect(() => {
     const root = drawn.current?.ownerDocument.documentElement;
-    if (root && facts.pointer === "coarse")
+    if (root && (facts.pointer === "coarse" || keyboard !== NONE))
       return watchKeyboardRoom(root, keyboard === NONE ? SILENT : keyboard);
   }, [drawn, facts.pointer, keyboard]);
 

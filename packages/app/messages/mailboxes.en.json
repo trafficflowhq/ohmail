@@ -731,7 +731,7 @@
     "mapOther": "Everything else",
     "mapUnchanged": "Sent, Drafts, Trash, Junk and your own folders stay as they are.",
     "mapShared": "These are ordinary IMAP folders. Every other mail app sees the same folders.",
-    "consentHistory": "Mail older than the chosen window stays in the Inbox and is listed under History. History is a view: nothing in it moves.",
+    "consentHistory": "Mail older than the chosen window stays in the Inbox and is listed under History. History is a view: mail in it moves only when you choose a place for its sender.",
     "windowLater": "Widen the window later in Settings → Screener to see older undecided senders. Only a decision moves mail.",
     "elsewhereChoiceHereWhy": "{name} stops organizing when it next checks for mail and only reads from then on. It keeps its copy of your mail and moves nothing. Your rules and the away responder travel with the mailbox.",
     "aiSay": "AI for the Screener: <on></on>.",

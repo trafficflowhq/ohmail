@@ -1341,6 +1341,7 @@ packages/app/test/calendar/event-added-field-focus.test.ts	artifact	builds the c
 packages/app/test/calendar/event-bar-above-grid.test.ts	artifact	builds the calendar page and presses an open event's bar in Chromium	none	cal-views	
 packages/app/test/calendar/follows.test.tsx	source-text	through test/support/browser-page.ts: the product sheets laid out in Chromium	layer 2	cal-views	
 packages/app/test/calendar/landscape-event-fields.test.ts	artifact	builds the calendar page and edits an event on a phone turned sideways in Chromium	none	cal-views	
+packages/app/test/calendar/phone-editor-above-the-keys.test.ts	artifact	builds the calendar page and edits an event above a phone's keyboard in Chromium and WebKit	none	cal-views	
 packages/app/test/catalogue-aggregate.test.ts	data	reads data files (json): the place catalogues and the two assembled ones	none	frame	
 packages/app/test/compare/write-declared.test.ts	data	reads data files (json): the comparison's registry and write's declared rows	none	write	
 packages/app/test/doors/own-classes.test.tsx	source-text	reads source as text (css): the classes today's sheets style, against every class the doors draw	layer 2	removals	
