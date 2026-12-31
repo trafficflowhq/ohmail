@@ -53,6 +53,8 @@ export interface PlaceListInput {
   readonly verbs?: ListVerbs;
   /** The rows, in the place's order. */
   readonly rows: readonly EngineMessage[];
+  /** Whether the list still holds a letter it does not draw, where it draws only a part of them. */
+  readonly keeps?: (id: string) => boolean;
   /** The letter open in the place (the route's), or none. */
   readonly openId: string | null;
   /** A directly addressed message whose conversation row represents it. */
@@ -75,6 +77,8 @@ export interface PlaceListInput {
 export interface PlaceList {
   readonly verbs?: ListVerbs;
   readonly rows: readonly EngineMessage[];
+  /** The letters the list holds past the rows it draws, where it draws only a part of them. */
+  readonly keeps?: PlaceListInput["keeps"];
   /** The letter open in the place, where the list holds it. */
   readonly openId: string | null;
   /** The cursor's row: the open letter where two columns stand, the list's own row where one does. */
@@ -147,6 +151,7 @@ export function usePlaceList(input: PlaceListInput): PlaceList {
   }, [shown, wiring, up, down, markSeen, act]);
   return {
     rows,
+    keeps: input.keeps,
     verbs: input.verbs,
     openId: shown?.id ?? null,
     cursor: walk.cursor,

@@ -2597,14 +2597,9 @@ const TABLE = {
     "Send again looks in your Sent folder first and sends it only if it isn't there. If your mail server doesn't keep sent mail, it may arrive twice.",
   replyUnverifiedClose: "Close",
   /* THE COMPOSER'S ATTACHMENTS — the webapp's `compose.attach*` keys, mirrored (the phone has
-     two pickers where the web has one input, so the verb splits in two). The cap sentence's
-     number comes from the ONE shared bound (`composeAttachCap`, client-engine). */
+     two pickers where the web has one input, so the verb splits in two). */
   attachFile: "Attach files",
   attachPhoto: "Attach a photo",
-  attachCap: (size: string) => `Up to ${size} total`,
-  attachRefused: (size: string) =>
-    `Some files were not added. They would have put the total over ${size}.`,
-  attachUnreadable: "Some files couldn't be read and were not added.",
   attachDuplicate: (filenames: string) => `Already attached: ${filenames}`,
   photoNamed: (stamp: string) => `Photo ${stamp}`,
   attachRemove: (filename: string) => `Remove ${filename}`,
@@ -2737,9 +2732,6 @@ const TABLE = {
   sendLaterPast: "That time has passed. Pick a future time.",
   sendLaterZone: (zone: string) => `Times are in your time zone (${zone}).`,
   sendLaterUnavailable: "Send later isn't available for messages with attachments or forwards yet.",
-  /** A server that keeps no files for a later send (an older one), and how far ahead one that does keeps them. */
-  sendLaterFilesNotHere: "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it.",
-  sendLaterFilesDays: (days: number) => `A message with files can be scheduled up to ${days} ${days === 1 ? "day" : "days"} ahead.`,
   scheduledFor: (when: string) => `Scheduled for ${when}.`,
   /** The Scheduled surface — the More tab's row, its screen, and the one verb on a row. */
   scheduled: "Scheduled",

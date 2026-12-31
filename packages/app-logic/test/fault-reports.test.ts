@@ -99,6 +99,134 @@ it("maps the engine's verbs and drops unknown actions", async () => {
   }
 });
 
+function fakeView() {
+  const listeners = new Map<string, (e: { message: string; error?: unknown }) => void>();
+  const view = {
+    addEventListener: (name: string, fn: (e: { message: string; error?: unknown }) => void) =>
+      listeners.set(name, fn),
+    removeEventListener: (name: string) => {
+      listeners.delete(name);
+    },
+    document: {
+      hidden: false,
+      visibilityState: "visible",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      querySelector: () => null,
+    },
+  };
+  return {
+    view: view as unknown as Window,
+    fire: (e: { message: string; error?: unknown }) => listeners.get("error")?.(e),
+  };
+}
+
+it("leaves out the browser's resize notice and counts the rest it reports", async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    const { view, fire } = fakeView();
+    const stop = await startReports({ usable: true, offered: true, agreed: true, info, fetch, view });
+    fire({ message: "ResizeObserver loop completed with undelivered notifications." });
+    fire({ message: "ResizeObserver loop limit exceeded" });
+    await vi.advanceTimersByTimeAsync(85000);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body)).events.map((e: { c: string }) => e.c)).toEqual([
+      "cold",
+    ]);
+    fire({ message: "ResizeObserver loop failed in the list" });
+    await vi.advanceTimersByTimeAsync(85000);
+    expect(JSON.parse(String(fetch.mock.calls[1]![1].body)).events.map((e: { c: string }) => e.c)).toEqual([
+      "other",
+    ]);
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("names a rejected fault by its kind", async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    const stop = await startReports({ usable: true, offered: true, agreed: true, info, fetch });
+    const { reportError } = await import("../src/session/report-events.js");
+    class FailedImport extends Error {
+      constructor() {
+        super();
+        this.name = "ViewLoadFailed";
+      }
+    }
+    class OwnFault extends Error {}
+    reportError(new TypeError("private"));
+    reportError(new FailedImport());
+    reportError(new OwnFault());
+    reportError(new DOMException("private", "InvalidStateError"));
+    await vi.advanceTimersByTimeAsync(85000);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body)).events).toEqual([
+      expect.objectContaining({ k: "start", n: 1 }),
+      expect.objectContaining({ c: "TypeError", n: 1 }),
+      expect.objectContaining({ c: "ChunkLoadError", n: 1 }),
+      // A class of one's own and a DOM exception outside the list alike count as Error, and
+      // matching reports coalesce into one event with a count.
+      expect.objectContaining({ c: "Error", n: 2 }),
+    ]);
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("counts a fault whose code says network as a network error", async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    const stop = await startReports({ usable: true, offered: true, agreed: true, info, fetch });
+    const { reportError } = await import("../src/session/report-events.js");
+    class RefusedNetwork extends Error {
+      readonly code = "network";
+      constructor() {
+        super();
+        this.name = "MutationRejectedError";
+      }
+    }
+    reportError(new RefusedNetwork("private"));
+    await vi.advanceTimersByTimeAsync(85000);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body)).events.map((e: { c: string }) => e.c)).toEqual([
+      "cold",
+      "NetworkError",
+    ]);
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("counts what is no error object, or throws when read, as other", async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    const stop = await startReports({ usable: true, offered: true, agreed: true, info, fetch });
+    const { reportError } = await import("../src/session/report-events.js");
+    const awkward = new Error("private");
+    Object.defineProperty(awkward, "name", {
+      get() {
+        throw new TypeError("private");
+      },
+    });
+    reportError("private");
+    reportError(undefined);
+    reportError(awkward);
+    await vi.advanceTimersByTimeAsync(85000);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body)).events.map((e: { c: string }) => e.c)).toEqual([
+      "cold",
+      "other",
+    ]);
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("adds jitter above the server window and leaves at least fifteen seconds of headroom", async () => {
   vi.useFakeTimers();
   const random = vi.spyOn(Math, "random");
