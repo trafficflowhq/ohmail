@@ -3821,6 +3821,8 @@ export class HttpAdapter implements EngineAdapter {
         sendAt: m.sendAt, ...(seen ? { ifContentRevision: seen } : {}),
         // The name on screen: the appointment is refused under another, and the letter leaves under this one.
         ...(m.senderName !== undefined ? { ifSenderName: m.senderName } : {}),
+        // The reader's clock, for the date of the letter this one quotes, written when it leaves.
+        ...(m.forwardClock ? { forwardZone: m.forwardClock.zone, forwardLocale: m.forwardClock.locale } : {}),
         ...(schedulePress ? { schedulePress: schedulePress.id } : {}),
         // Asked again after the line went, it is refused over a draft somebody has touched since.
         ...(leftAt ? { ifUpdatedAt: leftAt } : {}),

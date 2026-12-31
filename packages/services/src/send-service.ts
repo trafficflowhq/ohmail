@@ -23,7 +23,7 @@ import type { WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
  *  read-state door its INBOX-copy arm writes through. */
 type SentTxRepo = RepoPort & RoutingPort & Pick<WorkerRepo, "completeFolderState" | "adoptFolderState" | "applyExternalFlag">;
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
-import { appointedName, requireDraftContentRevision, requireSenderName } from "./draft-revision.js";
+import { appointedClock, appointedName, requireDraftContentRevision, requireSenderName } from "./draft-revision.js";
 import {
   draftFilesChanged, namedDraftFiles, refuseUncarried, type DraftFilesSeen, type DraftFileSource, type HeldDraftFile,
 } from "./draft-files-of-letter.js";
@@ -3428,6 +3428,9 @@ export class SendService {
       // AN APPOINTMENT LEAVES UNDER THE NAME ITS SCREEN SHOWED; every other send under the mailbox's own.
       const appointed = appointedName(d, idempotencyKey);
       const senderName = appointed === undefined ? mb?.displayName ?? null : appointed;
+      // AND DATES THE LETTER IT QUOTES ON THE CLOCK IT WAS MADE ON; a send that states its own clock keeps that one.
+      const clock = { ...appointedClock(d, idempotencyKey), ...(input.forwardZone ? { zone: input.forwardZone } : {}),
+        ...(input.forwardLocale ? { locale: input.forwardLocale } : {}) };
 
       /* THE FORWARD THIS SEND CARRIES: the request's, else the row's, so a forward kept
          as a draft leaves with its original whichever client sends it, and every reader below —
@@ -3554,7 +3557,7 @@ export class SendService {
         if (original) {
           const words = (original.text?.trim() || (original.html ? htmlToPlainText(sanitizeQuotedHtml(original.html, new Set())) : ""))
             .replace(/\r\n?/g, "\n").trim();
-          if (words) replyBody = composeReply({ text, html }, original, words, input.forwardZone);
+          if (words) replyBody = composeReply({ text, html }, original, words, clock.zone);
         }
       }
 
@@ -3616,7 +3619,6 @@ export class SendService {
         // go (`storage_cap`, `junk_filed`) has its words read from the mailbox at send. No body row,
         // `expunged`, `too_large`, and nothing at all refuse here, before any byte leaves.
         const banner = { from: namedSender(orig), date: orig.date, subject: orig.subject };
-        const clock = { zone: input.forwardZone, locale: input.forwardLocale };
         const hasWords = !!body && ((body.text ?? "").trim() !== "" || (body.html ?? "").trim() !== "");
         const loadable = !!body && body.withheld === null && (hasWords || attRows.length > 0);
         const fromMailbox = !!body && (body.withheld === "storage_cap" || body.withheld === "junk_filed");

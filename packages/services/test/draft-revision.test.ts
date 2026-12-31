@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftContentRevision } from "../src/draft-revision.js";
+import { appointedClock, draftContentRevision, sendClockFor } from "../src/draft-revision.js";
 
 /**
  * EVERY MEMBER OF THE REVISION, ONE AT A TIME.
@@ -66,4 +66,19 @@ describe("the draft revision moves when the message does", () => {
     expect(rev({ body: "<p>Approved</p>", html: null }))
       .not.toBe(rev({ body: "Approved", html: "<p>Approved</p>" }));
   });
+});
+
+describe("the clock an appointment was made on", () => {
+  const CLOCK = { zone: "Europe/Zurich", locale: "de-CH" };
+
+  it("comes back whole to its own send, and to no other", () => {
+    const row = { sendClock: sendClockFor("key-1", CLOCK) };
+    expect(appointedClock(row, "key-1")).toEqual(CLOCK);
+    expect(appointedClock(row, "key-2")).toEqual({});
+  });
+
+  it.each([null, "", "key-1", "key-1\nEurope/Atlantis\n!", Buffer.from("key-1\nEurope/Zurich\nde-CH"), 7])(
+    "whatever else stands in the column says nothing and stops no letter: %s", (sendClock) => {
+      expect(appointedClock({ sendClock: sendClock as string | null }, "key-1")).toEqual({});
+    });
 });
