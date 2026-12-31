@@ -309,7 +309,11 @@ export interface Writing {
    */
   readonly showSend: ShowSend;
   readonly heldReplyRow: (messageId: string) => string | null;
-  readonly sendReply: (messageId: string) => void;
+  readonly sendReply: (messageId: string, sendAt?: string) => void;
+  readonly plannedReply?: EngineDraft;
+  /** A reply planned here has not reached the server yet: the next one is planned after it. */
+  readonly planWaits?: boolean;
+  readonly editScheduled: (draft: EngineDraft) => void;
   /**
    * SEND + DONE for the reply to a letter: the same send, and the letter filed once the send is confirmed. Asked at
    * every render, of the letters as the Ohbox shows them; `null`: it is not offered there (nothing to finish), and
@@ -363,6 +367,7 @@ export interface Writing {
   readonly composeHeld: { readonly draftId: string } | null;
   /** Files the last session could not keep across the restart; null: none lost. */
   readonly composeFilesNotKept: number | null;
+  readonly replyFilesNotKept: number | null;
   /** The time this letter was to go at before it was taken back to edit; null: none. */
   readonly plannedBefore: () => string | null;
   /** The account's signatures by mailbox; `unknown` until the consent row is read. */

@@ -4,7 +4,7 @@ import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { BODY_PRELOAD_IDS_MAX, BODY_PRELOAD_LIMIT_HEADER } from "@trafficflow/core/drain-policy";
 import { requireDraftQuoteEcho } from "./draft-quote-echo.js";
 import { requireDraftSourceEcho } from "./draft-source-echo.js";
-import type { DraftBodyRead } from "./adapter.js";
+import type { DraftBodyRead, DraftStanding } from "./adapter.js";
 import type { DraftFilesDoor } from "../draft-files-door.js";
 import { saveReceipt } from "../engine/letter-save.js";
 import { BODIES_IDS_MAX } from "../engine/server-wire.js";
@@ -102,6 +102,7 @@ import { wireFailed } from "../wire-reask.js";
 import { routePath, type CallOf, type WireCall } from "./route-path.js";
 import { calendarWaysOf, type CalendarSetupTransport } from "../calendar-connect.js";
 import { calendarWindowOf } from "../calendar-window.js";
+import { plannedNames } from "../mutations.js";
 import type { SnapshotParams } from "../engine/server-wire.js";
 
 /**
@@ -1343,6 +1344,26 @@ export class HttpAdapter implements EngineAdapter {
     const res = await this.call("GET /messages/:id/body", { params: { id: messageId }, signal, urgent });
     if (!res.ok) throw await this.rejectionOf(res, "read");
     return narrowBody(await this.readAnswer<"GET /messages/:id/body">(res));
+  }
+
+  async draftStands(draftId: string): Promise<DraftStanding | null | undefined> {
+    try {
+      return await this.withDeadline(BODY_FETCH_TIMEOUT_MS, async (signal) => {
+        const res = await this.call("GET /drafts/:id", { params: { id: draftId }, signal });
+        // A 404 without the server's own code may be a door in front of it.
+        if (res.status === 404) return (await this.rejectionOf(res, "read")).code === "not_found" ? null : undefined;
+        if (!res.ok) return undefined;
+        const row = await this.readUntrusted<"GET /drafts/:id">(res);
+        if (typeof row.status !== "string") return undefined;
+        return {
+          status: row.status === "draft" && row.sendAt ? "sending" : row.status,
+          revision: typeof row.contentRevision === "string" ? row.contentRevision : null,
+          at: typeof row.updatedAt === "string" ? row.updatedAt : null,
+          ...(typeof row.savedBy === "string" ? { by: row.savedBy } : {}),
+          ...(typeof row.sendAt === "string" ? { sendAt: row.sendAt } : {}),
+        };
+      });
+    } catch { return undefined; }
   }
 
   /** `GET /drafts/:id`'s `status`, or `null` when the server did not answer it readably. */
@@ -3143,8 +3164,16 @@ export class HttpAdapter implements EngineAdapter {
         throw new MutationRejectedError("Could not check the appointment.", { code: "network", retryable: true });
       });
       if (recorded) {
+        /* The receipt says this press was taken once. Whether its appointment still stands is the draft's to say:
+           cancelled, moved or deleted elsewhere since, nobody is told that it is planned. */
+        const now = m.inReplyTo ? await this.draftStands(scheduledRow) : null;
+        if (now === undefined) {
+          throw new MutationRejectedError("Could not check the appointment.", { code: "network", retryable: true });
+        }
+        const elsewhere = Boolean(m.inReplyTo) && (now === null || now.status === "draft" || now.status === "sent"
+          || (now.status === "scheduled" && now.sendAt !== undefined && Date.parse(now.sendAt) !== Date.parse(at)));
         this.forgetSendKey(idempotencyKey);
-        return { changes: [], seq: null, entityId: scheduledRow };
+        return { changes: [], seq: null, entityId: scheduledRow, ...(elsewhere ? { planEnded: true as const } : {}) };
       }
       legacySchedule = recorded === undefined;
       /* A REQUEST THAT MAY HAVE LEFT is not answered by a server that cannot tell: the row is read
@@ -3164,6 +3193,23 @@ export class HttpAdapter implements EngineAdapter {
           "We couldn't confirm that this was scheduled. Look under Scheduled, and set the time again if it isn't there.",
           { code: "schedule_unconfirmed", retryable: false, entityId: scheduledRow },
         );
+      }
+      /* A REPLY WHOSE DRAFT WAS SAVED BEFORE THE LINE WENT is scheduled only over that very save. Changed,
+         planned or planned and cancelled elsewhere since, the newer act stands; deleted, there is none. */
+      if (m.inReplyTo && createdRow) {
+        const now = await this.draftStands(createdRow.id);
+        if (now === undefined) {
+          throw new MutationRejectedError("Could not read the draft before scheduling it.", { code: "network", retryable: true });
+        }
+        const moved = (was: string | null | undefined, is: string | null) => Boolean(was && is && was !== is);
+        if (now === null || now.status !== "draft" || moved(createdRow.revision, now.revision) || moved(createdRow.at, now.at)) {
+          this.forgetSendKey(idempotencyKey);
+          throw now === null
+            ? new MutationRejectedError("draft not found", { status: 404, code: "not_found", retryable: false, entityId: createdRow.id })
+            : new MutationRejectedError("The draft was changed elsewhere before it could be scheduled.", {
+              status: 409, code: now.status === "sent" ? "draft_sent" : "draft_changed", retryable: false, entityId: createdRow.id,
+            });
+        }
       }
     }
     /**
@@ -3311,13 +3357,17 @@ export class HttpAdapter implements EngineAdapter {
     const resumed = this.draftForKey.has(idempotencyKey);
     const rewrite = resumed && this.fingerprintForKey.get(idempotencyKey) !== pressed;
     let earlierWordsKept = false;
+    /** When this press's own save left the draft: a repeated plan stands only over that. */
+    let leftAt = createdRow?.at ?? null;
     let draftId = again ? m.draftId : this.draftForKey.get(idempotencyKey) ?? m.draftId;
     if (!again && draftId && (!resumed || rewrite)) {
       this.draftForKey.set(idempotencyKey, draftId);
       const wantsBcc = (m.bcc?.length ?? 0) > 0;
       // `draftId` is a `let` and a closure does not keep its narrowing; the row is fixed here.
       const row = draftId;
-      type PutEcho = Pick<Untrusted<AnswerOf<"PUT /drafts/:id">>, "bcc" | "mailboxId" | "contentRevision" | "status" | "html" | "forwardSources">;
+      type PutEcho = Pick<
+        Untrusted<AnswerOf<"PUT /drafts/:id">>, "bcc" | "mailboxId" | "contentRevision" | "status" | "html" | "forwardSources" | "updatedAt" | "savedAt"
+      >;
       /**
        * How the last save ended: `answered` with an echo, `frozen` (a send holds the row), `own` (the
        * edit itself was refused — {@link EDIT_OWN_REFUSALS}), or `unanswered`: no reply, an
@@ -3353,8 +3403,11 @@ export class HttpAdapter implements EngineAdapter {
               ...(m.forwardOf ? { forwardOfMessageId: m.forwardOf } : {}),
               ...(m.forwardOf && m.forwardParts ? { forwardParts: m.forwardParts } : {}),
               ...(m.forwardSources !== undefined ? { forwardSources: m.forwardSources } : {}),
+              ...plannedNames(m),
               ...(stated ? { ifContentRevision: stated } : {}),
             },
+            // A plan whose answer is lost asks again, and must hear when its own save left the draft.
+            ...(m.sendAt && m.inReplyTo && stated ? { idempotencyKey } : {}),
             echoLater: this.sendEchoLater,
           });
           if (put.ok) {
@@ -3408,6 +3461,9 @@ export class HttpAdapter implements EngineAdapter {
        */
       if (rewrite && ended === "unanswered") {
         const r = refusal as MutationRejectedError | null;
+        // A reply for later whose draft was deleted, planned or is being sent elsewhere: no repeat gets it back.
+        if (m.sendAt && m.inReplyTo && r !== null
+            && (r.message === "draft not found" || (r.status === 409 && r.code === "conflict"))) throw r;
         throw new MutationRejectedError(
           "The changed message could not be saved before sending. ohmail will try again under the same send.",
           { code: r?.code ?? "network", status: r?.status ?? null, retryable: true, retryAfterMs: r?.retryAfterMs ?? null },
@@ -3550,11 +3606,14 @@ export class HttpAdapter implements EngineAdapter {
         // THE ROW IS REPORTED ON THIS ROAD TOO, so a reload replays it knowing which words it holds;
         // a save that did not land records none, and the next resume asks again.
         const wrote = echoed !== null && !earlierWordsKept;
+        leftAt = typeof echoed?.savedAt === "string" ? echoed.savedAt
+          : typeof echoed?.updatedAt === "string" ? echoed.updatedAt : null;
         if (wrote) this.fingerprintForKey.set(idempotencyKey, pressed);
         if (onDraftRow) {
           await onDraftRow({
             id: row, revision: this.revisionForKey.get(idempotencyKey) ?? null,
             fingerprint: this.fingerprintForKey.get(idempotencyKey) ?? null,
+            at: leftAt,
           }).catch(() => undefined);
         }
       }
@@ -3585,6 +3644,7 @@ export class HttpAdapter implements EngineAdapter {
           ...(m.forwardOf ? { forwardOfMessageId: m.forwardOf } : {}),
           ...(m.forwardOf && m.forwardParts ? { forwardParts: m.forwardParts } : {}),
           ...(m.forwardSources !== undefined ? { forwardSources: m.forwardSources } : {}),
+          ...plannedNames(m),
           subject: m.subject ?? "",
           // The body fields follow `bodyOnWire`. `DraftsService` derives the text/plain alternative
           // from the sanitized html itself and refuses a request that carries a `body`
@@ -3667,7 +3727,10 @@ export class HttpAdapter implements EngineAdapter {
       // The row is reported BEFORE the send request, so a reload replays this row, not a new one.
       // A report that fails costs only that; the send still goes.
       this.fingerprintForKey.set(idempotencyKey, pressed);
-      if (onDraftRow) await onDraftRow({ id: draftId, revision, fingerprint: pressed }).catch(() => undefined);
+      leftAt = draft.updatedAt ?? null;
+      if (onDraftRow) {
+        await onDraftRow({ id: draftId, revision, fingerprint: pressed, at: leftAt }).catch(() => undefined);
+      }
     }
 
     // ── SEND LATER (mail 0077): the press becomes an APPOINTMENT, not a delivery ─────────────
@@ -3727,6 +3790,8 @@ export class HttpAdapter implements EngineAdapter {
         // The name on screen: the appointment is refused under another, and the letter leaves under this one.
         ...(m.senderName !== undefined ? { ifSenderName: m.senderName } : {}),
         ...(schedulePress ? { schedulePress: schedulePress.id } : {}),
+        // Asked again after the line went, it is refused over a draft somebody has touched since.
+        ...(m.inReplyTo && leftAt ? { ifUpdatedAt: leftAt } : {}),
       };
       /* THE ASK IS ON DISK BEFORE THE REQUEST: a lost answer replays knowing the request may have
          left, and a server that cannot tell is read instead of asked again. A row the disk refuses

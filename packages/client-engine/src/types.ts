@@ -295,6 +295,9 @@ export class SnapshotCursorRefusedError extends CursorExpiredError {
   }
 }
 
+/** When a reply's plan first went out, and its draft's `updatedAt` as this device knew it then. */
+export type FirstAsk = { at: number; over: string | null };
+
 /** A mutation the server (or adapter) refused. `retryable` gates the offline queue. */
 export class MutationRejectedError extends Error {
   readonly status: number | null;

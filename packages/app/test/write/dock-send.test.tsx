@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, expect, it } from "vitest";
 import { TextProvider, type Messages } from "../../src/text/index.js";
@@ -10,7 +10,7 @@ import write from "../../messages/write.en.json" with { type: "json" };
 
 afterEach(cleanup);
 
-it("puts Send first in a phone's reply, before Discard or More, as in a new letter", () => {
+it("puts Send first in a phone's reply, before More with the other verbs, as in a new letter", () => {
   const buttons = (done: (() => void) | null) => {
     const writing = { sendReplyAndDone: () => done } as unknown as ComponentProps<
       typeof WriteAbove
@@ -28,12 +28,17 @@ it("puts Send first in a phone's reply, before Discard or More, as in a new lett
         </WriteAbove>
       </TextProvider>,
     );
-    const names = screen
-      .getAllByRole("button")
-      .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
+    const named = (role: "button" | "menuitem") =>
+      screen.getAllByRole(role).map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
+    const foot = named("button");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const behind = named("menuitem");
     cleanup();
-    return names;
+    return { foot, behind };
   };
-  expect(buttons(null)).toEqual(["Send", "Discard"]);
-  expect(buttons(() => undefined)).toEqual(["Send", "More"]);
+  expect(buttons(null)).toEqual({ foot: ["Send", "More"], behind: ["Send later", "Discard"] });
+  expect(buttons(() => undefined)).toEqual({
+    foot: ["Send", "More"],
+    behind: ["Send later", "Send + Done", "Discard"],
+  });
 });

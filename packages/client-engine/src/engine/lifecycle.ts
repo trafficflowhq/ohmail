@@ -28,7 +28,7 @@ import {
 } from "./options.js";
 import { letterOf, restoredLedger } from "./letter-save.js";
 import {
-  andDoneOf, byAtN, filingMutation, isCreatedRow, isPersistedOutboxEntry, neverLifted, outboxDraftDelivery, pastCreateDedupe,
+  andDoneOf, byAtN, filingMutation, firstAskOf, isCreatedRow, isPersistedOutboxEntry, neverLifted, outboxDraftDelivery, pastCreateDedupe,
   type DraftDeliveryReceipt, type PersistedOutboxEntry, persistedWired,
 } from "./outbox-record.js";
 import { MAX_UNDO_MS } from "./optimistic-mutations.js";
@@ -558,6 +558,7 @@ export abstract class EngineLifecycle extends EngineTrash {
           id: e.id, key: e.key, mutation: filingMutation(e.mutation), at: e.at, n: e.n, restored: true, withdrawOwed: true,
           attempts: e.attempts ?? 0, ...(e.nextAt !== undefined ? { nextAt: e.nextAt } : {}),
           ...(persistedWired(e) ? { wired: true as const } : {}),
+          ...firstAskOf(e.firstAsk),
           // A send taken back inside its window stays known as one that never left this disk.
           ...(e.undoUntil !== undefined ? { undoUntil: e.undoUntil } : {}),
           ...(isCreatedRow(e.createdRow) ? { createdRow: e.createdRow } : {}),
@@ -651,6 +652,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       ...(e.confirmed === true ? { confirmed: true as const } : {}),
       ...(receipt ? { draftDelivery: receipt } : {}),
       ...(persistedWired(e) ? { wired: true as const } : {}),
+      ...firstAskOf(e.firstAsk),
       /**
        * A `v: 2` RECORD WITH A WAIT AND NO FLAG IS READ AS SERVER-NAMED. `waitIsServerNamed` was added to the `v:
        * 2` shape in place, so records written before it can carry a `nextAt` that came from a `Retry-After` and no

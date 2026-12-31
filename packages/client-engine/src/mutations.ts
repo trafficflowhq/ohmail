@@ -55,6 +55,15 @@ export function hasSendRecipients({
 export { replySubject };
 
 /**
+ * A letter for later names its files to the server with its words: a time that passes before it is planned leaves a
+ * draft, and another device must know that files belong to it. The originals it forwards stand first; `forwardSources`
+ * names those.
+ */
+export const plannedNames = (m: Extract<EngineMutation, { kind: "mail_send" }>): { attachmentNames?: string[] } =>
+  m.sendAt && m.attachments?.length
+    ? { attachmentNames: m.attachmentNames ?? m.attachments.slice(m.forwardSources?.length ?? 0).map(({ filename }) => filename) } : {};
+
+/**
  * The forward subject — `Fwd: ` exactly once. The client owns this:
  * `SendService` sends the draft row's subject verbatim and adds no prefix,
  * so without it a forward would leave under the original's bare subject.
@@ -1009,13 +1018,7 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
         ...(m.sendAt
           ? {
             status: "scheduled" as const, sendAt: m.sendAt,
-            ...(m.attachments && m.attachments.length > 0
-              ? {
-                sendFiles: m.attachments.length,
-                // The originals it forwards stand first; `forwardSources` names those.
-                attachmentNames: m.attachments.slice(m.forwardSources?.length ?? 0).map(({ filename }) => filename),
-              }
-              : {}),
+            ...(m.attachments && m.attachments.length > 0 ? { sendFiles: m.attachments.length, ...plannedNames(m) } : {}),
           }
           : { status: "sending" as const }),
         createdAt: iso,

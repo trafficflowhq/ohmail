@@ -1177,7 +1177,8 @@ export const inlineForwardKey = (messageId: string): string => `fwd:${messageId}
  * caller alone holds and cannot usefully lie about; the KEY is still derived here, in one place.
  */
 export function sendKeyOf(m: MailSend, surface: "compose" | "inline" = "compose"): string {
-  if (m.inReplyTo !== null) return m.inReplyTo;
+  // A plan may still be waiting when another reply to this letter goes out.
+  if (m.inReplyTo !== null) return m.sendAt ? `later:${m.inReplyTo}` : m.inReplyTo;
   if (surface === "inline" && m.forwardOf != null) return inlineForwardKey(m.forwardOf);
   return COMPOSE_SEND_KEY;
 }
@@ -3153,6 +3154,45 @@ export function useMailSend(
     return Date.now() + (res.undoLeftMs ?? Math.max(0, res.undoUntil - Date.now()));
   };
 
+  // The editor let go when the outbox took the reply. Only its draft and notice remain.
+  const finishPlan = useCallback(
+    (res: MutationResult, parent: string, at: string) => {
+      const row = res.entityId;
+      sealedPresses.current.delete(res.key);
+      // Kept whole among the changes not saved, whose own notice says so.
+      if (res.replyPlan?.kept || (res.status === "confirmed" && res.replyPlan?.takenBack)) return;
+      if (res.status === "confirmed") {
+        if (row) writeReplyMeta(draftNotesLane(row), { plannedFor: at }, owner.current);
+        clearAnsweredPile(engine, parent);
+        toast(t("compose.toastScheduled", { when: scheduleLabel(at, new Date()) }));
+      } else if (!cancelledElsewhere(res)) {
+        // The draft holds the reply as it was to leave, with the signature chosen for it or without one.
+        const lane = row && draftNotesLane(row);
+        if (lane)
+          writeReplyMeta(
+            lane,
+            { ...readReplyMeta(lane, owner.current), sig: { kind: "removed" } },
+            owner.current,
+          );
+        const ended = phaseFor(res);
+        if (
+          (res.error?.details as { timePassed?: boolean } | undefined)?.timePassed ||
+          (ended.code === "validation_failed" && Date.parse(at) <= Date.now())
+        )
+          toast(t("write.later.past"));
+        else
+          outcomeRef.current?.(
+            `later:${parent}`,
+            { kind: "mail_send", inReplyTo: parent, sendAt: at, body: "" },
+            false,
+            ended.phase,
+            { ended, shown: false, left: refusedRowOf(res, true) },
+          );
+      }
+    },
+    [engine, scheduleLabel, t, toast],
+  );
+
   const absorb = useCallback(
     (key: string, m: MailSend, res: MutationResult) => {
       // Replaced on the wire by a newer press under this key: that press's answer settles the lane.
@@ -3300,6 +3340,11 @@ export function useMailSend(
           next = { ...next, unresolved: [{ subjects: sendSubjects(m, pressSession), fp }] };
         }
       }
+      if (m.sendAt && m.inReplyTo && res.status !== "queued") {
+        setPhase(key, IDLE);
+        finishPlan(res, m.inReplyTo, m.sendAt);
+        return;
+      }
       // A confirmation is the only outcome that does anything beyond the phase, and `settle`
       // is where all of it lives — so a confirmation from a flush minutes later clears the
       // draft and discharges the debt exactly as the first press would have.
@@ -3381,6 +3426,7 @@ export function useMailSend(
     },
     [
       settle,
+      finishPlan,
       setPhase,
       toast,
       t,
@@ -3617,6 +3663,11 @@ export function useMailSend(
     if (res.status === "superseded" || answeredAhead.current.delete(res.key)) return;
     const restored = restoredPress.current.get(res.key);
     restoredPress.current.delete(res.key);
+    if (res.replyPlan) {
+      expireSendLock(res.key, sendLockOwed(engine), owner.current);
+      finishPlan(res, res.replyPlan.parent, res.replyPlan.at);
+      return;
+    }
     const notesKey = sentCopyNotesKey(owner.current);
     const withdrawn = cancelledElsewhere(res);
     const receiptKey =
@@ -4214,6 +4265,12 @@ export function useMailSend(
       // SAME derivation, see `stateFor` — so a caller that is not the button (a keyboard
       // shortcut, a future Reply Run step) cannot get past something the button enforces.
       if (locked.current.has(key)) return false;
+      if (m.inReplyTo) {
+        const later = `later:${m.inReplyTo}`;
+        if (locked.current.has(later) && !handedOff.current.has(later)) return false;
+        if (composeRowWaits(engine, m.draftId ?? null)) return false;
+        if (m.sendAt && (standingSendKey(engine, key) || sendRefusal(stateFor(m.inReplyTo), m))) return false;
+      }
       /**
        * THE HOLD, ASKED AT THE PRESS AND NOT ONLY AT THE BUTTON: `canSend` below reads the durable RECORD through
        * `stateFor`. It does not read the row's status, and the row's status is the only witness for a send whose row
