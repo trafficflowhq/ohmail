@@ -39,6 +39,31 @@ function timing(ms: number): ReportTiming {
   return reportFields.timing[index] ?? "gte10s";
 }
 
+/** What a browser says when a size changes twice within one picture: nothing failed. */
+const RESIZE_NOTICES = [
+  "ResizeObserver loop completed with undelivered notifications.",
+  "ResizeObserver loop limit exceeded",
+];
+
+/* Name a fault: the list's own name if the name is one, a failed view import as ChunkLoadError,
+   a refusal whose code says network as NetworkError, any other error object as Error, else other. */
+function codeOfFault(value: unknown): string {
+  try {
+    const code = (value as { code?: unknown }).code;
+    if (value instanceof Error || value instanceof DOMException) {
+      const known = reportCodes.error.find((name) => name === value.name);
+      if (known) return known;
+      if (value.name === "ViewLoadFailed") return "ChunkLoadError";
+      if (code === "network") return "NetworkError";
+      return "Error";
+    }
+    if (code === "network") return "NetworkError";
+  } catch {
+    /* A rejection can be any object; reading it may throw. */
+  }
+  return "other";
+}
+
 function checkScreen(view: Window, event: (kind: ReportKind, code: string) => void) {
   if (view.document.hidden) return;
   const start = performance.now();
@@ -72,13 +97,7 @@ export function sendReports(options: ReportOptions) {
       queue.push({ k, c, s: screen, ...(t ? { t } : {}), n: 1 } as ReportEvent);
   }
   function error(value: unknown) {
-    let code = "other";
-    try {
-      if (value instanceof Error) code = reportCodes.error.find((name) => name === value.name) ?? "other";
-    } catch {
-      /* A rejection can be any object. */
-    }
-    event("error", code);
+    event("error", codeOfFault(value));
   }
   function flush() {
     if (stopped) return;
@@ -118,7 +137,10 @@ export function sendReports(options: ReportOptions) {
   const hidden = () => {
     if (view?.document.visibilityState === "hidden") flush();
   };
-  const fault = (e: ErrorEvent) => error(e.error);
+  const fault = (e: ErrorEvent) => {
+    if (RESIZE_NOTICES.includes(e.message)) return;
+    error(e.error);
+  };
   const rejection = (e: PromiseRejectionEvent) => error(e.reason);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let idle: number | undefined;
