@@ -185,6 +185,23 @@ describe("the frame", () => {
     expect(mounts.today).toBe(1);
   });
 
+  it("writes no word on the root again that a new height leaves as it was, and puts all of them back at the end", () => {
+    const root = document.documentElement;
+    const window = fakeWindow("phone");
+    mount({ window, address: fakeAddress("#/reads") });
+    const written = new MutationObserver(() => undefined);
+    written.observe(root, { attributes: true });
+    act(() => window.resize(390, 508));
+    act(() => window.resize(390, 500));
+    expect(written.takeRecords().map((record) => record.attributeName)).toEqual([]);
+    act(() => window.resize(719, 781));
+    expect(written.takeRecords().map((record) => record.attributeName)).toEqual(["data-device"]);
+    written.disconnect();
+    cleanup();
+    expect(root.hasAttribute("data-device")).toBe(false);
+    expect(root.hasAttribute("data-touch")).toBe(false);
+  });
+
   it("on a phone's width shows the list alone, and the open letter over it", () => {
     const { address } = mount({ window: fakeWindow("phone") });
     expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();

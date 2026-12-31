@@ -2876,11 +2876,11 @@ fn a_restore_publishes_nothing_without_an_identity_and_arms_nothing_from_an_off_
 /// engine, the replacement is inert, and `replan` has stopped (and reaped) the old one by the time
 /// the respawn returns, so its record is complete.
 fn frames_read_before(respawn: &dyn Fn(&HostRuntime<tauri::Wry>)) -> Vec<serde_json::Value> {
-    use crate::engine::tests::{quick, wait_for, Fixture};
+    use crate::engine::tests::{unhurried, wait_for, Fixture};
     let _live = crate::inherited_fds::tests::live_process();
     let fixture = Fixture::new("host-respawn");
     let mut host = armed_runtime();
-    host.shell = Arc::new(engine::Shell::around(engine::Engine::spawn_with(fixture.launch("record"), quick())));
+    host.shell = Arc::new(engine::Shell::around(engine::Engine::spawn_with(fixture.launch("record"), unhurried())));
     wait_for(
         || matches!(host.shell.engine().state(), EngineState::Serving { .. }),
         std::time::Duration::from_secs(20),

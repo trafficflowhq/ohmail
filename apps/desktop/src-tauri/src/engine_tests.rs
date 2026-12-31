@@ -363,6 +363,12 @@ pub(crate) fn quick() -> Timings {
     }
 }
 
+/// `quick`, with time to leave: an engine that is asked to go writes its record before it goes, and on a busy machine
+/// that can take longer than `quick`'s 400 ms before the kill. The stop still ends as soon as the engine has left.
+pub(crate) fn unhurried() -> Timings {
+    Timings { stop_grace: Duration::from_secs(15), ..quick() }
+}
+
 pub(crate) fn wait_for(mut done: impl FnMut() -> bool, within: Duration, what: &str) {
     let deadline = Instant::now() + within;
     while Instant::now() < deadline {
@@ -1389,7 +1395,7 @@ fn a_restart_that_did_not_happen_starts_the_engine_again_and_a_quit_still_stops_
 fn a_restart_sends_the_leaving_frame_last_and_the_engine_still_leaves_on_the_eof() {
     let _live = live_process();
     let fixture = Fixture::new("restart-frame");
-    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), quick())));
+    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), unhurried())));
     wait_for(
         || matches!(shell.engine().state(), EngineState::Serving { .. }),
         Duration::from_secs(20),
@@ -1415,7 +1421,7 @@ fn a_restart_sends_the_leaving_frame_last_and_the_engine_still_leaves_on_the_eof
 fn a_quit_sends_no_leaving_frame() {
     let _live = live_process();
     let fixture = Fixture::new("quit-no-frame");
-    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), quick())));
+    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), unhurried())));
     wait_for(
         || matches!(shell.engine().state(), EngineState::Serving { .. }),
         Duration::from_secs(20),
@@ -1436,7 +1442,7 @@ fn a_quit_sends_no_leaving_frame() {
 fn a_quit_pressed_before_the_restart_reaches_the_engine_wins() {
     let _live = live_process();
     let fixture = Fixture::new("quit-wins-restart");
-    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), quick())));
+    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), unhurried())));
     wait_for(
         || matches!(shell.engine().state(), EngineState::Serving { .. }),
         Duration::from_secs(20),
@@ -1458,7 +1464,7 @@ fn a_quit_pressed_before_the_restart_reaches_the_engine_wins() {
 fn a_restart_pressed_during_a_quits_stop_stays_a_quit() {
     let _live = live_process();
     let fixture = Fixture::new("restart-after-quit");
-    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), quick())));
+    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), unhurried())));
     wait_for(
         || matches!(shell.engine().state(), EngineState::Serving { .. }),
         Duration::from_secs(20),

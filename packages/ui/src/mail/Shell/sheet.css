@@ -747,12 +747,10 @@
     padding-block-end: var(--oh-sheet-dock-foot);
   }
 
-  /* A low window's reply never stands taller than its sheet: its own paper scrolls to what does not fit, Send too. A
-     wheel or a finger at the end of the text goes on to the rest of the reply, and stops there: the letters keep their
-     place. */
-  :root:not([data-device="phone"])
-    .oh-sheet[data-kind="reading"][data-dock="compact"]:not([data-writing-keyboard])
-    > .oh-sheet-dock {
+  /* A compact reply never stands taller than its sheet, in a low window, on a phone and above its keyboard: its own
+     paper scrolls to what does not fit, Send too. A wheel or a finger at the end of the text goes on to the rest of the
+     reply, and stops there: the letters keep their place. With files the address fields scroll first (composer.css). */
+  .oh-sheet[data-kind="reading"][data-dock="compact"] > .oh-sheet-dock {
     display: flex;
     flex: 0 1 auto;
     flex-direction: column;
@@ -760,10 +758,7 @@
     max-block-size: 100%;
   }
 
-  :root:not([data-device="phone"])
-    .oh-sheet[data-dock="compact"]:not([data-writing-keyboard])
-    > .oh-sheet-dock
-    .oh-composer {
+  .oh-sheet[data-dock="compact"] > .oh-sheet-dock .oh-composer {
     flex: 0 1 auto;
     min-block-size: 0;
     overflow: hidden auto;
@@ -771,18 +766,12 @@
     scrollbar-width: thin;
   }
 
-  :root:not([data-device="phone"])
-    .oh-sheet[data-dock="compact"]:not([data-writing-keyboard])
-    > .oh-sheet-dock
-    .oh-composer
-    > * {
+  .oh-sheet[data-dock="compact"] > .oh-sheet-dock .oh-composer > :not(.oh-composer-envelope),
+  .oh-sheet[data-dock="compact"] > .oh-sheet-dock .oh-composer-envelope > * {
     flex: none;
   }
 
-  :root:not([data-device="phone"])
-    .oh-sheet[data-dock="compact"]:not([data-writing-keyboard])
-    > .oh-sheet-dock
-    .oh-composer-scroll {
+  .oh-sheet[data-dock="compact"] > .oh-sheet-dock .oh-composer-scroll {
     overscroll-behavior-y: auto;
   }
 
