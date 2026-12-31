@@ -581,6 +581,7 @@
       "zone": "{zone}",
       "zoneCity": "Zeit in {city}",
       "filesTooFar": "Eine Nachricht mit Dateien lässt sich höchstens {days, plural, one {# Tag} other {# Tage}} im Voraus planen. Wähle eine frühere Zeit.",
+      "overAYear": "Du kannst eine Nachricht höchstens ein Jahr im Voraus planen. Wähle eine frühere Zeit.",
       "unavailable": "Später senden ist für Nachrichten mit Anhängen oder Weiterleitungen noch nicht verfügbar.",
       "filesNotHere": "Dieser Server kann Dateien nicht für einen späteren Versand aufbewahren, darum lässt sich diese Nachricht mit ihnen nicht planen. Sende sie jetzt, oder entferne die Dateien, um sie zu planen."
     },

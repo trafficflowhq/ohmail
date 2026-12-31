@@ -22,7 +22,7 @@ export function BrowserChunkLoads({ children, web = false, paired = false }: {
  * the network is fine and Try again fetches the same missing file. A chunk is judged gone only when
  * the server says so (404/410 to a fresh HEAD); a probe that cannot reach it is the connection.
  */
-async function buildReplaced(cause: unknown, paired = false): Promise<boolean> {
+export async function buildReplaced(cause: unknown, paired = false): Promise<boolean> {
   const url = chunkUrl(cause, paired);
   if (url == null) return false;
   try {
