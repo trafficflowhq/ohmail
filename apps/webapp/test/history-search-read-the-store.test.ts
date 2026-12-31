@@ -44,7 +44,7 @@ describe("History and Search read the store, never the mirror's window", () => {
     const seat = read("../../../packages/app/src/history/Seat.tsx");
     const live = read("../../../packages/app-logic/src/history/live.ts");
     expect(seat).toContain("const args = usePlaceLiveArgs()");
-    expect(seat).toContain("useHistoryLive(args, { ...usePlaceListOwn(), scroller })");
+    expect(seat).toContain("useHistoryLive(args, { ...usePlaceListOwn(), scroller, shownIn })");
     expect(seat).toMatch(/<HistoryAbove model=\{model\}>/);
     expect(seat).not.toMatch(/\bmessages=|\bwindowed=/);
     expect(live).toContain("useStoreTimeline(engine, derived, mirrorRows)");

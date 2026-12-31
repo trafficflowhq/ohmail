@@ -1,3 +1,4 @@
+import { PixelRatio } from "react-native";
 import { keyboardLift } from "../ui/keyboard-lift";
 import type { PostureNative } from "../ui/posture/posture-native";
 import { watchNativeFolds } from "../ui/posture/watch-folds";
@@ -19,6 +20,11 @@ export function watchFolds(native: PostureNative | null, changed: (reading: Fold
   });
 }
 
+/**
+ * The keyboard's height in the page's own pixels. An iPhone draws the page larger by its text size, within the bounds
+ * of `ShellView.swift`'s `textScale`, so the same height is fewer of them; Android scales only the words.
+ */
 export function pageKeyboardHeight(platform: string, height: number, bottom: number): number {
-  return platform === "android" ? keyboardLift(platform, height, bottom) : height;
+  if (platform === "android") return keyboardLift(platform, height, bottom);
+  return height / Math.min(Math.max(PixelRatio.getFontScale(), 0.85), 2);
 }

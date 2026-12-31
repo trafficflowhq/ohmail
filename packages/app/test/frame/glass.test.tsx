@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Frame } from "../../src/frame/Frame.js";
 import type { PlaceEntry } from "../../src/frame/contract.js";
@@ -82,14 +82,16 @@ describe("the glass's foot", () => {
     expect(root().style.getPropertyValue("--sys-b")).toBe("");
   });
 
-  it("counts the inset 0 while the keyboard is up, and says how much it covers", () => {
+  it("counts the inset 0 while the keyboard is up, and says how much it covers", async () => {
     const insets = movable<SafeInsets>({ top: 0, right: 0, bottom: 34, left: 0 });
     const keyboard = movable<KeyboardReading>({ height: 0 });
     mount({ insets, keyboard });
     expect(root().style.getPropertyValue("--sys-b")).toBe("34px");
     act(() => keyboard.set({ height: 300 }));
     expect(root().style.getPropertyValue("--sys-b")).toBe("0px");
-    expect(root().style.getPropertyValue("--kb")).toBe("300px");
+    await waitFor(() => expect(root().style.getPropertyValue("--kb")).toBe("300px"));
+    act(() => keyboard.set({ height: 0 }));
+    await waitFor(() => expect(root().style.getPropertyValue("--kb")).toBe(""));
   });
 
   it("writes nothing for a host that says none, and the dock stands where it stood", () => {

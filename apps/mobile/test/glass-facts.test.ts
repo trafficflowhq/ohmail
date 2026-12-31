@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
 import type { FoldFeature } from "../src/ui/posture/derive";
-vi.mock("react-native", () => ({ Keyboard: {}, Platform: { OS: "android" } }));
+const text = vi.hoisted(() => ({ scale: 1 }));
+vi.mock("react-native", () => ({
+  Keyboard: {}, Platform: { OS: "android" }, PixelRatio: { getFontScale: () => text.scale },
+}));
 
 import { pageKeyboardHeight, watchFolds } from "../src/shell/glass-facts";
 
@@ -8,6 +11,18 @@ it("includes the Android navigation inset only while the keyboard is up", () => 
   expect(pageKeyboardHeight("android", 280, 24)).toBe(304);
   expect(pageKeyboardHeight("android", 0, 24)).toBe(0);
   expect(pageKeyboardHeight("ios", 280, 34)).toBe(280);
+});
+
+it.each([
+  [0.8, 340],
+  [1, 289],
+  [1.6, 180.625],
+  [3.5, 144.5],
+])("tells an iPhone's page the keys' height in its own pixels at text size %f", (scale, height) => {
+  text.scale = scale;
+  expect(pageKeyboardHeight("ios", 289, 34)).toBe(height);
+  expect(pageKeyboardHeight("android", 289, 0)).toBe(289);
+  text.scale = 1;
 });
 
 it("publishes hinge bounds even when the fold stays half open", () => {
