@@ -65,6 +65,10 @@ export function headingOf(
           ? yearOf(anchor)
           : monthName(visibleMonth, locale, phone ? thisYear : null);
 
+  /* The months of a phone's list are named with their year or without it: the titles of one kind are alike. */
+  const months = phone && place === "month";
+  const bareMonths = months && yearOf(visibleMonth) === thisYear;
+
   const shortTitle = single
     ? dayShort(anchor, locale, thisYear)
     : place === "week"
@@ -76,5 +80,18 @@ export function headingOf(
       : null;
   const todayNumber =
     single && !phone && hot ? new Intl.NumberFormat(locale).format(Number(today.slice(-2))) : undefined;
-  return { one, phone, hot, dated, single, title, shortTitle, todayNumber, weekNumber, visibleMonth };
+  return {
+    one,
+    phone,
+    hot,
+    dated,
+    single,
+    months,
+    bareMonths,
+    title,
+    shortTitle,
+    todayNumber,
+    weekNumber,
+    visibleMonth,
+  };
 }

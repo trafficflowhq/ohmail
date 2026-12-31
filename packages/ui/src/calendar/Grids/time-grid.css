@@ -85,7 +85,7 @@
     --oh-tg-dn-pull: 0 0 0 -4px;
     --oh-tg-dn-pad: 0 4px;
     display: inline-grid;
-    place-items: center;
+    place-content: center;
     min-width: 28px;
     height: 28px;
     margin: var(--oh-tg-dn-pull);
@@ -346,7 +346,8 @@
 }
 
 @layer oh {
-  .oh-tg[data-second-zone] {
+  .oh-tg[data-second-zone],
+  :root[data-face="mono"] .oh-tg[data-second-zone] {
     --oh-tg-gutter: var(--cal-dual-gutter);
   }
   :root[data-device="fold"] .oh-tg[data-second-zone] {

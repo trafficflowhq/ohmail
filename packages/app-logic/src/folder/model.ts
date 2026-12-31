@@ -80,7 +80,9 @@ export interface FolderModel {
   readonly count: number | undefined;
   readonly loading: boolean;
   readonly empty: boolean;
-  /** Empty here because it is the mailbox's own Junk, whose letters are not kept here: no answer about the server. */
+  /** The mailbox's own Junk, whose letters are not kept here: its list says nothing about the server. */
+  readonly junk: boolean;
+  /** Empty here because it is that Junk. */
   readonly junkElsewhere: boolean;
   /** The name of the folder that was open here and left the mail server; null otherwise. */
   readonly goneName: string | null;
@@ -163,6 +165,7 @@ export function useFolderList(input: FolderInput): FolderModel {
     count: countWhen(facts, input.wholeCount ?? facts.count),
     loading: goneName === null && (surface === "skeleton" || surface === "pending"),
     empty,
+    junk: input.junk === true,
     junkElsewhere: empty && input.junk === true,
     goneName,
     stamp: input.stamp,
