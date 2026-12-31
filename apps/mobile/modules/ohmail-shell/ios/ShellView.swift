@@ -163,7 +163,7 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     config.allowsInlineMediaPlayback = false
     config.mediaTypesRequiringUserActionForPlayback = .all
     let w = WKWebView(frame: bounds, configuration: config)
-    w.pageZoom = ShellView.textScale()
+    ShellView.fitText(w)
     w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     w.allowsLinkPreview = false
     w.navigationDelegate = self
@@ -218,8 +218,13 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     return min(max(scaled, 0.85), 2.0)
   }
 
+  private static func fitText(_ page: WKWebView) {
+    page.pageZoom = textScale()
+    ShellRuntime.drawn(at: Double(page.pageZoom))
+  }
+
   @objc private func textSizeChanged() {
-    web?.pageZoom = ShellView.textScale()
+    if let web = web { ShellView.fitText(web) }
   }
 
   func destroyWeb() {

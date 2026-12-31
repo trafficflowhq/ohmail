@@ -12,6 +12,10 @@ enum ShellRuntime {
   static func snapshot() -> [String: Int] { lock.lock(); defer { lock.unlock() }; return counts }
   static func attach(_ view: ShellView) { lock.lock(); views.add(view); lock.unlock() }
   static func live() -> [ShellView] { lock.lock(); defer { lock.unlock() }; return views.allObjects }
+  /** How much larger than the system's points the page is drawn: what a length is divided by on its way to the page. */
+  private static var pageZoom = 1.0
+  static func drawn(at zoom: Double) { lock.lock(); pageZoom = zoom; lock.unlock() }
+  static func zoom() -> Double { lock.lock(); defer { lock.unlock() }; return pageZoom }
 }
 
 /** The one background task an upload holds. On the main queue only. */
@@ -110,6 +114,8 @@ public final class ShellModule: Module {
     Function("webViewCheck") { ["installed": true, "major": nil, "listener": true, "sealed": true] as [String: Any?] }
 
     Function("stats") { ShellRuntime.snapshot() }
+
+    Function("pageZoom") { ShellRuntime.zoom() }
 
     /* A draft's file is on its way to the server: the system's time to finish once the app is put away, given back as
        soon as nothing is. Told when the time is over, it ends here, and the upload goes on at the next opening. */

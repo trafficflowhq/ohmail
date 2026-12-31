@@ -1,28 +1,33 @@
 import { expect, it, vi } from "vitest";
 import type { FoldFeature } from "../src/ui/posture/derive";
-const text = vi.hoisted(() => ({ scale: 1 }));
-vi.mock("react-native", () => ({
-  Keyboard: {}, Platform: { OS: "android" }, PixelRatio: { getFontScale: () => text.scale },
-}));
+vi.mock("react-native", () => ({ Keyboard: {}, Platform: { OS: "android" } }));
 
-import { pageKeyboardHeight, watchFolds } from "../src/shell/glass-facts";
+import { pageInsets, pageKeyboardHeight, watchFolds } from "../src/shell/glass-facts";
+
+/** The native half as an iPhone's answers it at a text size; Android's has no such call. */
+const drawnAt = (zoom: number) => ({ pageZoom: () => zoom });
 
 it("includes the Android navigation inset only while the keyboard is up", () => {
-  expect(pageKeyboardHeight("android", 280, 24)).toBe(304);
-  expect(pageKeyboardHeight("android", 0, 24)).toBe(0);
-  expect(pageKeyboardHeight("ios", 280, 34)).toBe(280);
+  expect(pageKeyboardHeight({}, "android", 280, 24)).toBe(304);
+  expect(pageKeyboardHeight({}, "android", 0, 24)).toBe(0);
+  expect(pageKeyboardHeight(drawnAt(1), "ios", 280, 34)).toBe(280);
+  expect(pageKeyboardHeight(null, "ios", 280, 34)).toBe(280);
 });
 
 it.each([
-  [0.8, 340],
+  [0.85, 340],
   [1, 289],
   [1.6, 180.625],
-  [3.5, 144.5],
-])("tells an iPhone's page the keys' height in its own pixels at text size %f", (scale, height) => {
-  text.scale = scale;
-  expect(pageKeyboardHeight("ios", 289, 34)).toBe(height);
-  expect(pageKeyboardHeight("android", 289, 0)).toBe(289);
-  text.scale = 1;
+  [2, 144.5],
+])("tells an iPhone's page the keys' height in its own pixels when it is drawn at %f", (zoom, height) => {
+  expect(pageKeyboardHeight(drawnAt(zoom), "ios", 289, 34)).toBe(height);
+});
+
+it("tells an iPhone's page its edges in the page's own pixels, and Android's as they are", () => {
+  const edges = { top: 59, right: 20, bottom: 34, left: 10 };
+  expect(pageInsets(drawnAt(1), edges)).toEqual({ top: 0, right: 20, bottom: 34, left: 10 });
+  expect(pageInsets(drawnAt(2), edges)).toEqual({ top: 0, right: 10, bottom: 17, left: 5 });
+  expect(pageInsets({}, edges)).toEqual({ top: 0, right: 20, bottom: 34, left: 10 });
 });
 
 it("publishes hinge bounds even when the fold stays half open", () => {

@@ -30,6 +30,8 @@ export interface ShellNative {
   webViewCheck(): WebViewReading;
   /** The shell's counts, by name. Numbers only. */
   stats(): Record<string, number>;
+  /** iPhone: how much larger than the system's points the page is drawn, by the text size. Android scales the words alone. */
+  pageZoom?(): number;
   setFamilies(prefixes: readonly string[]): Promise<boolean>;
   keeperScopes(): Promise<string[]>;
   prepareCalendarKeeper(): Promise<boolean>;
