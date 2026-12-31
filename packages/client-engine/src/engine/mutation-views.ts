@@ -9,6 +9,7 @@ import type { CreatedDraftRow } from "../adapters/adapter.js";
 import { OUTBOX_WITHDRAWN_CODE } from "../adapters/refusal-shape.js";
 import type { SendAndDonePlan } from "../send-and-done.js";
 import type {
+  FirstAsk,
   MutationRejectedError,
 } from "../types.js";
 import type { DraftSave, LetterLedger } from "./letter-save.js";
@@ -67,6 +68,11 @@ export { OUTBOX_WITHDRAWN_CODE };
 export interface KeptAsNewDraft { key: string; from: string; row: string | null; revision?: string; why?: "sent"; restored?: true }
 
 export interface MutationResult {
+  /**
+   * A replay can finish before the editor mounts. `takenBack`: a cancel of it already waits behind it. `kept`: refused,
+   * and no draft holds its words: it stays among the changes not saved.
+   */
+  replyPlan?: { parent: string; at: string; takenBack?: true; kept?: true };
   id: string;
   /** The Idempotency-Key used on the wire — stable across retries. */
   key: string;
@@ -366,6 +372,8 @@ interface PendingMutation {
   draftDelivery?: DraftDeliveryReceipt;
   /** This disk may have put the send on the wire — see {@link PersistedOutboxEntry.wired}. Never cleared. */
   wired?: true;
+  /** A reply's plan only: see {@link FirstAsk}. */
+  firstAsk?: FirstAsk;
   /**
    * THIS PRESS'S SCHEDULING REQUEST MAY HAVE LEFT — written on disk before it does, so a reload
    * replays the press knowing it: a server that cannot tell whether the request was carried out is

@@ -105,8 +105,8 @@ const CALL_SITES: Array<[file: string, count: number, sites: string]> = [
     + "composer's Discard (what it will do with its row), laneRowOf (the row a refused "
     + "reply left, before a press sends from it), accountReplyRow (the draft Reply opens), "
     + "heldLaneRow (the row a promoted lane writes into rather than beside), dropPriorRow (the "
-    + "older row a reply's send from its own create's row leaves), and sentElsewhereOf (the row a lane "
-    + "last wrote, sent from another device: read when a dock opens and while one is open), and "
+    + "older row a reply's send from its own create's row leaves), and endedElsewhereOf (the row a lane "
+    + "last wrote, sent or scheduled on another device: read when a dock opens and while one is open), and "
     + "orphaned-lane promotion's shared saved row (before reusing it), and the words a closed window kept (before a row is "
     + "made of them)"],
   [WRITING_PROJECTION, 1, "the projection that feeds the compose's send state"],
@@ -184,7 +184,7 @@ describe("the send hold is answered in one place, and every write site asks", ()
         'if (row?.status !== "draft" || !row.contentRevision) return;',
         // Reads the HOLD's own answer, as the composer's sent-elsewhere read does: a `sent` by status
         // is another device's send, and Reply ends the lane's row as a delete ends it.
-        'hold !== null && hold.kind === "parked" && hold.by === "status" && hold.status === "sent";',
+        '(hold.status === "sent" || hold.status === "scheduled")',
         // Recovery resolves a previously adopted reply row before offering its words.
         'row?.status === "draft" &&',
         '} else if (row?.status !== "draft") {',
@@ -238,10 +238,10 @@ describe("the send hold is answered in one place, and every write site asks", ()
       ).toEqual(allowed);
     }
     const shell = SHELL("../../../../packages/app-logic/src/writing/shell-compose.ts");
-    expect(shell).toMatch(/const sentElsewhere =\s*hold !== null && hold.kind === "parked" && hold.by === "status" && hold.status === "sent";/);
+    expect(shell).toMatch(/return hold\?\.kind === "parked" &&\s*hold.by === "status" &&\s*\(hold.status === "sent" \|\| hold.status === "scheduled"\)/);
     expect(shell).toMatch(/if \(\s*row\?\.status === "draft" &&\s*\(!shared\.revision \|\| shared\.revision === row\.contentRevision\)/);
     // Both recovery paths share one parent check; the first asks for a row that is no longer a plain draft.
-    expect(shell).toMatch(/const findReply = \(held: \(draft: EngineDraft\) => boolean\) =>\s*drafts\.find\(\(d\) => d\.inReplyToMessageId === messageId && held\(d\)\)/);
+    expect(shell).toMatch(/const findReply = \(held: \(draft: EngineDraft\) => boolean\) =>\s*drafts\.find\(\(d\) => d\.inReplyToMessageId === messageId && d.status !== "scheduled" && held\(d\)\)/);
     expect(shell).toMatch(/findReply\(\s*\(d\) =>\s*d\.status !== "draft"/);
     expect(SHELL("../../../../packages/app-logic/src/writing/send-lock.ts"), "the predicate stopped being defined in one place")
       .toMatch(/export function holdOf\(/);

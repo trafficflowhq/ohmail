@@ -313,3 +313,29 @@ it("a Send Later nobody could confirm says where to look first, in the app's wor
   expect(rowText()[0]).toContain(writeEn.write.status.scheduleUnconfirmed);
   expect(rowText()[0]).not.toContain("raw");
 });
+
+it("a reply for later that no draft holds shows its words to copy, the reason and Try again", () => {
+  const mutation = {
+    kind: "mail_send",
+    inReplyTo: "letter",
+    sendAt: "later",
+    subject: "Glaze samples",
+    body: "The kiln is ready.",
+  } as unknown as EngineMutation;
+  for (const [code, reason] of [
+    ["mailbox_disabled", writeEn.write.status.mailboxDisabled],
+    ["draft_changed", writeEn.write.status.draftChanged],
+    ["draft_sent", writeEn.write.status.duplicateSent],
+    ["not_found", writeEn.write.status.unknown],
+  ] as const) {
+    list({
+      abandoned: [given(code, "mail_send", { mutation, error: { code, message: "raw", status: 409 } })],
+    });
+    expect(rowText()[0]).toContain(reason);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Glaze samples" }).value).toBe(
+      "The kiln is ready.",
+    );
+    expect(screen.getByRole("button", { name: S.unsavedRetry })).toBeTruthy();
+    cleanup();
+  }
+});

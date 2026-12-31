@@ -11,7 +11,7 @@ import type {
   WithdrawSendOutcome,
 } from "@ohmail/wire";
 import type {
-  CreatedDraftRow, WithdrawSendAnswer,
+  CreatedDraftRow, DraftStanding, WithdrawSendAnswer,
 } from "../adapters/adapter.js";
 import {
   missingSendAnswer, isMissingOutboxTarget, keepsWrite, logObsoleteOutboxChanges, OUTBOX_WITHDRAWN_CODE, STAGING_UNREACHABLE_CODE, UPDATE_ANSWER_CODES, type UpdateAnswerCode,
@@ -22,6 +22,7 @@ import { knownOffline } from "../known-offline.js";
 import { narrowRead } from "../mark-seen-chunk.js";
 import {
   messageIdKey, type MutationEffect, mutationEffects, replySubject, sentOverlayMessage,
+  plannedNames,
 } from "../mutations.js";
 import { filedOutOfOhbox, rowPinsBackNow } from "../ohbox-rows.js";
 import { nextSentReplyExpiry, reconcileSentReplies, rememberSentReply } from "../reply-reader.js";
@@ -33,7 +34,7 @@ import { verbTargetsOf } from "../shadow.js";
 import type { OutboxRowAct, OutboxRowVerdict } from "../store.js";
 import {
   COMPOSE_FILE_TYPE, FOLDER_OF_VIEW, isSendSaveRefusal,
-  DRAFT_CREATE_RECEIPT_TYPE, MutationRejectedError, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
+  DRAFT_CREATE_RECEIPT_TYPE, type FirstAsk, MutationRejectedError, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, type SyncChange,
 } from "../types.js";
 import { type AttachmentItem, base64ToBytes } from "./attachment-items.js";
 import { EngineAttachments } from "./attachments.js";
@@ -54,14 +55,26 @@ import {
 import {
   type AbandonedMutation, andDoneOf, byAtN, explicitRead, filingMutation, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED,
   neverLifted, NO_WAITING, OUTBOX_ENTRY_VERSION, OUTBOX_EXPIRED_MESSAGE, type DraftDeliveryReceipt, outboxDraftDelivery, outboxEntryOf, pastCreateDedupe,
-  type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, readLeftBy, retiresAbandoned,
+  type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, readLeftBy, replyPlan, retiresAbandoned,
   OUTBOX_ATTENTION_DELAY_MS, quietOutboxChange, supersedeKey, targetOf, type WaitingSend, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 } from "./outbox-record.js";
 
 /** The longest Undo window there is: more left than this means the device clock was set back, and the window is over. */
 export const MAX_UNDO_MS = 5_000;
+/** What a server says of a draft that is no longer the free one a press saved: changed, sent, planned or deleted since. */
+const DRAFT_MOVED_CODES: ReadonlySet<string> = new Set(["draft_changed", "draft_sent", "send_recorded", "conflict", "not_found"]);
+/** How long a reply's plan is repeated as it is: an hour less than a server keeps the receipt of its save. */
+const PLAN_REPEAT_MS = OUTBOX_UNKEYED_CREATE_TTL_MS - 60 * 60 * 1000;
 /** Small corrections of a device clock are no jump. */
 const CLOCK_STEP_MS = 1_000;
+
+/** `at`: the versions of the draft the files belong to, each with the saves that may name it. Absent: not known yet. */
+interface KeptDraftFiles {
+  attachments: ComposeAttachment[];
+  at?: { revision: string; by?: string[] }[];
+}
+const draftVersion = (row: Pick<EngineDraft, "contentRevision" | "savedBy"> | null | undefined): Pick<KeptDraftFiles, "at"> =>
+  row?.contentRevision ? { at: [{ revision: row.contentRevision, ...(row.savedBy ? { by: [row.savedBy] } : {}) }] } : {};
 
 interface MutateOptions {
   key?: string;
@@ -138,6 +151,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         const { html: _plain, ...rest } = m;
         m = rest as EngineMutation;
       }
+    }
+    if (m.kind === "mail_send" && m.sendAt && m.inReplyTo && m.draftId && m.seenBy === undefined) {
+      // A save of this device may still be on its way, or its row not here yet.
+      const own = [...(this.savedHere.get(m.draftId) ?? [])].slice(-8);
+      m = { ...m, seenBy: [...new Set([this.confirmedDraft(m.draftId)?.savedBy ?? [], own].flat())] };
     }
     // A published rule with no row here is named by its key, parsed from its id and nothing else.
     if ((m.kind === "rule_update" || m.kind === "rule_delete") && m.key === undefined) {
@@ -888,15 +906,94 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     }
   }
 
-  /** Files from a refused send, kept with the draft on this device. */
+  /**
+   * FILES A DRAFT HAS ON THIS DEVICE ALONE, with the versions of the draft they belong to: another device knows them by
+   * name only. Once it has saved the draft they are not given any more, or a file taken off or replaced there would go.
+   */
   recoveredDraftFiles(draftId: string): ComposeAttachment[] | undefined {
-    return this.store.get<{ attachments: ComposeAttachment[] }>(COMPOSE_FILE_TYPE, `refused:${draftId}`)?.attachments;
+    return this.draftFilesPassed(draftId) ? undefined : this.keptFiles(draftId)?.attachments;
   }
 
+  /** Files are kept here for a draft another device has saved since. */
+  draftFilesPassed(draftId: string): boolean {
+    const at = this.keptFiles(draftId)?.at;
+    const row = this.confirmedDraft(draftId);
+    return at !== undefined && !!row?.contentRevision && !at.some(({ revision, by }) =>
+      revision === row.contentRevision && (!by || !row.savedBy || by.includes(row.savedBy)));
+  }
+
+  private keptFiles(draftId: string): KeptDraftFiles | undefined {
+    return this.filesNotStored.get(draftId) ?? this.store.get<KeptDraftFiles>(COMPOSE_FILE_TYPE, `refused:${draftId}`);
+  }
+
+  /** What the disk refused to keep, for as long as this engine lives. */
+  private readonly filesNotStored = new Map<string, KeptDraftFiles>();
+
   async updateRecoveredDraftFiles(draftId: string, attachments: ComposeAttachment[]): Promise<void> {
+    const kept = this.draftFilesPassed(draftId) ? undefined : this.keptFiles(draftId);
+    await this.keepFiles(draftId, { attachments, ...draftVersion(this.confirmedDraft(draftId)), ...(kept?.at ? { at: kept.at } : {}) });
+  }
+
+  private async keepFiles(draftId: string, kept: KeptDraftFiles): Promise<void> {
     const key = { type: COMPOSE_FILE_TYPE, id: `refused:${draftId}` };
-    if (attachments.length > 0) await this.store.commitLocal([{ ...key, entity: { attachments } }], []);
-    else await this.store.commitLocal([], [key]);
+    this.filesNotStored.delete(draftId);
+    if (kept.attachments.length === 0) return this.store.commitLocal([], [key]);
+    try {
+      await this.store.commitLocal([{ ...key, entity: kept }], []);
+    } catch (e) {
+      this.filesNotStored.set(draftId, kept);
+      throw e;
+    }
+  }
+
+  /** The kept files go along with this device's own save, from a version they belong to. */
+  private async filesFollow(draftId: string, from: readonly string[], revision: string, key: string): Promise<void> {
+    const kept = this.keptFiles(draftId);
+    if (!kept?.at?.some((v) => from.includes(v.revision))) return;
+    const same = kept.at.find((v) => v.revision === revision);
+    const by = [...(same?.by ?? []), draftSavedBy(saveReceipt(key)), draftSavedBy(key)];
+    await this.keepFiles(draftId, { ...kept, at: [...kept.at.filter((v) => v !== same), { revision, by }].slice(-8) }).catch(() => undefined);
+  }
+
+  /**
+   * Files kept before the draft's row was here belong to the first one that comes. A save that is not this device's
+   * ends them for good: a file replaced elsewhere under its name leaves the version as it was, and a save made here
+   * on top of it would bring the old file back.
+   */
+  protected noteDraftRows(changes: readonly SyncChange[]): void {
+    for (const { type, id, entity } of changes) {
+      const kept = type === "draft" ? this.keptFiles(id) : undefined;
+      const row = entity as EngineDraft | null;
+      const version = draftVersion(row);
+      if (!kept || !version.at) continue;
+      if (kept.at === undefined) void this.keepFiles(id, { ...kept, ...version }).catch(() => undefined);
+      else if (kept.at.length > 0 && row?.savedBy && !kept.at.some(({ revision, by }) => by?.includes(row.savedBy!) || (!by && revision === row.contentRevision))
+        && !this.savedByUs(id, row.savedBy)) void this.keepFiles(id, { ...kept, at: [] }).catch(() => undefined);
+    }
+  }
+
+  /** The saves a send's draft may stand at when nobody else saved it: this press's own, and those it was made over. */
+  private savesOf({ key, mutation: m }: PendingMutation): string[] {
+    return [draftSavedBy(saveReceipt(key)), draftSavedBy(key), ...((m.kind === "mail_send" && m.seenBy) || [])];
+  }
+  /** A save by neither this press nor this device: files under the same names may be others. */
+  private savedElsewhere(p: PendingMutation, draftId: string, by: string | undefined): boolean {
+    return by !== undefined && !this.savesOf(p).includes(by) && !this.savedByUs(draftId, by);
+  }
+
+  /** The version a refused send's own save left, which its files belong to. */
+  private versionLeft(p: PendingMutation, draftId: string): Pick<KeptDraftFiles, "at"> {
+    const row = this.confirmedDraft(draftId);
+    const revision = p.createdRow?.id === draftId ? p.createdRow.revision : null;
+    if (!revision) return this.savedElsewhere(p, draftId, row?.savedBy) ? { at: [] } : draftVersion(row);
+    return { at: [{ revision, by: [...this.savesOf(p), ...(this.savedHere.get(draftId) ?? [])] }] };
+  }
+
+  /** A save of this device, answered or still open, gave the row its name. */
+  private savedByUs(id: string, by: string): boolean {
+    if (this.savedHere.get(id)?.has(by) || this.ownVersions(id).by.includes(by)) return true;
+    return this.queue.some(({ key, letter: l }) => [key, l?.wireKey, ...(l?.past ?? []), ...(l?.edits ?? []), ...(l?.done ?? [])]
+      .some((k) => k !== undefined && (draftSavedBy(saveReceipt(k)) === by || draftSavedBy(k) === by)));
   }
 
   /** The server's row of each appointment made here, by the row it was painted under. */
@@ -1231,6 +1328,63 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return run.finally(() => { this.retrying.delete(id); });
   }
 
+  /** The draft as the server has it, asked directly; an adapter that cannot say is answered by a fresh sync. */
+  private async draftStands(id: string): Promise<DraftStanding | null | undefined> {
+    if (this.adapter.draftStands) return this.adapter.draftStands(id);
+    const synced = await this.syncFresh().then(() => true, () => false);
+    const row = this.store.get<EngineDraft>("draft", id);
+    if (!row) return synced ? null : undefined;
+    return {
+      status: row.status === "draft" && row.sendAt ? "sending" : row.status,
+      revision: row.contentRevision ?? null, at: row.updatedAt,
+    };
+  }
+
+  /**
+   * WHERE THE WORDS OF A REFUSED REPLY FOR LATER ARE: `null` while the draft this press saved still holds them, free.
+   * Otherwise the plan stays here whole, as a letter of its own, with its people, sender and files. It can be tried
+   * again only when no draft of it is left: beside one that still stands, a second copy could go out.
+   */
+  private async refusedPlan(
+    p: PendingMutation, draftId: string | null | undefined, rejection: MutationRejectedError,
+  ): Promise<{ own: PendingMutation; code: string | null; again: boolean } | null> {
+    if (p.mutation.kind !== "mail_send") return null;
+    if (!draftId) return { own: p, code: rejection.code, again: rejection.code !== "draft_unverified" };
+    const gone = rejection.status === 404 && rejection.message === "draft not found";
+    const now = gone ? null : await this.draftStands(draftId);
+    const sent = rejection.code === "draft_sent" || now?.status === "sent";
+    const saved = p.createdRow?.id === draftId ? p.createdRow : undefined;
+    const moved = DRAFT_MOVED_CODES.has(rejection.code ?? "");
+    // Not readable just now: any other refusal was made over the free draft this press had saved.
+    if (!sent && saved && (now === undefined ? !moved : now?.status === "draft" && !this.savedElsewhere(p, draftId, now.by) && (saved.revision && now.revision
+      ? saved.revision === now.revision : rejection.code !== "draft_changed"))) return null;
+    const { draftId: _row, seenBy: _seen, ifContentRevision: _revision, draftCreateKey: _create, draftCreateAt: _at, ...words } = p.mutation;
+    const { createdRow: _made, createAttempted: _tried, scheduleAsked: _asked, ...press } = p;
+    return {
+      own: { ...press, key: this.uuid(), mutation: this.enrich(words) },
+      code: sent ? "draft_sent" : now === null ? "not_found"
+        : now && now.status !== "draft" ? "draft_changed" : rejection.code,
+      // Files the old draft kept cannot follow a new one.
+      again: now === null && !sent && !p.mutation.draftFiles?.length,
+    };
+  }
+
+  /**
+   * THE DRAFT SHOWS THE WORDS A REFUSED PLAN SAVED, where no sync could bring its row: opened with the older words, it
+   * would be sent with them. The next sync's row takes its place.
+   */
+  private async showSavedPlan(p: PendingMutation, draftId: string): Promise<void> {
+    const m = p.mutation;
+    const row = this.store.get<EngineDraft>("draft", draftId);
+    const saved = p.createdRow?.id === draftId ? p.createdRow : undefined;
+    if (m.kind !== "mail_send" || !row || !saved?.revision || row.contentRevision === saved.revision) return;
+    await this.store.putLocal("draft", draftId, {
+      ...row, status: "draft", mailboxId: m.mailboxId ?? row.mailboxId, subject: m.subject ?? "", body: m.body, html: m.html ?? null,
+      to: m.to ?? [], cc: m.cc ?? [], bcc: m.bcc ?? [], contentRevision: saved.revision, updatedAt: saved.at ?? row.updatedAt,
+      savedBy: draftSavedBy(saveReceipt(p.key)),
+    } satisfies EngineDraft).catch(() => undefined);
+  }
+
   protected async retryAbandonedOnce(id: string): Promise<MutationResult> {
     const refuse = async (
       e: PersistedOutboxEntry | null, code: string, message: string,
@@ -1289,6 +1443,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // An owed Cancel tried again asks the withdraw, never the send.
       ...(e.mutation.kind === "mail_send" && e.withdrawOwed === true ? { withdrawOwed: true as const } : {}),
       ...(persistedWired(e) ? { wired: true as const } : {}),
+      // The person's own word: a reply's plan starts anew.
+      ...(replyPlan(e.mutation) ? { firstAsk: { at: this.now().getTime(), over: null } } : {}),
       // A scheduling request this record's press may have left is remembered on Try again too.
       ...(e.mutation.kind === "mail_send" && e.scheduleAsked === true ? { scheduleAsked: true as const } : {}),
     };
@@ -2087,6 +2243,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         kind: "draft_save", draftId: null, mailboxId: m.mailboxId, threadId: m.threadId,
         inReplyToMessageId: m.inReplyTo, forwardOfMessageId: m.forwardOf, forwardParts: m.forwardParts,
         subject: m.subject ?? "", body: m.body, html: m.html ?? null, to: m.to ?? [], cc: m.cc ?? [], bcc: m.bcc ?? [],
+        ...plannedNames(m),
       }, { idempotencyKey: key });
       if (saved.settlement === "queued") {
         throw new MutationRejectedError("The first draft save is still waiting.", { code: "network", retryable: true });
@@ -2144,10 +2301,12 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   private async heldNow(p: PendingMutation, l: LetterLedger, key: string, id: string | null | undefined, revision: string | null): Promise<void> {
     settled(l, key);
     if (!id) return;
+    if ((p.mutation as DraftSave).draftId === null) this.noteSavedHere(id, draftSavedBy(key));
     // The versions this letter is still named on: its editor's, and the one the account was last asked on.
     const from = [(p.mutation as DraftSave).ifContentRevision, l.made?.revision].filter((v): v is string => typeof v === "string" && v !== revision);
     this.sentHere.delete(id);
     l.made = { id, revision };
+    if (revision !== null) await this.filesFollow(id, from, revision, key);
     /* An edit answered after its editor was told it waits: the version it left is kept past this session,
        and every later one while it is. A version is a digest of the words: words typed back are it again. */
     const own = this.ownVersions(id);
@@ -2531,11 +2690,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
          disk refuses sends nothing this round. A shared row the claim found gone is not re-made. */
       if (p.mutation.kind === "mail_send" && p.wired !== true) {
         p.wired = true;
+        p.firstAsk ??= this.firstAskNow(p);
         if (claim === "unclaimed" && !(await this.putOutbox(p))) {
           delete p.wired;
+          delete p.firstAsk;
           throw new MutationRejectedError("the outbox row could not be written before sending", { code: "network", retryable: true });
         }
       }
+      if (scheduleReplay) await this.planMayGoOn(p);
       /* THE CEILING ON THIS ATTEMPT — see {@link OUTBOX_HOLD_CEILING_MS}. Armed as the call starts; when
          it fires, or a person's Try again ends the wait ({@link endHold}), a write settles as a
          retryable `timeout` and the branch below puts it back under its own key. Its request is
@@ -2639,7 +2801,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         : sentMutation.kind === "draft_discard" ? sentMutation.draftId : null;
       if (sentMutation.kind === "mail_send") this.letterSent(p, finishedDraft);
       if (base && sentMutation.kind === "draft_discard") this.retireDraftSaves(p, finishedDraft);
-      if (finishedDraft && this.recoveredDraftFiles(finishedDraft) !== undefined) {
+      if (finishedDraft && this.keptFiles(finishedDraft) !== undefined) {
         await this.updateRecoveredDraftFiles(finishedDraft, []).catch(() => { /* this draft is already settled */ });
       }
       // Publish the receipt with the Sent copy so Drafts can drop the delivered row immediately.
@@ -2797,6 +2959,12 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // rolled-back one has no answer from the organizer to report.
       return {
         id: p.id, key: p.key, status: "confirmed", seq: outcome.seq,
+        ...(sentMutation.kind === "mail_send" && sentMutation.inReplyTo && sentMutation.sendAt
+          ? { replyPlan: {
+              parent: sentMutation.inReplyTo, at: sentMutation.sendAt,
+              ...(outcome.planEnded || this.queue.some((q) => q.mutation.kind === "draft_schedule_cancel" && q.mutation.draftId === outcome.entityId)
+                ? { takenBack: true as const } : {}),
+            } } : {}),
         ...(outcome.alreadyGone ? { alreadyGone: true as const } : {}),
         ...(outcome.sentDraftId ? { sentDraftId: outcome.sentDraftId } : {}),
         ...(outcome.sentDraftThrough === undefined ? {} : { sentDraftThrough: outcome.sentDraftThrough }),
@@ -2998,27 +3166,37 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const letterChange = "messageId" in m || m.kind === "screener_decide"
         || ((m.kind === "mark_seen" || m.kind === "feed_mark_seen") && !!m.messageIds?.length)
         || (m.kind === "feed_mark_seen" && !!m.upToId);
-      const draftId = m.kind === "mail_send" && isSendSaveRefusal(rejection.code)
+      const plan = m.kind === "mail_send" && m.inReplyTo && m.sendAt ? { parent: m.inReplyTo, at: m.sendAt } : null;
+      const draftId = m.kind === "mail_send" && (plan || isSendSaveRefusal(rejection.code))
         ? rejection.entityId ?? p.createdRow?.id ?? m.draftId
         : null;
-      const recovery = draftId && m.kind === "mail_send" && m.attachments?.length
-        ? [{ type: COMPOSE_FILE_TYPE, id: `refused:${draftId}`, entity: { attachments: m.attachments } }]
+      const planKept = plan && await this.refusedPlan(p, draftId, rejection);
+      const kept = planKept?.own ?? p;
+      const recovery = draftId && !planKept && m.kind === "mail_send" && m.attachments?.length
+        ? [{ type: COMPOSE_FILE_TYPE, id: `refused:${draftId}`, entity: {
+          attachments: m.attachments,
+          ...this.versionLeft(p, draftId),
+        } }]
         : [];
+      if (plan && draftId) {
+        await this.syncFresh().catch(() => undefined);
+        if (!planKept) await this.showSavedPlan(p, draftId);
+      }
       const reportExplicit = !quietOutboxChange(p) && !OhmailEngine.ownerSettled(m);
-      if (missingSend || p.restored === true || (p.told && m.kind === "draft_save") || reportExplicit || (this.retainRefusedLetterChanges && letterChange)) {
+      if (missingSend || (plan ? planKept !== null : p.restored === true) || (p.told && m.kind === "draft_save") || reportExplicit || (this.retainRefusedLetterChanges && letterChange)) {
         this.sayEnded(p, "refused");
-        const code = rejection.code;
+        const code = planKept ? planKept.code : rejection.code;
         // A delete refused for want of a Trash stays triable by hand: the person may add one.
         const retryableByHand = (code === "send_unverified" && !missingSend)
-          || (code === "no_trash_folder" && m.kind === "message_delete");
+          || (code === "no_trash_folder" && m.kind === "message_delete") || planKept?.again === true;
         const record: PersistedOutboxEntry = {
-          v: OUTBOX_ENTRY_VERSION, id: p.id, ...letterRecord(p), n: p.n, at: p.at,
+          v: OUTBOX_ENTRY_VERSION, id: p.id, ...letterRecord(kept), n: p.n, at: p.at,
           attempts: p.attempts ?? 0,
           ...(p.background ? { background: true } : {}),
           lastError: { message: rejection.message, code, status: rejection.status },
-          ...(p.createAttempted === true ? { createAttempted: true } : {}),
-          ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
-          ...(p.scheduleAsked === true ? { scheduleAsked: true } : {}),
+          ...(kept.createAttempted === true ? { createAttempted: true } : {}),
+          ...(kept.createdRow !== undefined ? { createdRow: kept.createdRow } : {}),
+          ...(kept.scheduleAsked === true ? { scheduleAsked: true } : {}),
           ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
           ...andDoneOf(p),
           ...(retryableByHand ? {} : { retryRefused: code ?? "refused" }),
@@ -3060,7 +3238,9 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       // `unverified` send names the row the server marked, and nothing else in this client can.
       return {
         id: p.id, key: p.key, status: "rolled_back", seq: null, error: rejection,
-        ...(rejection.entityId ? { entityId: rejection.entityId } : {}),
+        ...(rejection.entityId && !planKept ? { entityId: rejection.entityId } : {}),
+        ...(planKept ? { replyPlan: { ...plan, kept: true as const } }
+          : plan ? { replyPlan: plan, ...(draftId ? { entityId: draftId } : {}) } : {}),
       };
     }
   }
@@ -3715,9 +3895,10 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     }
     // THE WIRE FACT rides the claim, unless the browser says it is offline: that claim sends nothing.
     const wire = !knownOffline();
+    const firstAsk = p.firstAsk ?? this.firstAskNow(p);
     let verdict: OutboxRowVerdict;
     try {
-      verdict = await this.store.decideOutboxRow(p.id, { kind: "claim", me, wire });
+      verdict = await this.store.decideOutboxRow(p.id, { kind: "claim", me, wire, ...(firstAsk ? { firstAsk } : {}) });
     } catch {
       return "failed";
     }
@@ -3726,7 +3907,34 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     p.sending = me;
     if (!wire) return "offline";
     p.wired = true;
+    if (firstAsk) p.firstAsk = firstAsk;
     return "claimed";
+  }
+
+  private firstAskNow({ mutation: m }: PendingMutation): FirstAsk | undefined {
+    if (!replyPlan(m)) return undefined;
+    return { at: this.now().getTime(), over: (m.draftId && this.confirmedDraft(m.draftId)?.updatedAt) || null };
+  }
+
+  /**
+   * A REPLY'S PLAN WHOSE SAVE WAS NEVER ANSWERED IS ASKED AGAIN only while the server still knows the first ask. Later it
+   * would read as a new one, over whatever was done to the draft since: sent, planned or taken back on another device.
+   * So it goes on only over a draft nobody has touched, and is given back to the person otherwise.
+   */
+  private async planMayGoOn(p: PendingMutation): Promise<void> {
+    const m = p.mutation;
+    if (!replyPlan(m) || p.createdRow?.at) return;
+    const now = this.now().getTime();
+    if (now - (p.firstAsk?.at ?? p.at) < PLAN_REPEAT_MS) return;
+    const row = m.draftId && p.firstAsk?.over ? await this.draftStands(m.draftId) : null;
+    if (row === undefined) throw new MutationRejectedError("Could not check the draft.", { code: "network", retryable: true });
+    if (row?.status !== "draft" || row.at !== p.firstAsk?.over) {
+      throw new MutationRejectedError(OUTBOX_EXPIRED_MESSAGE, { code: "outbox_expired", retryable: false });
+    }
+    p.firstAsk = this.firstAskNow(p);
+    if (!(await this.putOutbox(p))) {
+      throw new MutationRejectedError("the outbox row could not be written before sending", { code: "network", retryable: true });
+    }
   }
 
   /**

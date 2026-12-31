@@ -10,6 +10,7 @@ import {
   useOptionalKeyBindings,
   type KeyBinding,
 } from "@ohmail/app-logic/keys";
+import { oncePerPress } from "@ohmail/app-logic/keys/binding";
 import { LATER_CHOICES } from "@ohmail/app-logic/write/later";
 import { useText } from "../text/index.js";
 
@@ -95,11 +96,12 @@ export function useReplyKeys(
           {
             chord: SEND_KEY,
             label: t("keys.send"),
-            run: () => then("send"),
+            run: oncePerPress(() => then("send")),
             inModal: insideRun !== undefined,
             when: insideRun,
             ...writing,
           },
+          ...Object.keys(LATER_CHOICES).map((chord) => teachWritingKey(chord, t("keys.later"))),
         ]
       : [],
   );

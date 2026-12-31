@@ -184,6 +184,7 @@ export function useScheduledTakeBack({
   t,
   editing,
   detaching,
+  blocked,
   holdFiles,
   open,
 }: {
@@ -195,6 +196,8 @@ export function useScheduledTakeBack({
   editing: string | null;
   /** The letter moves to its own window. */
   detaching(): boolean;
+  /** Another reply stands where this letter would open, and nothing else holds it. */
+  blocked(d: EngineDraft): boolean;
   holdFiles(draftId: string, files: ComposeAttachment[] | null): void;
   open(d: EngineDraft): void;
 }): ScheduledTakeBack {
@@ -257,7 +260,9 @@ export function useScheduledTakeBack({
     run(engine.read().get<EngineDraft>("draft", id), false, false, () => undefined);
   });
   const editScheduled = useStableCallback((d: EngineDraft, opening: () => void = () => undefined): void => {
-    run(d, true, false, opening);
+    // Asked before the cancel: a letter that could not open stays scheduled.
+    if (blocked(d)) toast(t("drafts.heldReopenBlocked"));
+    else run(d, true, false, opening);
   });
   const plannedBefore = useStableCallback((): string | null =>
     editing === null ? null : (readReplyMeta(`draft:${editing}`, scope).plannedFor ?? null),

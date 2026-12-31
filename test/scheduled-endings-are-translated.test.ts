@@ -5,6 +5,7 @@
  */
 import { RELEASED_ORGANIZER_SEND_SENTENCE, REMOVED_MAILBOX_SEND_SENTENCE, STAND_DOWN_SEND_SENTENCES } from "@trafficflow/db";
 import {
+  REPLY_TIME_PASSED_SENTENCE,
   SCHEDULED_FILES_UNREADABLE,
   SCHEDULED_FILES_UNREADABLE_KEPT,
   SCHEDULED_SEND_EXPIRED_SENTENCE,
@@ -18,6 +19,7 @@ import de from "../packages/app/messages/drafts.de.json";
 import en from "../packages/app/messages/drafts.en.json";
 
 const stored = [
+  REPLY_TIME_PASSED_SENTENCE,
   ...Object.values(STAND_DOWN_SEND_SENTENCES),
   RELEASED_ORGANIZER_SEND_SENTENCE,
   REMOVED_MAILBOX_SEND_SENTENCE,

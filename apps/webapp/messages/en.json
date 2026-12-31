@@ -1903,6 +1903,7 @@
     "sendLaterUnavailable": "Send later isn't available for messages with attachments or forwards yet.",
     "sendLaterFilesNotHere": "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it.",
     "sendLaterNoForwards": "Send later isn't available for a forwarded message. Send it now.",
+    "sendLaterWaits": "Another reply to this message is still being scheduled.",
     "sendLaterFilesDays": "A message with files can be scheduled up to {days, plural, one {# day} other {# days}} ahead.",
     "filesNotKept": "{count, plural, one {This message was scheduled with a file that was not kept. Attach it again before you send.} other {This message was scheduled with # files that were not kept. Attach them again before you send.}}",
     "reattachAfterRecovery": "Attach {filenames} again before sending.",
@@ -4940,6 +4941,7 @@
     "standDownSendLocal": "ohmail on another machine took over organizing this mailbox, so the scheduled send was not made here. Schedule it again where the mailbox is organized now.",
     "standDownSendMobile": "A phone took over organizing this mailbox, so the scheduled send was not made here. A phone sends scheduled mail only while ohmail is open on it. Schedule it again where the mailbox is organized now.",
     "standDownSendUnknown": "Another ohmail organizer took over this mailbox, so the scheduled send was not made here. Schedule it again where the mailbox is organized now.",
+    "scheduledTimePassed": "That time has passed. Pick a future time.",
     "scheduledTooLate": "The scheduled time passed more than a day ago, so this was not sent. Review the message and send it again.",
     "scheduledFilesLostHere": "This message's files could not be read back on this computer, so it was not sent. Attach them again and send it.",
     "scheduledFilesLost": "This message's files could not be read back, so it was not sent. Attach them again and send it.",
@@ -8174,6 +8176,7 @@
       "substituted": "{was} is disconnected, so this message sends from the address above."
     },
     "reply": {
+      "planned": "A reply is scheduled for {when}.",
       "label": "Reply to {name}",
       "forwardLabel": "Forward",
       "text": "Reply body",

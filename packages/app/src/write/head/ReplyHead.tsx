@@ -6,10 +6,10 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { SendStatus, type RecipientsProps } from "@ohmail/ui/mail";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useText, type Text } from "../../text/index.js";
-import { useWriting } from "../above.js";
+import { useWriting, useWriteBeside } from "../above.js";
 import { FilesNote, MissingFilesNote } from "../files/Files.js";
 import { ForwardRefusal } from "../files/Forwarded.js";
-import type { WritePerson, WriteReply } from "../ports.js";
+import type { WritePerson, WriteReply, Writing } from "../ports.js";
 import { fieldIn } from "./field.js";
 import { People } from "./People.js";
 
@@ -120,6 +120,7 @@ export function replyNote(
   reply: WriteReply,
   going: boolean,
   said: {
+    readonly planned?: Writing["plannedReply"];
     readonly tooLong: string | null;
     readonly notice: string | null;
     readonly refusal: string | null;
@@ -127,7 +128,8 @@ export function replyNote(
   },
 ): ReactNode {
   const noted = [said.tooLong, said.notice, said.refusal, said.files].some((line) => line !== null);
-  if (!noted && !reply.saveRefused && !reply.missingFiles && !reply.insteadOfAsked) return undefined;
+  if (!said.planned && !noted && !reply.saveRefused && !reply.missingFiles && !reply.insteadOfAsked)
+    return undefined;
   return (
     <ReplyNote
       {...said}
@@ -139,6 +141,7 @@ export function replyNote(
 }
 
 function ReplyNote(props: {
+  readonly planned?: Writing["plannedReply"];
   readonly tooLong: string | null;
   readonly saveRefused: boolean;
   readonly notice: string | null;
@@ -148,9 +151,22 @@ function ReplyNote(props: {
   readonly insteadOfAsked?: WritePerson;
 }) {
   const compose = useText("compose");
+  const { planned } = props;
+  const { later } = useWriteBeside();
+  const { editScheduled } = useWriting();
+  const drafts = useText("drafts");
   const t = useText("write");
   return (
     <>
+      {planned?.sendAt ? (
+        <SendStatus
+          place="foot"
+          sign="clock"
+          acts={[{ label: drafts("scheduledEdit"), onPress: () => editScheduled(planned) }]}
+        >
+          {t("reply.planned", { when: later.label(planned.sendAt) })}
+        </SendStatus>
+      ) : null}
       {props.insteadOfAsked ? (
         <SendStatus place="start" sign="user">
           {t("reply.insteadOfAsked", { name: named(props.insteadOfAsked) })}

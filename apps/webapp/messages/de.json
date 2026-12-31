@@ -1903,6 +1903,7 @@
     "sendLaterUnavailable": "Später senden ist für Nachrichten mit Anhängen oder Weiterleitungen noch nicht verfügbar.",
     "sendLaterFilesNotHere": "Dieser Server kann Dateien nicht für einen späteren Versand aufbewahren, darum lässt sich diese Nachricht mit ihnen nicht planen. Sende sie jetzt, oder entferne die Dateien, um sie zu planen.",
     "sendLaterNoForwards": "Später senden ist für eine weitergeleitete Nachricht nicht verfügbar. Sende sie jetzt.",
+    "sendLaterWaits": "Eine andere Antwort auf diese Mail wird noch geplant.",
     "sendLaterFilesDays": "Eine Nachricht mit Dateien lässt sich bis zu {days, plural, one {# Tag} other {# Tage}} im Voraus planen.",
     "filesNotKept": "{count, plural, one {Diese Nachricht war mit einer Datei geplant, die nicht aufbewahrt wurde. Hänge sie vor dem Senden erneut an.} other {Diese Nachricht war mit # Dateien geplant, die nicht aufbewahrt wurden. Hänge sie vor dem Senden erneut an.}}",
     "reattachAfterRecovery": "Hänge {filenames} vor dem Senden erneut an.",
@@ -4940,6 +4941,7 @@
     "standDownSendLocal": "ohmail organisiert dieses Postfach jetzt auf einem anderen Gerät. Plane den Versand dort erneut, wo das Postfach jetzt organisiert wird.",
     "standDownSendMobile": "Ein Handy hat die Organisation dieses Postfachs übernommen. Es verschickt geplante Nachrichten nur, solange ohmail darauf geöffnet ist. Plane den Versand dort erneut, wo das Postfach jetzt organisiert wird.",
     "standDownSendUnknown": "Ein anderes ohmail hat die Organisation dieses Postfachs übernommen. Plane den Versand dort erneut, wo das Postfach jetzt organisiert wird.",
+    "scheduledTimePassed": "Diese Zeit ist vorbei. Wähle eine Zeit in der Zukunft.",
     "scheduledTooLate": "Die geplante Zeit liegt mehr als einen Tag zurück. Sieh dir die Nachricht an und sende sie erneut.",
     "scheduledFilesLostHere": "Ihre Dateien ließen sich auf diesem Computer nicht mehr lesen. Hänge sie erneut an und sende die Nachricht.",
     "scheduledFilesLost": "Ihre Dateien ließen sich nicht mehr lesen. Hänge sie erneut an und sende die Nachricht.",
@@ -8177,6 +8179,7 @@
       "substituted": "{was} ist getrennt, daher geht diese Nachricht von der Adresse oben raus."
     },
     "reply": {
+      "planned": "Eine Antwort ist für {when} geplant.",
       "label": "Antwort an {name}",
       "forwardLabel": "Weiterleiten",
       "text": "Antworttext",

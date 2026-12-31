@@ -54,6 +54,7 @@
     "standDownSendLocal": "ohmail organisiert dieses Postfach jetzt auf einem anderen Gerät. Plane den Versand dort erneut, wo das Postfach jetzt organisiert wird.",
     "standDownSendMobile": "Ein Handy hat die Organisation dieses Postfachs übernommen. Es verschickt geplante Nachrichten nur, solange ohmail darauf geöffnet ist. Plane den Versand dort erneut, wo das Postfach jetzt organisiert wird.",
     "standDownSendUnknown": "Ein anderes ohmail hat die Organisation dieses Postfachs übernommen. Plane den Versand dort erneut, wo das Postfach jetzt organisiert wird.",
+    "scheduledTimePassed": "Diese Zeit ist vorbei. Wähle eine Zeit in der Zukunft.",
     "scheduledTooLate": "Die geplante Zeit liegt mehr als einen Tag zurück. Sieh dir die Nachricht an und sende sie erneut.",
     "scheduledFilesLostHere": "Ihre Dateien ließen sich auf diesem Computer nicht mehr lesen. Hänge sie erneut an und sende die Nachricht.",
     "scheduledFilesLost": "Ihre Dateien ließen sich nicht mehr lesen. Hänge sie erneut an und sende die Nachricht.",

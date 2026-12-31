@@ -121,12 +121,12 @@ function lockOf(locks: EngineLocks | null) {
   return { api, name: () => granted };
 }
 
-async function open(factory: IDBFactory, locks: EngineLocks | null, srv: ReturnType<typeof server>): Promise<Tab> {
+async function open(factory: IDBFactory, locks: EngineLocks | null, srv: ReturnType<typeof server>, now?: () => Date): Promise<Tab> {
   const said = channel();
   const lock = lockOf(locks);
   const store = new IndexedDbMirrorStore({ owner: "acct-windows", factory, notices: said.open });
   const engine = new OhmailEngine({
-    adapter: srv.adapter as never, store, locks: lock.api,
+    adapter: srv.adapter as never, store, locks: lock.api, now,
   } as never);
   await engine.start().catch(() => undefined);
   return { store, engine, name: lock.name, silence: said.silence };
@@ -167,6 +167,24 @@ describe("a waiting send has exactly one engine that sends it", () => {
       A.store.close(); B.store.close();
     });
   }
+
+  it.each([true, false])("a reply planned three days ago goes on only if it never left (the browser said offline: %s)", async (said) => {
+    let at = Date.now();
+    const DAY = 86_400_000;
+    const srv = server();
+    if (!said) Object.defineProperty(globalThis.navigator, "onLine", { get: () => true, configurable: true });
+    const A = await open(new IDBFactory(), registry().api, srv, () => new Date(at));
+    srv.net.offline = true;
+    const plan = { ...SEND("Thanks, Ada."), sendAt: new Date(at + 5 * DAY).toISOString() } as EngineMutation;
+    const res = await A.engine.mutate(plan);
+    expect(res.status).toBe("queued");
+    at += 3 * DAY;
+    srv.net.offline = false;
+    await A.engine.flushPending();
+    expect(srv.deliveries).toEqual(said ? [res.key] : []);
+    expect(A.engine.abandoned().map((e) => e.error?.code)).toEqual(said ? [] : ["outbox_expired"]);
+    A.store.close();
+  });
 
   it("three windows: the row is queued in its owner only, one delivery", async () => {
     const factory = new IDBFactory(); const reg = registry(); const srv = server();

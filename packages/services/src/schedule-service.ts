@@ -10,7 +10,7 @@ import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { draftForwardSourceTuples } from "@trafficflow/core/outbound-text";
-import { requireDraftContentRevision, requireSenderName, sendNameFor } from "./draft-revision.js";
+import { draftContentRevision, requireDraftContentRevision, requireSenderName, sendNameFor } from "./draft-revision.js";
 import { instantRefusal, readInstant } from "./instant.js";
 import { draftAsWritten, type DraftMutation } from "./drafts-service.js";
 import {
@@ -39,6 +39,8 @@ const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
  * deliberate use ("Monday morning", "after the holidays") while keeping the claim honest.
  */
 export const SCHEDULE_MAX_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
+/** Stored on a reply whose planned time passed before the server had it. */
+export const REPLY_TIME_PASSED_SENTENCE = "That time has passed. Pick a future time.";
 
 /** Stand-down takes the mailbox before the draft. Hold it here through the organizer check. */
 async function lockScheduleMailbox(tx: Tx, d: Dialect, accountId: string, mailboxId: string) {
@@ -47,6 +49,13 @@ async function lockScheduleMailbox(tx: Tx, d: Dialect, accountId: string, mailbo
   }).from(mailboxes).where(and(eq(mailboxes.accountId, accountId), eq(mailboxes.id, mailboxId))).limit(1),
   { mode: "share" });
   return mb;
+}
+
+/** A press repeated after its line went stands only over the draft as it left it: planned, cancelled or changed since, the newer act stands. */
+function refuseTouched(d: Pick<typeof drafts.$inferSelect, "updatedAt"> | undefined, ifUpdatedAt: string | undefined): void {
+  if (d && ifUpdatedAt !== undefined && d.updatedAt.getTime() !== Date.parse(ifUpdatedAt)) {
+    throw new ServiceError("draft_changed", 409, "this draft was changed since; it was not scheduled again");
+  }
 }
 
 /** The draft-state refusals every schedule makes, in their order. */
@@ -202,15 +211,27 @@ export class ScheduleService {
     seenFiles?: DraftFilesSeen,
     /** The sender name on screen at the press, null for none: compared now, and kept for the letter to leave under. */
     ifSenderName?: string | null,
+    /** When the draft was last touched, as a repeated press knows it. */
+    ifUpdatedAt?: string,
   ): Promise<DraftMutation> {
     // Check before time and file rules, then again under the draft lock for concurrent copies.
     const key = this.receiptKey(draftId, sendAtRaw, press);
     const seq = await this.recorded(ctx, asTx(ctx), draftId, key);
     if (seq !== null) return { draft: await draftAsWritten(ctx, asTx(ctx), draftId), seq };
-    const sendAt = this.validSendAt(sendAtRaw, ctx.now());
+    if (ifUpdatedAt !== undefined) {
+      const [d] = await asTx(ctx).select({ updatedAt: drafts.updatedAt }).from(drafts)
+        .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).limit(1);
+      refuseTouched(d, ifUpdatedAt);
+    }
+    const now = ctx.now();
+    const sendAt = this.validSendAt(sendAtRaw, now);
+    if (sendAt <= now) {
+      const reply = press && ifContentRevision && await this.expiredReply(ctx, draftId, ifContentRevision, key);
+      throw new ServiceError("validation_failed", 400, "sendAt is in the past; pick a future time", reply ? { timePassed: true } : undefined);
+    }
     const keeping = withFiles?.keeping ?? SCHEDULED_FILES_PLAIN;
     if (withFiles !== undefined && keeping.atRest === "sealed") {
-      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key, seenFiles, ifSenderName);
+      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key, seenFiles, ifSenderName, ifUpdatedAt);
     }
     if ((withFiles?.staged?.ids.length ?? 0) > 0) {
       // A store that keeps plain rows has no staging: refused, never scheduled without the files.
@@ -277,6 +298,7 @@ export class ScheduleService {
 
       const recorded = await this.recorded(ctx, tx, draftId, key);
       if (recorded !== null) return { draft: await draftAsWritten(ctx, tx, draftId), seq: recorded };
+      refuseTouched(d, ifUpdatedAt);
       refuseUnschedulable(d, ifContentRevision);
       // Under the draft's lock the set the press named is still the draft's: a file that changed
       // while the bytes were read refuses, as one that changed before the press does.
@@ -364,6 +386,7 @@ export class ScheduleService {
     key: string | undefined,
     seenFiles: DraftFilesSeen | undefined,
     ifSenderName: string | null | undefined,
+    ifUpdatedAt: string | undefined,
   ): Promise<DraftMutation> {
     const d0 = dialect(ctx.db);
     const inline = withFiles.files ?? [];
@@ -487,6 +510,7 @@ export class ScheduleService {
       }
       const recorded = await this.recorded(ctx, tx, draftId, key);
       if (recorded !== null) return { draft: await draftAsWritten(ctx, tx, draftId), seq: recorded };
+      refuseTouched(d, ifUpdatedAt);
       refuseUnschedulable(d, ifContentRevision);
       // A removed original must not become an ordinary attachment while these files are prepared.
       const sources = d.forwardSources ?? [];
@@ -602,13 +626,33 @@ export class ScheduleService {
     const read = readInstant(raw);
     if (!read.ok) throw new ServiceError("validation_failed", 400, instantRefusal("sendAt", read.why));
     const t = read.at.getTime();
-    if (t <= now.getTime()) {
-      throw new ServiceError("validation_failed", 400, "sendAt is in the past; pick a future time");
-    }
     if (t > now.getTime() + SCHEDULE_MAX_AHEAD_MS) {
       throw new ServiceError("validation_failed", 400, "sendAt is more than a year away; pick a closer time");
     }
     return read.at;
+  }
+
+  // The save before the appointment already included the signature. A device opening
+  // this reply needs to know that even if it never saw the press.
+  private async expiredReply(ctx: ServiceContext, id: string, revision: string, key?: string) {
+    const db = dialect(ctx.db);
+    return withAccountTx(ctx, async (tx) => {
+      const match = and(eq(drafts.id, id), eq(drafts.accountId, ctx.accountId));
+      const [target] = await tx.select({ mailboxId: drafts.mailboxId, parent: drafts.inReplyToMessageId })
+        .from(drafts).where(match).limit(1);
+      if (!target?.parent) return;
+      await lockScheduleMailbox(tx, db, ctx.accountId, target.mailboxId);
+      const [d] = await db.forUpdate(tx.select().from(drafts).where(match).limit(1));
+      if (!d?.inReplyToMessageId || d.mailboxId !== target.mailboxId || d.status !== "draft" || d.sendKey ||
+          d.sendAt || draftContentRevision(d) !== revision || await this.recorded(ctx, tx, id, key) !== null) return;
+      if (d.sendError) return true;
+      await assertOrganizerRole(tx, db, ctx.accountId, d.mailboxId);
+      await tx.update(drafts).set({
+        sendError: REPLY_TIME_PASSED_SENTENCE, updatedAt: ctx.now(),
+      }).where(match);
+      await recordChange(tx, { accountId: ctx.accountId, entityType: "draft", entityId: id, op: "update", meta: null });
+      return true;
+    });
   }
 
   /** The DTO as this write left it, read inside its transaction (`draftAsWritten`), paired with the emitted seq. */
