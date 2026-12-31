@@ -32,11 +32,21 @@ function sameTime(a: EventTime | null, b: EventTime, zones: ZoneSource): boolean
 function alarmMinutes(event: CalEvent): number[] | null {
   const out: number[] = [];
   for (const a of event.alarms) {
+    // A silent alarm never rings; its trigger is beside the point.
+    if (a.action === "NONE") continue;
+    // A reminder by mail is not the device's reminder, whatever minutes it names.
+    if (a.action === "EMAIL") return null;
     const t = a.trigger;
     if (t === null || t.kind !== "relative" || t.to !== "START") return null;
     const d = t.duration;
+    // Nine hundred seconds are fifteen minutes; fifteen minutes and some seconds are not.
     const minutes =
-      (d.weeks ?? 0) * 7 * 24 * 60 + (d.days ?? 0) * 24 * 60 + (d.hours ?? 0) * 60 + (d.minutes ?? 0);
+      (d.weeks ?? 0) * 7 * 24 * 60 +
+      (d.days ?? 0) * 24 * 60 +
+      (d.hours ?? 0) * 60 +
+      (d.minutes ?? 0) +
+      (d.seconds ?? 0) / 60;
+    if (!Number.isInteger(minutes)) return null;
     out.push(d.negative ? minutes : -minutes);
   }
   return out.sort((x, y) => x - y);

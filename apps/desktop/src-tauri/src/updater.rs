@@ -3,7 +3,7 @@
 //! The process owns the pinned feed, signature verification, and installation. The window
 //! reads a report and can ask the updater to check or proceed. It supplies no release parameters.
 //!
-//! At launch and on a daily poll, the installed app checks the feed. The automatic install setting
+//! At launch and on an hourly poll, the installed app checks the feed. The automatic install setting
 //! also downloads and verifies newer releases in the background. Update starts the download on
 //! copies set to ask first. The sidebar receives byte counts and
 //! offers Restart when the verified payload is ready. With automatic installs enabled, a ready
@@ -1910,7 +1910,7 @@ fn start_install<R: Runtime>(app: AppHandle<R>) {
 /// off the main thread so the menu returns at once.
 fn check<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
     /* AN INSTALL THIS APP CANNOT REPLACE IS NEVER ASKED ABOUT, and this is the only door: the
-       launch check, the press, the daily poll and the failure dialog's Try-again all arrive here.
+       launch check, the press, the hourly poll and the failure dialog's Try-again all arrive here.
        A `.deb`, an `.rpm` or a Flatpak used to reach the feed, be offered the AppImage for its
        architecture, download it and fail at the install — so the fetch stops before it starts and
        the surfaces say what is true instead (`InstallKind::menu_sentence`, and the `installKind`
@@ -3215,7 +3215,7 @@ impl<R: Runtime> DrawingThread for AppHandle<R> {
 /// EVERY MENU WRITE RUNS ON THE THREAD THAT DRAWS, AND NO THREAD WAITS FOR IT. Tauri's setters post
 /// to that thread and wait when called from any other, so a background relabel used to hold the
 /// item's lock while it waited there, and a relabel on that thread meanwhile (a press, the Settings
-/// button, the daily check) waited for the same lock: neither moved again. The write reads the flow
+/// button, the hourly check) waited for the same lock: neither moved again. The write reads the flow
 /// when it runs, so the last one to run carries the newest state.
 pub(crate) fn on_the_drawing_thread(drawing: &impl DrawingThread, write: impl FnOnce() + Send + 'static) {
     drawing.post(Box::new(write));

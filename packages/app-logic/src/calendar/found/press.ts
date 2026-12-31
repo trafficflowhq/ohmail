@@ -4,7 +4,7 @@ import { pressAndHear, type Heard } from "../press.js";
 import type { FoundRow } from "./contract.js";
 
 export function addFound(
-  port: Pick<CalendarPort, "newId" | "press" | "flush" | "verdict">,
+  port: Pick<CalendarPort, "newId" | "press" | "flush" | "verdict" | "forgetUnsentCreate">,
   row: Pick<FoundRow, "fields">,
   calendarId: string,
 ): Promise<Heard> {

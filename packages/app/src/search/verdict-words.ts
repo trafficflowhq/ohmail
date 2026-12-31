@@ -82,9 +82,7 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
       lines.push({ say: t(key), further: true });
     }
   }
-  if (v.kind === "matched") {
-    const count = v.count.kind === "atLeast" ? t("saidCountAtLeast", { total }) : total;
-    return { count, lines };
-  }
-  return { count: total, lines };
+  // While the whole mailbox is still asked, what this device found is a beginning, not the count.
+  const more = v.kind === "matched" ? v.count.kind === "atLeast" : v.kind === "searching" && model.found > 0;
+  return { count: more ? t("saidCountAtLeast", { total }) : total, lines };
 }

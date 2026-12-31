@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import "./chunk-styles";
 import { failProductStyles, productStylesReady } from "./product-styles-ready";
+import { loadAgain } from "../load-again";
 import { ConfirmBrowserFaceOwner } from "./confirm-browser-face-owner";
 import { PublicSessionClaim } from "./public-session";
 import { setViewTransitions, ThemeProvider, themeInitScript } from "@ohmail/ui/theme";
@@ -27,11 +28,11 @@ if (typeof window !== "undefined") setViewTransitions(false);
 
 // Load the full styles with the ordinary product documents. A same-site return can paint
 // the opening frame first and pick them up with the mailbox.
-export const ProductStyles = dynamic(() => import("./ProductStylesheets"));
+export const ProductStyles = dynamic(() => loadAgain(() => import("./ProductStylesheets")));
 export const DeferredProductStyles = dynamic(() => {
   // Start listening before Next requests the stylesheet, even if the mailbox is still hydrating.
   void productStylesReady();
-  return import("./ProductStylesheets").then(({ default: Styles }) => Styles, () => {
+  return loadAgain(() => import("./ProductStylesheets")).then(({ default: Styles }) => Styles, () => {
     failProductStyles();
     return () => null;
   });

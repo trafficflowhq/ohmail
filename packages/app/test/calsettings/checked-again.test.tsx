@@ -91,3 +91,39 @@ describe("Check again after the account catches up", () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("The press only where the server would answer it", () => {
+  /** One account at a status, its line opened in the settings' accounts place. */
+  async function openedAt(status: "reconnect" | "active" | "failing") {
+    const check = vi.fn(async () => undefined);
+    const w = mirror(SAID);
+    w.put("calendar_connection", "conn-1", connectionRecord({ provider: "google", status }));
+    w.put("calendar", "cal-1", calendarRecord());
+    mountFrame(
+      "#/cal/calendars",
+      w,
+      setupPort(async () => ["google"], { check }),
+      { entry: { places: { ...emptyPlaces(), calsettings: paneAt(calendarAccountsPane.Body) } } },
+    );
+    await act(async () => undefined);
+    const row = screen.getByRole("button", { name: /Studio account/ });
+    fireEvent.click(row);
+    const line = within(within(row.closest(".oh-accountrow")!).getByRole("group", { name: "Checked" }));
+    return { line, check };
+  }
+
+  it("keeps the line with its time but no press when the sign-in has ended", async () => {
+    const { line } = await openedAt("reconnect");
+    expect(line.textContent?.trim()).not.toBe("");
+    expect(line.queryByRole("button", { name: "Check now" })).toBeNull();
+  });
+
+  for (const status of ["active", "failing"] as const) {
+    it(`offers the press at ${status} and asks the port once`, async () => {
+      const { line, check } = await openedAt(status);
+      await act(async () => fireEvent.click(line.getByRole("button", { name: "Check now" })));
+      expect(check).toHaveBeenCalledTimes(1);
+      expect(check).toHaveBeenCalledWith("conn-1");
+    });
+  }
+});

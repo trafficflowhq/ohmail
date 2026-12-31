@@ -21,7 +21,7 @@ async function world() {
     return { status: res.status, draft: (await res.json()) as DraftDTO };
   };
   const words = (body: string) => ({ mailboxId, subject: "Plans", body, to: [], cc: [], bcc: [] });
-  return { ask, words, db };
+  return { ask, words, db, clock };
 }
 
 describe("a draft says which save its words came from", () => {
@@ -40,6 +40,16 @@ describe("a draft says which save its words came from", () => {
     const again = await ask("PUT", `/drafts/${made.draft.id}`, { ...words("one"), ifContentRevision: made.draft.contentRevision }, "other-key");
     expect(again.status).toBe(200);
     expect(again.draft.savedBy).toBe(draftSavedBy("create-key"));
+  });
+
+  it("the same words saved again leave the draft's time, which a plan made before goes by; other words move it", async () => {
+    const { ask, words, clock } = await world();
+    const made = await ask("POST", "/drafts", words("one"), "create-key");
+    clock.advance(1000);
+    const again = await ask("PUT", `/drafts/${made.draft.id}`, { ...words("one"), ifContentRevision: made.draft.contentRevision }, "other-key");
+    expect(again.draft.updatedAt).toBe(made.draft.updatedAt);
+    const changed = await ask("PUT", `/drafts/${made.draft.id}`, { ...words("two"), ifContentRevision: made.draft.contentRevision }, "save-key");
+    expect(changed.draft.updatedAt).not.toBe(made.draft.updatedAt);
   });
 
   it("a writer without a key leaves no name, and nobody else's stands over its words", async () => {

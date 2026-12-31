@@ -14,7 +14,7 @@ import {
 import { useReport } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
 import type { CalendarTones } from "../../calendar/tones.js";
-import { calendarCheckDeadline, connectionName } from "../../calendar/connection-notice.js";
+import { calendarCheckDeadline, canBeChecked, connectionName } from "../../calendar/connection-notice.js";
 import { CalendarLine } from "../../calsetup/index.js";
 import { checkNeedsWord } from "../../calendar/check.js";
 import { setupFaultKeyOf } from "../../calsetup/setup-fault.js";
@@ -168,7 +168,7 @@ export function AccountLines({
           label={t("accounts.checked")}
           value={when(connection.lastSyncedAt) ?? t("accounts.never")}
         >
-          {check === "none" ? null : (
+          {check === "none" || !canBeChecked(connection) ? null : (
             <AccountCheck check={() => check(connection.id)} at={connection.lastSyncedAt} />
           )}
         </SettingLine>

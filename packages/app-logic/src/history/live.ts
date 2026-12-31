@@ -92,6 +92,19 @@ function useFilteredTimeline(
   return { tl, page, local, filtering };
 }
 
+/* What History holds past the drawn part: a tick goes when the letter is gone or the search no longer shows it, never
+   when its row is only out of sight. Nothing is asked of the server. */
+function useHistoryKeeps(filtering: boolean, local: readonly EngineMessage[]) {
+  const engine = useEngine();
+  const derived = useDerivedVersion();
+  const matching = useMemo(() => (filtering ? new Set(local.map((m) => m.id)) : null), [filtering, local]);
+  return useMemo(
+    () =>
+      atStamp(derived, (id: string) => !engine.messageIsGone(id) && (matching === null || matching.has(id))),
+    [engine, derived, matching],
+  );
+}
+
 export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): HistoryModel {
   const engine = useEngine();
   const derived = useDerivedVersion();
@@ -107,6 +120,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
   );
   const archive = useStoreTimeline(engine, derived, mirrorRows);
   const { tl, page, local, filtering } = useFilteredTimeline(archive, mirrorRows);
+  const keeps = useHistoryKeeps(filtering, local);
   /* The history's own words: a changed search makes the list another list, and nothing of the last
      one is held into it. Archive arrivals (`inserted`) keep holding, as they always have. */
   const { words } = useQuickState("history");
@@ -186,6 +200,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
   const model = useHistoryList({
     ...feed.list,
     arrival: filtering ? "rest" : "first",
+    keeps,
     walk: { ...feed.list.walk, replacePreview: (id) => args.commands.open(id, "replace") },
     messages,
     conversationMarks: conversations.marks,

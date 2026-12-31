@@ -78,6 +78,11 @@ export function useRefusedDraft(port: CalendarPort) {
     keepCreate = false,
   ) => {
     const reason = e(sentenceOf(act, verdict) ?? "refusal.unknown");
+    // A create with no write of its own: the words come back, and the copy this device held lets go.
+    const unsent =
+      writeId === undefined && act.kind === "calendar_event_create"
+        ? () => port.forgetUnsentCreate?.(act.eventId)
+        : undefined;
     if (data.kind === "new" && data.calendar && keepCreate) {
       recover(
         {
@@ -93,10 +98,7 @@ export function useRefusedDraft(port: CalendarPort) {
           text: e("notSaved"),
           line: reason,
           action: t("draft.reopen"),
-          beforeRestore:
-            writeId === undefined && act.kind === "calendar_event_create"
-              ? () => port.forgetUnsentCreate?.(act.eventId)
-              : undefined,
+          beforeRestore: unsent,
         },
       );
       return;
@@ -110,7 +112,7 @@ export function useRefusedDraft(port: CalendarPort) {
               report(e("refusal.unknown")),
             );
           }
-        : undefined,
+        : unsent,
     });
   };
 }

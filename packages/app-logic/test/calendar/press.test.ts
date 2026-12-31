@@ -522,6 +522,84 @@ it("keeps a provider-refused CalDAV create visible as unsaved", async () => {
   ]);
 });
 
+/** Our server turns the write away itself, so nothing of it reaches the provider or the mirror. */
+const turnedAway = async () => {
+  throw new MutationRejectedError("read only", { status: 403, code: "calendar_read_only" });
+};
+
+it("keeps a new event our server refused after the restart, and gives it up when the person lets it go", async () => {
+  const store = new MemoryMirrorStore();
+  await store.load();
+  const first = portOver(turnedAway, store);
+  await first.press(create);
+  await first.flush();
+  // Nobody watched it, so the calendar shows it at once, and after the restart as well.
+  expect(first.events()).toMatchObject([{ record: { id: create.eventId }, neverSent: true }]);
+  const after = portOver(turnedAway, store);
+  expect(after.events()).toEqual([
+    {
+      record: expect.objectContaining({
+        id: create.eventId,
+        title: create.event.title,
+        startsAt: "2026-11-17T08:00:00.000Z",
+        endsAt: "2026-11-17T09:00:00.000Z",
+      }),
+      waiting: null,
+      refusal: "calendar_read_only",
+      refusedWriteId: null,
+      neverSent: true,
+    },
+  ]);
+  after.forgetUnsentCreate?.(create.eventId);
+  await vi.waitFor(() => expect(after.events()).toEqual([]));
+  expect(portOver(turnedAway, store).events()).toEqual([]);
+});
+
+it("keeps nothing of a new event whose refusal is said where it was pressed", async () => {
+  const store = new MemoryMirrorStore();
+  await store.load();
+  const port = portOver(turnedAway, store);
+  expect(await pressAndHear(port, create)).toMatchObject({ verdict: { kind: "refused" } });
+  expect(port.events()).toEqual([]);
+  expect(portOver(turnedAway, store).events()).toEqual([]);
+});
+
+it.each([true, false])(
+  "stands a refused new event once in the session that watched it, drawn there first: %s",
+  async (drawn) => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    await store.commitLocal(
+      [
+        { type: "calendar", id: create.calendarId, entity: { connectionId: "dav" } },
+        { type: "calendar_connection", id: "dav", entity: { provider: "caldav" } },
+      ],
+      [],
+    );
+    const listeners = new Set<() => void>();
+    const port = portOver(turnedAway, store, undefined, (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    });
+    const { key } = await port.press(create);
+    const local = port.events()[0]!.record;
+    const refused = vi.fn();
+    port.watchCreate(local.id, key, refused);
+    await port.flush();
+    expect(refused).toHaveBeenCalledWith(expect.objectContaining({ kind: "refused" }), undefined);
+    if (drawn) {
+      expect(port.events()).toHaveLength(1);
+      expect(port.events()[0]).toMatchObject({ record: { id: create.eventId, title: create.event.title } });
+      expect(port.events()[0]?.refusal).not.toBeNull();
+    }
+    // Let go in another window over the same store, it is gone here too.
+    await portOver(turnedAway, store).forgetUnsentCreate?.(create.eventId);
+    expect(port.events()).toEqual([]);
+  },
+);
+
 it("draws only the changed occurrence while a generated occurrence edit is pending", async () => {
   const store = new MemoryMirrorStore();
   await store.load();

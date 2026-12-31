@@ -10,7 +10,7 @@ import {
 } from "@ohmail/app/host";
 import { browserPosture, postureWindow } from "@ohmail/app/host/browser";
 import { DEMO_STORAGE_OWNER } from "@ohmail/app-logic/storage/storage-owner";
-import { DEMO_DAY } from "../../shell/engine-config";
+import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
 import { browserNotificationHost } from "../../shell/notification-settings";
 import { DEMO_ABOUT } from "./DemoSettings";
 import { DEMO_NOTICE } from "./notice";
@@ -20,6 +20,9 @@ const WIRES = [
   "trash", "suggest", "draftReply", "firstRun", "screening", "autoFiled", "seedReview", "folderSummary",
   "ownModelAutoSuggest", "connect", "mailboxes", "calendar",
 ] as const;
+
+/** The invented mail itself, as the engine's adapter. This file alone names it: the demo's page hands it to the shell. */
+export const inventedMail = (): FixturesAdapter => new FixturesAdapter();
 
 /** What the demo's page says of itself: which service it shows, and what a send from it may carry. */
 export interface DemoSays {
@@ -43,7 +46,7 @@ export function demoHost(
       resolve: NONE, confirmed: NONE, state: NONE, scope: DEMO_STORAGE_OWNER, account: null, accountAddress: null, accountDisplayName: null, recover: NONE, signOut: NONE,
       scopeAccount: null,
       mirrorAccount: null,
-      today: DEMO_DAY,
+      today: DEMO_NOW,
     },
     reads: { mailboxes: NONE, copyAge: NONE, access: NONE },
     wires: Object.fromEntries(WIRES.map((wire) => [wire, NONE])) as unknown as HostContract["wires"],

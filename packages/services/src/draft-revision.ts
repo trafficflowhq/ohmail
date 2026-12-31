@@ -1,6 +1,7 @@
 import { draftRevisionInput } from "@trafficflow/core/outbound-text";
 import { createHash } from "node:crypto";
 import { ServiceError } from "./errors.js";
+import { parseReaderLocale, parseReaderZone } from "./reader-clock.js";
 
 type DraftContent = Parameters<typeof draftRevisionInput>[0];
 
@@ -46,6 +47,25 @@ export const sendNameFor = (sendKey: string, mailboxId: string, seen: string | n
 export function appointedName(row: { sendName: string | null; mailboxId: string }, key: string): string | null | undefined {
   const own = appointmentOf(key, row.mailboxId);
   return row.sendName?.startsWith(own) ? row.sendName.slice(own.length) || null : undefined;
+}
+
+/** The zone and language a person reads dates in, as their client states them. */
+export type SenderClock = { zone?: string; locale?: string };
+/** THE CLOCK AN APPOINTMENT WAS MADE ON (`drafts.send_clock`), behind its own key like the name above; null where the press stated none. */
+export const sendClockFor = (sendKey: string, { zone, locale }: SenderClock = {}): string | null =>
+  zone || locale ? `${sendKey}\n${zone ?? ""}\n${locale ?? ""}` : null;
+/**
+ * What this send, as its own appointment, dates a quoted letter on; empty where nothing speaks for it. Read anew, for the
+ * server that sends may know fewer zones than the one that took the press: a clock never keeps a letter from leaving.
+ */
+export function appointedClock(row: { sendClock: string | null }, key: string): SenderClock {
+  // A SQLite column holds whatever was put there, text or not.
+  const [of, ...said] = typeof row.sendClock === "string" ? row.sendClock.split("\n") : [];
+  if (of !== key) return {};
+  const [zone, locale] = [parseReaderZone, parseReaderLocale].map((read, i) => {
+    try { return read(said[i]); } catch { return undefined; }
+  });
+  return { ...(zone ? { zone } : {}), ...(locale ? { locale } : {}) };
 }
 
 /**

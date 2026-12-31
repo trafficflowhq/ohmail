@@ -73,6 +73,8 @@ export interface MutationResult {
    * and no draft holds its words: it stays among the changes not saved.
    */
   replyPlan?: { parent: string; at: string; takenBack?: true; kept?: true };
+  /** A new letter's plan the server took once, cancelled, moved or deleted elsewhere since ({@link MutationOutcome.planEnded}). */
+  planEnded?: true;
   id: string;
   /** The Idempotency-Key used on the wire — stable across retries. */
   key: string;

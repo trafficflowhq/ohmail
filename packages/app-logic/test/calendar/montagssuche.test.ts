@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readDateQuery } from "../../src/calendar/quick-entry.js";
+import { readDateQuery } from "../../src/calendar/quick-date.js";
 
 // Wednesday of that week, so the short forms reach the following week.
 const today = "2026-12-23";

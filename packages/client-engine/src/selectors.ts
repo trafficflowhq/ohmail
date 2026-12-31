@@ -2162,8 +2162,8 @@ function joinStore(
 
 /**
  * THE MIRROR'S HELD SENDERS PAST THE FIRST PAGE — the ones a later page listed, and the ones no
- * answer covers yet ({@link queueCoverage}), who stay on screen after the page's own rows rather
- * than vanish while the later pages are read. A sender an answer let in is not waiting. One held here by a rule of
+ * answer covers yet ({@link queueCoverage}), who stay on screen rather than vanish while the
+ * later pages are read. A sender an answer let in is not waiting. One held here by a rule of
  * their own waits whatever the page is silent about, but for a decision about them on its way.
  */
 function pastThePage(
@@ -2180,6 +2180,37 @@ function pastThePage(
     const kept = !deciding(key) && dto.held.some((letter) => asked.has(letter.id));
     if (listed.has(key) || kept || !coversHeldSender(key)) out.push(dto);
   }
+  return out;
+}
+
+/**
+ * THE PAGE'S ROWS WITH THE OTHERS WHERE THE QUEUE WILL LIST THEM: by the newest held letter, then by its id. The next
+ * page then moves nobody under a pointer. The page's own order stands, and a row without a time goes behind it. A row of
+ * the page goes by the letter the page named, which this device may not hold.
+ */
+function inQueueOrder(
+  reader: EntityReader, senders: readonly ScreenerWaitingSenderDTO[],
+  page: readonly ScreenerSenderDTO[], others: readonly ScreenerSenderDTO[],
+): ScreenerSenderDTO[] {
+  if (others.length === 0) return [...page];
+  type Place = { id: string; at: number };
+  const placed = (id: string, ms: number | null): Place => ({ id, at: ms !== null && Number.isFinite(ms) ? ms : -Infinity });
+  const before = (a: Place, b: Place): boolean => a.at > b.at || (a.at === b.at && a.id > b.id);
+  const listed = new Map(senders.map((s) => [senderKey(s.address), placed(s.messageId, Date.parse(s.receivedAt))]));
+  const newestOf = (row: ScreenerSenderDTO): Place => row.held
+    .flatMap(({ id }) => reader.get<EngineMessage>("message", id) ?? [])
+    .map((letter) => placed(letter.id, heldSortMs(letter)))
+    .reduce((a, b) => (before(b, a) ? b : a), placed(row.id, null));
+  const waiting = others.map((row) => ({ row, place: newestOf(row) }))
+    .sort((a, b) => (before(a.place, b.place) ? -1 : before(b.place, a.place) ? 1 : 0));
+  const out: ScreenerSenderDTO[] = [];
+  let next = 0;
+  for (const row of page) {
+    const place = listed.get(senderKey(row.from.address)) ?? placed(row.id, null);
+    while (place.at !== -Infinity && next < waiting.length && before(waiting[next]!.place, place)) out.push(waiting[next++]!.row);
+    out.push(row);
+  }
+  for (; next < waiting.length; next++) out.push(waiting[next]!.row);
   return out;
 }
 
@@ -2419,7 +2450,7 @@ export function screenerSegments(
   const joined = store === null ? null : joinStore(reader, store.senders, out.waiting, own, now, locale, zone);
   const waiting = store === null || joined === null
     ? [...out.waiting.values()]
-    : [...joined.rows, ...pastThePage(reader, store, out.waiting)];
+    : inQueueOrder(reader, store.senders, joined.rows, pastThePage(reader, store, out.waiting));
   const segments: ScreenerSegments = {
     waiting,
     screenedOut: [...out.screened_out.values()],

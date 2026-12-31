@@ -10,7 +10,7 @@ import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { draftForwardSourceTuples } from "@trafficflow/core/outbound-text";
-import { draftContentRevision, requireDraftContentRevision, requireSenderName, sendNameFor } from "./draft-revision.js";
+import { draftContentRevision, requireDraftContentRevision, requireSenderName, sendClockFor, sendNameFor, type SenderClock } from "./draft-revision.js";
 import { instantRefusal, readInstant } from "./instant.js";
 import { draftAsWritten, type DraftMutation } from "./drafts-service.js";
 import {
@@ -213,6 +213,8 @@ export class ScheduleService {
     ifSenderName?: string | null,
     /** When the draft was last touched, as a repeated press knows it. */
     ifUpdatedAt?: string,
+    /** The reader's clock at the press: kept for the date of the letter this one quotes, written when it leaves. */
+    clock?: SenderClock,
   ): Promise<DraftMutation> {
     // Check before time and file rules, then again under the draft lock for concurrent copies.
     const key = this.receiptKey(draftId, sendAtRaw, press);
@@ -231,7 +233,7 @@ export class ScheduleService {
     }
     const keeping = withFiles?.keeping ?? SCHEDULED_FILES_PLAIN;
     if (withFiles !== undefined && keeping.atRest === "sealed") {
-      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key, seenFiles, ifSenderName, ifUpdatedAt);
+      return this.scheduleSealed(ctx, draftId, sendAt, withFiles, keeping, ifContentRevision, key, seenFiles, ifSenderName, ifUpdatedAt, clock);
     }
     if ((withFiles?.staged?.ids.length ?? 0) > 0) {
       // A store that keeps plain rows has no staging: refused, never scheduled without the files.
@@ -353,6 +355,7 @@ export class ScheduleService {
         // derived from the time: two appointments at the same instant are still two intents.
         sendKey,
         sendName: sendNameFor(sendKey, d.mailboxId, ifSenderName),
+        sendClock: sendClockFor(sendKey, clock),
         sendFiles: letterFiles.length,
         ...(letterFiles.length > 0 ? { attachmentNames: pickedNames(d.forwardSources, letterFiles) } : {}),
         // A new appointment answers an old failure; a stale sentence over a live schedule
@@ -387,6 +390,7 @@ export class ScheduleService {
     seenFiles: DraftFilesSeen | undefined,
     ifSenderName: string | null | undefined,
     ifUpdatedAt: string | undefined,
+    clock: SenderClock | undefined,
   ): Promise<DraftMutation> {
     const d0 = dialect(ctx.db);
     const inline = withFiles.files ?? [];
@@ -538,6 +542,7 @@ export class ScheduleService {
       await tx.update(drafts).set({
         status: "scheduled", sendAt, sendKey, sendFiles: count, sendError: null, updatedAt: ctx.now(),
         sendName: sendNameFor(sendKey, d.mailboxId, ifSenderName),
+        sendClock: sendClockFor(sendKey, clock),
         attachmentNames: pickedNames(sources, rows.filter(({ seq }) => seq === 0)),
       }).where(eq(drafts.id, draftId));
       return this.finishSchedule(ctx, tx, draftId, d.mailboxId, sendAt, key);
@@ -572,7 +577,7 @@ export class ScheduleService {
       // The predicate IS the race guard — see the class header. No prior read: a read-then-write
       // would decide on a snapshot the worker's claim can overtake.
       const cancelled = await tx.update(drafts).set({
-        status: "draft", sendAt: null, sendKey: null, sendName: null, updatedAt: ctx.now(),
+        status: "draft", sendAt: null, sendKey: null, sendName: null, sendClock: null, updatedAt: ctx.now(),
       })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId),
@@ -642,11 +647,13 @@ export class ScheduleService {
         .from(drafts).where(match).limit(1);
       if (!target?.parent) return;
       await lockScheduleMailbox(tx, db, ctx.accountId, target.mailboxId);
+      // scoped-by: `match` is (id, accountId), read once above to learn which mailbox to lock
       const [d] = await db.forUpdate(tx.select().from(drafts).where(match).limit(1));
       if (!d?.inReplyToMessageId || d.mailboxId !== target.mailboxId || d.status !== "draft" || d.sendKey ||
           d.sendAt || draftContentRevision(d) !== revision || await this.recorded(ctx, tx, id, key) !== null) return;
       if (d.sendError) return true;
       await assertOrganizerRole(tx, db, ctx.accountId, d.mailboxId);
+      // scoped-by: `match` is (id, accountId); the row is locked and the organizer was just asserted
       await tx.update(drafts).set({
         sendError: REPLY_TIME_PASSED_SENTENCE, updatedAt: ctx.now(),
       }).where(match);

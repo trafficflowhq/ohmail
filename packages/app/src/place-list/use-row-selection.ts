@@ -19,6 +19,8 @@ export interface RowSelectionInput {
   readonly keys?: boolean;
   /** What a row's circle and `x` pick, where the rows are not letters. */
   readonly label?: string;
+  /** The members the list holds past the rows it draws: a pick of one is kept, counted and acted on. */
+  readonly keeps?: (id: string) => boolean;
 }
 
 type Pane = Pick<PaneProps, "plan" | "route">;
@@ -29,7 +31,7 @@ export const listHasKeys = ({ plan, route }: Pane): boolean => plan.columns === 
 /** The rows of a list, one letter or one sender each, and what is picked among them. */
 export function useRowSelection<Row extends Member, Member extends { readonly id: string } = Row>(
   order: readonly Row[],
-  { scope, cursor = null, moveTo, keys = true, label: rowLabel }: RowSelectionInput = {},
+  { scope, cursor = null, moveTo, keys = true, label: rowLabel, keeps }: RowSelectionInput = {},
   several?: RowMembers<Row, Member>,
 ) {
   const t = useText("ohbox");
@@ -46,6 +48,7 @@ export function useRowSelection<Row extends Member, Member extends { readonly id
     scope,
     cursorOf: () => cursor,
     successor: several?.successor,
+    keeps,
   });
   const { picked, pickedIds, pickedRowCount, holds, clearPicked, togglePick, extendPickTo } = selection;
   const active = pickedRowCount > 0;
@@ -79,21 +82,28 @@ export type RowSelection = ReturnType<typeof useRowSelection>;
 /** A list of letters as its place has it: the rows a pick can hold, the verbs over them, the cursor and its walk. */
 interface MailList {
   readonly rows: readonly EngineMessage[];
+  readonly keeps?: (id: string) => boolean;
   readonly verbs?: ListVerbs;
   readonly cursor: string | null;
   readonly walk: { readonly select: (id: string) => void };
 }
 
 /** A selection takes precedence over the open letter. A refused move keeps the picks. */
-export function useMailRowSelection({ rows, verbs, cursor, walk }: MailList, pane: Pane, scope?: string) {
+export function useMailRowSelection(
+  { rows, keeps, verbs, cursor, walk }: MailList,
+  pane: Pane,
+  scope?: string,
+) {
   const selection = useRowSelection(rows, {
     scope,
     cursor,
     moveTo: walk.select,
+    keeps,
     keys: verbs !== undefined && listHasKeys(pane),
   });
   const ohbox = useText("ohbox");
-  const first = selection.active ? rows.find(({ id }) => id === selection.ids[0]) : undefined;
+  /* With every picked row out of sight the keys still mean the picks, never the open letter. */
+  const first = selection.active ? (rows.find(({ id }) => id === selection.ids[0]) ?? rows[0]) : undefined;
   const run = (action: "delete" | "resurface") => () => {
     if (verbs?.bulkVerbs.run(action, selection.ids)) selection.clear();
   };

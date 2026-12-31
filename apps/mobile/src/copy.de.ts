@@ -1912,10 +1912,6 @@ export const DE: Deck = {
      wo der Satz dort existiert. */
   attachFile: "Dateien anhängen",
   attachPhoto: "Ein Foto anhängen",
-  attachCap: (size: string) => `Bis zu ${size} insgesamt`,
-  attachRefused: (size: string) =>
-    `Einige Dateien wurden nicht hinzugefügt. Mit ihnen wäre die Gesamtgröße über ${size} gestiegen.`,
-  attachUnreadable: "Einige Dateien konnten nicht gelesen werden und wurden nicht hinzugefügt.",
   attachDuplicate: (filenames: string) => `Bereits angehängt: ${filenames}`,
   photoNamed: (stamp: string) => `Foto ${stamp}`,
   attachRemove: (filename: string) => `${filename} entfernen`,
@@ -2019,8 +2015,6 @@ export const DE: Deck = {
   sendLaterPast: "Diese Zeit ist vorbei. Wähle eine Zeit in der Zukunft.",
   sendLaterZone: (zone: string) => `Zeiten in deiner Zeitzone (${zone}).`,
   sendLaterUnavailable: "Später senden ist für Nachrichten mit Anhängen oder Weiterleitungen noch nicht verfügbar.",
-  sendLaterFilesNotHere: "Dieser Server kann Dateien nicht für einen späteren Versand aufbewahren, darum lässt sich diese Nachricht mit ihnen nicht planen. Sende sie jetzt, oder entferne die Dateien, um sie zu planen.",
-  sendLaterFilesDays: (days: number) => `Eine Nachricht mit Dateien lässt sich bis zu ${days} ${days === 1 ? "Tag" : "Tage"} im Voraus planen.`,
   scheduledFor: (when: string) => `Versand für ${when} geplant.`,
 
   scheduled: "Geplant",

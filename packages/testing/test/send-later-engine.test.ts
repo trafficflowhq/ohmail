@@ -142,6 +142,18 @@ describe("mail_send with sendAt — an appointment, not a delivery", () => {
     expect(listed[0]!.sendAt).toBe(SEND_AT);
   });
 
+  it("keeps the reader's clock the press stated, with files or without", async () => {
+    const forwardClock = { zone: "Europe/Zurich", locale: "de-CH" };
+    const file = { filename: "map.txt", contentType: "text/plain", contentBase64: Buffer.from("map").toString("base64") };
+    for (const attachments of [undefined, [file]]) {
+      const w = await world({ local: true, scheduleFilesCheck: true, scheduleFiles: true });
+      const press = { ...COMPOSE(w.mailboxId), forwardClock, ...(attachments ? { attachments } : {}) };
+      expect((await w.engine.mutate(press)).status).toBe("confirmed");
+      const [row] = await w.db.select().from(drafts);
+      expect(row!.sendClock).toBe(`${row!.sendKey}\nEurope/Zurich\nde-CH`);
+    }
+  });
+
   it("a cancel pressed while the scheduling is still on its way takes that appointment off", async () => {
     const w = await world();
     let answer = (): void => undefined;

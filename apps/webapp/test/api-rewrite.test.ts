@@ -368,14 +368,14 @@ describe("?demo=1 keeps zero network", () => {
     // The needle is the BRANCH AND THE RETURN, not the whole call text: a guard pinned to the exact
     // argument list would redden for any option added to a call it does not care about. What it
     // defends is the ordering: `demo` decides and returns, above the line that reads the base.
-    expect(src).toMatch(/if \(demo\) return new OhmailEngine\(\{ adapter: new FixturesAdapter\(\)[^\n]*\);/);
+    expect(src).toMatch(/if \(demo\) return new OhmailEngine\(\{ adapter: demoAdapter\(\)[^\n]*\);/);
     expect(
       src.indexOf("if (demo) return new OhmailEngine("),
       "the demo branch returns ABOVE the line that reads the base",
     ).toBeLessThan(src.indexOf("const apiBase = env.NEXT_PUBLIC_API_BASE;"));
     // `demo` is decided before `apiBase` is even looked at.
     expect(src.indexOf("if (demo) return")).toBeLessThan(src.indexOf("const apiBase = env.NEXT_PUBLIC_API_BASE;"));
-    expect(src).toMatch(/return new OhmailEngine\(\{ adapter: new FixturesAdapter\(\)[^\n]*\)/);
+    expect(src).toMatch(/return new OhmailEngine\(\{ adapter: demoAdapter\(\)[^\n]*\)/);
     // …and the mode is resolved from the REAL URL on the client, not only from the server's
     // render. A prerendered `/` sees `searchParams = {}`, so a server-only gate silently
     // yields the network engine for every visitor who asked for the demo.

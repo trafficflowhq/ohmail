@@ -51,6 +51,11 @@ export interface CalendarSettlement {
    * write's mark or without: from then on the receipt says nothing, whatever `waitUntil` still allows.
    */
   readonly seenSeq?: number;
+  /**
+   * The act of a new event our server refused without recording a write. Nothing holds the event then: our server
+   * took no copy, so this receipt is all the device has of what the person wrote.
+   */
+  readonly made?: Extract<CalendarEventAct, { kind: "calendar_event_create" }>;
 }
 
 export function calendarSettlementExpiry(entity: unknown): number {

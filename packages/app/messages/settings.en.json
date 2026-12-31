@@ -43,7 +43,6 @@
     "textSizeAria": "Text size",
     "textSizeValue": "{n}%",
     "afterVerb": "After acting on a message",
-    "afterVerbHint": "What the reading pane shows when an action moves the message you had open: the next message, the empty pane, or back to the list.",
     "afterVerbAria": "After acting on a message",
     "afterVerbChoice": {
       "advance": "Next message",

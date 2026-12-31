@@ -163,7 +163,7 @@ describe("a reply's discard", () => {
   });
 });
 
-async function discardWithFile(mode: "reply" | "forward" = "reply", queued = false) {
+async function openWithFile(mode: "reply" | "forward" | "new" = "reply", queued = false) {
   const parent = message("parent");
   const row: EngineDraft = {
     ...replyDraft("original", parent.id, "Keep this note"), contentRevision: "before",
@@ -171,6 +171,7 @@ async function discardWithFile(mode: "reply" | "forward" = "reply", queued = fal
       inReplyToMessageId: null, forwardOfMessageId: parent.id, forwardParts: ["part"],
       subject: forwardSubject(parent.subject), threadId: null,
     } : {}),
+    ...(mode === "new" ? { inReplyToMessageId: null, threadId: null } : {}),
     files: [{ id: "file", filename: "plan.pdf", contentType: "application/pdf", sizeBytes: 30,
       contentSha256: "a".repeat(64), pieces: 1, received: 1, ready: true, keptUntil: parent.updatedAt }],
     attachmentNames: ["plan.pdf"],
@@ -204,7 +205,17 @@ async function discardWithFile(mode: "reply" | "forward" = "reply", queued = fal
   await engine.draftFilesUp!.kept();
   await act(async () => mode === "forward" ? w.now().openForward(parent.id) : w.now().openDraft(row));
   await rounds(4);
-  expect(w.now().replyAttachments.map(f => f.filename)).toEqual(["plan.pdf"]);
+  const files = () => (mode === "new" ? w.now().compose.attachments ?? [] : w.now().replyAttachments).map(f => f.filename);
+  expect(files()).toEqual(["plan.pdf"]);
+  const release = async () => {
+    await act(async () => { gate.resolve(); offline = false; await engine.flushPending(); });
+    await rounds(4);
+  };
+  return { w, sent, release, row, files };
+}
+
+async function discardWithFile(mode: "reply" | "forward" = "reply", queued = false) {
+  const { w, sent, release, row } = await openWithFile(mode, queued);
   await act(async () => w.now().discardReply());
   await rounds(4);
   const undo = async () => {
@@ -212,10 +223,6 @@ async function discardWithFile(mode: "reply" | "forward" = "reply", queued = fal
     await rounds(4);
   };
   const saves = () => sent.filter(m => m.kind === "draft_save");
-  const release = async () => {
-    await act(async () => { gate.resolve(); offline = false; await engine.flushPending(); });
-    await rounds(4);
-  };
   return { w, undo, sent, release, saves, row };
 }
 
@@ -272,4 +279,15 @@ describe("Undo with a reply file", () => {
     expect(w.replyTo()).toBeNull();
     expect(saves()).toEqual([]);
   });
+});
+
+it.each(["reply", "forward", "new"] as const)("a file the server would not take off comes back once (%s)", async (mode) => {
+  const { w, files } = await openWithFile(mode);
+  await act(async () => {
+    if (mode === "new") w.now().onComposeFields({ ...w.now().compose, attachments: [] });
+    else w.now().setReplyAttachments([]);
+  });
+  await waitFor(() => expect(w.reports.map(r => r.message)).toContain(en.compose.fileNotRemoved.replace("{filename}", "plan.pdf")));
+  await rounds(4);
+  expect(files()).toEqual(["plan.pdf"]);
 });

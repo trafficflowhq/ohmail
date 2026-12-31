@@ -1241,9 +1241,9 @@ check("no collapsed-mail placeholder", collapsed == null, collapsed?.[0] ?? "");
 
   /* AND IT IS NOT PRETENDING TO BE THE DEMO. `demo` is structurally false in
      this artifact — the ribbon and the frozen clock belong to the landing
-     page's demo, and both would be lies about somebody's own mail. The fixtures
-     adapter behind them is aliased to a refusing stub in this bundle
-     (`src/no-fixtures-adapter.ts`), so a ribbon here means that alias came off. */
+     page's demo, and both would be lies about somebody's own mail. Nothing in
+     this bundle hands the shell the invented mail (`demo-world.ts`), so a
+     ribbon here means that something does. */
   check(
     "no demo ribbon over a served mailbox",
     !/invented mail/i.test(text) && !/nothing leaves this tab/i.test(text),

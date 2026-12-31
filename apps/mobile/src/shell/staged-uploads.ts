@@ -35,7 +35,7 @@ const answer = (status: number, headers: [string, string][], text: string | null
   headers: text === null ? headers : [["content-type", "application/json"], ...headers],
   body: text === null ? null : { as: "text", text },
 });
-const refuse = (code: string, retryAfter: number): HttpAnswer =>
+const unstaged = (code: string, retryAfter: number): HttpAnswer =>
   answer(503, [["retry-after", String(retryAfter)]], JSON.stringify({ error: { code } }));
 
 /** The ticket in a mint's answer, or null for one this phone may not use as it stands. */
@@ -84,7 +84,7 @@ export class StagedUploads {
   async put(id: string, body: BodyInit | undefined, signal: AbortSignal): Promise<HttpAnswer> {
     const ticket = this.tickets.get(id);
     // This app started anew since the mint, or the ticket was the oldest of too many: the next try mints it again.
-    if (ticket === undefined) return refuse("staging_ticket_unknown", 1);
+    if (ticket === undefined) return unstaged("staging_ticket_unknown", 1);
     const upload = new AbortController();
     const end = () => upload.abort();
     const timer = setTimeout(end, STAGED_UPLOAD_MS);
@@ -99,7 +99,7 @@ export class StagedUploads {
       const after = res.headers.get("retry-after");
       return answer(res.ok ? 200 : res.status, after === null ? [] : [["retry-after", after]], null);
     } catch {
-      return refuse("staging_unreachable", 5);
+      return unstaged("staging_unreachable", 5);
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", end);

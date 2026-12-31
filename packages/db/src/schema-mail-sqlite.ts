@@ -1900,6 +1900,8 @@ export const drafts = sqliteTable("drafts", {
   savedBy: text("saved_by"),
   /** Mail 0259: the sender name an appointment was made under, behind its key and mailbox (`sendNameFor`); NULL where none was stated. */
   sendName: text("send_name"),
+  /** Mail 0260: the reader's zone and language at an appointment's press, behind its key (`sendClockFor`); NULL where none was stated. */
+  sendClock: text("send_clock"),
 }, (t) => ({
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),
   uqWfDedup: unique("drafts_workflow_dedup_key_unique").on(t.workflowDedupKey),   // per-step idempotency

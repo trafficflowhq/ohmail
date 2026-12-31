@@ -15,10 +15,10 @@
  * its event until the person acts on the event again.
  */
 import type {
-  CalendarAct, CalendarEventAct, CalendarEventRecord, CalendarProposalAct, CalendarSettingsWire, CalendarWriteAnswer,
+  CalendarAct, CalendarEventAct, CalendarEventRecord, CalendarProposalAct, CalendarRecord, CalendarSettingsWire, CalendarWriteAnswer,
 } from "@ohmail/wire";
 import { keepsWrite } from "./adapters/refusal-shape.js";
-import { CalendarActKeys, eventsWithWrites, type CalendarDeviceRefusal, type DeviceAct, type EventWithWrites } from "./calendar-acts.js";
+import { CalendarActKeys, eventsWithWrites, newEventOf, type CalendarDeviceRefusal, type DeviceAct, type EventWithWrites } from "./calendar-acts.js";
 import {
   calendarSettlementExpiry, refusalWordOf, writeFaultOf, type CalendarResult, type CalendarSettlement,
 } from "./calendar-receipts.js";
@@ -37,6 +37,8 @@ const DEFERRED_ACT_VERSION = 2;
 const ATTEMPT_MS = 15_000;
 const CLAIM_MS = 30_000;
 const REFUSAL_MS = 86_400_000;
+/** How long a new event our server refused and took no copy of is kept: this device alone holds its words. */
+const KEPT_CREATE_MS = 7 * 86_400_000;
 const RECEIPT_MS = 5 * 60_000;
 /** How long a receipt alone may say a change waits at our server: the time the read-back of its record is given to arrive. */
 const RECEIPT_WAIT_MS = 30_000;
@@ -237,7 +239,7 @@ export class CalendarWriteQueue {
       if (calendarSettlementExpiry(entity) <= now || entity.reference?.type !== "event" ||
         entity.result?.kind !== "refused" || entity.result.write) return [];
       const { word, answer } = entity.result;
-      const at = new Date(entity.expiresAt - REFUSAL_MS).toISOString();
+      const at = new Date(entity.expiresAt - (entity.made ? KEPT_CREATE_MS : REFUSAL_MS)).toISOString();
       return [{ event: entity.reference.id, key: id, word: refusalWordOf(word), at, ...(answer && { answer }) }];
     }).sort((a, b) => a.at.localeCompare(b.at));
   }
@@ -246,6 +248,46 @@ export class CalendarWriteQueue {
     if (!this.opts.keepRefusals || !this.keptRefusals().some(item => item.key === key)) return;
     await this.store.commitLocal([], [{ type: CALENDAR_SETTLEMENT_TYPE, id: key }]);
     this.opts.onChange?.();
+  }
+
+  /**
+   * New events our server refused and took no copy of. The mirror holds none of them, so the act a receipt kept is
+   * the only place their words are: the device alone has them, until the person reopens them or lets them go.
+   * Refused because its calendar is gone, one stands on another calendar, where it can be seen and reopened.
+   */
+  refusedCreates(): EventWithWrites[] {
+    const now = this.opts.now();
+    return this.store.entries<CalendarSettlement>(CALENDAR_SETTLEMENT_TYPE).flatMap(({ entity }) => {
+      if (entity?.result.kind !== "refused" || !entity.made || calendarSettlementExpiry(entity) <= now ||
+        this.store.get("calendar_event", entity.reference.id)) return [];
+      const route = refusalWordOf(entity.result.word);
+      const record = newEventOf(entity.made);
+      return [{
+        record: { ...record, calendarId: this.standingCalendar(record.calendarId) },
+        waiting: null,
+        refusal: route === "unknown" ? writeFaultOf(entity.result.word) : route,
+        refusedWriteId: null,
+        neverSent: true as const,
+      }];
+    });
+  }
+
+  private standingCalendar(id: string): string {
+    if (this.store.get("calendar", id)) return id;
+    const others = this.store.entries<CalendarRecord | null>("calendar").flatMap(({ entity }) => entity?.shown ? [entity] : []);
+    return (others.find(({ access }) => access === "owner" || access === "writer") ?? others[0])?.id ?? id;
+  }
+
+  /** Let go of the kept words of a new event, once the person has taken them back or thrown them away. */
+  forgetRefusedCreate(eventId: string): Promise<void> {
+    const gone = this.store
+      .entries<CalendarSettlement>(CALENDAR_SETTLEMENT_TYPE)
+      .filter(({ entity }) => entity?.made && entity.reference.id === eventId)
+      .map(({ id }) => ({ type: CALENDAR_SETTLEMENT_TYPE, id }));
+    if (!gone.length) return Promise.resolve();
+    return this.store.commitLocal([], gone).then(() => {
+      this.opts.onChange?.();
+    });
   }
 
   /** Every event the mirror holds, with what waits for it and where. */
@@ -606,9 +648,15 @@ export class CalendarWriteQueue {
         ? { type: "event" as const, id: act.eventId }
       : { type: "write" as const, id: act.writeId };
     const now = this.opts.now();
+    // A new event our server refused without recording a write: this device holds it alone, and keeps its words.
+    // One out of an invitation has them in its letter, which offers to save it again.
+    const kept = act.kind === "calendar_event_create" && !act.invitationMessageId &&
+      result.kind === "refused" && !result.write ? act : undefined;
     const receipt = {
-      expiresAt: now + (this.opts.keepRefusals && result.kind === "refused" && !result.write &&
-        eventOf(act) !== null ? REFUSAL_MS : RECEIPT_MS), reference, result,
+      expiresAt: now + (kept ? KEPT_CREATE_MS
+        : this.opts.keepRefusals && result.kind === "refused" && !result.write &&
+          eventOf(act) !== null ? REFUSAL_MS : RECEIPT_MS), reference, result,
+      ...(kept && { made: kept }),
       // The answer's own copy is laid at its change's number just after this: only a later copy is the read-back.
       ...(unseenAt !== undefined && { waitUntil: now + RECEIPT_WAIT_MS, seenSeq: Math.max(unseenAt, this.copySeqs()(reference)) }),
     };

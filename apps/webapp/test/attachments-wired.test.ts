@@ -5,6 +5,7 @@ import { HttpAdapter, MutationRejectedError, OhmailEngine } from "@ohmail/client
 import { getFixtures } from "@ohmail/testing";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { createEngine } from "../app/shell/engine-config.js";
+import "./_demo-world.js";
 import { createSyncGate, transportOf } from "@ohmail/app-logic/session/sync-scheduler";
 /* The `chrome` memo below is located by its DECLARED NAME, never by the hook it is declared
    with — the rule, and the three ways a hook spelling fails, are in the helper. */
