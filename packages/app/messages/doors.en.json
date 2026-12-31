@@ -545,7 +545,6 @@
     "badRecovery": "That recovery code didn't work. Each code works once, so try another one from your list.",
     "slowed": "Checks for this account are slowed after many failed attempts. Wait a few minutes and try again.",
     "refused": "The check did not go through, so try again in a moment.",
-    "cancelledNothingRan": "Nothing ran, because you cancelled before the check finished.",
     "expired": "Your confirmation has expired. Sign in again, then retry."
   },
   "deleteAccount": {

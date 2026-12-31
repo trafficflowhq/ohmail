@@ -49,6 +49,7 @@ const QUIET: FilesNotes = {
   refusedNames: [],
   unreadable: [],
   dropUnreadable: false,
+  folders: [],
   twice: [],
   saved: null,
   qualityKept: null,
@@ -70,7 +71,7 @@ export interface LetterFilesInput {
   readonly letterEpochNow?: () => number;
 }
 
-type FilePick = readonly File[] | (() => Promise<readonly DroppedFile[] | null>);
+type FilePick = readonly (File | DroppedFile)[] | (() => Promise<readonly DroppedFile[] | null>);
 
 export interface LetterFiles {
   /** The names still being read: Send waits for them. */
@@ -230,6 +231,7 @@ async function intake(
   const level = live.level.current;
   const at: ImageQualityLevel = level === "none" ? "original" : level;
   const unreadable: string[] = [];
+  const folders: string[] = [];
   const refusedNames: string[] = [];
   let refusedAt: number | null = null;
   const said = {
@@ -253,6 +255,10 @@ async function intake(
     const filename = source.name || "attachment";
     try {
       const deferred = "read" in source;
+      if (deferred && source.state === "folder") {
+        folders.push(filename);
+        continue;
+      }
       if (deferred) {
         const cap = live.cap.current;
         const keepsSize =
@@ -285,6 +291,7 @@ async function intake(
     refusedNames: [...n.refusedNames, ...refusedNames],
     unreadable: [...n.unreadable, ...unreadable],
     dropUnreadable: n.dropUnreadable,
+    folders: [...n.folders, ...folders],
     twice: [...n.twice, ...said.twice, ...done.twice],
     saved: done.saved ?? n.saved,
   }));

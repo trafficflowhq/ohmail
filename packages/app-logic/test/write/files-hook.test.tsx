@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useLetterFiles } from "../../src/write/files.js";
+import { folderDropped, useLetterFiles } from "../../src/write/files.js";
 
 const flush = () =>
   act(async () => {
@@ -51,4 +51,28 @@ describe("letter file quality changes", () => {
     await waitFor(() => expect(h.result.current.attaching).toEqual([]));
     expect(list[0]?.contentBase64).toBe("c21hbGw=");
   });
+});
+
+it("names a folder let go over the letter, attaches nothing for it, and takes the files beside it", async () => {
+  let list: readonly { filename: string; contentType: string; contentBase64: string }[] = [];
+  const h = renderHook(() =>
+    useLetterFiles({
+      list,
+      now: () => list,
+      onList: (next) => {
+        list = next;
+        h.rerender();
+      },
+      cap: 10_000,
+      pictures: "none",
+    }),
+  );
+  await act(async () => {
+    await h.result.current.add([
+      new File(["one"], "notes.txt", { type: "text/plain" }),
+      folderDropped("Photos"),
+    ]);
+  });
+  expect(list.map((file) => file.filename)).toEqual(["notes.txt"]);
+  expect(h.result.current.notes).toMatchObject({ folders: ["Photos"], unreadable: [], refusedNames: [] });
 });

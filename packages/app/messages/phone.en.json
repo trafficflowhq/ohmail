@@ -199,7 +199,6 @@
     },
     "syncNow": "Sync now",
     "disconnect": "Disconnect",
-    "nothingNew": "Nothing new",
     "disconnected": "Disconnected",
     "remove": {
       "title": "Stop and remove.",
@@ -328,7 +327,6 @@
         "in": "Backups can include local mail. Pairing is excluded.",
         "unknown": "Mail backup status is unknown. Pairing is excluded."
       },
-      "supportPage": "Support page",
       "deleteAccount": "Delete account",
       "open": "Open",
       "deleteNote": "Confirm deletion in your browser with your second factor."

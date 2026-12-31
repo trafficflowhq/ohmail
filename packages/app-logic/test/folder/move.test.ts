@@ -55,6 +55,7 @@ const WORDS: FolderMoveWords = {
   notMade: (name) => `Nothing moved — “${name}” isn’t made yet.`,
   cannot: (name) => `This letter can't move to “${name}”.`,
   refused: () => "That didn't go through.",
+  stayed: (count) => `${count} stayed.`,
   queued: (holder) => `Waiting for ${holder ?? "the organizer"}.`,
   waitingGone: (name) => `Not moved: the mailbox no longer lists “${name}”.`,
   waitingLetterGone: () => "Not moved: the message is no longer there.",
@@ -65,7 +66,10 @@ const WORDS: FolderMoveWords = {
  * The press seam over the test's mirror: the press is painted into the mirror before it answers (a refusal leaves it
  * as it was, the paint rolled back), and the filing door re-reads the facts after the answer, as the shell's does.
  */
-function seam(answer: PressVerdict, painted?: { paint(m: EngineMutation): void }) {
+function seam(
+  answered: PressVerdict | ((m: EngineMutation) => PressVerdict),
+  painted?: { paint(m: EngineMutation): void },
+) {
   const sent: EngineMutation[] = [];
   const said: { sentence: string; undo: EngineMutation[] | null }[] = [];
   const steps: string[] = [];
@@ -77,6 +81,7 @@ function seam(answer: PressVerdict, painted?: { paint(m: EngineMutation): void }
       dispatchPress: async (m: EngineMutation) => {
         sent.push(m);
         steps.push("press");
+        const answer = typeof answered === "function" ? answered(m) : answered;
         if (answer.kind !== "refused") painted?.paint(m);
         steps.push("answer");
         return answer;
@@ -232,6 +237,36 @@ describe("several letters moved into a folder at once (a selection dropped on it
     ).toBe(false);
     expect(s.said).toEqual([{ sentence: "“Clients” is no longer on your mail server.", undo: null }]);
   });
+
+  const back = (id: string) => ({ kind: "move", messageId: id, folder: "INBOX" });
+  const waits = { kind: "queued", wait: "organizer", holder: "studio-mac" } as unknown as PressVerdict;
+  it.each([
+    ["refused", { m2: refused("not_found") }, "Moved to Clients. 1 stayed.", ["m1", "m3"]],
+    ["waiting", { m2: waits }, "Moved to Clients. Waiting for studio-mac.", ["m1", "m3"]],
+    [
+      "refused and one waiting",
+      { m1: refused("not_found"), m2: waits },
+      "Moved to Clients. 1 stayed. Waiting for studio-mac.",
+      ["m3"],
+    ],
+  ] as const)(
+    "with one %s, the letters that went say so and keep their Undo",
+    async (_, held, sentence, went) => {
+      const letters = ["m1", "m2", "m3"].map((id) => letter({ id }));
+      const world = mirror(letters, [into]);
+      const s = seam(
+        (m) =>
+          (held as Record<string, PressVerdict>)[(m as { messageId: string }).messageId] ?? {
+            kind: "applied",
+          },
+        world,
+      );
+      expect(await moveLettersIntoFolder(s.press, world, s.toast, ["m1", "m2", "m3"], into, WORDS)).toBe(
+        false,
+      );
+      expect(s.said).toEqual([{ sentence, undo: went.map(back) }]);
+    },
+  );
 });
 
 /** The mirror's changes as the engine tells them: `change()` tells every listener. */

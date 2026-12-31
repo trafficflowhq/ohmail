@@ -9,6 +9,7 @@ import { MailRowMenu, type MenuTarget } from "../../place-list/MailRowMenu.js";
 import { Attach, AttachRoom, Files, FileTile, SendStatus, type ComposerProps } from "@ohmail/ui/mail";
 import { Button } from "@ohmail/ui/base";
 import {
+  folderDropped,
   serverFileOf,
   sizeOfFile,
   useLetterFiles,
@@ -36,7 +37,7 @@ export interface FilesView {
   /** What the last pick or quality move said, and the files still being read; or null. */
   readonly note: string | null;
   /** A file pasted onto or dropped on the letter. */
-  readonly onFiles: ((files: File[]) => void) | undefined;
+  readonly onFiles: ((files: File[], folders?: string[]) => void) | undefined;
   readonly heldDrop: ComposerProps["heldDrop"];
 }
 
@@ -87,8 +88,8 @@ export function useFiles({
   const pickingLocked = locked || hasPending;
   const identity = useAttachmentIdentity();
   const removalFocus = useRemovalFocus(list, focusEditor);
-  const pick = (files: readonly File[]): void => {
-    if (!pickingLocked && active === null) void model.add(files);
+  const pick = (files: readonly File[], folders: readonly string[] = []): void => {
+    if (!pickingLocked && active === null) void model.add([...files, ...folders.map(folderDropped)]);
   };
   return {
     model,
@@ -169,7 +170,7 @@ export function useFiles({
         </>
       ),
     note: said.length > 0 ? said.join(" ") : null,
-    onFiles: pickingLocked ? undefined : (files) => pick(files),
+    onFiles: pickingLocked ? undefined : pick,
     heldDrop: pickingLocked || active !== null ? undefined : heldDropOf(pickFile, model),
   };
 }
@@ -387,6 +388,7 @@ function fileNotes(
   if (notes.unreadable.length > 0)
     said.push(t("files.unreadableNamed", { filenames: notes.unreadable.join(", ") }));
   if (notes.dropUnreadable) said.push(t("files.unreadable"));
+  if (notes.folders.length > 0) said.push(t("files.folder", { names: notes.folders.join(", ") }));
   if (notes.twice.length > 0) said.push(t("files.twice", { filenames: notes.twice.join(", ") }));
   if (notes.qualityKept !== null) said.push(t("files.qualityKept", { size: size(notes.qualityKept) }));
   return said;

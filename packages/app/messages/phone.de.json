@@ -199,7 +199,6 @@
     },
     "syncNow": "Jetzt synchronisieren",
     "disconnect": "Trennen",
-    "nothingNew": "Nichts Neues",
     "disconnected": "Getrennt",
     "remove": {
       "title": "Beenden und entfernen.",
@@ -328,7 +327,6 @@
         "in": "Backups können lokale Mails enthalten. Die Kopplung ist ausgeschlossen.",
         "unknown": "Ob das Backup lokale Mails enthält, ist unbekannt. Die Kopplung ist ausgeschlossen."
       },
-      "supportPage": "Support-Seite",
       "deleteAccount": "Account löschen",
       "open": "Öffnen",
       "deleteNote": "Bestätige das Löschen im Browser mit deinem zweiten Faktor."

@@ -25,7 +25,6 @@
     "isReply": "Antwort",
     "discard": "Verwerfen",
     "discardWhat": "Das löscht die einzige Kopie.",
-    "discardWhatWaiting": "Ihr Versand wartet noch. Das bricht den Versand ab und löscht die einzige Kopie.",
     "discardConfirm": "Verwerfen",
     "discardCancel": "Behalten",
     "discardStillSending": "Nicht verworfen — diese Nachricht wird gerade gesendet, oder ihr Versand wird noch bestätigt. Versuch es in ein paar Minuten noch einmal.",

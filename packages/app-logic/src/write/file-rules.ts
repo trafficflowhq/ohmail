@@ -29,10 +29,19 @@ export interface DroppedFile {
   readonly name: string;
   readonly size: number;
   readonly type: string;
-  readonly state: "ok" | "too_large" | "unreadable";
+  readonly state: "ok" | "too_large" | "unreadable" | "folder";
   /** The reader checks the receiving letter before asking for each chunk. */
   read(signal?: AbortSignal, stillHere?: () => boolean): Promise<File>;
 }
+
+/** A folder let go over the letter: it is named in what is said, and nothing of it is read. */
+export const folderDropped = (name: string): DroppedFile => ({
+  name,
+  size: 0,
+  type: "",
+  state: "folder",
+  read: () => Promise.reject(new Error("ohmail: a folder is no file")),
+});
 
 /**
  * What the window can carry in one send: `strict`, the hosted request's own bound; `mailbox`, no bound of its own
@@ -103,6 +112,8 @@ export interface FilesNotes {
   readonly refusedNames: readonly string[];
   readonly unreadable: readonly string[];
   readonly dropUnreadable: boolean;
+  /** Folders let go over the letter. */
+  readonly folders: readonly string[];
   readonly twice: readonly string[];
   readonly saved: { readonly from: number; readonly to: number } | null;
   /** A quality move kept a picture's size, under this ceiling. */

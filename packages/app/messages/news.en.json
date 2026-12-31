@@ -2,7 +2,6 @@
   "reads": {
     "title": "News",
     "waterline": "Seen up to here",
-    "waterlineMeta": "last visit · {stamp}",
     "streamAria": "News stream",
     "keyNext": "Next in the stream",
     "keyPrev": "Previous in the stream"

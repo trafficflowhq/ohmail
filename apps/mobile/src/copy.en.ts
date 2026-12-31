@@ -1467,8 +1467,6 @@ const TABLE = {
   historyNavSub: "Everything you own, newest first",
   historyMeta: (n: number) => `${n} message${n === 1 ? "" : "s"}`,
   historyExplainer: "Every message you own, newest first — back to the first one.",
-  historyExplainerMore:
-    "Nothing here has moved: each message is still where your mail server keeps it, and its row names that folder. The months and years on the right jump anywhere in it.",
   historyExplainerMoreLabel: "What History holds, and where it lives",
   historyEmptyTitle: "Nothing here",
   historyEmptyHint: "Your mail appears as it syncs.",
@@ -1540,9 +1538,6 @@ const TABLE = {
 
   /** Settings → Folders — the webapp catalogue's own strings (`settings.folders.*`). */
   foldersUseTitle: "Use folders",
-  foldersUseOn:
-    "The menu shows your folders and their unread counts.",
-  foldersUseOff: "Hidden folders still appear in search and History.",
   foldersMicrocopy:
     "Showing or hiding folders leaves your mail in place.",
   foldersFailed: "Couldn't save that — try again.",

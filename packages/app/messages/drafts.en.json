@@ -25,7 +25,6 @@
     "isReply": "Reply",
     "discard": "Discard",
     "discardWhat": "This deletes the only copy.",
-    "discardWhatWaiting": "Its send is waiting to go. This cancels the send and deletes the only copy.",
     "discardConfirm": "Discard",
     "discardCancel": "Keep",
     "discardStillSending": "Not discarded — this message is still being sent, or its send is still being confirmed. Try again in a few minutes.",

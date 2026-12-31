@@ -24,20 +24,16 @@ describe("list tails state only what is on screen", () => {
   });
 
   it("no copy line outside the search screen over-promises search — and the screen states its scope", () => {
-    // The search screen owns its scope statements. Elsewhere, the service's hidden-folder
-    // wording follows web parity.
-    const EXEMPT = new Set(["foldersUseOff"]);
+    // The search screen owns its scope statements.
     // The folder button appears when server Search is available and opens Search for that
     // folder. Match its navigation label verbatim to catch any added scope claim.
     const olderSearchLabel = "Older in Search";
     const offenders = Object.entries(Copy)
       .filter(([k, v]) =>
-        typeof v === "string" && /search/i.test(v as string) && !EXEMPT.has(k) && !k.startsWith("search"))
+        typeof v === "string" && /search/i.test(v as string) && !k.startsWith("search"))
       .filter(([k, v]) => v !== "Search" && !(k === "folderOlderSearch" && v === olderSearchLabel))
       .map(([k]) => k);
     expect(offenders).toEqual([]);
-    // The exemption is not a dead rule — the sentence really is the catalogue's and mentions search.
-    expect(Copy.foldersUseOff).toContain("search");
     expect(Copy.folderOlderSearch).toBe(olderSearchLabel);
     // The screen's verdict states what it searched (ARCHIVE-024): the whole mailbox.
     expect(Copy.searchWholeSearching).toContain("whole mailbox");

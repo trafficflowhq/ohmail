@@ -84,7 +84,7 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.
 
 /** Every History key the screens read. Listed once; both assertions below walk it. */
 const HISTORY_KEYS = [
-  "history", "historyNavSub", "historyMeta", "historyExplainer", "historyExplainerMore",
+  "history", "historyNavSub", "historyMeta", "historyExplainer",
   "historyExplainerMoreLabel", "historyEmptyTitle", "historyEmptyHint", "historyTail",
 ] as const;
 
