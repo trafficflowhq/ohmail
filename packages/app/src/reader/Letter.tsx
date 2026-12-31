@@ -25,13 +25,13 @@ import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { CopyCode } from "./CopyCode.js";
 import { BodyLoadStatus } from "./BodyLoadStatus.js";
-import { DamageNote } from "./DamageNote.js";
 import { LetterFiles } from "./files/Files.js";
 import { useFilesAhead } from "./files/use-files-ahead.js";
 import { inlineArtBody } from "./InlineArtBody.js";
 import { useLetterHeadPresentation, type LetterHeadProps } from "./LetterHead.js";
 import { useParts } from "./parts.js";
 import type { LetterControl, LetterNotice, LetterViewProps, PendingSend } from "./ports.js";
+import { TextNote } from "./TextNote.js";
 
 /** A load the mail server refused: its own sentence. */
 const REFUSED = {
@@ -367,7 +367,7 @@ export function TextState({
       ? { label: tb("kept.storage"), onPress: () => commands.go({ place: "settings", sub: "storage" }) }
       : undefined;
   if (loaded) return <TextNotKept kind="loaded" line={tb("keptLoaded")} more={storage} />;
-  if (body.state !== "withheld") return body.state === "full" && body.damaged ? <DamageNote /> : null;
+  if (body.state !== "withheld") return <TextNote messageId={message.id} body={body} />;
   const key = withheldKeyOf(body, message.folder);
   /* A Junk letter on its way back from the Junk folder is text on its way: one fine line. */
   if (key === "withheldJunkLoading")
