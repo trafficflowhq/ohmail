@@ -1,12 +1,30 @@
+/* The room at the scroller's end changes when a reply opens. Handed down, each letter of the conversation would work out
+   its style again at that press. So each rule that sets it names the sheet and its scroller, the two that read it:
+   WebKit does not carry a registered value on through `inherit`. */
+@property --oh-sheet-foot-room {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --oh-sheet-scroll-pad {
+  syntax: "*";
+  inherits: false;
+}
+
 @layer oh {
   :root {
     --oh-sheet-run-start: 0px;
     --oh-sheet-foot-offset: 0px;
   }
 
+  .oh-sheet,
+  .oh-sheet-scroll {
+    --oh-sheet-foot-room: calc(104px + var(--oh-sheet-foot-own) - var(--s4));
+    --oh-sheet-scroll-pad: var(--ringw) var(--ringw) var(--oh-sheet-foot-room);
+  }
+
   .oh-sheet {
     /* Measures of this part that no token carries yet. */
-    --oh-sheet-foot-room: calc(104px + var(--oh-sheet-foot-own) - var(--s4));
     /* At a glass's edge the foot keeps the larger of its own margin and the inset the system reports there
        (`--oh-inset-foot`, the kit's root), never the two added. */
     --oh-sheet-foot-own: calc(max(var(--s4), var(--oh-inset-foot)) + var(--oh-sheet-foot-offset, 0px));
@@ -18,10 +36,7 @@
     --oh-sheet-side: 0px;
     --oh-sheet-out: calc(var(--ringw) * -1);
     --oh-sheet-scroll-top: var(--ringw);
-    --oh-sheet-scroll-pad: var(--ringw) var(--ringw) var(--oh-sheet-foot-room);
     --oh-sheet-lead: var(--sq-gutter);
-    --oh-sheet-dock-under: 0px;
-    --oh-sheet-dock-pull: calc(-1 * var(--oh-sheet-dock-under));
 
     box-sizing: border-box;
     min-width: 0;
@@ -507,7 +522,12 @@
   }
 
   /* The phone reader reserves a row for its own actions, including when the bar wraps. */
-  :root[data-device="phone"] [data-reader-actions] > .oh-sheet[data-kind="reading"] {
+  :root[data-device="phone"] [data-reader-actions] > .oh-sheet[data-kind="reading"],
+  :root[data-device="phone"]
+    [data-reader-actions]
+    > .oh-sheet[data-kind="reading"]
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
     --oh-sheet-foot-room: var(--s2);
   }
 
@@ -659,6 +679,8 @@
      above it. Its action panel takes a row of its own under it. Nothing in it: no room is kept. A sentence that says
      why the reply did not open (an alert) is something in it. */
   .oh-sheet-dock {
+    --oh-sheet-dock-under: 0px;
+    --oh-sheet-dock-pull: calc(-1 * var(--oh-sheet-dock-under));
     --oh-sheet-dock-side: calc(var(--oh-sheet-side) + var(--ringw));
     --oh-sheet-dock-lead: calc(var(--oh-sheet-side) + var(--oh-sheet-lead) + var(--ringw));
     --oh-sheet-dock-foot: max(var(--s3), var(--oh-inset-foot));
@@ -685,9 +707,15 @@
 
   /* The conversation runs on under the reply and goes under its top edge: no gap between them. At its end the last
      sheet stands clear of the reply by the foot's room. */
-  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)) {
+  .oh-sheet-dock:has(.oh-composer, .oh-composerline) {
     --oh-sheet-dock-under: var(--r-sheet);
-    --oh-sheet-foot-room: calc(var(--s5) + var(--oh-sheet-dock-under));
+  }
+
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)),
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline))
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --oh-sheet-foot-room: calc(var(--s5) + var(--r-sheet));
   }
 
   .oh-sheet[data-kind="reading"]:has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline)) .oh-sheet-scroll {
@@ -719,6 +747,45 @@
     padding-block-end: var(--oh-sheet-dock-foot);
   }
 
+  /* A low window's reply never stands taller than its sheet: its own paper scrolls to what does not fit, Send too. A
+     wheel or a finger at the end of the text goes on to the rest of the reply, and stops there: the letters keep their
+     place. */
+  :root:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"][data-dock="compact"]:not([data-writing-keyboard])
+    > .oh-sheet-dock {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+    max-block-size: 100%;
+  }
+
+  :root:not([data-device="phone"])
+    .oh-sheet[data-dock="compact"]:not([data-writing-keyboard])
+    > .oh-sheet-dock
+    .oh-composer {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+  }
+
+  :root:not([data-device="phone"])
+    .oh-sheet[data-dock="compact"]:not([data-writing-keyboard])
+    > .oh-sheet-dock
+    .oh-composer
+    > * {
+    flex: none;
+  }
+
+  :root:not([data-device="phone"])
+    .oh-sheet[data-dock="compact"]:not([data-writing-keyboard])
+    > .oh-sheet-dock
+    .oh-composer-scroll {
+    overscroll-behavior-y: auto;
+  }
+
   /* Put aside: one line in the panel's shape, where the panel stands. */
   .oh-sheet[data-kind="reading"][data-dock="line"] > .oh-sheet-dock {
     display: flex;
@@ -727,7 +794,10 @@
   }
 
   /* An inline reply (a stream's card answered in place) keeps its panel on a row of its own below the scrollport. */
-  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body .oh-composer[data-reply]) {
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body .oh-composer[data-reply]),
+  .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body .oh-composer[data-reply])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
     --oh-sheet-foot-room: var(--s2);
   }
 
@@ -768,7 +838,11 @@
 /* A new letter under a finger: its verbs take a row of their own, so they never lie over the files, the format row or
    the text, however short the window or large the type. */
 :root:is([data-touch="1"], [data-device="phone"])
-  .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard]) {
+  .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard]),
+:root:is([data-touch="1"], [data-device="phone"])
+  .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard])
+  > .oh-sheet-body
+  > .oh-sheet-scroll {
   --oh-sheet-foot-room: var(--s2);
 }
 
@@ -799,7 +873,12 @@
 
 /* On a tall touch display the action row follows the message while long threads still scroll. */
 @media (min-height: 840px) {
-  :root[data-device="fold"][data-touch="1"] [data-read-column][data-reader-actions] > .oh-sheet {
+  :root[data-device="fold"][data-touch="1"] [data-read-column][data-reader-actions] > .oh-sheet,
+  :root[data-device="fold"][data-touch="1"]
+    [data-read-column][data-reader-actions]
+    > .oh-sheet
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
     --oh-sheet-foot-room: var(--s2);
   }
 
@@ -850,9 +929,13 @@
 .oh-sheet[data-writing-keyboard] {
   --write-room: none;
   --write-top: 0px;
-  --oh-sheet-scroll-pad: var(--ringw);
   max-block-size: var(--write-room);
   translate: 0 var(--write-top);
+}
+
+.oh-sheet[data-writing-keyboard],
+.oh-sheet[data-writing-keyboard] > .oh-sheet-body > .oh-sheet-scroll {
+  --oh-sheet-scroll-pad: var(--ringw);
 }
 
 .oh-sheet[data-writing-keyboard] > .oh-sheet-foot {

@@ -226,7 +226,10 @@ function SyncDetails({
         </strong>
       ) : null}
       {total ? (
-        <div className={active.some((row) => row.loading) ? "sync-total sync-summary" : "sync-total"}>
+        <div
+          className={active.some((row) => row.loading) ? "sync-total sync-summary" : "sync-total"}
+          data-counting={percent !== null && total.total !== null && total.counting > 0 ? "" : undefined}
+        >
           {percent !== null && total.total !== null ? (
             <>
               <span className="sync-overall">

@@ -172,7 +172,7 @@
   }
 
   /* Centre each set of choices on its own line, clear of the other line. */
-  :root[data-touch="0"] .oh-row-slot:has(.oh-row-place-options) {
+  :root[data-touch="0"] .oh-row-slot[data-choices] {
     > :is(.oh-row, .oh-row-beside) {
       row-gap: var(--s2);
     }
@@ -233,7 +233,7 @@
     box-shadow: none;
   }
 
-  :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within):has(.oh-row-place-options) {
+  :root[data-touch="0"] .oh-row-slot[data-choices]:is(:hover, :focus-within) {
     .oh-row-place-options {
       visibility: visible;
     }
@@ -469,7 +469,7 @@
       justify-content: center;
 
       &::before,
-      > :not(.oh-icon) {
+      > .oh-row-place-said {
         display: none;
       }
 

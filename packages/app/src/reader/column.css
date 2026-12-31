@@ -41,7 +41,7 @@
 
 /* "Loading the full message": what is kept of the text stands as it was written, quieter, and fades out after five
    lines, over the one line that says what happens. */
-.rd-column [data-read-body]:has(> [data-loading]) > :not([data-loading]) {
+.rd-column [data-read-body] > :not([data-loading]):has(~ [data-loading]) {
   max-height: calc(5 * var(--t-read) * var(--lh-read));
   overflow: hidden;
   color: var(--ink2);
@@ -70,6 +70,17 @@
 /* Keep a full reading gap between the last card and the phone's action row. */
 :root[data-device="phone"] .rd-column[data-reader-actions] [data-reading-scroll] {
   --oh-sheet-foot-room: var(--s4);
+}
+
+/* Only the scroller reads these two: handed down, each landing would work out every letter's style again. */
+@property --oh-thread-landing-room {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --oh-thread-landing-padding {
+  syntax: "*";
+  inherits: false;
 }
 
 /* Keep the opening position reachable if the last letter gets shorter while it loads. */
