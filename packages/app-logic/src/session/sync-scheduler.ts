@@ -823,6 +823,9 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
         ...(adapter.fetchDraftBody
           ? { fetchDraftBody: gatedRead(adapter.fetchDraftBody.bind(adapter), "a draft's text") }
           : {}),
+        ...(adapter.draftStands
+          ? { draftStands: gatedRead(adapter.draftStands.bind(adapter), "how a draft stands") }
+          : {}),
         ...(adapter.draftFromCreate
           ? { draftFromCreate: gatedRead(adapter.draftFromCreate.bind(adapter), "a draft's first save") }
           : {}),

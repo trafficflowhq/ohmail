@@ -848,6 +848,7 @@ describe("a CONTRADICTED browser reads nothing either", () => {
     snapshot: async () => { reads.push("snapshot"); return { changes: [], asOfSeq: 1, nextCursor: null }; },
     searchAddressServer: async () => { reads.push("searchAddressServer"); return { messages: [], nextCursor: null }; },
     fetchDraftBody: async () => { reads.push("fetchDraftBody"); return "text"; },
+    draftStands: async () => { reads.push("draftStands"); return null; },
     draftFromCreate: async () => { reads.push("draftFromCreate"); return null; },
     draftUndoCreateFor: async () => { reads.push("draftUndoCreateFor"); return null; },
     listTrash: async () => { reads.push("listTrash"); return { messages: [], nextCursor: null }; },

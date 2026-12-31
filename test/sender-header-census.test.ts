@@ -338,10 +338,6 @@ const CLASSIFIED: Record<string, Row> = {
     terms: ["inReplyTo", "messageIdHeader", "messageIdKey"], classes: ["threading-corroborated"],
     why: "the reconcile retires the engine's OWN optimistic copy when the row it minted arrives",
   },
-  "packages/client-engine/src/engine/outbox-record.ts": {
-    terms: ["inReplyTo"], classes: ["display"],
-    why: "`replyPlan` asks only whether a send of the person's own answers a letter; the id itself is not read",
-  },
   "packages/client-engine/src/engine/reads.ts": {
     terms: ["inReplyTo"], classes: ["threading-corroborated"],
     why: "the engine's row, for the read in this file: a held row is let go by the person's OWN confirmed answer to it",
