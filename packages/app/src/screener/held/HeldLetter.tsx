@@ -25,6 +25,7 @@ import { useFrame } from "../../frame/commands.js";
 import { useSignal } from "../../frame/feeds.js";
 import { NONE } from "../../host/index.js";
 import { DamageNote } from "../../reader/DamageNote.js";
+import { SealedNote } from "../../reader/SealedNote.js";
 import { TextState } from "../../reader/Letter.js";
 import { LetterFiles } from "../../reader/files/Files.js";
 import type { LetterControl, LetterNotice } from "../../reader/index.js";
@@ -222,6 +223,9 @@ function HeldLetterContent({
         <TextState message={message} body={source} live={live} refillExpired={refillExpired} />
       ) : null}
       {source.state === "full" && source.damaged === true ? <DamageNote /> : null}
+      {source.state === "full" && !source.damaged && letters !== NONE ? (
+        <SealedNote messageId={letter.id} body={source} files={letters.files} />
+      ) : null}
       {body.state === "withheld" ? null : <div data-read-body="">{text}</div>}
       {/* A kept-out sender's letter, once its text (and so its headers' posture) has arrived. */}
       {segment !== "waiting" && body.state === "full" ? (
