@@ -166,7 +166,7 @@ import {
 } from "./forward-selection.js";
 import { forwardEnvelopePlan, forwardSend } from "./forward-send.js";
 import { forwardPartsOf, useForwardFiles, type ForwardFilesPlan } from "./forward-files.js";
-import { filesOfRow, useDraftFiles } from "./draft-files.js";
+import { filesOfRow, useDraftFiles, withJoined } from "./draft-files.js";
 import { serverFileOf, totalBytes } from "../write/file-rules.js";
 import {
   adoptLegacyReplyLanes,
@@ -3543,14 +3543,14 @@ export function useShellCompose({
       replyFileLane !== null &&
       replyFilesOf === replyFileLane &&
       !SEND_IN_FLIGHT_PHASES.has(mailSend.stateOf(replyFileLane).phase),
-    add: (files) => onReplyAttachments([...replyFilesNow.current, ...files]),
+    add: (files) => onReplyAttachments(withJoined(replyFilesNow.current, files)),
     drop: (files, missing) => {
       const next = replyFilesNow.current.filter((file) => !files.includes(file));
       if (missing) setReplyAttachments(next);
       else onReplyAttachments(next);
     },
     keptAfterAll: (file) => {
-      onReplyAttachments([...replyFilesNow.current, file]);
+      onReplyAttachments(withJoined(replyFilesNow.current, [file]));
       toast(t("compose.fileNotRemoved", { filename: file.filename }));
     },
   });
@@ -5800,7 +5800,7 @@ export function useShellCompose({
     open: composerReady && !sendCarriesThis,
     add: (files) => {
       const current = composeRef.current;
-      onComposeFields({ ...current, attachments: [...(current.attachments ?? []), ...files] });
+      onComposeFields({ ...current, attachments: withJoined(current.attachments ?? [], files) });
     },
     drop: (files, missing) => {
       const current = composeRef.current;
@@ -5820,7 +5820,7 @@ export function useShellCompose({
     },
     keptAfterAll: (file) => {
       const current = composeRef.current;
-      onComposeFields({ ...current, attachments: [...(current.attachments ?? []), file] });
+      onComposeFields({ ...current, attachments: withJoined(current.attachments ?? [], [file]) });
       toast(t("compose.fileNotRemoved", { filename: file.filename }));
     },
   });

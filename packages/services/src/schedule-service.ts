@@ -647,11 +647,13 @@ export class ScheduleService {
         .from(drafts).where(match).limit(1);
       if (!target?.parent) return;
       await lockScheduleMailbox(tx, db, ctx.accountId, target.mailboxId);
+      // scoped-by: `match` is (id, accountId), read once above to learn which mailbox to lock
       const [d] = await db.forUpdate(tx.select().from(drafts).where(match).limit(1));
       if (!d?.inReplyToMessageId || d.mailboxId !== target.mailboxId || d.status !== "draft" || d.sendKey ||
           d.sendAt || draftContentRevision(d) !== revision || await this.recorded(ctx, tx, id, key) !== null) return;
       if (d.sendError) return true;
       await assertOrganizerRole(tx, db, ctx.accountId, d.mailboxId);
+      // scoped-by: `match` is (id, accountId); the row is locked and the organizer was just asserted
       await tx.update(drafts).set({
         sendError: REPLY_TIME_PASSED_SENTENCE, updatedAt: ctx.now(),
       }).where(match);

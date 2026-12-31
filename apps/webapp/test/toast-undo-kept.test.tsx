@@ -32,6 +32,7 @@ afterEach(async () => {
   if (mounted) await teardownConfirmEnv();
   mounted = false;
   host = null;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -236,6 +237,8 @@ describe("on a fake server: the Undo's own sentence outlives the suggestion summ
 describe("the window is the guard's, not the capsule's", () => {
   it.each(["o", "n"])("a second decision replaces the first capsule and leaves the first decision's commit time as it was", async (key) => {
     await mount([msg("a"), msg("b")]);
+    // The second tap of a hurried pair is refused by this clock, which the fake one leaves alone.
+    vi.spyOn(performance, "now").mockImplementation(() => Date.now());
     const whose = () => /\b([ab])@fixture\.example/.exec(reportText() ?? "")?.[1] ?? "none";
     const decide = async () => {
       const before = waitingRows().map((row) => row.textContent);
