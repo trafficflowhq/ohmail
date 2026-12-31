@@ -7416,7 +7416,8 @@
       "readOnlyReason": {
         "permission": "Your calendar provider grants viewing access only.",
         "subscription": "This calendar is a subscription.",
-        "busy": "This calendar only shares busy times."
+        "busy": "This calendar only shares busy times.",
+        "connection": "Reconnect this calendar in Settings."
       },
       "changeSeries": "Change {title}",
       "changedScope": "{repeat} · This and following replaces this event’s separate changes. All events keeps its other changes",

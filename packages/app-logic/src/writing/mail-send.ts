@@ -3411,6 +3411,14 @@ export function useMailSend(
    * identity moves.
    */
   const absorbOwn = useRef<(res: MutationResult) => boolean>(() => false);
+  /**
+   * A SEND ANSWERED AHEAD OF ITS ROUND: `flush` hears a whole round of waiting changes at once, the reading after it
+   * included, and a delivered reply kept saying "Not sent yet" for as long. The engine names each answer as it comes; a
+   * confirmation ends its lane then, and the round's own word of it is spent. Only while this mount stands; a send
+   * whose Undo is still shown keeps to its round.
+   */
+  const answerAhead = useRef<(res: MutationResult) => void>(() => undefined);
+  const answeredAhead = useRef(new Set<string>());
   /** The restore collector's pull, for a send this mount did not press that was just let go ({@link sendAsked}). */
   const pullLate = useRef<() => Promise<void>>(async () => undefined);
 
@@ -3606,7 +3614,7 @@ export function useMailSend(
    */
   const adoptForeign = useRef<(res: MutationResult) => void>(() => {});
   adoptForeign.current = (res: MutationResult): void => {
-    if (res.status === "superseded") return;
+    if (res.status === "superseded" || answeredAhead.current.delete(res.key)) return;
     const restored = restoredPress.current.get(res.key);
     restoredPress.current.delete(res.key);
     const notesKey = sentCopyNotesKey(owner.current);
@@ -3953,9 +3961,14 @@ export function useMailSend(
      */
     if (engine.hasLateResults()) void collect();
     pullLate.current = collectNext;
+    answerAhead.current = (res) => {
+      if (res.status !== "confirmed" || undoTimers.current.has(res.key)) return;
+      if (absorbOwn.current(res)) answeredAhead.current.add(res.key);
+    };
     return () => {
       cancelled = true;
       off();
+      answerAhead.current = () => undefined;
       pullLate.current = async () => undefined;
     };
   }, [engine]);
@@ -4397,6 +4410,7 @@ export function useMailSend(
           key: sendKey,
           ...(opts?.andDone ? { andDone: opts.andDone } : {}),
           ...(undoMs !== undefined ? { undoMs, undoAfterPaint: opts?.undoAfterPaint } : {}),
+          onSettled: (res) => answerAhead.current(res),
           // The editor lets go once the send is on disk; a refused write never calls it.
           onDurable: () => {
             if (key === COMPOSE_SEND_KEY) writeBeforeOutbox(sendKey, undefined, owed, owner.current);

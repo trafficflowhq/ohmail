@@ -156,4 +156,92 @@ describe("calendar event faces", () => {
       ).toBeUndefined();
     },
   );
+
+  const faceWords = {
+    busy: () => "Busy",
+    waitingDevice: "Waiting",
+    waitingProvider: "Saving",
+    notSaved: "Not saved",
+    replyUnconfirmed: "Checking",
+  };
+
+  function shownOn(calendar: ReturnType<typeof calendarRecord>) {
+    const record = {
+      id: "kiln-day",
+      calendarId: calendar.id,
+      uid: "kiln-day",
+      recurrenceId: "",
+      thisAndFuture: false,
+      sequence: 0,
+      status: "confirmed" as const,
+      title: "Kiln check",
+      notes: null,
+      place: null,
+      callLink: null,
+      start: { kind: "zoned" as const, value: "20261116T090000", zone: ZURICH },
+      end: { kind: "zoned" as const, value: "20261116T100000", zone: ZURICH },
+      duration: null,
+      startsAt: UPDATED,
+      endsAt: UPDATED,
+      occurrenceAt: null,
+      repeat: null,
+      busy: true,
+      private: false,
+      organizer: null,
+      myAnswer: null,
+      heldBack: false,
+      invitees: [],
+      alarms: [],
+      cut: false,
+      writes: [],
+      updatedAt: UPDATED,
+    };
+    return {
+      occurrence: {
+        uid: record.uid,
+        key: "",
+        source: "single" as const,
+        start: record.start,
+        end: record.end,
+        event: record,
+      },
+      key: null,
+      day: "2026-11-16",
+      record,
+      series: null,
+      writes: { waiting: null, refusal: null, refusedWriteId: null },
+      calendar,
+    };
+  }
+
+  it("says a waiting sign-in on the face of an owner's calendar", () => {
+    const face = faceOf(
+      shownOn(calendarRecord()),
+      new Map([["conn-1", connectionRecord({ status: "reconnect" })]]),
+      faceWords,
+      "neutral",
+      null,
+      false,
+    );
+    expect(face.viewOnly).toBe(true);
+    expect(face.viewOnlyReason).toBeUndefined();
+    expect(face.signInNeeded).toBe(true);
+  });
+
+  it("says no waiting sign-in on a healthy connection or on another read-only reason", () => {
+    const waiting = new Map([["conn-1", connectionRecord({ status: "reconnect" })]]);
+    const healthy = new Map([["conn-1", connectionRecord()]]);
+    const face = (calendar: ReturnType<typeof calendarRecord>, connections: typeof waiting) =>
+      faceOf(shownOn(calendar), connections, faceWords, "neutral", null, false);
+    expect(face(calendarRecord(), healthy).signInNeeded).toBeUndefined();
+    const subscription = face(calendarRecord({ subscribed: true }), waiting);
+    expect(subscription.viewOnlyReason).toBe("subscription");
+    expect(subscription.signInNeeded).toBeUndefined();
+    const reader = face(calendarRecord({ access: "reader" }), waiting);
+    expect(reader.viewOnlyReason).toBe("permission");
+    expect(reader.signInNeeded).toBeUndefined();
+    const busy = face(calendarRecord({ access: "busy" }), waiting);
+    expect(busy.viewOnlyReason).toBe("busy");
+    expect(busy.signInNeeded).toBeUndefined();
+  });
 });

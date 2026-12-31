@@ -100,6 +100,8 @@ function rowsOf(
   }
   if (event.viewOnlyReason) {
     rows.push({ label: t("edit.access"), note: t(`edit.readOnlyReason.${event.viewOnlyReason}`) });
+  } else if (event.signInNeeded) {
+    rows.push({ label: t("edit.access"), note: t("edit.readOnlyReason.connection") });
   }
   if (calendar?.access === "busy" || !stored) return rows;
   const confirmed = host.engine.store.get<CalendarEventRecord>("calendar_event", stored.record.id);
