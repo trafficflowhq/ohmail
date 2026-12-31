@@ -1969,7 +1969,6 @@
     "textSizeAria": "Text size",
     "textSizeValue": "{n}%",
     "afterVerb": "After acting on a message",
-    "afterVerbHint": "What the reading pane shows when an action moves the message you had open: the next message, the empty pane, or back to the list.",
     "afterVerbAria": "After acting on a message",
     "afterVerbChoice": {
       "advance": "Next message",
@@ -4024,7 +4023,6 @@
     "countHistory": "in History",
     "countSender": "sender",
     "countSenders": "senders",
-    "mapTitle": "The folders in your mailbox",
     "mapInbox": "Inbox",
     "mapNewFolders": "new folders",
     "mapOhbox": "people you said yes to",
@@ -5822,7 +5820,6 @@
       "tlsPorts": "Switches the incoming port between 993 and 143. Port 143 starts with STARTTLS.",
       "twoStep": "2-Step Verification on",
       "whereToMake": "Where to make one",
-      "appOnlyNote": "Some work, school and Advanced Protection accounts cannot create App Passwords. Ask your administrator to allow them, or use Sign in with Google if it is available.",
       "connect": "Connect",
       "opening": "Opening your mailbox"
     },
@@ -8234,6 +8231,7 @@
       "zone": "{zone}",
       "zoneCity": "{city} time",
       "filesTooFar": "A message with files can be scheduled at most {days, plural, one {# day} other {# days}} ahead. Pick a closer time.",
+      "overAYear": "You can schedule a message up to a year ahead. Pick a closer time.",
       "unavailable": "Send later isn't available for messages with attachments or forwards yet.",
       "filesNotHere": "This server can't keep files for a later send, so this message can't be scheduled with them. Send it now, or remove the files to schedule it."
     },

@@ -6,7 +6,11 @@
 import { describe, expect, it } from "vitest";
 import { intlZones } from "@ohmail/cal-core";
 import { AHEAD_DAYS, aheadSet, type NoticeAct, type NoticeAhead } from "@ohmail/client-engine";
-import { eventsWithWrites, type EventWithWrites } from "@ohmail/client-engine/calendar-acts";
+import {
+  applyCalendarActs,
+  eventsWithWrites,
+  type EventWithWrites,
+} from "@ohmail/client-engine/calendar-acts";
 import type { CalendarAlarm, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
 import {
   alertsAhead,
@@ -148,6 +152,30 @@ describe("the alerts the calendar wants ahead", () => {
       ["weekly", Date.UTC(2026, 10, 16, 8, 0), 10],
       ["weekly-30", Date.UTC(2026, 10, 30, 9, 30), 10_080],
     ]);
+  });
+
+  it("a moved series keeps its changed day: that day rings once, at the changed time", () => {
+    const series = event("weekly", "20261102", {
+      repeat: { rules: ["FREQ=WEEKLY"], excluded: [], added: [] },
+      endsAt: null,
+      alarms: notice(10),
+    });
+    const changed = event("later-day", "20261116", {
+      uid: series.uid,
+      recurrenceId: String(Date.UTC(2026, 10, 16, 8, 0)),
+      start: zurich("20261116", "110000"),
+      end: zurich("20261116", "113000"),
+      alarms: notice(30),
+    });
+    const moved = applyCalendarActs(
+      [series, changed],
+      [{ kind: "calendar_event_move", eventId: series.id, base: series.updatedAt, toCalendarId: "cal-2" }],
+    );
+    const alerts = handed(ahead(moved, { calendars: [calendarOf(), calendarOf({ id: "cal-2" })] }));
+    const onTheMovedDay = alerts.filter(
+      (a) => a.startMs >= Date.UTC(2026, 10, 16, 0, 0) && a.startMs < Date.UTC(2026, 10, 17, 0, 0),
+    );
+    expect(onTheMovedDay.map((a) => [a.startMs, a.leadMin])).toEqual([[Date.UTC(2026, 10, 16, 10, 0), 30]]);
   });
 
   it("a series whose next day is inside the window and the one after it outside: exactly the one inside", () => {

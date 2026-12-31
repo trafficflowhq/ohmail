@@ -133,6 +133,56 @@ describe("the one overlay", () => {
       .toMatchObject({ record: { title: child.title }, waiting: null, refusal: "version_stale" });
   });
 
+  const weekly = record("weekly", { uid: "weekly@studio.test", repeat: { rules: ["FREQ=WEEKLY"], added: [], excluded: [] } });
+  const at = String(Date.UTC(2026, 10, 30, 8));
+  const move = (eventId: string, over: Partial<CalendarEventAct> = {}): CalendarEventAct =>
+    ({ kind: "calendar_event_move", eventId, base: BASE, toCalendarId: "cal-2", ...over });
+
+  it("a moved series carries its changed day along, nothing else about the day changing", () => {
+    const changed = record("later-day", { uid: weekly.uid, recurrenceId: at });
+    const after = applyCalendarActs([weekly, changed], [move(weekly.id)]);
+    expect(after.find((r) => r.id === weekly.id)?.calendarId).toBe("cal-2");
+    expect(after.find((r) => r.id === changed.id)).toEqual({ ...changed, calendarId: "cal-2" });
+  });
+
+  it("two series of one uid passing through one calendar each keep their own changed day", () => {
+    const day = record("later-day", { uid: weekly.uid, recurrenceId: at });
+    const other = record("other", { uid: weekly.uid, repeat: weekly.repeat, calendarId: "cal-2" });
+    const otherDay = record("other-day", { uid: weekly.uid, recurrenceId: at, calendarId: "cal-2" });
+    const all = [weekly, day, other, otherDay];
+    const where = (acts: CalendarEventAct[]) =>
+      Object.fromEntries(applyCalendarActs(all, acts).map((r) => [r.id, r.calendarId]));
+    expect(where([move(weekly.id), move(other.id, { toCalendarId: "cal-3" })]))
+      .toEqual({ [weekly.id]: "cal-2", [day.id]: "cal-2", [other.id]: "cal-3", [otherDay.id]: "cal-3" });
+    // The same series moved on takes its day along again.
+    expect(where([move(weekly.id), move(weekly.id, { toCalendarId: "cal-3" })]))
+      .toEqual({ [weekly.id]: "cal-3", [day.id]: "cal-3", [other.id]: "cal-2", [otherDay.id]: "cal-2" });
+    const gone: CalendarEventAct = { kind: "calendar_event_delete", eventId: other.id, base: BASE, scope: { kind: "record" } };
+    expect(where([move(weekly.id), gone])).toEqual({ [weekly.id]: "cal-2", [day.id]: "cal-2" });
+  });
+
+  it("a same-uid copy in a third calendar keeps its calendar when the series is moved", () => {
+    const changed = record("later-day", { uid: weekly.uid, recurrenceId: at });
+    const copy = record("elsewhere", { uid: weekly.uid, calendarId: "cal-3" });
+    const after = applyCalendarActs([weekly, changed, copy], [move(weekly.id)]);
+    expect(after.find((r) => r.id === copy.id)?.calendarId).toBe("cal-3");
+  });
+
+  it("a record without a uid keeps its calendar when a series without one is moved", () => {
+    const ownless = record("no-uid", { uid: "" });
+    const ownlessDay = record("no-uid-day", { uid: "", recurrenceId: at });
+    const after = applyCalendarActs([ownless, ownlessDay], [move(ownless.id)]);
+    expect(after.find((r) => r.id === ownless.id)?.calendarId).toBe("cal-2");
+    expect(after.find((r) => r.id === ownlessDay.id)?.calendarId).toBe("cal-1");
+  });
+
+  it("a copy-and-delete move changes no record's calendar on the device", () => {
+    const changed = record("later-day", { uid: weekly.uid, recurrenceId: at });
+    const after = applyCalendarActs([weekly, changed], [move(weekly.id, { copyThenRemove: true })]);
+    expect(after.map((r) => [r.id, r.calendarId])).toEqual([
+      [weekly.id, "cal-1"], [changed.id, "cal-1"],
+    ]);
+  });
 });
 
 describe("an answer to one day of a series", () => {

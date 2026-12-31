@@ -91,6 +91,11 @@ function sameAttendeeCopy(record: CalendarEventRecord, act: Extract<CalendarEven
  */
 export function applyCalendarActs(records: readonly CalendarEventRecord[], acts: readonly CalendarEventAct[]): CalendarEventRecord[] {
   const byId = new Map(records.map((r) => [r.id, r] as const));
+  // Two calendars may each hold a series of one uid, so a day belongs to the series it stood beside at first.
+  const stoodIn = new Map(records.map((r) => [r.id, r.calendarId] as const));
+  const daysOf = (series: CalendarEventRecord): CalendarEventRecord[] =>
+    !series.repeat || !series.uid || series.recurrenceId !== "" ? [] : [...byId.values()].filter((day) => day.id !== series.id &&
+      day.uid === series.uid && day.calendarId === series.calendarId && stoodIn.get(day.id) === stoodIn.get(series.id));
   for (const act of acts) {
     if (act.kind === "calendar_event_create") {
       if (!byId.has(act.eventId)) byId.set(act.eventId, made(act));
@@ -135,14 +140,13 @@ export function applyCalendarActs(records: readonly CalendarEventRecord[], acts:
     switch (act.kind) {
       case "calendar_event_update": byId.set(r.id, withCalendarFields(r, act.change)); break;
       case "calendar_event_delete":
-        byId.delete(r.id);
-        if (r.repeat && r.uid) {
-          for (const child of byId.values()) {
-            if (child.calendarId === r.calendarId && child.uid === r.uid) byId.delete(child.id);
-          }
-        }
+        for (const day of [r, ...daysOf(r)]) byId.delete(day.id);
         break;
-      case "calendar_event_move": if (!act.copyThenRemove) byId.set(r.id, { ...r, calendarId: act.toCalendarId }); break;
+      case "calendar_event_move":
+        if (act.copyThenRemove) break;
+        // A moved series takes its changed days along, else such a day would ring in both calendars.
+        for (const day of [r, ...daysOf(r)]) byId.set(day.id, { ...day, calendarId: act.toCalendarId });
+        break;
       case "calendar_event_answer": byId.set(r.id, { ...r, myAnswer: act.answer }); break;
     }
   }
