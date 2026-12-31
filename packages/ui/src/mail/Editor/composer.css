@@ -827,8 +827,12 @@
   scroll-padding-block-end: var(--oh-sheet-foot-room);
 }
 
-.oh-sheet[data-writing-keyboard] {
+.oh-sheet[data-writing-keyboard],
+.oh-sheet[data-writing-keyboard] > .oh-sheet-body > .oh-sheet-scroll {
   --oh-sheet-foot-room: 0px;
+}
+
+.oh-sheet[data-writing-keyboard] {
   --write-text-room: none;
 }
 
@@ -909,7 +913,10 @@
   min-block-size: var(--oh-composer-lh);
 }
 
-.oh-sheet:has(.oh-composer[data-fill] .oh-attachroom):not([data-writing-keyboard]) {
+.oh-sheet:has(.oh-composer[data-fill] .oh-attachroom):not([data-writing-keyboard]),
+.oh-sheet:has(.oh-composer[data-fill] .oh-attachroom):not([data-writing-keyboard])
+  > .oh-sheet-body
+  > .oh-sheet-scroll {
   --oh-sheet-foot-room: var(--s2);
 }
 

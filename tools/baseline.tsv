@@ -1291,8 +1291,8 @@ packages/ui/src/composites/search.css	stylelint:selector-max-type	12	kit
 packages/ui/src/composites/settings.css	prettier	1	kit
 packages/ui/src/composites/settings.css	stylelint:color-no-hex	2	kit
 packages/ui/src/composites/settings.css	stylelint:declaration-property-unit-disallowed-list	3	kit
-packages/ui/src/composites/settings.css	stylelint:declaration-property-value-allowed-list	80	kit
-packages/ui/src/composites/settings.css	stylelint:selector-class-pattern	157	kit
+packages/ui/src/composites/settings.css	stylelint:declaration-property-value-allowed-list	78	kit
+packages/ui/src/composites/settings.css	stylelint:selector-class-pattern	155	kit
 packages/ui/src/composites/settings.css	stylelint:selector-max-type	32	kit
 packages/ui/src/composites/stream-estimate.ts	prettier	1	kit
 packages/ui/src/composites/stream.css	prettier	1	kit

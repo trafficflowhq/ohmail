@@ -23,6 +23,8 @@ beforeAll(async () => {
 }, 60_000);
 
 async function open(page: Page, device: "desktop" | "phone", query = "", scheme?: "light" | "dark") {
+  /* A letter can be planned at most a year ahead: the page's day stands before the one it offers first. */
+  await page.clock.setFixedTime("2098-12-20T12:00:00Z");
   await page.route("**/*", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/reply.js") return route.fulfill({ contentType: "application/javascript", body: script });

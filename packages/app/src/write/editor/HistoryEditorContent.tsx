@@ -6,6 +6,7 @@ import { useAfterComposerTextTarget } from "@ohmail/ui/mail";
 import type { QuotedHistoryControl } from "../text/history-ports.js";
 import { useVisibleCaret } from "./use-visible-caret.js";
 import { appendHistory, focusHistory, historyIn, originalHistory, resetHistory } from "./quoted-history.js";
+import "./prosemirror.css";
 import "./history-style.css";
 
 function AfterComposerText({ children }: { children: ReactNode }) {

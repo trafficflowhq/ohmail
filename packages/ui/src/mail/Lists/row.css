@@ -648,21 +648,19 @@
   }
 
   /* Spacers and things that wrap out of sight have no gap outside their box. */
-  :root[data-device="phone"] .oh-row-first:has(> :is(.oh-row-sender, .oh-row-who[data-domain])) {
+  :root[data-device="phone"] .oh-row-first[data-sender-line] {
     --oh-row-wrap-gap: var(--s2);
 
     column-gap: 0;
   }
 
   :root[data-device="phone"]
-    .oh-row-first:has(> :is(.oh-row-sender, .oh-row-who[data-domain]))
+    .oh-row-first[data-sender-line]
     > :not(:first-child, .oh-row-room, .oh-row-labels) {
     margin-inline-start: var(--s2);
   }
 
-  :root[data-device="phone"]
-    .oh-row-first:has(> :is(.oh-row-sender, .oh-row-who[data-domain]))
-    > .oh-row-labels::before {
+  :root[data-device="phone"] .oh-row-first[data-sender-line] > .oh-row-labels::before {
     margin-left: 0;
   }
 

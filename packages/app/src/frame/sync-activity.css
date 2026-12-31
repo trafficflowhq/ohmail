@@ -117,8 +117,8 @@
 }
 
 /* Keep the aggregate available without repeating the individual meters. */
-.sync-summary:not(:has(.sync-counting)),
-.sync-summary:has(.sync-counting) > :not(.sync-counting) {
+.sync-summary:not([data-counting]),
+.sync-summary[data-counting] > :not(.sync-counting) {
   position: absolute;
   width: 1px;
   height: 1px;
