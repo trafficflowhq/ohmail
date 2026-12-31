@@ -341,9 +341,10 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
       }
     case "keptRows":
       guard m["scope"] as? String == live else { return answer(at, id, ["ok": false, "refused": "foreignScope"]) }
-      k.run({ k.keptRows(live) }) { rows in
-        guard let r = rows else { return self.answer(at, id, ["ok": false, "refused": "notKept"]) }
-        self.answer(at, id, ["ok": true, "rows": r.map { ["type": $0.type, "id": $0.id, "json": $0.json] }])
+      let after = (m["after"] as? [String]).flatMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
+      k.run({ k.keptRows(live, after: after) }) { portion in
+        guard let p = portion else { return self.answer(at, id, ["ok": false, "refused": "notKept"]) }
+        self.answer(at, id, ["ok": true, "rows": p.rows.map { ["type": $0.type, "id": $0.id, "json": $0.json] }, "more": p.more])
       }
     default: break
     }

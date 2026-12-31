@@ -2,11 +2,9 @@
   "reads": {
     "title": "News",
     "waterline": "Bis hierher gesehen",
-    "waterlineMeta": "letzter Besuch · {stamp}",
     "streamAria": "News-Strom",
     "keyNext": "Weiter im Strom",
-    "keyPrev": "Zurück im Strom",
-    "keyExpand": "Auf- oder zuklappen"
+    "keyPrev": "Zurück im Strom"
   },
   "stream": {
     "newSince": "{count, plural, =0 {Nichts Neues} one {# neue} other {# neue}} seit deinem letzten Besuch"

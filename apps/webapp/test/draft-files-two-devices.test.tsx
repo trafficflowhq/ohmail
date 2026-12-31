@@ -107,9 +107,10 @@ async function person(keeps = true) {
         }),
 
       names: () => now().files.map((file) => file.filename),
-      press: (): MailSend | null => now().here.press({
+      press: (sendAt?: string): MailSend | null => now().here.press({
         kind: "mail_send", inReplyTo: null, draftId, mailboxId: p.mailboxId, subject: "s", body: "b",
         to: [{ name: null, address: "you@people.test" }], ...(now().files.length > 0 ? { attachments: now().files } : {}),
+        ...(sendAt ? { sendAt } : {}),
       } as MailSend),
       row: () => engine.read().get<EngineDraft>("draft", draftId),
     };
@@ -248,6 +249,8 @@ describe("a letter's files on every device", () => {
     await waitFor(() => expect(b.calls).toContain("POST /drafts/:id/files/:id/pieces"));
     const press = b.press()!;
     expect([press.attachments?.length, press.draftFiles?.length, press.draftFilesCarried?.length]).toEqual([1, 1, 1]);
+    // Planned, it names both: two files may share a name, and one missing elsewhere is still told.
+    expect([press.attachmentNames, b.press("2027-01-04T09:00:00.000Z")!.attachmentNames]).toEqual([undefined, ["plan.pdf", "new.pdf"]]);
     expect(b.now().here.waiting).toEqual([]);
     await act(async () => void (await b.engine.mutate(press)));
     expect(carried(one.sent[0]).sort()).toEqual([["new.pdf", hex(here)], ["plan.pdf", hex(there)]].sort());

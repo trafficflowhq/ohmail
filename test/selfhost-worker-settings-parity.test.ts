@@ -46,6 +46,14 @@ function envAssignments(service: string): Map<string, string> {
 
 const ORGANIZER = envAssignments("organizer");
 const API = envAssignments("api");
+/** The one setting `.env` names otherwise than the worker reads it: the api's own health secret stands beside it. */
+const ENV_NAME: Readonly<Record<string, string>> = { TF_HEALTH_SECRET: "TF_ORGANIZER_HEALTH_SECRET" };
+/** The worker's line for a setting the guide names by either name, once it reads the right one from `.env`. */
+const organizerLine = (named: string) => {
+  const name = Object.keys(ENV_NAME).find((own) => ENV_NAME[own] === named) ?? named;
+  const line = ORGANIZER.get(name);
+  return line?.startsWith(`\${${ENV_NAME[name] ?? name}:-`) ? line : undefined;
+};
 
 /** The guide sections about the worker, by their headings. */
 const WORKER_GUIDE_SECTIONS = ["Letters from people you know", "Quiet mailbox settings", "Large mailboxes"] as const;
@@ -70,7 +78,7 @@ describe("every setting the guide names reaches the container", () => {
   });
 
   it.each(guideNames())("%s stands in the organizer's environment block", (name) => {
-    expect(ORGANIZER.has(name), `${name} is documented for the worker but compose drops it`).toBe(true);
+    expect(organizerLine(name) !== undefined, `${name} is documented for the worker but compose drops it`).toBe(true);
   });
 
   it("the mail scan interval reaches the api too — the api arms the mail wake from it", () => {
@@ -84,7 +92,7 @@ describe("the block's defaults are the worker's own defaults", () => {
   it("the reader runs over the compose defaults and returns today's configuration, refusing nothing", () => {
     const env: Record<string, string> = {};
     for (const name of guideNames()) {
-      const line = ORGANIZER.get(name);
+      const line = organizerLine(name);
       expect(line, `${name} is missing from the organizer's block`).toBeDefined();
       const m = /^\$\{[A-Z][A-Z0-9_]*:-(.*)\}$/.exec(line!);
       expect(m, `${name} is not a ${"${NAME:-default}"} passthrough: ${line}`).not.toBeNull();

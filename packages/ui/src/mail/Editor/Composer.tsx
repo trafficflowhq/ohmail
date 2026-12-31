@@ -74,8 +74,8 @@ export interface ComposerProps {
   going?: boolean;
   /** A file is held over the letter. Left out: the part sees it itself. */
   dropping?: boolean;
-  /** Files were pasted onto or let go over the letter. */
-  onFiles?: (files: File[]) => void;
+  /** Files were pasted onto or let go over the letter; the folders among them by name, for a browser hands one over as an empty file. */
+  onFiles?: (files: File[], folders?: string[]) => void;
   /** A host can supply the files withheld from the normal File list. */
   heldDrop?: {
     readonly looksLikeDrag: (transfer: DataTransfer) => boolean;
@@ -89,6 +89,11 @@ export interface ComposerProps {
 }
 
 const carriesFiles = (e: DragEvent): boolean => [...e.dataTransfer.types].includes("Files");
+const foldersOf = ({ items }: DataTransfer): string[] =>
+  [...(items ?? [])].flatMap((item) => {
+    const entry = item.kind === "file" ? item.webkitGetAsEntry?.() : null;
+    return entry?.isDirectory ? [entry.name] : [];
+  });
 
 /**
  * Whether what was copied is words. Cells of a sheet or a passage of a document come with a picture of themselves as
@@ -145,8 +150,12 @@ export function Composer(props: ComposerProps) {
           if (!files && heldDrop?.matchesDrop(e.dataTransfer) !== true) return;
           e.preventDefault();
           setOver(false);
-          if (files) onFiles([...e.dataTransfer.files]);
-          else heldDrop?.receive();
+          if (!files) return heldDrop?.receive();
+          const folders = foldersOf(e.dataTransfer);
+          onFiles(
+            [...e.dataTransfer.files].filter((file) => !folders.includes(file.name)),
+            folders,
+          );
         },
       }
     : {};

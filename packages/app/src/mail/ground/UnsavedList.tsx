@@ -52,6 +52,22 @@ const KIND_LABELS = new Map<string, string>(
     rule_delete: "unsavedKindRule",
   }),
 );
+/** Refusals of a letter for later that have their own sentence beside the send line. */
+const PLAN_REASONS: ReadonlyMap<string, string> = new Map([
+  ["schedule_unconfirmed", "status.scheduleUnconfirmed"],
+  ["outbox_expired", "status.scheduleUnconfirmed"],
+  ["mailbox_disabled", "status.mailboxDisabled"],
+  ["draft_changed", "status.draftChanged"],
+  ["draft_sent", "status.duplicateSent"],
+  ["not_found", "status.unknown"],
+]);
+
+/** The words only this device holds: a draft not saved, or a reply for later that no draft holds. */
+const wordsOf = (m: AbandonedMutation["mutation"]): { subject: string; body: string } | undefined =>
+  m.kind === "draft_save" || (m.kind === "mail_send" && m.sendAt)
+    ? { subject: m.subject ?? "", body: m.body }
+    : undefined;
+
 const whatOf = (t: Translate, kind: string): string => t(KIND_LABELS.get(kind) ?? "unsavedKindOther");
 
 /** A refusal that says nothing a person can use: no code, the unhandled 500's "internal error", or no words. */
@@ -186,7 +202,7 @@ export function UnsavedListOf(props: UnsavedListProps) {
         id: m.id,
         kind: m.mutation.kind,
         what: whatOf(t, m.mutation.kind),
-        draft: m.mutation.kind === "draft_save" ? m.mutation : undefined,
+        draft: wordsOf(m.mutation),
         about: noTrashName(engine, m),
         why: m.superseded
           ? t("unsavedSuperseded")
@@ -195,8 +211,8 @@ export function UnsavedListOf(props: UnsavedListProps) {
               ? t(m.error.code === "internal" ? "unsavedServerFault" : "unsavedNoReason")
               : m.error.code === "discard_unsupported"
                 ? drafts("discardUnsupported")
-                : m.error.code === "schedule_unconfirmed"
-                  ? write("status.scheduleUnconfirmed")
+                : m.mutation.kind === "mail_send" && PLAN_REASONS.has(m.error.code!)
+                  ? write(PLAN_REASONS.get(m.error.code!)!)
                   : m.mutation.kind === "move" && m.error.code === "forbidden"
                     ? t("unsavedMoveForbidden")
                     : m.error.message)),

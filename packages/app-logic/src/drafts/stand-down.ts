@@ -16,6 +16,7 @@ export const standDownReasonKeys: ReadonlyMap<string, string> = new Map([
     "Another ohmail organizer took over this mailbox, so the scheduled send was not made here. Schedule it again where the mailbox is organized now.",
     "standDownSendUnknown",
   ],
+  ["That time has passed. Pick a future time.", "scheduledTimePassed"],
   [
     "The scheduled time passed more than a day ago, so this was not sent. Review the message and send it again.",
     "scheduledTooLate",

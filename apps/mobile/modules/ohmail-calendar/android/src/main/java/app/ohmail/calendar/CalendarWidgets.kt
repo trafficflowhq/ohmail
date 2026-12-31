@@ -18,10 +18,16 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+internal fun widgetAccountTag(value: String): String =
+  MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+
+internal fun reminderTag(pairing: String, event: String, start: Long) = widgetAccountTag("$pairing/$event/$start")
 
 internal fun widgetContext(context: Context): Context {
   val system = Resources.getSystem().configuration
@@ -515,11 +521,18 @@ internal object CalendarWidgets {
     }
   }
 
-  private fun open(context: Context, generation: String? = null, selection: String? = null): PendingIntent? {
+  fun reminder(context: Context, pairing: String, alert: Ahead) =
+    open(context, widgetAccountTag(pairing), reminderTag(pairing, alert.eventId, alert.startMs), alert.startMs)
+
+  private fun open(context: Context, generation: String? = null, selection: String? = null, start: Long? = null): PendingIntent? {
     val activity = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component ?: return null
     val scheme = if (context.packageName.endsWith(".preview")) "ohcal-preview" else "ohcal"
     val target = if (generation == null || selection == null) Uri.parse("$scheme://door")
-      else Uri.Builder().scheme(scheme).authority("calendar-widget").appendPath(generation).appendPath(selection).build()
+      else Uri.Builder().scheme(scheme).authority("calendar-widget").appendPath(generation).apply {
+        if (start != null) appendPath("r")
+        appendPath(selection)
+        if (start != null) appendPath(start.toString())
+      }.build()
     val launch = Intent(Intent.ACTION_VIEW, target)
       .setComponent(activity)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

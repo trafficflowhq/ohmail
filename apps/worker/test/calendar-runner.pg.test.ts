@@ -512,10 +512,10 @@ describe.skipIf(!AVAILABLE)("the calendar's passes in the worker", () => {
       await until(async () => { scope.calendar!.ring(); return ((await waiting()).nextPollAt?.getTime() ?? 0) > Date.now() + 30_000; });
       expect(await waiting()).toMatchObject({ status: "active", errorCode: null });
       expect(lines.some((l) => l.includes("calendar_turn_failed") && l.includes("CalendarKeyRingFault"))).toBe(true);
-      // A turn that fails: the server refuses the password, and the connection stops for the person.
+      // A turn that fails: the server refuses a password that has read nothing yet, and the connection stops for the person.
       dav.answerNext(401);
       await w.db.execute(sql`update cal_calendars set next_poll_at = null where account_id = ${good.accountId}`);
-      await w.db.execute(sql`update cal_connections set next_poll_at = null where account_id = ${good.accountId}`);
+      await w.db.execute(sql`update cal_connections set next_poll_at = null, last_synced_at = null where account_id = ${good.accountId}`);
       await until(() => { scope.calendar!.ring(); return lines.some((l) => l.includes("\"outcome\":\"stopped\"")); });
       scope.stopped = true;
       scope.calendar!.stop();

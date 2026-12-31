@@ -7,6 +7,7 @@ import {
   shownAnswerOf,
   viewOnlyOf,
   type CalendarConnectionRecord,
+  type CalendarRecord,
   type ShownOccurrence,
 } from "@ohmail/app-logic/calendar";
 import { contactAddressKey } from "@ohmail/app-logic/calendar/beside";
@@ -33,6 +34,8 @@ export interface CalendarEventFace extends CalendarEventView {
   readonly searchPlace?: string | null;
   readonly notes: string | null;
   readonly viewOnlyReason?: "busy" | "subscription" | "permission";
+  /** View-only because the account's sign-in waits to be renewed, not for another of the reasons above. */
+  readonly signInNeeded?: true;
   readonly localRefusal?: string;
   readonly review?: boolean;
   readonly conflict?: boolean;
@@ -159,6 +162,18 @@ function guestsOf(o: ShownOccurrence, guests?: GuestMap) {
   return found ?? guestPeople(o);
 }
 
+/** The reason a calendar is read-only that the card names, when the reason is not a waiting sign-in. */
+function reasonOf(
+  calendar: CalendarRecord,
+  connection: CalendarConnectionRecord | undefined,
+): CalendarEventFace["viewOnlyReason"] {
+  return connection?.provider === "ics" || calendar.subscribed
+    ? "subscription"
+    : calendar.access === "reader"
+      ? "permission"
+      : undefined;
+}
+
 export function faceOf(
   o: ShownOccurrence,
   connections: ReadonlyMap<string, CalendarConnectionRecord>,
@@ -201,12 +216,9 @@ export function faceOf(
   }
   const connection = connections.get(o.calendar.connectionId);
   const viewOnly = viewOnlyOf(o.calendar, connection);
-  const viewOnlyReason =
-    connection?.provider === "ics" || o.calendar.subscribed
-      ? "subscription"
-      : o.calendar.access === "reader"
-        ? "permission"
-        : undefined;
+  const viewOnlyReason = reasonOf(o.calendar, connection);
+  // A view-only face with no other reason and a connection whose sign-in waits to be renewed: the card says so.
+  const signInNeeded = viewOnly && viewOnlyReason === undefined && connection?.status === "reconnect";
   const rejected = words.statusOf && o.writes.refusals?.find((r) => r.key === words.selected);
   const local = words.statusOf && (rejected ?? o.writes.refusals?.at(-1));
   const refusal = rejected?.word ?? o.writes.refusal;
@@ -253,6 +265,7 @@ export function faceOf(
     repeats: o.occurrence.source === "override" ? "apart" : o.occurrence.source === "rule" ? "series" : null,
     viewOnly,
     viewOnlyReason,
+    ...(signInNeeded && { signInNeeded: true as const }),
     timeEditable: !viewOnly && !failedCreate && timeEditableOf(o, connection, own, proposals),
     waits,
     ...(answered ? saidOf(o, answer) : {}),

@@ -9,7 +9,7 @@ vi.mock("../../src/frame/commands.js", () => ({
   useSelectionBar: () => undefined,
   useFrame: () => ({ host: { engine: {} }, plan: { device: "desktop" } }),
 }));
-vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key }));
+vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key, useLocale: () => "en" }));
 vi.mock("../../src/place-list/use-forward-selection.js", () => ({ useForwardSelection: () => null }));
 vi.mock("../../src/tags/preference.js", () => ({ useTagsPreference: () => ({ enabled: false }) }));
 vi.mock("../../src/tags/TagPicker.js", () => ({ TagPicker: () => null }));

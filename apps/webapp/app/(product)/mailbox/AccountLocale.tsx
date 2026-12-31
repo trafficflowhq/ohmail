@@ -8,7 +8,7 @@
 
 /**
  * A DECORATOR, not a second provider: it re-publishes `LocaleShell`'s controls with two methods replaced — `setLocale`
- * becomes "write the account, then apply" and `adoptLocale` refuses an answer older than that write — so there is
+ * becomes "write the account, then apply" and `adoptLocale` refuses an answer older than that write, so there is
  * exactly one piece of state. Server first, not arbitrary:
  * `PATCH /consent/settings` happens BEFORE the catalogue swaps, and a failure rejects with the interface unchanged —
  * swap-then-undo would put the app in German for a second and leave the reader unable to say what their setting is;
@@ -31,8 +31,9 @@ export function AccountLocale({ children, owner, ownerHolds }: AccountLocaleProp
   /* What this tab last wrote to the account, as its echo applied it. The shell adopts from its own
      consent read, which still holds the account's PREVIOUS answer until the next re-ask (and a boot
      read can land after the write): re-adopting that answer put German back on the first press of
-     English, with the account already on English. So an adoption that disagrees with this tab's
-     own write is older than the write and moves nothing; until a write, adoption is untouched. */
+     English, with the account already on English. It can also be a later choice made on another
+     device. So an answer that disagrees with this tab's own write is asked for once more, and moves
+     the page only where the account still says it; until a write, adoption is untouched. */
   const written = useRef<{ owner: string | undefined; value: AppLocale } | null>(null);
 
   const controls = useMemo<LocaleControls | null>(() => {
@@ -51,7 +52,12 @@ export function AccountLocale({ children, owner, ownerHolds }: AccountLocaleProp
         await outer.adoptLocale(applied, holds);
       },
       adoptLocale: async (next: AppLocale): Promise<void> => {
-        if (written.current && written.current.owner === owner && next !== written.current.value) return;
+        const own = written.current;
+        if (own && own.owner === owner && next !== own.value) {
+          const now = await consentApi.state(owner ?? undefined).catch(() => null);
+          if (written.current !== own || !holds() || normalizeLocale(now?.locale) !== next) return;
+          written.current = null;
+        }
         await outer.adoptLocale(next, holds);
       },
     };

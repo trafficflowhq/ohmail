@@ -181,6 +181,24 @@ describe("the list window", () => {
     expect((await listJunk(deps, accountId)).items.map((i) => i.uid)).toEqual([3, 2]);
   });
 
+  it("says who put each copy into Spam: the mail server or the person, in the list and in the search", async () => {
+    const { deps, db, accountId, mailboxId } = await seed();
+    const mids = ["<mid-1@x>", "<mid-2@x>", "<twice@x>", "<twice@x>"];
+    const rows = await db.insert(messages).values(mids.map((messageIdHeader, i) => ({
+      accountId, mailboxId, messageIdHeader, bodyHash: `h${i}`, dedupKey: `d${i}`,
+      subject: "letter", fromAddress: "win@prize.example", nativeLocator: { folder: JUNK_PATH, ref: `7:${i + 1}` },
+    }))).returning({ id: messages.id });
+    await db.insert(folderState).values(["external", "us", "external", "us"].map((lastSetBy, i) => ({
+      messageId: rows[i]!.id, accountId, desiredFolder: "ohmail/Quarantine", observedFolder: JUNK_PATH, lastSetBy, reconcileStatus: "reconciled",
+    })));
+    const found = [4, 3, 2, 1].map((uid) => ({ uid, seq: uid, mid: mids[uid - 1]! }));
+    vi.spyOn(ImapAdapter.prototype, "listFolderPage").mockResolvedValue(pageOf(found));
+    vi.spyOn(ImapAdapter.prototype, "searchFolderPage").mockResolvedValue(searchPageOf(found));
+    const wanted = [[4, "verdict"], [3, "provider"], [2, "verdict"], [1, "provider"]];
+    expect((await listJunk(deps, accountId)).items.map((i) => [i.uid, i.origin])).toEqual(wanted);
+    expect((await searchJunk(deps, accountId, "letter")).items.map((i) => [i.uid, i.origin])).toEqual(wanted);
+  });
+
   it("reads the live folder, attributes origin per verdict locator, and WRITES NO MIRROR ROW", async () => {
     const { deps, db, accountId, mailboxId } = await seed();
     // The mirror knows mid-2 as a row OUR verdict parked at the junk path (the filing

@@ -137,6 +137,8 @@ export interface FolderMoveWords {
   /** Not a folder the letter can go to, or the letter is gone. */
   cannot(name: string): string;
   refused(): string;
+  /** Of several letters moved at once, how many did not go. */
+  stayed(count: number): string;
   queued(holder: string | null): string;
   /** A move the organizer took up and refused, as the waiting list says it: the mailbox no longer lists the folder. */
   waitingGone(name: string): string;
@@ -254,7 +256,8 @@ export async function moveIntoFolder(
  * Moves several letters into `folder` as one act a person made (a selection dropped on a folder, a Move of the
  * selection): the letters of the folder's own mailbox that stand elsewhere each get the move every place sends, and
  * one sentence says where they went, with one Undo for all of them. A refusal is said once; letters a refusal or a
- * wait for the organizer held back offer no Undo.
+ * wait for the organizer held back offer no Undo. Where only some were held back, the ones that went say so and keep
+ * theirs, and the answer is false: what stayed stays picked.
  */
 export async function moveLettersIntoFolder(
   seam: MovePressSeam,
@@ -281,20 +284,20 @@ export async function moveLettersIntoFolder(
     folder: folder.name,
   }));
   /* Read before the presses: the way back names the places these presses are about to leave. */
-  const inverses = mutations.flatMap((mutation) => inverseMutations(reader, mutation));
+  const inverses = mutations.map((mutation) => inverseMutations(reader, mutation));
   const outs = await seam.fileAndRefresh(
     Promise.all(mutations.map((mutation) => seam.dispatchPress(mutation))),
   );
-  const refused = outs.find((out) => out.kind === "refused");
-  if (refused?.kind === "refused") {
-    toast(folderMoveRefusal(refused.refusal, folder.name, words));
-    return false;
-  }
-  const waiting = outs.find((out) => out.kind === "queued" && out.wait === "organizer");
-  if (waiting?.kind === "queued") {
-    toast(words.queued(waiting.holder));
-    return false;
-  }
-  seam.toastWithUndo(words.moved(folderLeafOf(folder.name)), inverses);
-  return true;
+  const refused = outs.flatMap((out) => (out.kind === "refused" ? [out] : []));
+  const waiting = outs.flatMap((out) => (out.kind === "queued" && out.wait === "organizer" ? [out] : []));
+  const held: readonly PressVerdict[] = [...refused, ...waiting];
+  // A press a newer one for the same letter replaced is that one's to say, and to take back.
+  const went = outs.flatMap((out, i) => (out.kind === "silent" || held.includes(out) ? [] : [inverses[i]!]));
+  const waits = waiting[0] === undefined ? [] : [words.queued(waiting[0].holder)];
+  if (went.length > 0) {
+    const stayed = refused.length > 0 ? [words.stayed(refused.length)] : [];
+    seam.toastWithUndo([words.moved(folderLeafOf(folder.name)), ...stayed, ...waits].join(" "), went.flat());
+  } else if (refused[0] !== undefined) toast(folderMoveRefusal(refused[0].refusal, folder.name, words));
+  else waits.forEach(toast);
+  return held.length === 0;
 }

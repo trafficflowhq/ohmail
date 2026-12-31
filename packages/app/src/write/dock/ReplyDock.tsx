@@ -55,6 +55,7 @@ export function useReplyDock(
   }, [sheet, compact, aside, expanded]);
   return {
     compact,
+    narrow: plan?.device === "phone" && plan.size === "compact",
     writingAboveKeyboard,
     marksShown,
     expanded,

@@ -288,7 +288,7 @@ export {
   DraftingService, draftingService, makeDraftingService, draftWindow, DRAFT_ADMISSION, DRAFT_OWN_TEXT_MAX_CHARS, DRAFT_USAGE_RELEASE,
   type DraftFromMessageDeps,
 } from "./drafting-service.js";
-export {
+export { REPLY_TIME_PASSED_SENTENCE,
   ScheduleService, scheduleService, SCHEDULE_MAX_AHEAD_MS,
 } from "./schedule-service.js";
 export {

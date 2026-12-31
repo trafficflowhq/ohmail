@@ -103,6 +103,23 @@ const bodyOf = (calls: Call[], suffix: string): Record<string, unknown> =>
 const helloCount = (calls: Call[]): number => calls.filter((c) => c.path === "/hello").length;
 
 describe("a press names the files the server holds for its draft", () => {
+  it.each([["no files yet", []], ["one file already", SEEN]])(
+    "a planned letter names the file that only this device has, with %s on the server",
+    async (_what, draftFiles) => {
+      const planned = server({ scheduleFilesCheck: true });
+      await planned.adapter.mutate(press({ draftFiles, attachments: [SMALL], sendAt: AT }), { idempotencyKey: "k-named" });
+      expect(planned.calls.find((c) => c.method === "PUT")?.body.attachmentNames).toEqual([SMALL.filename]);
+      const alike = server({ scheduleFilesCheck: true });
+      const attachmentNames = [SMALL.filename, SMALL.filename];
+      await alike.adapter.mutate(
+        { ...press({ draftFiles, attachments: [SMALL], sendAt: AT }), attachmentNames } as EngineMutation, { idempotencyKey: "k-alike" });
+      expect(alike.calls.find((c) => c.method === "PUT")?.body.attachmentNames).toEqual(attachmentNames);
+      const now = server();
+      await now.adapter.mutate(press({ draftFiles, attachments: [SMALL] }), { idempotencyKey: "k-now" });
+      expect(now.calls.find((c) => c.method === "PUT")?.body).not.toHaveProperty("attachmentNames");
+    },
+  );
+
   it("a press without the field leaves as it always did", async () => {
     // A send, plain: the version rides as the plain string it has always been, and no ask is made.
     const plain = server();

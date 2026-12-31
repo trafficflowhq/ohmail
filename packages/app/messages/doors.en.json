@@ -545,7 +545,6 @@
     "badRecovery": "That recovery code didn't work. Each code works once, so try another one from your list.",
     "slowed": "Checks for this account are slowed after many failed attempts. Wait a few minutes and try again.",
     "refused": "The check did not go through, so try again in a moment.",
-    "cancelledNothingRan": "Nothing ran, because you cancelled before the check finished.",
     "expired": "Your confirmation has expired. Sign in again, then retry."
   },
   "deleteAccount": {
@@ -601,6 +600,7 @@
     "sendRefused": "The link could not be requested. Try again in a moment.",
     "sent": "If {email} has an ohmail account, a link is on its way.",
     "expires": "It works for 30 minutes.",
+    "early": "A new link can be sent five minutes after the last one. Look in your spam folder too.",
     "sendAgain": "Send a new link",
     "changeAddress": "Change the address",
     "checkingLink": "Your reset link is being checked.",

@@ -27,7 +27,9 @@ const PLAN: ComposeAttachment = {
   contentBase64: "cGxhbg==",
 };
 
-function stand(over: { files?: () => Promise<ComposeAttachment[]>; cancel?: string } = {}) {
+function stand(
+  over: { files?: () => Promise<ComposeAttachment[]>; cancel?: string; blocked?: boolean } = {},
+) {
   const steps: string[] = [];
   const opened: EngineDraft[] = [];
   const said: { line: string; press?: () => void }[] = [];
@@ -59,6 +61,7 @@ function stand(over: { files?: () => Promise<ComposeAttachment[]>; cancel?: stri
         scope: "acc",
         editing,
         detaching: () => false,
+        blocked: () => over.blocked === true,
         t: ((key: string) => key) as never,
         toast: ((line: string, o?: { onAction?: () => void }) => {
           said.push({ line, press: o?.onAction });
@@ -207,5 +210,14 @@ describe("a scheduled letter taken back", () => {
     expect(at.held.has(LETTER.id), "files are kept only for a cancel that may still land").toBe(
       cancel === "queued",
     );
+  });
+
+  it("cancels nothing when another reply stands in the way of the edit", async () => {
+    const at = stand({ blocked: true });
+    act(() => at.hook.result.current.editScheduled(LETTER));
+    await at.settle();
+    expect(at.steps).toEqual([]);
+    expect(at.opened).toEqual([]);
+    expect(at.lines()).toEqual(["drafts.heldReopenBlocked"]);
   });
 });

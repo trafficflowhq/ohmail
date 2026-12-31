@@ -16,7 +16,7 @@ export interface CalendarNative {
   clear(instance: string, publication: string): Promise<boolean>;
   forget(instance: string): Promise<boolean>;
   dayTarget(instance: string, selection: string): string | null;
-  target(instance: string, generation: string): { event: string; startMs: number } | null;
+  target(instance: string, generation: string): { event: string | null; startMs: number } | null;
   permission?(): Promise<"granted" | "denied" | "default">;
   request?(): Promise<"granted" | "denied">;
 }

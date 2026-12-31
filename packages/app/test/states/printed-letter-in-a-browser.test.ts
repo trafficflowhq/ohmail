@@ -74,6 +74,8 @@ it("prints a designed letter as it was sent, and shows it dark again afterwards"
         LETTER,
       );
     await expect.poll(dark, { timeout: 10_000 }).toBe(true);
+    // The letter is built dark; it listens for the print once its own document has loaded and is measured.
+    await page.locator(`${LETTER} [data-own-end]`).waitFor({ state: "attached" });
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     expect(await dark()).toBe(false);
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));

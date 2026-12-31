@@ -49,6 +49,7 @@
       "notMade": "Nichts verschoben — „{name}“ fehlt noch.",
       "cannot": "Diese Nachricht kann nicht nach „{name}“ verschoben werden.",
       "refused": "Das Verschieben hat nicht geklappt.",
+      "stayed": "{count, plural, one {1 Mail ist} other {# Mails sind}} geblieben, wo {count, plural, one {sie war} other {sie waren}}.",
       "queued": "Wartet auf {by}, das dieses Postfach organisiert.",
       "queuedUnknown": "Wartet auf das ohmail, das dieses Postfach organisiert.",
       "waitingGone": "Nichts verschoben — dieses Postfach hat keinen Ordner „{name}“ mehr.",

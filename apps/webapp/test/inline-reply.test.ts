@@ -639,7 +639,7 @@ describe("the outgoing reply is exactly what was typed", () => {
      * it and Send sends it, so one reply stays one row (tester round 24).
      */
     expect(Object.keys(payload).sort()).toEqual([
-      "body", "draftId", "inReplyTo", "kind", "mailboxId", "subject", "threadId", "to",
+      "body", "draftId", "forwardClock", "inReplyTo", "kind", "mailboxId", "subject", "threadId", "to",
     ]);
     expect(payload.draftId, "the reply was not sent as the draft Reply opened").toBe("draft-compose");
 

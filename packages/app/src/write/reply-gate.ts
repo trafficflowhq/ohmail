@@ -1,17 +1,13 @@
-/**
- * THE REPLY's GATE AND ITS PANEL: whether Send may take the reply now, and the refusals its press says in words (past
- * the draft ceiling; nothing to send); and Send, Send + Done and Discard published to the reading sheet's one panel
- * while the reply stands. Moved out of `Reply.tsx` as they stood.
- */
+/** The reply and the reading panel share the same send rules. */
 import { useModGlyph } from "@ohmail/app-logic/keys";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { inlineForwardKey, SEND_IN_FLIGHT_PHASES } from "@ohmail/app-logic/writing/mail-send";
 import { usePublishVerbs, useWriteBeside, useWriting } from "./above.js";
 import type { WriteReply } from "./ports.js";
 import { useText } from "../text/index.js";
 import { useNeedsContent, type NeedsContent } from "./status/needs-content.js";
 import { useOverLimit } from "./status/over-limit.js";
-import { discardVerb, sendAndDoneVerb, sendVerb, sendWaits } from "./verbs/Verbs.js";
+import { discardVerb, laterVerb, sendAndDoneVerb, sendVerb, sendWaits } from "./verbs/Verbs.js";
 
 import { SEND_AND_DONE_KEY, SEND_KEY, writingKey } from "./keys.js";
 
@@ -25,6 +21,8 @@ export function useReplyGate(
   reply: WriteReply,
   attaching: boolean,
 ): {
+  readonly anchor: HTMLElement | null;
+  readonly setAnchor: (at: HTMLElement | null) => void;
   readonly mayGo: boolean;
   readonly tooLong: boolean;
   readonly longLine: string | null;
@@ -35,6 +33,7 @@ export function useReplyGate(
   const tc = useText("compose");
   const w = useWriting();
   const beside = useWriteBeside();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const held = attaching || reply.missingFiles !== undefined;
   const long = useOverLimit(
     { refusal: reply.refusal, held, words: { body: w.replyBody.text, html: w.replyBody.html } },
@@ -49,6 +48,8 @@ export function useReplyGate(
   const sentence = tc("needContent");
   const empty = useNeedsContent({ refusal: reply.refusal, held }, sentence);
   return {
+    anchor,
+    setAnchor,
     mayGo: reply.refusal === null && !held && !previewing,
     tooLong: long.tooLong,
     longLine: long.line,
@@ -72,8 +73,19 @@ export function useReplyVerbs(
 ): void {
   const w = useWriting();
   const waits = sendWaits(reply.send.phase);
+  const label = useText("write")("later.verb");
+  const forward = reply.mode === "forward";
+  const tc = useText("compose");
+  const reason = forward ? tc("sendLaterNoForwards") : w.planWaits ? tc("sendLaterWaits") : null;
+  const disabled = !gate.mayGo || SEND_IN_FLIGHT_PHASES.has(reply.send.phase) || reason !== null;
+  const { anchor, setAnchor } = gate;
+  const later = useMemo(
+    () => laterVerb(label, disabled, { open: anchor !== null, onPress: setAnchor }, reason),
+    [label, disabled, anchor, setAnchor, reason],
+  );
   useReplyPanel({
     send,
+    later,
     done: w.sendReplyAndDone(reply.messageId),
     /* While its send only waits, Discard is the reply's Cancel: the send withdrawn first, the words kept as one draft. */
     discard: waits ? w.closeReply : w.discardReply,
@@ -95,6 +107,7 @@ export function useReplyVerbs(
  */
 function useReplyPanel(p: {
   readonly send: () => void;
+  readonly later: ReturnType<typeof laterVerb>;
   readonly done: (() => void) | null;
   readonly discard: () => void;
   readonly gate: {
@@ -122,6 +135,7 @@ function useReplyPanel(p: {
     discard: p.discard,
   };
   const offersDone = p.done !== null;
+  const { later } = p;
   const sendWord = t("send");
   const doneWord = tr("sendAndDone");
   const discardWord = t("discard");
@@ -145,9 +159,10 @@ function useReplyPanel(p: {
             },
           ]
         : []),
+      { ...later, id: "send_later", rank: 10 },
       discardVerb(discardWord, going && !waits, () => presses.current.discard()),
     ],
-    [mod, sendWord, doneWord, discardWord, mayGo, tooLong, going, waits, sentence, busy, offersDone],
+    [mod, later, sendWord, doneWord, discardWord, mayGo, tooLong, going, waits, sentence, busy, offersDone],
   );
   usePublishVerbs(verbs);
 }

@@ -75,6 +75,7 @@ function Dropper({ source }: { source: DragSource }) {
   const handle = useFolderDrop(() => undefined, {
     picked: new Set(source.ids),
     clearPicked: () => undefined,
+    restorePicked: () => undefined,
   });
   return (
     <button type="button" onClick={() => handle(archiveTarget, source)}>

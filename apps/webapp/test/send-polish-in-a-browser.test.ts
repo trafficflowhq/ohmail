@@ -7,7 +7,7 @@
  *   raised sheet's shadow is whole at the column's sides and top, folded or open.
  * - A docked reply: the conversation runs on under the reply's top edge, with no gap between them.
  * - A phone: the subject stands in the bar beside the way back, at 390 and 360 px, in English and German.
- * - A phone's docked reply: where Discard is the only verb beside Send it stands beside Send, and no More is drawn.
+ * - A phone's docked reply: More stands beside Send, and Send later and Discard behind it.
  */
 import { clippedShadows } from "./shadow-clearance";
 import { execFileSync } from "node:child_process";
@@ -257,9 +257,9 @@ describe("a phone: the subject stands beside the way back", () => {
       }, 90_000);
 });
 
-describe("a phone's docked reply: Discard beside Send", () => {
+describe("a phone's docked reply: More beside Send", () => {
   for (const lang of ["en", "de"] as const)
-    it(`where Discard is the only other verb it stands beside Send and no More is drawn (${lang})`, async () => {
+    it(`Send later and Discard stand behind it (${lang})`, async () => {
       const page = await open(390, 844, lang);
       try {
         await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
@@ -267,15 +267,21 @@ describe("a phone's docked reply: Discard beside Send", () => {
         await page.getByRole("button", { name: WORDS[lang].reader.verb.reply, exact: true }).first().click();
         await page.waitForTimeout(800);
         const dock = page.locator(".oh-sheet-dock");
-        const discard = dock.getByRole("button", { name: WORDS[lang].write.discard, exact: true });
+        const more = dock.getByRole("button", { name: WORDS[lang].more, exact: true });
         const send = dock.getByRole("button", { name: WORDS[lang].write.send, exact: true });
-        expect(await discard.isVisible()).toBe(true);
-        expect(await dock.getByRole("button", { name: WORDS[lang].more, exact: true }).count()).toBe(0);
-        const d = (await discard.boundingBox())!;
+        expect(await dock.getByRole("button", { name: WORDS[lang].write.discard, exact: true }).count()).toBe(0);
+        const m = (await more.boundingBox())!;
         const s = (await send.boundingBox())!;
-        expect(Math.abs(d.y + d.height / 2 - (s.y + s.height / 2)), "Discard and Send share a line").toBeLessThan(4);
-        // Send stands first in the foot, as in the panel of a new letter; Discard stands after it.
-        expect(s.x + s.width).toBeLessThanOrEqual(d.x);
+        expect(Math.abs(m.y + m.height / 2 - (s.y + s.height / 2)), "More and Send share a line").toBeLessThan(4);
+        // Send stands first in the foot, as in the panel of a new letter; More stands after it.
+        expect(s.x + s.width).toBeLessThanOrEqual(m.x);
+        await more.click();
+        for (const verb of [WORDS[lang].write.later.verb, WORDS[lang].write.discard]) {
+          const item = page.getByRole("menuitem", { name: verb, exact: true });
+          await item.waitFor();
+          const box = (await item.boundingBox())!;
+          expect(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, `${verb} in sight`).toBe(true);
+        }
       } finally {
         await page.context().close();
       }

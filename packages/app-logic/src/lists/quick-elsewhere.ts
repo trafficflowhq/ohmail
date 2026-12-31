@@ -72,13 +72,13 @@ function deviceRows(
       cache.set(m, stamp);
       return stamp;
     };
-    return engine
-      .search(asked, {
-        limit: ELSEWHERE_MAX,
-        accept: (m) => !held.has(m.id),
-        compare: (a, b) => newestFirst(a, b, resolve),
-      })
-      .items.map((hit) => hit.message);
+    const found = engine.search(asked, {
+      limit: ELSEWHERE_MAX,
+      accept: (m) => !held.has(m.id),
+      compare: (a, b) => newestFirst(a, b, resolve),
+    });
+    /* A misspelt word finds nothing as written: its letters are the similar ones, as on the Search page. */
+    return (found.items.length > 0 ? found.items : (found.similar ?? [])).map((hit) => hit.message);
   } catch {
     return NOTHING;
   }

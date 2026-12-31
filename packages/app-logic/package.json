@@ -1318,6 +1318,12 @@
       "node": "./dist/search/place-inventory.js",
       "default": "./src/search/place-inventory.ts"
     },
+    "./search/spelling": {
+      "types": "./src/search/spelling.ts",
+      "ohmail-source": "./src/search/spelling.ts",
+      "node": "./dist/search/spelling.js",
+      "default": "./src/search/spelling.ts"
+    },
     "./search/supplies": {
       "types": "./src/search/supplies.ts",
       "ohmail-source": "./src/search/supplies.ts",

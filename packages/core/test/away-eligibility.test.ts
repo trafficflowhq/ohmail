@@ -573,6 +573,9 @@ describe("the pile scope — WHERE a let-in sender's mail landed decides whether
        needs it to name the marker that actually fired. */
     { what: "Precedence: bulk", patch: { headers: hdr({ Precedence: "bulk" }) }, why: "list_mail" },
     { what: "Precedence: list", patch: { headers: hdr({ Precedence: "list" }) }, why: "list_mail" },
+    { what: "Precedence: auto_reply", patch: { headers: hdr({ Precedence: "auto_reply" }) }, why: "auto_submitted" },
+    { what: "only List-Post", patch: { headers: hdr({ "List-Post": "<mailto:members@club.example>" }) }, why: "list_mail" },
+    { what: "only List-Help", patch: { headers: hdr({ "List-Help": "<https://club.example/help>" }) }, why: "list_mail" },
     { what: "List-Id", patch: { headers: hdr({ "List-Id": "<orders.shop.example>" }) }, why: "list_mail" },
     { what: "List-Unsubscribe", patch: { headers: hdr({ "List-Unsubscribe": "<https://shop.example/u>" }) }, why: "list_mail" },
     { what: "Feedback-ID", patch: { headers: hdr({ "Feedback-ID": "1:2:3:ses" }) }, why: "list_mail" },

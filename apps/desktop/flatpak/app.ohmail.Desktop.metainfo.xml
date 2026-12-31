@@ -78,6 +78,29 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.55" date="2026-12-31">
+      <description>
+        <ul>
+          <li>A tap on a reminder opens the meeting</li>
+          <li>A waiting reply says it is sent as soon as it is</li>
+          <li>Away replies leave mailing lists alone</li>
+          <li>Letters keep still in Safari</li>
+          <li>A meeting says why it cannot be changed</li>
+          <li>Names and titles stay readable in a narrow window</li>
+          <li>The phone sends more than one photo</li>
+          <li>Asking for a new reset link says when it can go out</li>
+          <li>Send a reply later</li>
+          <li>Hebrew and Arabic words are found with and without vowel signs</li>
+          <li>The language follows a later choice on another device</li>
+          <li>Several picked letters, and words typed above a list</li>
+          <li>A folder dropped on a letter</li>
+          <li>Spam says who filed a letter</li>
+          <li>Take a hundred and sixty more unused sentences out of the texts</li>
+          <li>A new text size reaches every open window</li>
+          <li>The apps start a little lighter</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.54" date="2026-12-30">
       <description>
         <ul>
@@ -190,18 +213,6 @@
           <li>A reply is still open after a reload</li>
           <li>The Screener says Spam when the AI says Spam</li>
           <li>Files added one after the other all stay</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.50" date="2026-12-29">
-      <description>
-        <ul>
-          <li>Small things that keep quiet</li>
-          <li>An AI draft answers the letter and never repeats it</li>
-          <li>Every button in reach at a large text size</li>
-          <li>Send never leaves the last letters behind</li>
-          <li>The month scrolls lighter in a full calendar, and Move starts with an empty find line</li>
-          <li>Small fixes in letters and the calendar</li>
         </ul>
       </description>
     </release>

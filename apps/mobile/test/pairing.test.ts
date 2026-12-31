@@ -415,7 +415,7 @@ describe("the confirmation before a pairing code is spent", () => {
     expect(sayRefusal(refused.reason)).toBe(Copy.pinChanged);
     // THE SENTENCE ITSELF, at the seam that shows it: what happened, what to do, and what it may
     // mean — and never "try again", which is the one thing that makes this worse.
-    expect(sayRefusal(refused.reason)).toContain("pair this phone again");
+    expect(sayRefusal(refused.reason)).toContain("pair again with a new code");
     expect(sayRefusal(refused.reason)).not.toMatch(/try again\b/i);
   });
 

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { Menu, MenuItem } from "@ohmail/ui/base";
 import { SelectionBar, type PanelVerb } from "@ohmail/ui/mail";
 import { useSelectionBar } from "../frame/commands.js";
-import { useText } from "../text/index.js";
+import { useLocale, useText } from "../text/index.js";
 import type { RowSelection } from "./use-row-selection.js";
 import "./place-list.css";
 
@@ -58,6 +58,7 @@ export function SelectionActions({
   children,
 }: SelectionActionsProps) {
   const t = useText("ohbox");
+  const locale = useLocale();
   const [more, setMore] = useState<{ trigger: HTMLElement; keyboard: boolean } | null>(null);
   const [folded, setFolded] = useState<readonly string[]>([]);
   const own = useRef<HTMLDivElement>(null);
@@ -69,7 +70,7 @@ export function SelectionActions({
         label={t("bar.label")}
         announceCount={false}
         count={{
-          count: String(count),
+          count: count.toLocaleString(locale),
           word: t("pickedWord"),
           label: t("pickedAria", { count }),
           onClear: clear,

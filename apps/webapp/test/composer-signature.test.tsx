@@ -16,7 +16,7 @@ import { MemoryMirrorStore, OhmailEngine } from "@ohmail/client-engine";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { fireEvent, screen } from "@testing-library/react";
 import en from "../messages/en.json";
-import { act, message, waitFor } from "./_draft-shell.js";
+import { act, message, replyDraft, waitFor } from "./_draft-shell.js";
 import { mountWriting, openSignature, rounds, unmountWritings } from "./_write-1-writing.js";
 
 /**
@@ -223,6 +223,43 @@ describe("SignatureBlock — a distinct, removable, editable block", () => {
 });
 
 describe("a signature accompanies the words of a send", () => {
+  it.each([
+    ["same words", "River  pottery  ", "River pottery", false, "River pottery"],
+    ["changed signature", "River pottery", "Studio", false, "Studio"],
+    ["changed sender", "River pottery", "River pottery", true, "Garden"],
+    ["partial match", "Best regards", "Best regards\nRiver pottery", false, "Best regards\nRiver pottery"],
+    ["unsigned mailbox", "River pottery", "", false, ""],
+    ["ordinary draft", "Friday works.", "River pottery", false, "River pottery"],
+  ] as const)("follows the sending mailbox on a draft with %s", async (_, end, current, switchFrom, extra) => {
+    const body = "See you soon.\n\n" + end;
+    const row = replyDraft("saved", "letter", body);
+    const w = await mountWriting({
+      messages: [message("letter")], hash: "#/ohbox", drafts: [row], secondMailbox: true,
+      signatures: { mb1: current, mb2: "Garden" },
+    });
+    await act(async () => w.now().openReply("letter"));
+    // The whole signature of the draft's own mailbox stands in its block, where it follows the sender.
+    const opened = switchFrom ? "See you soon." : body;
+    await waitFor(() => w.now().replyBody.text === opened, "draft opened");
+    if (switchFrom) await act(async () => w.now().setReplyFromId("mb2"));
+    await act(async () => w.now().sendReply("letter"));
+    await waitFor(() => w.sent.some((m) => m.kind === "mail_send"), "reply sent");
+    const sent = w.sent.find((m) => m.kind === "mail_send");
+    expect(sent?.body).toBe(extra ? opened + "\n\n" + extra : body);
+    if (switchFrom) expect(sent?.mailboxId).toBe("mb2");
+  });
+
+  it("a name typed by hand is not the linked signature", async () => {
+    const link = '<p><a href="https://river.example">River pottery</a></p>';
+    const w = await mountWriting({ signatures: { mb1: "River pottery" }, signaturesHtml: { mb1: link } });
+    const typed = { body: "See you Friday.\n\nRiver pottery", html: "<p>See you Friday.</p><p>River pottery</p>" };
+    await act(async () => w.now().onComposeFields({ ...w.now().compose, to: "lee@kiln.example", subject: "Friday", ...typed }));
+    await act(async () => w.now().sendCompose());
+    await waitFor(() => w.sent.some((m) => m.kind === "mail_send"), "sent");
+    const sent = w.sent.find((m) => m.kind === "mail_send");
+    expect(sent?.html).toContain('href="https://river.example"');
+  });
+
   it("the compose press needs content before it adds the signature", async () => {
     const recipient = message("m1").from!.address;
     const w = await mountWriting({ scope: "compose-signature", signatures: { mb1: "Best regards" } });

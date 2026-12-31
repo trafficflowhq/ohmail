@@ -42,7 +42,6 @@ export interface ShellNative {
   keeperKeep(scope: string, key: string, value: string | null): Promise<boolean>;
   keeperKeptWords(scope: string): Promise<[string, string][] | null>;
   keeperKeepRows(scope: string, rows: readonly NativeKeptRow[]): Promise<boolean>;
-  keeperKeptRows(scope: string): Promise<NativeKeptRow[] | null>;
   /**
    * Every web view's storage and cookies deleted; every live view starts over. Answers what the storage reads of the
    * shell's origin afterwards (`take-back.ts` judges it): polled until it reads empty, or for three seconds.

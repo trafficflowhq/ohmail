@@ -66,6 +66,12 @@ export interface PhoneSupplies {
   };
 }
 
+/**
+ * What one letter written here may carry in files, for the Cloud and an own server. The phone keeps a waiting letter
+ * whole, its files in it, so its own memory is the bound and not the server's; a mailbox that takes less says so.
+ */
+const PHONE_FILES_MAX = 15_000_000;
+
 const SERVICE = { managed: "managed", selfHosted: "self", desktopHost: "ownComputer", standalone: "ownComputer" } as const;
 
 export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies): HostContract {
@@ -149,7 +155,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       service: SERVICE[setting],
       // A phone never links out to a purchase.
       prices: CANNOT.prices,
-      sendCeiling: CANNOT.sendCeiling,
+      sendCeiling: setting === "managed" || setting === "selfHosted" ? PHONE_FILES_MAX : CANNOT.sendCeiling,
       awayRunsOn: !accountFetch ? CANNOT.awayRunsOn
         : setting === "desktopHost" ? facts.serverName ? { host: facts.serverName } : CANNOT.awayRunsOn
         : own ? "thisPhone" : "service",

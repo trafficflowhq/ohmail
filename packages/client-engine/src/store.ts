@@ -5,7 +5,7 @@ import { applyToRecords, flattenResponse, maxSeqOf, recordKey, type MirrorRecord
 import { cascadeCalendarRemoval, forgetBusyCalendarDetails } from "./calendar-cascade.js";
 import { beginDerive, noteMirrorMessages } from "./client-vitals.js";
 import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, DRAFT_CREATE_RECEIPT_TYPE, INLINE_DRAFT_WRITE_TYPE, isCalendarQueueType, MAILBOX_TYPE, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE, isCarriedLocalType, isProtectedMessage } from "./types.js";
-import type { SyncChange, SyncResponse } from "./types.js";
+import type { FirstAsk, SyncChange, SyncResponse } from "./types.js";
 
 /** Claims inspect the current calendar queue in the same transaction as the row they change. */
 export type CalendarDecision = ((entity: unknown) => unknown) | {
@@ -50,7 +50,7 @@ export type OutboxRowVerdict = "claimed" | "withdrawn" | "owed" | "marked" | "se
  * owning engine asks under its key.
  */
 export type OutboxRowAct =
-  | { kind: "claim"; me: string; wire: boolean } | { kind: "withdraw" } | { kind: "answered" } | { kind: "unmark" };
+  | { kind: "claim"; me: string; wire: boolean; firstAsk?: FirstAsk } | { kind: "withdraw" } | { kind: "answered" } | { kind: "unmark" };
 
 /** The decision itself, the same in every store: the verdict and the entity to write, if any. */
 export function decideOutboxRow(entity: unknown, act: OutboxRowAct): { verdict: OutboxRowVerdict; next: Record<string, unknown> | null } {
@@ -58,7 +58,10 @@ export function decideOutboxRow(entity: unknown, act: OutboxRowAct): { verdict: 
   const e = entity as Record<string, unknown>;
   if (act.kind === "claim") {
     if (e.withdrawn === true) return { verdict: e.withdrawOwed === true ? "owed" : "withdrawn", next: null };
-    return { verdict: "claimed", next: { ...e, sending: act.me, ...(act.wire ? { wired: true } : {}) } };
+    return {
+      verdict: "claimed",
+      next: { ...e, sending: act.me, ...(act.wire ? { wired: true, ...(act.firstAsk ? { firstAsk: act.firstAsk } : {}) } : {}) },
+    };
   }
   if (act.kind === "answered" || act.kind === "unmark") {
     if (e.withdrawn !== true) return { verdict: e.confirmed === true ? "sent" : "sending", next: null };
@@ -87,6 +90,7 @@ export function carriedOutboxMarks(next: Record<string, unknown>, prior: unknown
     if (was.withdrawOwed === true) carried.withdrawOwed = true;
   }
   if (was.wired === true && next.wired !== true) carried.wired = true;
+  if (was.firstAsk !== undefined && next.firstAsk === undefined) carried.firstAsk = was.firstAsk;
   return Object.keys(carried).length > 0 ? { ...next, ...carried } : null;
 }
 

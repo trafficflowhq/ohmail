@@ -335,6 +335,7 @@ export function ScreenerList(pane: PaneProps) {
           <Junk
             scroller={listScroller}
             junk={junk}
+            beside={view.rows.length}
             view={{
               ...junkView,
               select: (key) => {
@@ -345,9 +346,7 @@ export function ScreenerList(pane: PaneProps) {
             }}
           />
         ) : null}
-        {junkOn && !shelfFirst && view.rows.length > 0 ? (
-          <GroupHeading count={String(view.rows.length)}>{t("quarantineShelf")}</GroupHeading>
-        ) : null}
+        {junkOn && !shelfFirst ? <ShelfHeading count={view.rows.length} /> : null}
         {junkOn && view.rows.length === 0 ? null : (
           <Rows
             scroller={listScroller}
@@ -364,6 +363,12 @@ export function ScreenerList(pane: PaneProps) {
       {asks}
     </div>
   );
+}
+
+/** Above ohmail's own shelf where it stands under the mail server's Junk. */
+function ShelfHeading({ count }: { count: number }) {
+  const t = useText("screener");
+  return count > 0 ? <GroupHeading count={String(count)}>{t("quarantineShelf")}</GroupHeading> : null;
 }
 
 function Applying({ progress }: { progress: ScreenerState["applying"] }) {

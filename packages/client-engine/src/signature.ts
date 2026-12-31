@@ -159,15 +159,30 @@ export function withoutSignature(
 ): { body: string; html?: string | null } | null {
   if (sig === null) return null;
   const tail = `\n\n${sig}`;
-  if (!letter.body.endsWith(tail)) return null;
-  const body = letter.body.slice(0, letter.body.length - tail.length);
   const markup =
     sigHtml !== undefined && sigHtml !== null && sigHtml.trim().length > 0 ? sigHtml : signatureHtml(sig);
   const html = letter.html;
-  if (html === undefined) return { body };
-  if (html === null) return { body, html: null };
-  // The markup the press appended, or the words escaped because the signature was formatted.
-  if (html === "" || html === `${signatureHtml(body)}${markup}`) return { body, html: "" };
-  if (html.endsWith(markup)) return { body, html: html.slice(0, -markup.length) };
-  return null;
+  if (letter.body.endsWith(tail)) {
+    const body = letter.body.slice(0, letter.body.length - tail.length);
+    if (html === undefined) return { body };
+    if (html === null) return { body, html: null };
+    // The markup the press appended, or the words escaped because the signature was formatted.
+    if (html === "" || html === `${signatureHtml(body)}${markup}`) return { body, html: "" };
+    if (html.endsWith(markup)) return { body, html: html.slice(0, -markup.length) };
+  }
+  if (!html) return null;
+  /* As the server keeps a formatted letter: its own spacing stands in the tags, and the words are read from them. */
+  const rest = withoutSpacing(html);
+  const end = withoutSpacing(markup);
+  const words = `\n${letter.body}`;
+  const at = words.lastIndexOf(`\n${sig.trim().split("\n", 1)[0]!.trimEnd()}`);
+  if (at < 0 || !rest.endsWith(end)) return null;
+  const body = words.slice(1, at).trimEnd();
+  const bare = rest.slice(0, -end.length);
+  return { body, html: bare === signatureHtml(body) ? "" : bare };
+}
+
+/** Markup without the inline spacing the server writes into its blocks; the next save writes it again. */
+function withoutSpacing(html: string): string {
+  return html.replace(/(<(?:p|ul|ol|h[1-3]|hr|pre)\b[^>]*?) style="[^"]*"/g, "$1");
 }

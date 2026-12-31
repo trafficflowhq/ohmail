@@ -9,7 +9,7 @@
  */
 import { calendarSnapshotOf, readerZones } from "@ohmail/app-logic/calendar/alerts";
 import type { CalendarConnectionRecord, CalendarEventRecord, CalendarRecord } from "@ohmail/wire";
-import { nowIn, occurrencesIn, shownAnswerOf, verifiedCallLink } from "@ohmail/app-logic/calendar";
+import { isoOfDay, nowIn, occurrencesIn, shownAnswerOf, verifiedCallLink } from "@ohmail/app-logic/calendar";
 import { startMsOf } from "@ohmail/app-logic/calendar/alerts";
 import { calendarWidgetSelection, readWidgetTarget } from "../../src/calendar/opened";
 import type { CalendarKept } from "../../src/shell/bridge-kinds";
@@ -53,7 +53,7 @@ const calendarRows = (store: CalendarRows | null) =>
 
 function widgetOccurrence(store: CalendarRows, zone: string, raw: unknown) {
   const target = readWidgetTarget(raw);
-  if (target === null) return null;
+  if (!target?.event) return null;
   const zones = readerZones();
   const day = nowIn(target.startMs, zone, zones)?.day;
   if (!day) return null;
@@ -94,7 +94,8 @@ export async function followWidget(
     const target = readWidgetTarget(await resolve(generation));
     // A queued tap during the refresh supersedes this one: it loses, silently.
     if (!target || !current()) return;
-    if (generation.split("/")[1]?.startsWith("j")) {
+    const action = generation.split("/")[1];
+    if (action?.startsWith("j")) {
       const hit = widgetOccurrence(store, zone, target);
       // No join for an all-day event, or one with no stated end and no length.
       if (!hit || hit.occurrence.start.kind === "date") return;
@@ -106,12 +107,16 @@ export async function followWidget(
       return;
     }
     const hit = widgetOccurrence(store, zone, target);
-    if (generation.split("/")[1] === "e") {
+    if (action === "e") {
       const end = hit ? startMsOf(hit.occurrence.end, zone, readerZones()) : null;
       if ((end ?? target.startMs) < Date.now()) return;
     }
     const fragment = widgetFragment(hit);
     if (fragment !== null) navigate(fragment);
+    else if (action === "r") {
+      const day = nowIn(target.startMs, zone, readerZones())?.day;
+      if (day) navigate(`#/cal/day/${isoOfDay(day)}`);
+    }
   } catch {
     // A failed or refused refresh leaves the route untouched.
   }

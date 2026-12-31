@@ -202,8 +202,8 @@ describe("the phone shell's answers, per setting", () => {
   });
 
   const table: [ShellSetting, object][] = [
-    ["managed", { session: { state: "live", account: "acct-1", signOut: has.signOut }, capabilities: capabilities("managed", "service", "signOutOnly") }],
-    ["selfHosted", { session: { state: "live", account: "acct-1", signOut: has.signOut }, capabilities: capabilities("self", "service", "signOutOnly") }],
+    ["managed", { session: { state: "live", account: "acct-1", signOut: has.signOut }, capabilities: { ...capabilities("managed", "service", "signOutOnly"), sendCeiling: 15_000_000 } }],
+    ["selfHosted", { session: { state: "live", account: "acct-1", signOut: has.signOut }, capabilities: { ...capabilities("self", "service", "signOutOnly"), sendCeiling: 15_000_000 } }],
     ["desktopHost", { session: { state: NONE, account: null, signOut: has.signOut }, capabilities: capabilities("ownComputer", "computer", "signOutOnly") }],
     ["standalone", { session: { state: NONE, account: null, signOut: NONE }, capabilities: { ...capabilities("ownComputer", "computer", NONE), searchBy: "people" } }],
   ];

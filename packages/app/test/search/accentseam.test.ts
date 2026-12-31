@@ -33,4 +33,21 @@ describe("the accent stays with the highlighted word", () => {
     expect([cut!.before, cut!.marked, cut!.after]).toEqual(["Cafe\u0301 ", "Cafe", ""]);
     expect(cut!.before + cut!.marked + cut!.after).toBe(subject);
   });
+
+  it("marks a word written with its vowel signs where the plain word was typed, and only that word", () => {
+    const pointed = String.fromCharCode(0x0633, 0x064e, 0x0644, 0x064e, 0x0627, 0x0645);
+    const plain = String.fromCharCode(0x0633, 0x0644, 0x0627, 0x0645);
+    const longer = `${plain}${String.fromCharCode(0x0629)}`;
+    const hebrew = String.fromCharCode(0x05d1, 0x05b0, 0x05bc, 0x05e8, 0x05b4, 0x05d9, 0x05ea);
+    const hebrewPlain = String.fromCharCode(0x05d1, 0x05e8, 0x05d9, 0x05ea);
+    for (const [subject, term, cut] of [
+      [`${pointed} ${longer}`, plain, ["", pointed, ` ${longer}`]],
+      [`${longer} ${pointed}`, plain, [`${longer} `, pointed, ""]],
+      [pointed, plain, ["", pointed, ""]],
+      [`the ${hebrew} again`, hebrewPlain, ["the ", hebrew, " again"]],
+    ] as const) {
+      const found = markedSubject(subject, hitWith(term));
+      expect([found?.before, found?.marked, found?.after]).toEqual(cut);
+    }
+  });
 });

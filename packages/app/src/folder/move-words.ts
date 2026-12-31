@@ -18,6 +18,7 @@ export function folderMoveWordsOf(t: (key: string, values?: Parameters<Text>[1])
     notMade: (name) => t("move.notMade", { name }),
     cannot: (name) => t("move.cannot", { name }),
     refused: () => t("move.refused"),
+    stayed: (count) => t("move.stayed", { count }),
     queued: (by) => (by ? t("move.queued", { by }) : t("move.queuedUnknown")),
     waitingGone: (name) => t("move.waitingGone", { name }),
     waitingLetterGone: () => t("move.waitingLetterGone"),

@@ -115,6 +115,7 @@ function Keys({ children }: { children: React.ReactNode }) {
 }
 
 function Bare({
+  undoSendMs,
   engine,
   scope,
   toast,
@@ -127,17 +128,20 @@ function Bare({
   replySend,
   heldReply,
   sheet,
+  docked,
   draftWire,
   metered,
   noCredits,
   asked,
   entry,
 }: {
+  undoSendMs?: number;
   asked: AskedAccount | undefined;
   draftWire: DraftReplyWire | undefined;
   metered: boolean;
   noCredits: boolean;
   sheet: readonly string[] | undefined;
+  docked?: boolean;
   send: SendState | undefined;
   replySend: SendState | undefined;
   heldReply: string | undefined;
@@ -190,6 +194,7 @@ function Bare({
     reader,
     t,
     words: COMPOSER_WORDS,
+    undoSendMs,
     toast,
     route: { view: routeView as never },
     go: goTo,
@@ -245,7 +250,7 @@ function Bare({
               value: asked ? ({ mailboxes: roster } as never) : null,
               children: h(entry.Letter, { route, plan: PLAN, keysHere: true } as never),
             })
-          : h(React.Fragment, null, h(entry.reply.Sheet, { letters: sheet }), h(Panel, { entry })),
+          : h(React.Fragment, null, h(entry.reply.Sheet, { letters: sheet, docked, keysHere: docked }), h(Panel, { entry })),
     }),
   });
 }
@@ -253,6 +258,7 @@ function Bare({
 /** Mount the composition over these letters and drafts, under `scope` (the account's storage scope). */
 export async function mountWriting(
   o: {
+    undoSendMs?: number;
     messages?: EngineMessage[];
     drafts?: EngineDraft[];
     scope?: string;
@@ -273,6 +279,7 @@ export async function mountWriting(
     secondMailbox?: boolean;
     /** Draw the reply's sheet (the reader's slot) for these letters, in place of the new letter. */
     sheet?: readonly string[];
+    docked?: boolean;
     draftWire?: DraftReplyWire;
     metered?: boolean;
     noCredits?: boolean;
@@ -316,6 +323,7 @@ export async function mountWriting(
             messages: o.locale === "de" ? messagesDe : messages,
             timeZone: "UTC",
             children: h(Bare, {
+              undoSendMs: o.undoSendMs,
               view: o.view === true,
               engine,
               scope: o.scope ?? "acc-1",
@@ -331,6 +339,7 @@ export async function mountWriting(
               replySend: o.replySend,
               heldReply: o.heldReply,
               sheet: o.sheet,
+              docked: o.docked,
               draftWire: o.draftWire,
               metered: o.metered ?? true,
               noCredits: o.noCredits ?? false,

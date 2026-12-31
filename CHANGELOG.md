@@ -21,6 +21,86 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.55] — 2026-12-31
+
+### A tap on a reminder opens the meeting
+
+On Android and iPhone, tap an ohcal reminder to see the meeting and its call link.
+If the meeting is missing or shown only as busy, ohcal opens its day.
+
+### A waiting reply says it is sent as soon as it is
+
+A reply written without a connection no longer says "Not sent yet" for some seconds after it has gone.
+
+### Away replies leave mailing lists alone
+
+An away reply is no longer sent to a mailing list, also when the list names only its own address or its help page. An away reply the mail server took counts as sent, even when its copy could not be stored in Sent. Searching Junk in the Screener no longer says that nothing matches while a match stands in the list.
+
+### Letters keep still in Safari
+
+In Safari and on the iPhone, a letter takes its right height at once when its
+pictures arrive. It used to grow too tall for a moment, and the conversation
+moved with it.
+
+### A meeting says why it cannot be changed
+
+A meeting on a calendar whose account waits for its sign-in now shows an Access row asking you to reconnect the calendar.
+
+### Names and titles stay readable in a narrow window
+
+- A sender's address no longer runs into the line under it, a reply shows the whole name it goes to, and a meeting opened from the week keeps its title in one piece.
+
+### The phone sends more than one photo
+
+A letter written on the phone could carry 3 MB of files, less than two photos. With ohmail Cloud and with your own server it now carries up to 15 MB. To the Cloud the files go ahead of the letter, one by one, and the letter leaves once they are there. A letter that waits for a connection keeps its files when the app is closed.
+
+### Asking for a new reset link says when it can go out
+
+When you forgot your password and pressed "Send a new link" within five minutes, no new link went out while the page said one was on its way.
+The page now says when a new one can be sent. If the connection drops while you turn on an authenticator app, the settings show it as set up as
+soon as the server answers again.
+
+### Send a reply later
+
+Choose Send later beside Send or in More to pick a time. Open the conversation to see when your reply will go out or to edit it. In Drafts, Cancel send keeps the reply as a draft.
+
+### Hebrew and Arabic words are found with and without vowel signs
+
+A word written with its vowel signs, as a school or a calendar mailer does, wasn't found when you typed it the plain way. Search now finds it either way.
+
+### The language follows a later choice on another device
+
+If you had changed the language in an open tab, that tab ignored a later choice made on your phone or another computer until it was loaded again.
+It now follows the newest one.
+
+### Several picked letters, and words typed above a list
+
+- Letters picked across two mailboxes and dropped on a folder: those of the other mailbox stay picked, as they do after Move.
+- "Mark all read" in News and Receipts while words stand in the search field reads the letters shown and leaves "Seen up to here" in its place.
+- A misspelt word in a list's search field finds similar letters elsewhere in your mail without a connection too.
+- The bar for picked letters writes large numbers the way your language does, and filing a letter together with your own reply says one, not two.
+
+### A folder dropped on a letter
+
+A folder dropped on a letter you are writing is no longer attached as an empty file; ohmail says to drop its files instead. When a group of letters is moved into a folder and one of them has to stay, the others keep their Undo.
+
+### Spam says who filed a letter
+
+A letter your mail server put into its own spam folder said "Your decision" in the Screener's Spam list. It says "Mail server" again, and only what you or ohmail moved there says it was decided here.
+
+### Take a hundred and sixty more unused sentences out of the texts
+
+Their names stand nowhere in the program, neither whole nor as a part an
+assembled name could end in. The phone's first load gets smaller by them.
+
+### A new text size reaches every open window
+
+Choosing a text size in Settings now resizes every open desktop window at once, not only the window you pressed it in.
+
+### The apps start a little lighter
+
+About fifty sentences that no screen shows any more are gone from the English and German texts, so every app reads less when it opens.
+
 ## [2.2.54] — 2026-12-30
 
 ### A calendar file with a cancelled meeting says so
@@ -27420,7 +27500,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.54...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.55...HEAD
+[2.2.55]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.55
 [2.2.54]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.54
 [2.2.53]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.53
 [2.2.52]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.52

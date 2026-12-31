@@ -144,6 +144,25 @@ it("a mistyped address is put right from the page that says a link is on its way
   expect(ui.asked("/password/reset").map((b) => b.email)).toEqual(["lena@peple.test", "lena@peple.test", "lena@people.test"]);
 });
 
+it.each([en, de])("a new link asked for within five minutes is not said to be on its way", async (words) => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 0, 5, 9));
+  try {
+    const ui = await mount(words, "request");
+    await ui.type(words.passwordReset.emailLabel, "lena@people.test");
+    await ui.submit();
+    expect(ui.text()).toContain(words.passwordReset.expires);
+    clock.mockReturnValue(Date.UTC(2026, 0, 5, 9, 4));
+    await ui.press(words.passwordReset.sendAgain);
+    expect(ui.text()).toContain(words.passwordReset.early);
+    clock.mockReturnValue(Date.UTC(2026, 0, 5, 9, 5));
+    await ui.press(words.passwordReset.sendAgain);
+    expect(ui.text()).toContain(words.passwordReset.expires);
+    expect(ui.text()).not.toContain(words.passwordReset.early);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it("the new-password form and its confirmation link back to sign-in in German", async () => {
   const ui = await mount(de, "complete");
   expect(ui.signIn()).toEqual([de.passwordReset.signIn]);

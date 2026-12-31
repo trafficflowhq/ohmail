@@ -4,7 +4,7 @@ import { OUTBOX_WITHDRAWN_CODE } from "../adapters/refusal-shape.js";
 import { narrowRead } from "../mark-seen-chunk.js";
 import { asSendAndDoneIntent, type SendAndDonePlan } from "../send-and-done.js";
 import { OUTBOX_PROTOCOL } from "../store.js";
-import { MutationRejectedError } from "../types.js";
+import { type FirstAsk, MutationRejectedError } from "../types.js";
 import type { MutationResult, PendingMutation, WithdrawOutcome } from "./mutation-views.js";
 import { firstSaveOf, letterRecord, type StoredLedger } from "./letter-save.js";
 import { OUTBOX_UNKEYED_CREATE_TTL_MS } from "./options.js";
@@ -171,6 +171,8 @@ interface PersistedOutboxEntry {
    * not answer says `unknown` over a wired row and `withdrawn` only over one that never left. `v: 3`.
    */
   wired?: boolean;
+  /** When a reply's plan first went out, and what its draft was then: see {@link FirstAsk}. In place on `v: 3`. */
+  firstAsk?: FirstAsk;
   /**
    * THE SCHEDULING REQUEST MAY HAVE LEFT: written before the request leaves, so a reload replays the
    * press knowing it — and a server that cannot tell whether the press was carried out is READ, never
@@ -342,10 +344,17 @@ function outboxEntryOf(p: PendingMutation): PersistedOutboxEntry {
     ...(p.confirmed === true ? { confirmed: true } : {}),
     ...(p.draftDelivery !== undefined ? { draftDelivery: p.draftDelivery } : {}),
     ...(p.mutation.kind === "mail_send" ? { wired: p.wired === true } : {}),
+    ...(p.firstAsk !== undefined ? { firstAsk: p.firstAsk } : {}),
     ...(p.scheduleAsked === true ? { scheduleAsked: true } : {}),
     ...(p.withdrawOwed === true ? { withdrawn: true, withdrawOwed: true } : {}),
     ...(p.undoUntil !== undefined ? { undoUntil: p.undoUntil } : {}),
   };
+}
+
+/** A persisted first ask read back defensively: a malformed one counts from the press. */
+function firstAskOf(v: unknown): { firstAsk?: FirstAsk } {
+  const ask = v as Partial<FirstAsk> | null | undefined;
+  return typeof ask?.at === "number" && (ask.over === null || typeof ask.over === "string") ? { firstAsk: { at: ask.at, over: ask.over } } : {};
 }
 
 /** A persisted created row read back defensively: a malformed one is no row, never a guess. */
@@ -353,7 +362,8 @@ function isCreatedRow(v: unknown): v is CreatedDraftRow {
   if (typeof v !== "object" || v === null) return false;
   const r = v as Record<string, unknown>;
   return typeof r.id === "string" && r.id.length > 0 && (r.revision === null || typeof r.revision === "string")
-    && (r.fingerprint === undefined || r.fingerprint === null || typeof r.fingerprint === "string");
+    && (r.fingerprint === undefined || r.fingerprint === null || typeof r.fingerprint === "string")
+    && (r.at === undefined || r.at === null || typeof r.at === "string");
 }
 
 /** The persisted Send + Done intent of a send row, by PICK — see {@link asSendAndDoneIntent}. */
@@ -535,6 +545,11 @@ export const PRESS_AGE_KINDS: ReadonlySet<string> = new Set([
   "move", "message_delete", "triage_set", "tag_assign", "mark_seen", "feed_mark_seen",
 ]);
 
+/** Whether this verb is a reply planned for later: its draft can be acted on elsewhere before the server has heard of it. */
+function replyPlan(m: EngineMutation): m is Extract<EngineMutation, { kind: "mail_send" }> {
+  return m.kind === "mail_send" && !!m.sendAt && !!m.inReplyTo;
+}
+
 /** The press age of an entry at dispatch: the engine clock minus the persisted press instant, never negative. */
 function pressAgeOf(m: EngineMutation, at: number, now: number): { pressAgeMs?: number } {
   return PRESS_AGE_KINDS.has(m.kind) ? { pressAgeMs: Math.max(0, now - at) } : {};
@@ -664,7 +679,7 @@ export interface AbandonedMutation {
 }
 
 export {
-  andDoneOf, byAtN, explicitRead, filingMutation, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED, OUTBOX_EXPIRED_MESSAGE,
-  neverLifted, outboxEntryOf, pastCreateDedupe, type PersistedOutboxEntry, persistedWired, pressAgeOf, readLeftBy,
+  andDoneOf, byAtN, explicitRead, filingMutation, firstAskOf, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED, OUTBOX_EXPIRED_MESSAGE,
+  neverLifted, outboxEntryOf, pastCreateDedupe, type PersistedOutboxEntry, persistedWired, pressAgeOf, readLeftBy, replyPlan,
   retiresAbandoned, supersedeKey, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 };

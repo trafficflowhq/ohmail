@@ -20,7 +20,7 @@ export function orderActions(
   withPlace: boolean,
   phone: boolean,
 ): readonly Placed[] {
-  return withPlace && phone
-    ? [...behind.filter((v) => v.id === "read"), ...behind.filter((v) => v.id !== "read")]
-    : [...behind.filter((verb) => verb.id !== "read"), ...behind.filter((verb) => verb.id === "read")];
+  const read = withPlace && phone ? -1 : 1;
+  const rank = (verb: Placed) => (verb.id === "send_later" ? -2 : verb.id === "read" ? read : 0);
+  return [...behind].sort((a, b) => rank(a) - rank(b));
 }
