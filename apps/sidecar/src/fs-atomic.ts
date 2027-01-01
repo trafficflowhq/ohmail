@@ -1,6 +1,6 @@
-import { closeSync, fsyncSync, ftruncateSync, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, ftruncateSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { open, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 /**
  * STAGE AND RENAME — the one atomic write this process has, in one place.
@@ -18,6 +18,41 @@ function tempFor(path: string): string {
 }
 
 /**
+ * Remove what a process stopped between staging and rename left beside these files. The next launch
+ * has another pid and never meets such a file again, and it holds what the file itself would hold.
+ * Only under the directory's lock. One that cannot be removed now is left to the next launch.
+ */
+export function removeStagedLeftovers(dir: string, names: readonly string[]): void {
+  let entries: string[];
+  try { entries = readdirSync(dir); } catch { return; }
+  for (const entry of entries) {
+    const name = entry.replace(/\.\d+\.tmp$/, "");
+    if (name === entry || !names.includes(name)) continue;
+    try { unlinkSync(join(dir, entry)); } catch { /* the next launch tries again */ }
+  }
+}
+
+/** How long a refused rename is waited for on Windows, try by try. */
+const HELD_WAITS_MS = [20, 40, 80] as const;
+
+/**
+ * Rename, and on Windows try again for a moment: a program reading the file there (a virus scanner,
+ * a backup) has the rename refused until it lets go. Everywhere else a refusal is an answer.
+ */
+function renameOverSync(from: string, to: string): void {
+  for (const wait of process.platform === "win32" ? HELD_WAITS_MS : []) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (err) {
+      if (!["EPERM", "EACCES", "EBUSY"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
+  }
+  renameSync(from, to);
+}
+
+/**
  * The synchronous form — the seal and the LAN door's identity. Throws what the write throws.
  * Flushed as {@link writeAtomicFileSynced} is: a power cut that undid an unflushed seal brought back
  * a token pair the server had already rotated, and the next launch was swept as a thief.
@@ -32,7 +67,7 @@ export function writeAtomic(path: string, contents: string, mode: number): void 
     } finally {
       closeSync(fd);
     }
-    renameSync(tmp, path);
+    renameOverSync(tmp, path);
   } catch (err) {
     // The target is untouched — a refused rename is the whole point — so all that is owed is the
     // staging file, removed here rather than left in the data directory for every failed write.
@@ -40,6 +75,14 @@ export function writeAtomic(path: string, contents: string, mode: number): void 
     throw err;
   }
   syncDirectorySync(dirname(path));
+}
+
+/** {@link writeAtomic}, left out where the file says the same already: nothing waits for the disk then. */
+export function writeAtomicIfNew(path: string, contents: string, mode: number): void {
+  try {
+    if (readFileSync(path, "utf8") === contents) return;
+  } catch { /* absent or unreadable: written below */ }
+  writeAtomic(path, contents, mode);
 }
 
 /** The same, on the promises API, for a caller already inside an async write path. */
