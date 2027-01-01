@@ -90,8 +90,16 @@ function DraftWays(p: {
   );
 }
 
-/** The reply's draft offer; null where the host hands no draft wire (nothing is drawn). */
-export function useDraftOffer(messageId: string, forward: boolean, keysHere: boolean): DraftOffer | null {
+/**
+ * The reply's draft offer; null where the host hands no draft wire (nothing is drawn). A `small` reply keeps the same
+ * word on it while the person writes: a longer one would take a line of its own in the foot and push the text up.
+ */
+export function useDraftOffer(
+  messageId: string,
+  forward: boolean,
+  keysHere: boolean,
+  small: boolean,
+): DraftOffer | null {
   const t = useText("write");
   const mod = useModGlyph();
   const w = useWriting();
@@ -121,6 +129,7 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
         : ownWords
           ? t("draft.fromText")
           : t("draft.verb");
+  const word = small && ownWords && label === t("draft.fromText") ? t("draft.verb") : label;
   const title =
     cost === undefined || waiting
       ? label
@@ -159,7 +168,7 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
     control: (
       <>
         <DraftControl
-          label={label}
+          label={word}
           title={title}
           shortcut={keysHere ? ariaShortcut(DRAFT_REPLY_KEY, mod) : undefined}
           cost={cost}

@@ -105,6 +105,27 @@ describe("the frame is probed once per load", () => {
     expect(reads(), "a report with nothing changed read the frame's layout").toBe(0);
   });
 
+  it("holds the room the frame gives up beside it, and lets go of it when a probe breaks off", async () => {
+    await act(async () => { root!.render(h(MessageBody, { owner: null, text: "copy", html: HTML })); });
+    await settle();
+    const frame = host!.querySelector("iframe")!;
+    const page = frame.contentDocument!.documentElement;
+    Object.defineProperty(frame, "offsetHeight", { configurable: true, get: () => 2400 });
+    let held = "";
+    Object.defineProperty(frame, "clientWidth", { configurable: true, get: () => 700 });
+    Object.defineProperty(page, "scrollWidth", {
+      configurable: true,
+      get: () => {
+        if (frame.style.height !== "600px") return 0;
+        held = frame.style.marginBottom;
+        throw new Error("the probe broke off");
+      },
+    });
+    await report(() => [700, 90]).catch(() => undefined);
+    expect(held, "the column above keeps its length while the frame is probed").toBe("1800px");
+    expect(frame.style.marginBottom, "a probe that broke off left paper under the letter").toBe("");
+  });
+
   it("a width that moved probes again", async () => {
     await act(async () => { root!.render(h(MessageBody, { owner: null, text: "copy", html: HTML })); });
     await settle();
