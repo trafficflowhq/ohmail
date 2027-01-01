@@ -1169,7 +1169,7 @@ describe("the Rust side", () => {
       "dropped_files.rs announce_paths", "engine.rs announce_path", "main.rs announce_paths", "main.rs settle_startup",
     ]);
     expect(main).toMatch(/RunEvent::Opened \{ urls \}[^}]*for url in urls[^}]*url\.scheme\(\) == "file"[^}]*url\.to_file_path\(\)/);
-    expect(engine).toMatch(/single_instance::init\(\|app, argv, _cwd\| \{\s*use tauri::Manager;\s*for raw in argv\.iter\(\)\.skip\(1\) \{\s*crate::calendar_file::announce_path\(app, raw\)/);
+    expect(engine).toMatch(/single_instance::init\(\|app, argv, _cwd\| \{\s*use tauri::Manager;\s*if crate::reopen::REOPEN\.keep\(argv\.iter\(\)\.skip\(1\)\) \{\s*return;\s*\}\s*for raw in argv\.iter\(\)\.skip\(1\) \{\s*crate::calendar_file::announce_path\(app, raw\)/);
     expect(calendar).toContain("calendar_paths(std::env::args().skip(1))");
     expect(drops).toMatch(/let paths = pairing\.borrow_mut\(\)\.dropped\(\);\s*crate::calendar_file::announce_paths\(&app, &paths\)/);
     expect(calendar.match(/#\[tauri::command\]/g)).toHaveLength(1);
