@@ -6,7 +6,7 @@ import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohma
 import { useCalendarDraftSeed, useFrame } from "../frame/commands.js";
 import { useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
 import { clockAt, startDraft } from "./event-draft.js";
-import type { NewEventDraft } from "./draft-entry.js";
+import { changedEntry, entryOf, type NewEventDraft } from "./draft-entry.js";
 import type { Props } from "./NewEvent.js";
 
 const storage = localStorageDoor("calendar.new-event-draft");
@@ -24,6 +24,21 @@ function readStoredDraft(key: string, legacy: string | undefined): string | null
     durableRemove(legacy, "calendar.draft");
   }
   return current ?? previous;
+}
+
+/** A kept draft opened by a press on another hour: its words stay, and the hour is the one that was pressed. */
+function atPressed(kept: NewEventDraft, { day, endDay, from, to, allDay }: NewEventDraft): NewEventDraft {
+  const pressed = {
+    day,
+    endDay,
+    from,
+    to,
+    allDay,
+    laterEnd: undefined,
+    moveLength: undefined,
+    zone: undefined,
+  };
+  return changedEntry(kept, entryOf(kept, day).draft, pressed);
 }
 
 export function useNewDraft(
@@ -70,6 +85,11 @@ export function useNewDraft(
       }),
     };
   });
+  // The hour the calendar was pressed at, if it was: a page that loads again asks for the same one.
+  const [start] = useState(() => {
+    const { slot } = route.words;
+    return { draft: written, pressedAt: slot === undefined ? null : `${written.day} ${slot}` };
+  });
   const [chosen, choose] = useState<string | null>(null);
   const [recovered, recover] = useState<DraftWriteFailure | undefined>();
   useLayoutEffect(() => {
@@ -80,9 +100,15 @@ export function useNewDraft(
     try {
       const raw = readStoredDraft(storageKey, legacyKey);
       if (raw) {
-        const saved = JSON.parse(raw) as { draft?: NewEventDraft; calendar?: string | null };
+        const saved = JSON.parse(raw) as {
+          draft?: NewEventDraft;
+          calendar?: string | null;
+          pressedAt?: string | null;
+        };
         if (saved.draft?.day && saved.draft.from && saved.draft.to) {
-          setDraft(saved.draft);
+          const elsewhere =
+            start.pressedAt !== null && saved.pressedAt !== undefined && saved.pressedAt !== start.pressedAt;
+          setDraft(elsewhere ? atPressed(saved.draft, start.draft) : saved.draft);
           choose(initialChoices.current.find((c) => c.id === saved.calendar)?.id ?? null);
         }
       }
@@ -90,11 +116,15 @@ export function useNewDraft(
       // A blocked or malformed local draft does not prevent opening a new event.
     }
     hydrated.current = true;
-  }, [seed, storageKey, legacyKey]);
+  }, [seed, storageKey, legacyKey, start]);
   useEffect(() => {
     if (!hydrated.current) return;
-    durableSet(storageKey, JSON.stringify({ draft: written, calendar: chosen }), "calendar.draft");
-  }, [chosen, storageKey, written]);
+    durableSet(
+      storageKey,
+      JSON.stringify({ draft: written, calendar: chosen, pressedAt: start.pressedAt }),
+      "calendar.draft",
+    );
+  }, [chosen, storageKey, written, start]);
   useDraftRestore("new", port, ({ draft, calendar, failure }) => {
     setDraft(draft);
     choose(calendar);
