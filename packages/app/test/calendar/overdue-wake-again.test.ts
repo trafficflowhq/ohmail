@@ -5,12 +5,21 @@ import type { CalendarConnectionRecord } from "@ohmail/wire";
 
 const captured = vi.hoisted(() => ({ notices: [] as { kind: string; title: string }[] }));
 
-vi.mock("../../src/frame/commands.js", () => ({
-  useFrame: () => ({ host: { session: { scope: null } }, commands: {} }),
-  useNotice: (notices: { kind: string; title: string }[]) => {
-    captured.notices = notices;
-  },
-}));
+vi.mock("../../src/frame/commands.js", async (load) => {
+  const { heardNow } = await import("../support/heard-now.js");
+  return {
+    useFrame: () => ({
+      host: {
+        ...heardNow(),
+        session: { scope: null },
+      },
+      commands: {},
+    }),
+    useNotice: (notices: { kind: string; title: string }[]) => {
+      captured.notices = notices;
+    },
+  };
+});
 vi.mock("../../src/calendar/patterns.js", () => ({ useMailPatterns: () => false }));
 vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => key }));
 vi.mock("@ohmail/app-logic/storage/persisted-ui", () => ({

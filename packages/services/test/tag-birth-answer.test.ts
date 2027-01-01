@@ -44,7 +44,7 @@ const chain = () => ({
   values: () => ({ onConflictDoNothing: () => ({ returning: () => [born] }) }),
 });
 const ctx = {
-  db: { insert: vi.fn(chain) }, accountId: "a", now: () => now,
+  db: { insert: vi.fn(chain), select: () => ({ from: () => ({ where: () => [] }) }) }, accountId: "a", now: () => now,
 } as unknown as ServiceContext;
 
 describe("create answers with the tag it just made", () => {

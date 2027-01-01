@@ -2,7 +2,11 @@
 import { accountsOf } from "@ohmail/app-logic/calendar/setup";
 import type { PaneSummary } from "../../settings/contract.js";
 import { useLocale, useText } from "../../text/index.js";
-import { calendarCheckDeadline, useCalendarWake } from "../../calendar/connection-notice.js";
+import {
+  calendarCheckDeadline,
+  useCalendarWake,
+  useOverdueChecks,
+} from "../../calendar/connection-notice.js";
 import { useCalendarMirror } from "../../calsetup/index.js";
 import { useSharedCalendarSettings } from "../settings-read.js";
 
@@ -13,15 +17,14 @@ export function useAccountsSummary(): PaneSummary | null {
   const said = useSharedCalendarSettings()?.said;
   const off = said?.enabledAt === null && !said.unconfigured;
   const accounts = mirror !== null && !off ? accountsOf(mirror.connections, mirror.calendars) : [];
+  const inStep = accounts.filter((a) => a.state === "inStep");
+  const missed = useOverdueChecks(inStep.map((a) => a.connection));
+  const overdue = inStep.some((a) => missed(a.connection));
   const now = Date.now();
-  const deadline = accounts.reduce(
-    (earliest, account) =>
-      account.state === "inStep" ? Math.min(earliest, calendarCheckDeadline(account.connection)) : earliest,
-    Infinity,
+  // The first millisecond past the next check that is due wakes the summary; the tick re-reads the clock.
+  useCalendarWake(
+    Math.min(...inStep.map((a) => calendarCheckDeadline(a.connection)).filter((at) => at > now)),
   );
-  const overdue = deadline <= now;
-  // The first millisecond past the earliest check that is due wakes the summary; the tick re-reads the clock.
-  useCalendarWake(overdue ? Infinity : deadline);
   if (mirror === null) return null;
   if (off) return { value: t("view.off") };
   const out = accounts.some((a) => a.state === "signedOut");

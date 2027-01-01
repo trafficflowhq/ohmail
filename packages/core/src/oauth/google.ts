@@ -12,6 +12,7 @@ import {
   OAuthClientRefusedError, OAuthConfigError, OAuthExchangeFailedError, OAuthProviderUnavailableError,
   OAuthReauthRequiredError, type FetchLike, type UpdateSecretPort,
 } from "./microsoft.js";
+import { askProvider, brokeOff } from "./ask.js";
 
 export const GOOGLE_AUTHORIZE_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -88,18 +89,19 @@ const POST_HEADERS = { "content-type": "application/x-www-form-urlencoded", acce
 /** One POST to a fixed Google endpoint. A thrown fetch carries no verdict: it is an outage. */
 async function post(fetch: FetchLike, url: string, body: string): Promise<Awaited<ReturnType<FetchLike>>> {
   try {
-    return await fetch(url, { method: "POST", headers: POST_HEADERS, body });
+    return await askProvider(fetch, url, { method: "POST", headers: POST_HEADERS, body });
   } catch (err) {
     throw new OAuthProviderUnavailableError(`token endpoint unreachable: ${(err as Error)?.name ?? "error"}`);
   }
 }
 
-async function errorWord(res: Awaited<ReturnType<FetchLike>>): Promise<string> {
+/** Google's own word for a refusal: "" without one, null where the answer broke off. */
+async function errorWord(res: Awaited<ReturnType<FetchLike>>): Promise<string | null> {
   try {
     const body = (await res.json()) as { error?: unknown } | null;
     return typeof body?.error === "string" && /^[a-z_]{1,40}$/.test(body.error) ? body.error : "";
-  } catch {
-    return "";
+  } catch (err) {
+    return brokeOff(err) ? null : "";
   }
 }
 
@@ -144,7 +146,11 @@ export async function exchangeGoogleMailCode(
     client_secret: p.clientSecret,
   }));
   if (res.status >= 500) throw new OAuthProviderUnavailableError(`token endpoint returned ${res.status}`);
-  if (!res.ok) throw new OAuthExchangeFailedError((await errorWord(res)) || "unknown_error", res.status);
+  if (!res.ok) {
+    const error = await errorWord(res);
+    if (error === null) throw new OAuthProviderUnavailableError(`token endpoint's answer broke off (${res.status})`);
+    throw new OAuthExchangeFailedError(error || "unknown_error", res.status);
+  }
   let ok: Record<string, unknown>;
   try { ok = ((await res.json()) ?? {}) as Record<string, unknown>; } catch {
     throw new OAuthProviderUnavailableError("token endpoint returned an unparseable success body");
@@ -212,7 +218,7 @@ export async function refreshGoogleAccessToken(
   }));
   if (res.status >= 500) throw new OAuthProviderUnavailableError(`token endpoint returned ${res.status}`);
   if (!res.ok) {
-    const error = await errorWord(res);
+    const error = (await errorWord(res)) ?? "";
     if (REAUTH_WORDS.has(error)) throw new OAuthReauthRequiredError(null);
     if (res.status === 408 || res.status === 429 || !error || NOT_OUR_CLIENT_4XX.has(error)) {
       throw new OAuthProviderUnavailableError(`token endpoint rejected the grant (${res.status})`);
@@ -237,7 +243,7 @@ export async function refreshGoogleAccessToken(
 export async function revokeGoogleToken(p: { token: string; fetch: FetchLike }): Promise<"revoked" | "failed"> {
   let res: Awaited<ReturnType<FetchLike>>;
   try {
-    res = await p.fetch(GOOGLE_REVOKE_ENDPOINT, { method: "POST", headers: POST_HEADERS, body: form({ token: p.token }) });
+    res = await askProvider(p.fetch, GOOGLE_REVOKE_ENDPOINT, { method: "POST", headers: POST_HEADERS, body: form({ token: p.token }) });
   } catch {
     return "failed";
   }

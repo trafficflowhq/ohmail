@@ -216,7 +216,9 @@ export function decodeMirrorRecord(raw: string): MirrorRecord {
          matches nothing — the same answer an empty file gives, and the safe one. */
     }
   }
-  return { address: text, base: null, account: null, discardPending: false, erased: false, revoked: false, legacy: true };
+  /* EMPTY IS OWED, not unowned: it is what is left where the disk refused the record that has the mail removed. Until a
+     launch has done that, another account's letters may stand here, and nobody may be let in beside them. */
+  return { address: text, base: null, account: null, discardPending: text === "", erased: false, revoked: false, legacy: true };
 }
 
 export interface MirrorRecord {

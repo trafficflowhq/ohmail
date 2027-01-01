@@ -11,16 +11,17 @@ export type HelpWrite =
   | { readonly kind: "compose"; write(): void }
   /** The person's mail app opens with the same subject and body. */
   | { readonly kind: "mailto"; readonly href: string }
-  /** The address and the block, each to copy; `copied` names the one copied last. */
+  /** The address and the block, each to copy; `copied` names the one copied last, `refused` the one the browser refused. */
   | {
       readonly kind: "copy";
       readonly copied: "address" | "diag" | null;
+      readonly refused?: "address" | "diag" | null;
       copy(what: "address" | "diag"): void;
     };
 
 export interface HelpModel {
   readonly write: HelpWrite;
-  readonly clipboard?: Pick<Extract<HelpWrite, { kind: "copy" }>, "copied" | "copy">;
+  readonly clipboard?: Pick<Extract<HelpWrite, { kind: "copy" }>, "copied" | "refused" | "copy">;
   readonly facts: Pick<
     ReturnType<typeof supportContact>["facts"],
     "version" | "commit" | "os" | "osVersion" | "surface" | "account" | "mailboxes"

@@ -9,7 +9,13 @@ import { useWriteRecovery } from "./write-recovery.js";
 import { eventRefString } from "../frame/product.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { useCalendarCheck } from "./check.js";
-import { connectionName, offersSignIn, calendarCheckDeadline, useCalendarWake } from "./connection-notice.js";
+import {
+  connectionName,
+  offersSignIn,
+  calendarCheckDeadline,
+  useCalendarWake,
+  useOverdueChecks,
+} from "./connection-notice.js";
 import { useMailPatterns, useChooseChange } from "./patterns.js";
 import { useSources } from "./where.js";
 import { saveStatus } from "./save-status.js";
@@ -53,6 +59,7 @@ function ConnectedActivity({ header }: { header: boolean }) {
   const zone = useTimeZone();
   const now = Date.now();
   let next = Infinity;
+  const overdue = useOverdueChecks(connections.values());
   const rows: CheckRow[] = [...connections.values()].map((c) => {
     const deadline = calendarCheckDeadline(c);
     if (deadline > now && deadline < next) next = deadline;
@@ -60,7 +67,7 @@ function ConnectedActivity({ header }: { header: boolean }) {
       offersSignIn(c) &&
       (c.status === "reconnect" || c.errorCode === "token_gone" || c.errorCode === "consent_needed")
         ? t("waitingSignIn")
-        : c.status === "failing" || faultToShow(c.errorCode ?? null) !== null || deadline <= now
+        : c.status === "failing" || faultToShow(c.errorCode ?? null) !== null || overdue(c)
           ? t("serverUnavailable")
           : undefined;
     return {

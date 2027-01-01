@@ -13,7 +13,7 @@ import { and, eq, getTableName, gt, inArray, ne, or, sql, type SQL } from "drizz
 import { eventTimeOf, storedTimeOf, type EventTime, type StoredTime, type ZoneSource } from "@ohmail/cal-core";
 import type { Answer, ChangeItem, VerifiedEvent } from "@ohmail/cal-providers";
 import {
-  CALENDAR_CHANGES_PER_TRANSACTION, calAlarms, calAttendees, calEvents, calWrites, recordCalendarChanges,
+  CALENDAR_CHANGES_PER_TRANSACTION, calAlarms, calAttendees, calEvents, calWrites, recordCalendarChanges, storeRefusalOf,
   type CalendarChange, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -687,7 +687,7 @@ export async function applyChunk(
     });
     return done === "gone" ? { ok: false, why: "gone" } : { ok: true, changed: done, refused: 0 };
   } catch (err) {
-    if (storeErrorOf(err)?.code === PARENT_GONE) return { ok: false, why: "gone" };
+    if (storeRefusalOf(err)?.why === "parent_gone") return { ok: false, why: "gone" };
     throw err;
   }
 }

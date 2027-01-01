@@ -6,7 +6,8 @@ import { CalendarActivity } from "../../src/calendar/CalendarActivity.js";
 const fixture = vi.hoisted(() => ({ events: [] as unknown[], go: vi.fn() }));
 vi.mock("../../src/frame/commands.js", async (load) => {
   const real = await load<typeof import("../../src/frame/commands.js")>();
-  const frame = () => ({ host: { wires: { calendar: {} } }, commands: { go: fixture.go } });
+  const { heardNow } = await import("../support/heard-now.js");
+  const frame = () => ({ host: { ...heardNow(), wires: { calendar: {} } }, commands: { go: fixture.go } });
   return { ...real, useFrame: frame as unknown as typeof real.useFrame };
 });
 vi.mock("../../src/frame/SyncActivity.js", () => ({

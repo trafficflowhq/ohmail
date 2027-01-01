@@ -687,6 +687,25 @@ for (const lang of ["en", "de"] as const) {
       const hint = (await prompt.boundingBox())!;
       expect(hint.y + hint.height).toBeLessThanOrEqual((await file.boundingBox())!.y);
       expect(await composer.locator(".oh-recipients-names").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      // A press at the foot of a prompt of two lines writes as well: it neither misses the text nor takes the caret away.
+      const field = composer.locator("[contenteditable]").first();
+      for (const before of ["focus", "blur"] as const) {
+        // The reply may still have been settling when its prompt was measured above.
+        await page.waitForTimeout(600);
+        const spot = (await prompt.boundingBox())!;
+        await field.evaluate((el: HTMLElement, call) => el[call](), before);
+        await page.mouse.click(spot.x + 20, spot.y + spot.height - 6);
+        expect(await field.evaluate((el) => el === el.ownerDocument.activeElement), before).toBe(true);
+      }
+      // The English prompt is one line, as the first written one is: what stands under the text keeps its place.
+      if (lang === "en") {
+        const stood = (await file.boundingBox())!.y;
+        await composer.locator("[contenteditable]").first().click();
+        await page.keyboard.type("H");
+        await prompt.waitFor({ state: "detached" });
+        await page.waitForTimeout(400);
+        expect((await file.boundingBox())!.y, "the file moved at the first letter").toBeCloseTo(stood, 1);
+      }
     } finally {
       await page.context().close();
     }

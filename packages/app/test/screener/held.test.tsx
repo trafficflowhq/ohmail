@@ -285,6 +285,32 @@ describe("unsubscribe, on a letter of a sender kept out", () => {
     expect(within(reading()).getByRole("button", { name: "Unsubscribe" })).toBeTruthy();
   });
 
+  it("a mailbox that is disconnected is said, and the press that cannot help goes", async () => {
+    mountKept(full("one_click"), async () => {
+      throw Object.assign(new Error("no"), { code: "unsubscribe_mailbox_disconnected" });
+    });
+    await act(async () => {
+      fireEvent.click(within(reading()).getByRole("button", { name: "Unsubscribe" }));
+    });
+    expect(reading().textContent).toContain(
+      "This mailbox is disconnected, so ohmail can't unsubscribe from here.",
+    );
+    expect(reading().textContent).not.toContain("Try again");
+    expect(within(reading()).queryByRole("button", { name: "Unsubscribe" })).toBeNull();
+  });
+
+  it("a sender the provider could not confirm is said, and the press that cannot help goes", async () => {
+    mountKept(full("one_click"), async () => {
+      throw Object.assign(new Error("no"), { code: "unsubscribe_author_failed_authentication" });
+    });
+    await act(async () => {
+      fireEvent.click(within(reading()).getByRole("button", { name: "Unsubscribe" }));
+    });
+    expect(reading().textContent).toContain("Your mail provider could not confirm who sent this");
+    expect(reading().textContent).not.toContain("Try again");
+    expect(within(reading()).queryByRole("button", { name: "Unsubscribe" })).toBeNull();
+  });
+
   it("is not offered before the text, on a letter of Waiting, or where the shell hands no request; by email it is declined", () => {
     const send = async () => null;
     const world = mountKept({ state: "loading" }, send);

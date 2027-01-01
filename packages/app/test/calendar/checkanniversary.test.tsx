@@ -6,10 +6,13 @@ import { CalendarActivity } from "../../src/calendar/CalendarActivity.js";
 
 const fixture = vi.hoisted(() => ({ connections: new Map<string, unknown>() }));
 
-vi.mock("../../src/frame/commands.js", async (load) => ({
-  ...(await load<Record<string, unknown>>()),
-  useFrame: () => ({ host: { wires: { calendar: {} } } }),
-}));
+vi.mock("../../src/frame/commands.js", async (load) => {
+  const { heardNow } = await import("../support/heard-now.js");
+  return {
+    ...(await load<Record<string, unknown>>()),
+    useFrame: () => ({ host: { ...heardNow(), wires: { calendar: {} } } }),
+  };
+});
 vi.mock("../../src/calendar/where.js", async (load) => ({
   ...(await load<Record<string, unknown>>()),
   useSources: () => ({

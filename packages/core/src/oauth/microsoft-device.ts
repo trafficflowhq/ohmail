@@ -14,6 +14,7 @@ import {
   clientAuthFields, microsoftTokenEndpoint,
   type FetchLike, type MicrosoftClientKind,
 } from "./microsoft.js";
+import { askProvider } from "./ask.js";
 
 /**
  * The public client this flow runs as — a registration of its own, with no secret field anywhere
@@ -198,7 +199,7 @@ export async function requestDeviceCode(
   const startedAt = now();
   let res: Awaited<ReturnType<FetchLike>>;
   try {
-    res = await p.fetch(endpoint, {
+    res = await askProvider(p.fetch, endpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: form,
@@ -323,7 +324,7 @@ export async function pollDeviceCodeOnce(
   const startedAt = now();
   let res: Awaited<ReturnType<FetchLike>>;
   try {
-    res = await p.fetch(endpoint, {
+    res = await askProvider(p.fetch, endpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: form,

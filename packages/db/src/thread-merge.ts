@@ -18,6 +18,7 @@ import {
 } from "./schema-mail.js";
 import { claimThreadCleanup, finishThreadCleanup, requestThreadCleanup } from "./pass-progress.js";
 import { auditAction } from "./staff-channels.js";
+import { storeRefusalOf } from "./store-refusal.js";
 
 type ThreadEvent =
   | {
@@ -524,8 +525,7 @@ export async function cleanupRetiredThreads(tx: Tx, accountId: string) {
         );
       });
     } catch (error) {
-      const failure = error as { code?: string; cause?: { code?: string } };
-      if ((failure?.code ?? failure?.cause?.code) !== "23503") throw error;
+      if (storeRefusalOf(error)?.why !== "parent_gone") throw error;
     }
     lastCost = performance.now() - start;
     checked.push(id);

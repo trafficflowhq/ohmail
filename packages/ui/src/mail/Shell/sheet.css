@@ -423,21 +423,23 @@
     line-clamp: 2;
   }
 
-  /* The hidden reservation at the row's end gives up its width when the bar is tight, so a large type size still
-     reads whole words of the subject; with room to spare it keeps all of it. The subject keeps at least a word's
-     worth while the reservation stands, so the pair is what yields. */
+  /* The hidden reservation at the row's end is there for a second letter's squares and holds nothing yet: the subject
+     takes the width of its words first, and the reservation keeps what they leave. A short subject leaves all of it,
+     so the squares come without moving a word; a long one is not cut for a place that stands empty. */
   :root[data-device="phone"]
     .oh-sheet:not([data-writing-compact], :has(> .oh-sheet-dock .oh-composer))
     > .oh-sheet-top[data-titled]:has(> .oh-readsquares[data-reserve-pair])
     > .oh-sheet-title {
-    min-width: min(10ch, 50%);
+    flex-basis: auto;
   }
 
   :root[data-device="phone"]
     .oh-sheet:not([data-writing-compact], :has(> .oh-sheet-dock .oh-composer))
     > .oh-sheet-top[data-titled]
     > .oh-readsquares[data-reserve-pair] {
-    flex-shrink: 1;
+    --oh-sheet-reserve-yields: 9999;
+
+    flex-shrink: var(--oh-sheet-reserve-yields);
     min-width: 0;
     overflow: clip;
   }
@@ -493,7 +495,10 @@
   :root[data-device="phone"]
     :is(.oh-sheet-back > .oh-button, .oh-sheet-top > .oh-button[data-kind="two"]:first-child)
     > :not(.oh-icon) {
+    min-width: 0;
     overflow: hidden;
+    /* The tight line ends above the foot of a "g": cut sideways only. */
+    overflow: clip visible;
     text-overflow: ellipsis;
   }
 

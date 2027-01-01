@@ -21,6 +21,8 @@ export function HelpPane({ model, sheet }: { readonly model: HelpModel; readonly
   const { write, facts } = model;
   const clipboard = write.kind === "copy" ? write : model.clipboard;
   const { os, osVersion, mailboxes, commit } = facts;
+  const wordOf = (what: "address" | "diag") =>
+    clipboard?.copied === what ? t("copied") : clipboard?.refused === what ? t("notCopied") : null;
   const version = `${facts.version ?? t("dNone")}${commit === null ? "" : ` · ${t("dBuild")} ${commit.slice(0, COMMIT_SHOWN)}`}`;
   const content = (
     <>
@@ -35,10 +37,10 @@ export function HelpPane({ model, sheet }: { readonly model: HelpModel; readonly
               kind="quiet"
               size="s"
               icon="copy"
-              label={clipboard.copied === "diag" ? t("copied") : t("copyDiag")}
+              label={wordOf("diag") ?? t("copyDiag")}
               onPress={() => clipboard.copy("diag")}
             >
-              {clipboard.copied === "diag" ? t("copied") : t("copyShort")}
+              {wordOf("diag") ?? t("copyShort")}
             </Button>
           ) : undefined
         }
@@ -66,7 +68,7 @@ export function HelpPane({ model, sheet }: { readonly model: HelpModel; readonly
   const copyAddress = clipboard
     ? ({
         id: "copy-address",
-        label: clipboard.copied === "address" ? t("copied") : t("copyAddress"),
+        label: wordOf("address") ?? t("copyAddress"),
         icon: "copy",
         kind: write.kind === "copy" ? "ink" : "soft",
         rank: write.kind === "copy" ? 0 : 1,

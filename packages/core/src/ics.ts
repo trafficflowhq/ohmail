@@ -743,7 +743,8 @@ export function parseIcsDate(value: string, tzidParam: string | null, valueParam
       utc: false,
     };
   }
-  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/.exec(v);
+  // The two letters are case insensitive here as well: some programs write `20270105t090000z`.
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/i.exec(v);
   if (!m) return null;
   const wall: IcsWallTime = {
     year: Number(m[1]),
@@ -753,7 +754,7 @@ export function parseIcsDate(value: string, tzidParam: string | null, valueParam
     minute: Number(m[5]),
   };
   if (!validWall(wall)) return null;
-  if (m[7] === "Z") {
+  if (m[7]) {
     return { epochMs: Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute), wall, allDay: false, tzid: null, utc: true };
   }
   if (tzidParam) {

@@ -1,8 +1,8 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   assertOrganizerRole, assertAccountOrganizes, readIdempotencyKey, tags, messages, messageTags, recordChange,
-  decisionInstant, tagAssignedAfter, type Tx,
+  decisionInstant, storeRefusalOf, tagAssignedAfter, type Tx,
 } from "@trafficflow/db";
 import { bridgeTx, claimOrLose, withAccountTx, type IdempotencyClaim, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
@@ -82,6 +82,29 @@ export class TagsService {
     return raw as TagHue;
   }
 
+  /**
+   * The tag that holds this name, letter case aside. Compared here and not by the store: the unique index folds with
+   * `lower()`, which on a phone and a desktop knows A to Z alone, so "ärzte" and "Ärzte" stood there as two tags. The
+   * index still answers a race. The holder is read again under its lock: renamed or deleted meanwhile, it holds nothing.
+   * `own` renamed to another case of its name is held by nobody else, and an `own` that is gone answers for itself.
+   */
+  private async heldName(ctx: ServiceContext, tx: Tx, name: string, own?: string): Promise<string | undefined> {
+    const folded = name.toLowerCase();
+    const rows = await tx.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.accountId, ctx.accountId));
+    const held = rows.filter((t) => t.name.toLowerCase() === folded);
+    if (own !== undefined && (held.some((t) => t.id === own) || !rows.some((t) => t.id === own))) return undefined;
+    const one = held.find((t) => t.name === name) ?? held[0];
+    return one && (await this.lockedTag(ctx, tx, and(eq(tags.id, one.id), eq(tags.name, one.name))!))?.id;
+  }
+
+  /** One of the account's tags, share-locked so that it is not deleted out from under an assignment. */
+  private async lockedTag(ctx: ServiceContext, tx: Tx, which: SQL): Promise<{ id: string } | undefined> {
+    const [tag] = await dialect(ctx.db).forUpdate(
+      tx.select({ id: tags.id }).from(tags).where(and(eq(tags.accountId, ctx.accountId), which)).limit(1),
+      { mode: "share" });
+    return tag;
+  }
+
   /** GET /tags — every tag on the account, oldest first (stable order for the rail). */
   async list(ctx: ServiceContext): Promise<TagDTO[]> {
     const rows = await ctx.db.select().from(tags)
@@ -118,7 +141,8 @@ export class TagsService {
       // "all refused", which is correct — a definition this install will never apply is a
       // settings screen that accepts an edit and silently does nothing.
       await assertAccountOrganizes(bridgeTx(tx), ctx.accountId);
-      const inserted = await tx.insert(tags)
+      const held = await this.heldName(ctx, tx, name);
+      const inserted = held !== undefined ? [] : await tx.insert(tags)
         .values({ accountId: ctx.accountId, name, hue, createdAt: now, updatedAt: now })
         .onConflictDoNothing()
         .returning();
@@ -159,11 +183,14 @@ export class TagsService {
       // "all refused", which is correct — a definition this install will never apply is a
       // settings screen that accepts an edit and silently does nothing.
       await assertAccountOrganizes(bridgeTx(tx), ctx.accountId);
+      if (patch.name !== undefined && await this.heldName(ctx, tx, patch.name, id) !== undefined) {
+        throw new ServiceError("conflict", 409, "a tag with that name already exists");
+      }
       const updated = await tx.update(tags).set(patch)
         .where(and(eq(tags.id, id), eq(tags.accountId, ctx.accountId)))
         .returning()
         .catch((e: unknown) => {
-          if (isUniqueViolation(e)) throw new ServiceError("conflict", 409, "a tag with that name already exists");
+          if (storeRefusalOf(e)?.why === "taken") throw new ServiceError("conflict", 409, "a tag with that name already exists");
           throw e;
         });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "tag not found");
@@ -269,11 +296,15 @@ export class TagsService {
         // of the same name does not raise, it just loses; the read-back below then resolves the
         // winner's id and both users end up assigning the SAME tag rather than one of them
         // getting a 409 for typing a word at the wrong moment.
-        const created = await tx.insert(tags)
+        const held = await this.heldName(ctx, tx, name);
+        const standing = held === undefined ? undefined : { id: held };
+        const created = standing ? [] : await tx.insert(tags)
           .values({ id: tagId, accountId: ctx.accountId, name, hue: "moss", createdAt: ctx.now(), updatedAt: ctx.now() })
           .onConflictDoNothing()
           .returning({ id: tags.id });
-        if (created[0]) {
+        if (standing) {
+          resolved = standing.id;
+        } else if (created[0]) {
           resolved = created[0].id;
           // The `tag` entity must reach the mirror or the chip never renders: the client
           // filters assignments by the tags it knows. Emitted in-tx, like every other change
@@ -285,11 +316,7 @@ export class TagsService {
           // Share-locked for the same reason as the plain-id branch below: the winner of the
           // name race must not be deleted out from under this assign between here and the
           // insert.
-          const [existing] = await dialect(ctx.db).forUpdate(
-            tx.select({ id: tags.id }).from(tags)
-              .where(and(eq(tags.accountId, ctx.accountId), sql`lower(${tags.name}) = lower(${name})`))
-              .limit(1),
-            { mode: "share" });
+          const existing = await this.lockedTag(ctx, tx, sql`lower(${tags.name}) = lower(${name})`);
           if (!existing) throw new ServiceError("conflict", 409, "tag id already in use");
           resolved = existing.id;
         }
@@ -304,11 +331,7 @@ export class TagsService {
         // each other, so concurrent assigns of one tag still run in parallel; only `remove`'s
         // exclusive lock conflicts, exactly the pair that must be ordered. The STRENGTH travels
         // with the call: promoting it while porting would serialize what must stay parallel.
-        const [tag] = await dialect(ctx.db).forUpdate(
-          tx.select({ id: tags.id }).from(tags)
-            .where(and(eq(tags.id, tagId), eq(tags.accountId, ctx.accountId)))
-            .limit(1),
-          { mode: "share" });
+        const tag = await this.lockedTag(ctx, tx, eq(tags.id, tagId));
         if (!tag) throw new ServiceError("not_found", 404, "tag not found");
       }
 
@@ -355,15 +378,6 @@ export class TagsService {
     const tg = await tx.delete(tags).where(eq(tags.accountId, accountId)).returning({ id: tags.id });
     return { messageTags: mt.length, tags: tg.length };
   }
-}
-
-/**
- * A unique-constraint violation, across both drivers. postgres-js surfaces `code` on the error;
- * PGlite nests it. Matched on SQLSTATE 23505 and not on the message text, which is localized.
- */
-function isUniqueViolation(e: unknown): boolean {
-  const code = (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
-  return code === "23505";
 }
 
 export const tagsService = new TagsService();

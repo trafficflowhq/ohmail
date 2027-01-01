@@ -307,6 +307,9 @@ export default defineConfig({
       "packages/core/test/external-flag-clears-open-read.test.ts",
       // The tag create claims its key: on the device store too.
       "packages/api/test/tag-create-replays-by-key.test.ts",
+      // A tag's name in another letter case: this store's `lower()` folds A to Z alone.
+      "packages/services/test/tag-names-fold.test.ts",
+      "packages/services/test/taken-names-on-a-device.test.ts",
       // The junk rescue's COMMAND (mail 0117) — a four-column `ON CONFLICT`, a 64-bit epoch
       // through the device's own binder (a decimal string; this driver takes no bigint and a
       // double loses the low bits above 2^53), a due predicate compared as an instant, and the

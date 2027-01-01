@@ -92,6 +92,8 @@
   .oh-draft-short {
     min-width: 0;
     overflow: hidden;
+    /* The tight line ends above the foot of a "p": cut sideways only. */
+    overflow: clip visible;
     white-space: nowrap;
     text-overflow: ellipsis;
   }

@@ -65,6 +65,7 @@ import type { LocalWorld } from "./identity.js";
 import { CALENDAR_RETRY_MS, removeCalendarChange, storeCalendarSwitch, upsertCalendarChange } from "./cloud-mirror-calendar.js";
 import { forgetHostedDevices, keepHostedDevices, keepHostedDevicesAtStart } from "./cloud-mirror-devices.js";
 import { answeredByCloud, retryAfterMs, type CloudAuth } from "./cloud-auth.js";
+import { writeAtomicIfNew } from "./fs-atomic.js";
 import { stampSynced } from "./sync-stamp.js";
 import { createFirstSyncReporter } from "./first-sync.js";
 import { announceExclusiveThreads, deleteMailboxRows, mirroredMessageCount } from "./local-mirror.js";
@@ -1010,7 +1011,10 @@ function writeCursor(path: string, state: CursorState): void {
     ...(state.calendarSnapshotProgress !== null ? { calendarSnapshotProgress: state.calendarSnapshotProgress } : {}),
     ...(state.calendarSweepPending ? { calendarSweepPending: true } : {}),
   };
-  writeFileSync(path, JSON.stringify(onDisk));
+  // Torn by a full disk or a power cut, it would read as a fresh install and the whole copy start over.
+  const text = JSON.stringify(onDisk);
+  // A quiet pull comes here twice and changes the file once; each write waits for the disk.
+  writeAtomicIfNew(path, text, 0o600);
 }
 
 /** Drop the cursor file. The 410 path deletes it before re-bootstrapping from zero. */

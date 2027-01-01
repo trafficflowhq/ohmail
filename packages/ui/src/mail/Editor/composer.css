@@ -552,9 +552,30 @@
     min-height: 0;
   }
 
-  /* A translated draft prompt can take two lines before the first attachment. */
+  /* An empty text is as high as its prompt: two lines where a translated one wraps, one for a short one, as the first
+     written line is, so nothing under it moves at the first letter. */
   :root[data-device="phone"] .oh-composer[data-docked] .oh-composer-text:has(> .oh-composer-placeholder) {
-    min-height: calc(2 * var(--oh-composer-lh));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-device="phone"] .oh-composer[data-docked] .oh-composer-text > .oh-composer-placeholder {
+    position: static;
+    grid-area: 1 / 1;
+  }
+
+  :root[data-device="phone"] .oh-composer[data-docked] .oh-composer-placeholder + [class] {
+    grid-area: 1 / 1;
+  }
+
+  /* The field fills that height too, so a tap anywhere on the prompt puts the caret in it. Under a draft's preview the
+     field stays hidden. */
+  :root[data-device="phone"]
+    .oh-composer[data-docked]
+    .oh-composer-text:not([data-preview])
+    > .oh-composer-placeholder
+    + [class] {
+    display: grid;
   }
 
   .oh-composer[data-docked][data-expanded] .oh-composer-scroll {

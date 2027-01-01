@@ -278,6 +278,7 @@
     "trustCertificateLabelBoth": "Diesem Zertifikat für eingehende und ausgehende Mail vertrauen",
     "trustCertificateNote": "Vergleiche zuerst den Fingerabdruck mit dem des Mailservers auf diesem Computer.",
     "errSince": "Fehlerhaft seit {when}",
+    "limitedSince": "Eingeschränkt seit {when}",
     "errAttempts": "{count} Versuche",
     "standDown_organized_elsewhere_local": "ohmail auf deinem eigenen Computer hat dieses Postfach übernommen. Dieses ohmail liest es nur: Mails kommen an und die Suche funktioniert, aber von hier wird nichts einsortiert.",
     "standDown_organized_elsewhere_cloud": "Eine andere ohmail Cloud hat dieses Postfach übernommen. Dieses ohmail liest es nur: Mails kommen an und die Suche funktioniert, aber von hier wird nichts einsortiert.",
