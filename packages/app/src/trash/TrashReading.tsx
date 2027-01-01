@@ -3,14 +3,38 @@
  * with Restore in its panel (where it goes is the row's record) and the read slot; a row of the mail server's Trash stands with its
  * text read on open and no verb at all. The letter is its plain text until the reader's own letter in place is here.
  */
-import { useState } from "react";
-import { useTrashModel } from "@ohmail/app-logic/trash";
+import { useState, type ReactNode } from "react";
+import { useTrashModel, type TrashLiveBodyPhase } from "@ohmail/app-logic/trash";
 import { displayAddressee } from "@ohmail/app-logic/text/idn";
 import { RefusalLine } from "@ohmail/ui/base";
 import { ActionPanel, BlankColumn, Message, MessageHead, ReadingHead, Sheet } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { useText } from "../text/index.js";
 import { useRestoreBinding, useTrashKeys } from "./keys.js";
+
+/** A live row's words, or why they are not here and the one press that helps. */
+function liveWords(
+  body: TrashLiveBodyPhase,
+  t: ReturnType<typeof useText>,
+  reload: () => void,
+  askAgain: () => void,
+): ReactNode {
+  if (body.phase === "ready") return body.text;
+  /* The server's last word on this letter: asking again would change nothing. One that left the folder leaves the list
+     with the next read. */
+  if (body.phase === "refused")
+    return body.why === "gone" ? (
+      <RefusalLine way={{ label: t("liveReload"), onPress: reload }}>{t("liveBodyGone")}</RefusalLine>
+    ) : (
+      <RefusalLine>{t("liveBodyLarge")}</RefusalLine>
+    );
+  /* A text that could not be read is said so, with the one way to ask for it again: one more read. */
+  if (body.phase === "failed")
+    return (
+      <RefusalLine way={{ label: t("liveRetry"), onPress: askAgain }}>{t("liveBodyFailed")}</RefusalLine>
+    );
+  return t("liveBodyLoading");
+}
 
 export function TrashReading({ keysHere, plan, route }: PaneProps) {
   const model = useTrashModel();
@@ -83,7 +107,6 @@ export function TrashReading({ keysHere, plan, route }: PaneProps) {
   const live = model.openLive;
   if (live !== null) {
     const who = displayAddressee(live.from.name, live.from.address);
-    const body = model.live.bodyFor(live);
     return (
       <Sheet
         kind="reading"
@@ -101,17 +124,8 @@ export function TrashReading({ keysHere, plan, route }: PaneProps) {
             />
           }
         >
-          {body.phase === "ready" ? (
-            body.text
-          ) : body.phase === "failed" ? (
-            /* A text that could not be read is said so, with the one way to ask for it again: one more read. */
-            <RefusalLine
-              way={{ label: t("liveRetry"), onPress: () => model.live.openBody(live, { retry: true }) }}
-            >
-              {t("liveBodyFailed")}
-            </RefusalLine>
-          ) : (
-            t("liveBodyLoading")
+          {liveWords(model.live.bodyFor(live), t, model.live.reload, () =>
+            model.live.openBody(live, { retry: true }),
           )}
         </Message>
       </Sheet>

@@ -64,14 +64,35 @@ export interface TrashLiveWire {
   body(mailboxId: string, uid: number, uidValidity: string): Promise<{ subject: string; text: string }>;
 }
 
-/** What one settled live-body ask holds — the route's own answer. */
-type TrashBodyWireAnswer = { subject: string; text: string };
+/** What one settled live-body ask holds: the letter's words, or the answer no second ask changes. */
+type TrashBodyAnswer = { kind: "read"; text: string } | { kind: "refused"; why: TrashBodyRefusal };
+
+/** The mail server's two last words on one letter: it lies there no longer, or it is too large to read here. */
+export type TrashBodyRefusal = "gone" | "large";
+
+/** Every wire's error carries the answer's status; 410 and 413 say the same however often they are asked. */
+function finalRefusal(error: unknown): TrashBodyRefusal | null {
+  const status = (error as { status?: unknown } | null)?.status;
+  return status === 410 ? "gone" : status === 413 ? "large" : null;
+}
+
+async function readBody(wire: TrashLiveWire, item: TrashWindowItemWire): Promise<TrashBodyAnswer> {
+  try {
+    return { kind: "read", text: (await wire.body(item.mailboxId, item.uid, item.uidValidity)).text };
+  } catch (error) {
+    const why = finalRefusal(error);
+    if (why === null) throw error;
+    return { kind: "refused", why };
+  }
+}
 
 export type TrashLiveBodyPhase =
   | { phase: "idle" }
   /** `attempt` numbers each ask for one row, so the reading half can remount per try. */
   | { phase: "loading"; attempt: number }
   | { phase: "ready"; text: string }
+  /** The answer stands: nothing here asks again. */
+  | { phase: "refused"; why: TrashBodyRefusal }
   | { phase: "failed" };
 
 /**
@@ -173,7 +194,7 @@ function sortByDate(rows: TrashWindowItemWire[]): TrashWindowItemWire[] {
  */
 /** The session body cache of the live rows: opening twice costs one read; leaving the place forgets it. */
 function useLiveBodies(wire: TrashLiveWire): Pick<TrashWindowControl, "bodyFor" | "openBody"> {
-  const [bodies, setBodies] = useState<ReadonlyMap<string, SessionBodyHeld<TrashBodyWireAnswer>>>(
+  const [bodies, setBodies] = useState<ReadonlyMap<string, SessionBodyHeld<TrashBodyAnswer>>>(
     () => new Map(),
   );
   /**
@@ -183,21 +204,24 @@ function useLiveBodies(wire: TrashLiveWire): Pick<TrashWindowControl, "bodyFor" 
    * reader returns to it. `setBodies` is identity-stable, so handing it in is safe.
    */
   const [bodyDoor] = useState(() =>
-    createSessionBodyDoor<TrashBodyWireAnswer>({ onChange: setBodies, reopenFailed: true }),
+    createSessionBodyDoor<TrashBodyAnswer>({ onChange: setBodies, reopenFailed: true }),
   );
   const bodyFor = useCallback(
     (item: TrashWindowItemWire): TrashLiveBodyPhase => {
       const held = bodies.get(trashLiveKeyOf(item));
       if (held === undefined) return { phase: "idle" };
-      if (held.phase === "settled") return { phase: "ready", text: held.outcome.text };
-      return held;
+      if (held.phase !== "settled") return held;
+      const { outcome } = held;
+      return outcome.kind === "read"
+        ? { phase: "ready", text: outcome.text }
+        : { phase: "refused", why: outcome.why };
     },
     [bodies],
   );
 
   const openBody = useCallback(
     (item: TrashWindowItemWire, opts: { retry?: boolean } = {}) => {
-      bodyDoor.open(trashLiveKeyOf(item), () => wire.body(item.mailboxId, item.uid, item.uidValidity), opts);
+      bodyDoor.open(trashLiveKeyOf(item), () => readBody(wire, item), opts);
     },
     [bodyDoor, wire],
   );

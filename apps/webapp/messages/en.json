@@ -1523,6 +1523,9 @@
     "liveOlderLoading": "Looking further back…",
     "liveBodyLoading": "Reading the message from your mail server…",
     "liveBodyFailed": "The message couldn’t be read from your mail server.",
+    "liveBodyGone": "This message is no longer in Trash on your mail server.",
+    "liveBodyLarge": "This message is too large to show here. It’s complete on your mail server.",
+    "liveReload": "Reload list",
     "title": "Trash"
   },
   "tag": {
@@ -1809,6 +1812,7 @@
     "statusBusy": "Not sent. Your mail server is busy. Your draft is kept for a later retry.",
     "statusNotSecured": "Not sent. No secure connection. Your draft is kept. Check the server.",
     "statusLoginRefused": "Not sent. Sign-in refused. Your draft is kept. Sign in again under Mailboxes.",
+    "statusNoOutgoing": "Not sent. Your draft is kept. Set the outgoing server under Mailboxes.",
     "statusRefusedByServer": "Not sent. Your mail server refused it. Check the addresses and attachments.",
     "statusRefusedRecipient": "Not sent. Your mail server refused a recipient. Check the addresses.",
     "statusRefusedSender": "Not sent. This sender address is not allowed. Choose another.",
@@ -4737,6 +4741,7 @@
     "statusBusy": "Not sent. Your mail server is busy. Your draft is kept for a later retry.",
     "statusNotSecured": "Not sent. No secure connection. Your draft is kept. Check the server.",
     "statusLoginRefused": "Not sent. Sign-in refused. Your draft is kept. Sign in again under Mailboxes.",
+    "statusNoOutgoing": "Not sent. Your draft is kept. Set the outgoing server under Mailboxes.",
     "statusRefusedByServer": "Not sent. Your mail server refused it. Check the addresses and attachments.",
     "statusRefusedRecipient": "Not sent. Your mail server refused a recipient. Check the addresses.",
     "statusRefusedSender": "Not sent. This sender address is not allowed. Choose another.",
@@ -8004,6 +8009,7 @@
       "busy": "Not sent. Your mail server is busy. Your draft is kept for a later retry.",
       "notSecured": "Not sent. No secure connection. Your draft is kept. Check the server.",
       "loginRefused": "Not sent. Sign-in refused. Your draft is kept. Sign in again under Mailboxes.",
+      "noOutgoing": "Not sent. Your draft is kept. Set the outgoing server under Mailboxes.",
       "refusedByServer": "Not sent. Your mail server refused it. Check the addresses and attachments.",
       "refusedRecipient": "Not sent. Your mail server refused a recipient. Check the addresses.",
       "refusedSender": "Not sent. This sender address is not allowed. Choose another.",

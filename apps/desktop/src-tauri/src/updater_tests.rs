@@ -2821,6 +2821,7 @@ fn quitting() -> QuitFacts {
         self_applies: true,
         replaceable: true,
         session_ending: false,
+        opened_again: false,
         busy: false,
         restarting: false,
     }
@@ -2842,6 +2843,8 @@ fn the_install_at_quit_goes_in_only_when_every_fact_allows_it() {
         // Windows ending the session: tao hands WM_ENDSESSION over as the loop's exit, and an
         // installer started then can be cut off half-way.
         (QuitFacts { session_ending: true, ..quitting() }, Skip::SessionEnding),
+        // The installer would start the app again without the link somebody just clicked.
+        (QuitFacts { opened_again: true, ..quitting() }, Skip::OpenedAgain),
     ];
     for (facts, skip) in rows {
         assert_eq!(quit_install(facts), QuitInstall::Skip(skip), "{facts:?}");
@@ -2858,7 +2861,8 @@ fn the_install_at_quit_goes_in_only_when_every_fact_allows_it() {
             "failedBefore",
             "sendWaits",
             "needsPermission",
-            "sessionEnding"
+            "sessionEnding",
+            "openedAgain"
         ]
     );
 }

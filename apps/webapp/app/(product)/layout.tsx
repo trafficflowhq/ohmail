@@ -12,6 +12,7 @@ import { DEFAULT_LOCALE, normalizeLocale, localeFromProductRequest } from "../sh
 import { loadCatalog } from "../../i18n/catalog";
 import { firstScreenCatalog } from "../../i18n/first-screen";
 import { bootstrapScript } from "../bootstrap-script";
+import { buildFilesScript } from "./files-again";
 import { showMailboxOpening } from "./mailbox/show-opening";
 
 /*
@@ -155,6 +156,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: buildFilesScript() }} />
         {program ? <><script nonce={nonce} dangerouslySetInnerHTML={{ __html: program }} />{appearance}</> : appearance}
       </head>
       <body className="mo-canvas app-body today" style={{ backgroundColor: "var(--ground)", margin: 0 }}>

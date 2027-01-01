@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppearanceBoot } from "../app/(product)/providers";
+import { buildFilesScript } from "../app/(product)/files-again";
 import layout from "../app/(product)/layout";
 
 vi.mock("next/headers", () => ({
@@ -22,9 +23,13 @@ async function head(value?: string, base = "/api") {
   return renderToStaticMarkup(tree.props.children[0]);
 }
 
-// This is the complete signed-in head from the product layout before the new read.
+// This is the complete signed-in head from the product layout before the new read. The line that fetches broken-off
+// files again stands first: what fails before it ran is harder to find.
 const original = () => renderToStaticMarkup(
-  <head><AppearanceBoot nonce="fixture" deferLinuxFace owner="reader" /></head>,
+  <head>
+    <script nonce="fixture" dangerouslySetInnerHTML={{ __html: buildFilesScript() }} />
+    <AppearanceBoot nonce="fixture" deferLinuxFace owner="reader" />
+  </head>,
 );
 
 it.each([undefined, "", "  ", "0"])("keeps the original signed-in head with switch %s", async value => {
