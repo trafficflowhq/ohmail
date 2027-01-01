@@ -809,6 +809,38 @@ export function neutraliseCss(
   return copied === 0 ? css : out + css.slice(copied);
 }
 
+/** A height given by the window, as a value of its own: not in a name (`.h-100vh`) or an escaped one. */
+const WINDOW_HEIGHT = /(?<=^|[\s:,*]|[^\\]\()([+-]?(?:\d+(?:\.\d*)?|\.\d+))[sld]?v[hb](?=$|[\s;),}!*/])/gi;
+/** What is the sender's own text in a sheet: comments, strings, addresses and escapes. Each runs to its end or the sheet's. */
+const CSS_OWN_TEXT = String.raw`/\*[\s\S]*?(?:\*/|$)|"(?:[^"\\\n]|\\[\s\S])*"?|'(?:[^'\\\n]|\\[\s\S])*'?|url\((?:"[^"]*"?|'[^']*'?|[^)"'])*\)?|\\[\s\S]`;
+/** That text, left alone; a whole `height`; or any other value. */
+const WINDOW_HEIGHTS = new RegExp(
+  `${CSS_OWN_TEXT}|(?<=^|[\\s;{}/])(?<box>(?:height|block-size)\\s*:[^;{}"'\\\\]*)|(?<value>${WINDOW_HEIGHT.source})`, "gi",
+);
+
+/**
+ * A LETTER'S WINDOW IS AS TALL AS THE LETTER, so "as tall as the window" names no height: written out in px at the one
+ * height its conditions are decided at, before the letter reaches the frame. Left in, a box of `100vh` grew with the
+ * frame that was made for it: what stood below it slid out of the frame, and WebKit, which hands a frame its new height
+ * a task late, added as much again at every measure, up to {@link MAX_FRAME_PX}.
+ *
+ * A box of exactly that height holds its words all the same: they can need more than the height written here, and light
+ * words below the end of a dark box stand on white. Also where the sender names a least height beside it. A picture holds no
+ * words, only its own shape, which can be many times that height: the frame's sheet takes it out again.
+ */
+function atWindowHeight<T extends string | null>(css: T): T {
+  if (css === null || !/v[hb]/i.test(css)) return css;
+  const px = (value: string): string =>
+    value.replace(WINDOW_HEIGHT, (_, n: string) => `${Math.round(Number(n) * PROBE_PX) / 100}px`);
+  return css.replace(WINDOW_HEIGHTS, (...m) => {
+    const all = m[0] as string;
+    const { box, value } = m.at(-1) as { box?: string; value?: string };
+    if (box === undefined) return value === undefined ? all : px(value);
+    const held = px(box);
+    return held === box ? box : `${held.trimEnd()};min-height:var(--ohmail-holds,fit-content) !important`;
+  }) as T;
+}
+
 /**
  * Rewrite remote `url()` in ONE element's inline `style` by the same rule.
  *
@@ -3466,7 +3498,9 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
     const pixel =
       tag === "img" && (declaresPixel(node) || BEACON_PATH.test(decodeUnreservedEscapes(node.getAttribute("src") ?? "")));
 
-    const original = node.getAttribute("style");
+    const written = node.getAttribute("style");
+    const original = atWindowHeight(written);
+    if (original !== null && original !== written) node.setAttribute("style", original);
     const proxiedCss = new Map<string, boolean>();
     neutraliseStyleAttr(node, (url) => cssUrl(url, proxiedCss, pixel || declaresPixel(node)), cssCid);
     if (original !== null && proxiedCss.size > 0) {
@@ -3716,7 +3750,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   for (const el of parsed.querySelectorAll("style")) {
     const raw = el.textContent ?? "";
     // Decided for this frame first: no sender condition reaches DOMPurify or the frame, and a picture in a block that does not apply is never counted.
-    const text = media.sheet(raw, { media: el.getAttribute("media"), type: el.getAttribute("type") });
+    const text = atWindowHeight(media.sheet(raw, { media: el.getAttribute("media"), type: el.getAttribute("type") }));
     if (text === null) {
       el.remove();
       continue;
@@ -4066,6 +4100,7 @@ body{margin:0;padding:16px var(--ohmail-paper-inset,16px);background:var(--ohmai
 :where(body > :is(table,div,center), td:only-child > table:only-child){
   margin-inline:auto}
 img{border:0}
+img,svg,video,canvas,object,embed,iframe{--ohmail-holds:auto}
 ${SCREEN_PICTURES}
 img:not([width]){max-width:100%;height:auto}
 a{color:#1a56db}
