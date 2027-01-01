@@ -10,6 +10,8 @@
     --oh-ecard-z: 6;
     /* What stands beside the close: the room the close takes. */
     --oh-ecard-beside: 36px;
+    /* How far under the title's place the buttons end. */
+    --oh-ecard-acts-end: calc(var(--s2) + var(--h-s) + var(--s1) - var(--s3));
     --oh-soft: var(--soft-sheet);
     position: absolute;
     top: 0;
@@ -161,17 +163,24 @@
     overflow: hidden;
     white-space: pre-line;
   }
-  .oh-ecard-head:has(.oh-ecard-head-actions) > .oh-ecard-title:not(.oh-ecard-title-input) {
+  .oh-ecard-head:has(.oh-ecard-head-actions) > .oh-ecard-title:not(.oh-ecard-title-input, [data-under]) {
     box-sizing: border-box;
     inline-size: calc(100% - (var(--oh-ecard-beside) + var(--h-s) + var(--s1)));
     padding-inline-end: 0;
   }
-  .oh-ecard-head:has(.oh-ecard-head-actions > :nth-child(2)) > .oh-ecard-title:not(.oh-ecard-title-input) {
+  .oh-ecard-head:has(.oh-ecard-head-actions > :nth-child(2))
+    > .oh-ecard-title:not(.oh-ecard-title-input, [data-under]) {
     inline-size: calc(100% - (var(--oh-ecard-beside) + (var(--h-s) * 2) + var(--s1)));
     padding-inline-end: 0;
   }
-  .oh-ecard-head:has(.oh-ecard-head-actions > :nth-child(3)) > .oh-ecard-title:not(.oh-ecard-title-input) {
+  .oh-ecard-head:has(.oh-ecard-head-actions > :nth-child(3))
+    > .oh-ecard-title:not(.oh-ecard-title-input, [data-under]) {
     inline-size: calc(100% - (var(--oh-ecard-beside) + (var(--h-s) * 3) + (var(--s1) * 2)));
+    padding-inline-end: 0;
+  }
+  /* A word too long for the room beside the buttons: the whole title stands under them. */
+  .oh-ecard .oh-ecard-head > .oh-ecard-title[data-under] {
+    margin-block-start: var(--oh-ecard-acts-end);
     padding-inline-end: 0;
   }
   .oh-ecard-title-input {
@@ -191,13 +200,13 @@
     outline: none;
     box-shadow: var(--oh-ecard-title-focus);
   }
-  .oh-ecard-head[data-act="edit"] > .oh-ecard-title {
+  .oh-ecard-head[data-act="edit"] > .oh-ecard-title:not([data-under]) {
     --oh-ecard-title-room: calc(88px + var(--oh-ecard-beside));
     box-sizing: border-box;
     inline-size: calc(100% - var(--oh-ecard-title-room));
     padding-right: 0;
   }
-  .oh-ecard-head[data-act="why"] > .oh-ecard-title {
+  .oh-ecard-head[data-act="why"] > .oh-ecard-title:not([data-under]) {
     --oh-ecard-title-room: calc(100px + var(--oh-ecard-beside));
     box-sizing: border-box;
     inline-size: calc(100% - var(--oh-ecard-title-room));
@@ -416,6 +425,7 @@
     --oh-ecard-pad: var(--s3) var(--s5) var(--s4);
     --oh-ecard-z: 9;
     --oh-ecard-beside: calc(var(--h-s) + var(--s1));
+    --oh-ecard-acts-end: calc(var(--h-s) + var(--s1));
     --oh-ecard-top: var(--r-sheet) var(--r-sheet) 0 0;
     --oh-ecard-grab-space: calc(var(--s3) + var(--s4) + var(--s1));
     top: auto;

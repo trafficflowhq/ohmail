@@ -504,6 +504,10 @@ export function worldOf(at: WorldState): World {
     const dentist = events.findIndex(({ id }) => id === "ev-dentist");
     events[dentist] = { ...events[dentist]!, notes: "Bring the insurance card" };
   }
+  if (at.state === "long-words") {
+    // A word as long as German makes them, which no phone has room for beside the card's acts.
+    events.push(event({ ...OWN[0]!, id: "long-word", title: "Werkstattvorbereitung im Gartenraum" }));
+  }
   if (at.state === "garden-guests") {
     events.push({
       ...event({ ...OWN[0]!, id: "garden-workshop", title: "Garden workshop" }),

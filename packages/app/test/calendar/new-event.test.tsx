@@ -910,6 +910,38 @@ it("recovers an unfinished new event after the page is remounted", async () => {
   expect(restored.getByDisplayValue("Model recovery")).toBeTruthy();
 });
 
+it("takes the hour that is pressed, with the words of an event left unfinished at another one", async () => {
+  const w = world();
+  const opened = async (address: string) => {
+    const frame = mountFrame(address, w, NONE);
+    const form = within(await screen.findByRole("dialog", { name: "New event" }));
+    const said = () => ({
+      title: form.getByRole<HTMLInputElement>("textbox", { name: "New event" }).value,
+      from: form.getByRole<HTMLInputElement>("textbox", { name: "Start time" }).value,
+      to: form.getByRole<HTMLInputElement>("textbox", { name: "End time" }).value,
+    });
+    return { frame, form, said };
+  };
+  const left = await opened("#/cal/day/2026-11-16?panel=new&slot=1200-1260");
+  fireEvent.change(left.form.getByRole("textbox", { name: "New event" }), { target: { value: "Lunch" } });
+  fireEvent.change(left.form.getByRole("textbox", { name: "Start time" }), { target: { value: "20:30" } });
+  left.frame.unmount();
+
+  // The same page again keeps the hour that was typed.
+  const again = await opened("#/cal/day/2026-11-16?panel=new&slot=1200-1260");
+  expect(again.said()).toEqual({ title: "Lunch", from: "20:30", to: "21:30" });
+  again.frame.unmount();
+
+  const pressed = await opened("#/cal/day/2026-11-18?panel=new&slot=600-660");
+  expect(pressed.said()).toEqual({ title: "Lunch", from: "10:00", to: "11:00" });
+  expect(pressed.form.getAllByText(/18 Nov/).length).toBeGreaterThan(0);
+  pressed.frame.unmount();
+
+  // New event names no hour: what was left comes back as it was.
+  const plain = await opened("#/cal/day/2026-11-20?panel=new");
+  expect(plain.said()).toEqual({ title: "Lunch", from: "10:00", to: "11:00" });
+});
+
 it("shows the overnight end date, opens its picker and refuses equal times", async () => {
   const w = world();
   const press = vi.fn(async () => ({ key: "create" }));
