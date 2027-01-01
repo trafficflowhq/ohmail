@@ -101,6 +101,17 @@ it.each([
   expect(result.tail).toBeLessThan(tail);
 });
 
+it.each([
+  ["a box", page100("Spring is here.", "background:#eee")],
+  ["a higher box", '<div style="height:150vh;background:#eee">Spring is here.</div>'],
+  ["a table cell", '<table width="100%"><tr><td style="height:100vh;background:#eee">Spring is here.</td></tr></table>'],
+])("words below %s as tall as the window stand in the letter, not behind a scroll of its own", async (_, box) => {
+  await read(`${box}${lines}<footer>Ufer</footer>`);
+  const result = await position();
+  expect(result).toMatchObject({ reachable: true, still: true });
+  expect(result.tail).toBeLessThan(60);
+});
+
 const previews = [
   ["transparent, off the page", "left:-9999px;width:1px;opacity:0"],
   ["with nothing but padding characters", "width:1px", "&zwnj;&nbsp;".repeat(55)],
@@ -186,4 +197,34 @@ it.each(["sup", "sub", "code"])("words in many %s stay large enough to read: an 
     return [Math.min(...[...document.querySelectorAll("main .msg-p a *")].map(size)), size(document.querySelector("main .msg-p")!)];
   });
   expect(least! / around!).toBeGreaterThan(0.7);
+});
+
+it.each([
+  ["a box", ""],
+  ["a box with its words in the middle", ";display:flex;flex-direction:column;justify-content:center"],
+  ["a box with a least height of its own", ";min-height:500px;display:flex;flex-direction:column;justify-content:center"],
+])("light words in %s of exactly the window's height stay on its dark ground to the last line", async (_, style) => {
+  const words = Array.from({ length: 41 }, (_, n) => `<p style="margin:8px 0">Line ${n}</p>`).join("");
+  await read(`<div class="hero" style="height:100vh;background:#123;color:#fff${style}">${words}<footer>Ufer</footer></div>`);
+  expect(await position()).toMatchObject({ reachable: true, still: true });
+  const [ground, first, last] = await page.locator("iframe").evaluate((frame: HTMLIFrameElement) => {
+    const doc = frame.contentDocument!;
+    const box = (at: string) => doc.querySelector(at)!.getBoundingClientRect();
+    return [box(".hero"), box("p"), box("footer")].map((b) => ({ top: b.top, bottom: b.bottom }));
+  });
+  expect(first!.top).toBeGreaterThanOrEqual(ground!.top - 1);
+  expect(last!.bottom).toBeLessThanOrEqual(ground!.bottom + 1);
+});
+
+it("a picture as tall as a part of the window keeps that height, however tall its own shape is", async () => {
+  const drawing = (width: number, height: number) =>
+    "data:image/svg+xml;base64," + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%"/></svg>`);
+  // A letter with a layout of its own, on a window wide enough for it: set anew, its pictures take their own shape anyway.
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await read(`<style>.strip{width:100%;height:60vh;object-fit:cover}</style><table width="600"><tr><td><p>Am See</p>` +
+    `<img src="${drawing(800, 300)}" style="height:10vh"><img class="strip" src="${drawing(400, 1800)}" width="300"><p>Ufer</p></td></tr></table>`);
+  await expect.poll(() => page.locator("iframe").evaluate((frame: HTMLIFrameElement) =>
+    [...frame.contentDocument!.querySelectorAll("img")].map((img) => img.naturalHeight > 0 && Math.round(img.getBoundingClientRect().height)),
+  ), { timeout: 5_000 }).toEqual([60, 360]);
+  await page.setViewportSize({ width: 390, height: 700 });
 });
