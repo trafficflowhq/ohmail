@@ -42,7 +42,7 @@ export function calendarLargerTextCases(browser: () => Browser): void {
     });
     try {
       const page = await context.newPage();
-      await openCalRestPage(page, `viewport&device=phone&${query}`);
+      await openCalRestPage(page, `viewport&${query}&device=phone`);
       await page.locator(ready).first().waitFor();
       await check(page);
     } finally {
@@ -240,4 +240,32 @@ export function calendarLargerTextCases(browser: () => Browser): void {
     },
     60_000,
   );
+
+  it("an event's tile shows whole lines of its title only, at every text size", async () => {
+    await phone(
+      "screen=week&device=fold&day=2026-11-12",
+      '.oh-ev[data-size="block"]',
+      async (page) => {
+        const tile = page.locator('.oh-ev[data-size="block"]', { hasText: "Lunch" });
+        const look = () =>
+          tile.evaluate((block) => {
+            const words = document.createRange();
+            words.selectNodeContents(block.querySelector(".oh-ev-tt")!);
+            const lines = new Set([...words.getClientRects()].map((line) => Math.round(line.bottom)));
+            return { lines: lines.size, inside: Math.max(...lines) <= block.getBoundingClientRect().bottom };
+          });
+        expect(await look()).toEqual({ lines: 2, inside: true });
+        for (const [size, lines] of [
+          [1.3, 1],
+          [1.5, 1],
+          [2, 1],
+          [1, 2],
+        ] as const) {
+          await textAt(page, size);
+          await expect.poll(look, { message: `at ${size}` }).toEqual({ lines, inside: true });
+        }
+      },
+      840,
+    );
+  }, 60_000);
 }

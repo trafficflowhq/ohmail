@@ -31,6 +31,8 @@ async function openRow(width: number, screened: boolean) {
         : route.abort(),
     );
     await page.addInitScript("window.process = { env: {} };");
+    // A month after the letter, in its own year: the date is at its shortest ("10 Nov") and leaves the chip its room.
+    await page.clock.setFixedTime(new Date(2026, 11, 10, 9));
     await page.goto(url);
     await row(page).waitFor({ timeout: 5000 });
     await page.evaluate(() => document.fonts.ready);

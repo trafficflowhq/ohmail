@@ -1218,7 +1218,8 @@ it.each([false, true])("keeps the contact open for a browser clipboard refusal (
       ),
     ).toBe("denied");
     const sender = page.getByRole("button", { name: /^Robin / });
-    await (phone ? sender.tap() : sender.click());
+    // On the name: a date with its year reaches the middle of the line on a phone.
+    await (phone ? sender.tap({ position: { x: 60, y: 24 } }) : sender.click());
     const card = page.getByRole("dialog", { name: "Options for Robin" });
     const copy = card.getByRole("button", { name: "Copy address" });
     await (phone ? copy.tap() : copy.click());

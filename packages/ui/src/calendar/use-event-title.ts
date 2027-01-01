@@ -53,8 +53,14 @@ function fitTitle(title: string, lines: number, width: number, measure: (text: s
   return wrapped.join("\n");
 }
 
-/** Fit timed blocks to their line limit. Card headings can wrap as far as their words fit. */
-export function useEventTitle(title: string, lines = Infinity, state?: string) {
+/** Fit timed blocks to their line limit. Card headings can wrap as far as their words fit. `onLine` is told how tall
+    a line of it is drawn. */
+export function useEventTitle(
+  title: string,
+  lines = Infinity,
+  state?: string,
+  onLine?: (line: number) => void,
+) {
   const ref = useRef<HTMLSpanElement>(null);
   const [fitted, setFitted] = useState<{ title: string; wording: string }>();
   useLayoutEffect(() => {
@@ -65,6 +71,8 @@ export function useEventTitle(title: string, lines = Infinity, state?: string) {
       const style = view.getComputedStyle(element);
       const width = Number.parseFloat(style.width);
       if (!(width > 0)) return;
+      const line = Number.parseFloat(style.lineHeight);
+      if (line > 0) onLine?.(line);
       titleMeasure ??= element.ownerDocument.createElement("canvas").getContext("2d");
       if (!titleMeasure) return;
       const measure = titleMeasure;
@@ -81,6 +89,6 @@ export function useEventTitle(title: string, lines = Infinity, state?: string) {
       observer.disconnect();
       fonts?.removeEventListener("loadingdone", fit);
     };
-  }, [title, lines, state]);
+  }, [title, lines, state, onLine]);
   return { ref, wording: fitted?.title === title ? fitted.wording : title };
 }
