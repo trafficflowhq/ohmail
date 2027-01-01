@@ -5,7 +5,7 @@
  * sends any of them: an older server ignores what it does not know and would answer every letter under a person's
  * name. An older-mail link carries its own absolute cutoff on every host.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { platformZone, type ServerSearchFilters } from "@ohmail/client-engine";
 import { dayBounds } from "./dates.js";
 import { watchClockRestore } from "../session/day-clock.js";
@@ -129,4 +129,39 @@ export function useQuestion(
       setDate: (date) => setNarrowing((n) => ({ ...n, date, before: undefined })),
     },
   };
+}
+
+/** How long the keys rest before the question is drawn at once, in ms. */
+const REST = 300;
+
+/**
+ * The field's words as they are asked. They follow the keys as soon as those leave room; a drawing a newer key overtook
+ * is dropped. Every other change of the page starts such a drawing over too, and where mail keeps arriving it would
+ * never end: once the keys have rested, or on Enter (`askNow`), the words are asked with the next drawing.
+ */
+export function useAsking(
+  query: string,
+  searchBy: SearchBy,
+): {
+  readonly asking: string;
+  readonly trimmed: string;
+  /** Ask the field's words with the next drawing; false where they are asked already. */
+  askNow(): boolean;
+} {
+  const behind = useDeferredValue(query);
+  const [due, setDue] = useState(query);
+  const waits = behind !== query && due !== query;
+  useEffect(() => {
+    if (!waits) return undefined;
+    const timer = setTimeout(() => setDue(query), REST);
+    return () => clearTimeout(timer);
+  }, [waits, query]);
+  const asking = due === query ? query : behind;
+  const trimmed = wordsAsked(asking, searchBy);
+  const askNow = () => {
+    if (wordsAsked(query, searchBy) === trimmed) return false;
+    setDue(query);
+    return true;
+  };
+  return { asking, trimmed, askNow };
 }

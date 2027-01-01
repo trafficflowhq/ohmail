@@ -5,7 +5,7 @@
  * five lines, 112 px of conversation kept, a 64 px strip.
  */
 import { describe, expect, it } from "vitest";
-import { COMPACT_BELOW, dockRoom } from "../../src/write/dock/use-dock.js";
+import { COMPACT_BELOW, dockLeast, dockRoom } from "../../src/write/dock/use-dock.js";
 
 const LINE = 27.2;
 
@@ -44,6 +44,17 @@ describe("the dock's room", () => {
     expect(room.lines).toBe(5);
     expect(room.cap).toBe(420 - 110 - 112);
     expect(room.wide).toBe(420 - 110 - 64);
+  });
+
+  it("the empty lines give way first, a whole line at a time, and two stay", () => {
+    const least = (fits: number, drawn = LINE) => dockLeast({ lines: 5, drawn, fits });
+    expect(least(400), "room for everything: its five lines").toBe(5 * LINE);
+    expect(least(100), "three lines and a half fit").toBe(3 * LINE);
+    expect(least(-60), "the rest alone is taller than the column").toBe(2 * LINE);
+    // A box of whole pixels is a hair lower than its lines.
+    expect(least(Math.floor(5 * LINE) - 0.5)).toBe(5 * LINE);
+    // A phone's larger text: the same room holds fewer of its taller lines.
+    expect(least(100, 1.5 * LINE)).toBe(2 * 1.5 * LINE);
   });
 
   it("a column is compact under 640 px", () => {

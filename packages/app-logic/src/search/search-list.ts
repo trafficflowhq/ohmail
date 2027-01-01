@@ -6,7 +6,7 @@
  * store's, over the whole match set. Every pass ends in one of three verdicts. Guesses keep their own tier
  * (`search-rank`). No markup: a screen draws the model this hands back.
  */
-import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { SearchHit, StoreSearchWalker } from "@ohmail/client-engine";
 import { substringOpen } from "@trafficflow/core/search-rank";
@@ -21,7 +21,7 @@ import { useSearchKeys } from "./keys.js";
 import type { DevicePaint } from "./local-pass.js";
 import { useSearchSort } from "./order.js";
 import { restingPeople } from "./people.js";
-import { useQuestion, wordsAsked } from "./question.js";
+import { useAsking, useQuestion, wordsAsked } from "./question.js";
 import { useStoreWindow } from "./store-pass.js";
 import { useResultSlots, type Slots } from "./slots.js";
 import type { SearchListInput, SearchListModel } from "./types.js";
@@ -34,9 +34,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const q = useQuestion(searchBy, storePressed, linkWords && (() => narrowingFromLink(linkWords)));
   const { narrowing, isNarrowed } = q;
   const keepQuestion = useSearchFilterLink(input, saved, narrowing);
-  /* The question follows the field's keys as soon as they leave room; a drawing a newer key overtook is dropped. */
-  const asking = useDeferredValue(query);
-  const trimmed = wordsAsked(asking, searchBy);
+  const { asking, trimmed, askNow } = useAsking(query, searchBy);
   const resting = asking.trim() === "" && !isNarrowed;
   const mailboxTotal = useMailboxTotal(scope, input.readMailboxTotal, resting);
   const overviewPeople = usePeopleOverview(engine, input.people, trimmed, apart && !narrowing.person);
@@ -142,7 +140,9 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     submit: () => {
       // After this press: Enter opens the hit that stands, and asking again takes it off the list first.
       keepQuestion();
+      if (askNow()) return true;
       if ((trimmed || isNarrowed) && store.available) startTransition(store.retry);
+      return false;
     },
   };
 }

@@ -58,9 +58,11 @@ import generalEn from "../../messages/settings-general.en.json" with { type: "js
 import generalDe from "../../messages/settings-general.de.json" with { type: "json" };
 
 /* The reference is drawn on Tuesday 10 November 2026: the page's clock starts there and runs on, so the read
-   rule's dwell still passes. */
+   rule's dwell still passes. `newyear`: the second day of the next year, when every letter is of another year.
+   `nameless`: senders without a name, the third with a long address. */
+const q = new URLSearchParams(location.search);
 const Real = Date;
-const SHIFT = NOW.getTime() - Real.now();
+const SHIFT = (q.has("newyear") ? Real.UTC(2027, 0, 2, 9) : NOW.getTime()) - Real.now();
 globalThis.Date = class extends Real {
   constructor(...args: ConstructorParameters<typeof Date>) {
     super(...((args.length > 0 ? args : [Real.now() + SHIFT]) as [number]));
@@ -70,7 +72,6 @@ globalThis.Date = class extends Real {
   }
 } as DateConstructor;
 
-const q = new URLSearchParams(location.search);
 const lang = q.get("lang") === "de" ? "de" : "en";
 const device = (q.get("device") ?? "desktop") as "desktop" | "phone" | "fold" | "foldl";
 const room = device === "foldl" ? ROOMS.land : (ROOMS[device as keyof typeof ROOMS] ?? ROOMS.desktop);
@@ -103,11 +104,15 @@ if (q.get("read") === "1" || squareStates) {
   for (const [i, id] of threadIds.entries())
     letters.push({
       ...engineLetter(id, {
-        from: ["Jonas Halter", "Nadja Lehner", "Flurina Caduff", "Robin Beck", "Alex Frei"][i]!,
+        from: q.has("nameless")
+          ? ""
+          : ["Jonas Halter", "Nadja Lehner", "Flurina Caduff", "Robin Beck", "Alex Frei"][i]!,
         address: [
           "jonas@lichtgrat.example",
           "nadja@erdton-atelier.example",
-          "flurina@haldenlicht.example",
+          q.has("nameless")
+            ? "orders-and-deliveries@notices.haldenlicht.example"
+            : "flurina@haldenlicht.example",
           "robin@studio.example",
           "alex@studio.example",
         ][i]!,
