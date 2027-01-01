@@ -254,7 +254,7 @@ export function hostOfUrl(url: string): string {
 
 /** A CSS/HTML length that is 1 or 0 — `"1"`, `"1px"`, `"0"`. `null` when it is not a number. */
 function tinyDimension(v: string | null): boolean {
-  if (v == null) return false;
+  if (!v?.trim()) return false; // an empty size says nothing, and Number("") is 0
   const n = Number(v.trim().replace(/px$/i, ""));
   return Number.isFinite(n) && n <= 1;
 }
@@ -3332,8 +3332,8 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   /**
    * What replaces a remote `url()` in css: the proxy when the reader has consented and the url is not beacon-shaped,
    * `null` (⇒ `none`) otherwise. A css `url()` in a STYLESHEET has no width or height to inspect, so {@link
-   * BEACON_PATH} is the only signal there. On an `<img>`'s own inline `style` there IS one, and `declaresPixel` is
-   * passed in as `tiny` — otherwise a 1×1 image whose beacon hides in a css background classifies as a picture. That
+   * BEACON_PATH} is the only signal there. In an element's own inline `style` there IS one, and `declaresPixel` is
+   * passed in as `tiny` — otherwise a 1×1 box whose beacon hides in a css background classifies as a picture. That
    * asymmetry is the reason this is a named function rather than an inline lambda: the img branch and this one must
    * agree that a beacon is never fetched, and one place saying it is easier to keep true than two.
    */
@@ -3390,7 +3390,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
 
     const original = node.getAttribute("style");
     const proxiedCss = new Map<string, boolean>();
-    neutraliseStyleAttr(node, (url) => cssUrl(url, proxiedCss, pixel), cssCid);
+    neutraliseStyleAttr(node, (url) => cssUrl(url, proxiedCss, pixel || declaresPixel(node)), cssCid);
     if (original !== null && proxiedCss.size > 0) {
       // Parked with those urls as `none`: the frame would fetch them all at parse.
       node.setAttribute(DEFERRED_STYLE_ATTR, node.getAttribute("style") ?? "");
@@ -3489,7 +3489,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
           if (via !== "") {
             node.setAttribute(DEFERRED_SRC_ATTR, via);
             // The blank image's 1:1 ratio must not decide the waiting picture's size.
-            if (opts.reserveImages && size && !style.aspectRatio) parkDeclaredRatio(node as HTMLImageElement, size);
+            if (size && !style.aspectRatio) parkDeclaredRatio(node as HTMLImageElement, size);
             if (waitsFlat && !size) node.setAttribute(PARK_FLAT_ATTR, "1");
           }
         } else {
@@ -4153,13 +4153,13 @@ a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
    keeps a sideways gesture that reaches the block's end from turning into a history swipe.
    Same rule, same reason, on the native path's \`.msg-pre-wrap\`/\`.msg-table-wrap\`. */
 :root[data-ohmail-reflow] pre{white-space:pre !important;overflow-x:auto !important;overflow-y:hidden !important;overscroll-behavior-x:contain;overflow-wrap:normal !important}
-/* The picture queue clears the waiting size when the bytes arrive or fail (proxied-images.ts). */
+/* The picture queue clears the waiting size once the bytes are here (proxied-images.ts). */
 /* The declared ratio applies only while the blank stands in for the real picture. */
 :root img[data-ohmail-waitratio]:is([data-ohmail-blocked],[data-ohmail-embedded]){aspect-ratio:var(--ohmail-parked-ratio)}
 :root img[data-ohmail-blockflat]{height:14px !important}
 :root img[data-ohmail-parkflat="1"]{height:0 !important}
 :root[data-ohmail-reader] img[data-ohmail-parkflat="1"]{height:${IMAGE_PLACEHOLDER_PX}px !important}
-:root[data-ohmail-reader] img[data-ohmail-parkflat="ratio"]{aspect-ratio:var(--ohmail-parked-ratio)}
+:root img[data-ohmail-parkflat="ratio"]{aspect-ratio:var(--ohmail-parked-ratio)}
 `;
 
 /**
@@ -5011,7 +5011,10 @@ export function MessageBody({
         : null,
     [imageProxy],
   );
-  const proxy = remoteLoaded && imgSource !== null ? imageProxy : null;
+  /* A host that brings the bytes itself (`resolveImage`) needs no source: the frame is handed `data:` pictures alone,
+     which its policy admits everywhere, and the window's own origin may be one no policy can name. */
+  const canDraw = imgSource !== null || (imageProxy?.resolveImage !== undefined && imageProxy(CSP_PROBE_URL) !== "");
+  const proxy = remoteLoaded && canDraw ? imageProxy : null;
   const reader = look === "reader";
   const [finishedParts, setFinishedParts] = useState<{
     messageId: typeof messageId; html: typeof html; ids: ReadonlySet<string>;
@@ -5854,7 +5857,7 @@ export function MessageBody({
   // A transport supplying image bytes can fill ordinary image elements only.
   const canLoad = imageProxy != null && onLoadRemote != null && !remoteLoaded && !proseView &&
     named.some((asset) => {
-      if (imgSource !== null) {
+      if (canDraw) {
         return (asset.via === "img" || asset.via === "css") &&
           (!asset.pixel || loadTrackingPixels) && imageProxy(asset.url) !== "";
       }
@@ -6116,7 +6119,12 @@ export function MessageBody({
               setFailedPictures(null);
               proxiedImages.admit(doc, (failed) => {
                 if (frameRef.current?.contentDocument === doc) setFailedPictures(failed ? doc ?? null : null);
-              }, proxy?.resolveImage);
+              }, proxy?.resolveImage, (write) => {
+                // The dark colours of a long letter are written from what its styles say: taken off, and read anew.
+                if (doc) releaseDarkPaint(doc);
+                write();
+                if (doc) fitDarkPaint(doc, scrollAncestors);
+              });
             }}
           />
         </div>

@@ -603,7 +603,7 @@ function mountedNamespaces(repo: string, mounted: MountedReader): Set<string | n
   const logic = "packages/app-logic/src";
   const app = "packages/app/src";
   if (mounted === "junk") {
-    source(`${logic}/screener/live.ts`, "useJunkHere(press, junkWire, text.screener, at,",
+    source(`${logic}/screener/live.ts`, "useJunkHere(press, junkWire, text.screener, { ...at, scope },",
       "useJunkWindow(on && at.third, press.undoToast, wire, t, on && at.screener, keep)");
     return new Set([mountedScreenerReaderBindings(repo).state.t ?? null]);
   }

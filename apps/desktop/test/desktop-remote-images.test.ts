@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadLetterFrames } from "../../../test/support/letter-frame.js";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { COPY, frameCsp, MessageBody, sanitizeMailHtml } from "../../../packages/letter-body/src/MessageBody";
 import { DEFERRED_SRC_ATTR } from "../../../packages/letter-body/src/proxied-images";
-import { autoLoadsImages, imageProxyUrl, useRemoteImages } from "@ohmail/app-logic/reader/remote-images";
-import { localImageWire, localLoadRemote } from "../src/local-images.js";
+import { autoLoadsImages, useRemoteImages } from "@ohmail/app-logic/reader/remote-images";
+import { localImageDoor } from "../src/local-images.js";
 
 /* RE-POINTED (share reader-1, the switch's older tests): the picture door is read from its home, the reader's logic
    (`app/shell/remote-images` only handed it on). That hook reads no server client: what it asks and records goes
@@ -200,11 +200,10 @@ describe("a picture the desktop already holds the bytes of", () => {
 /**
  * ── A HELD LETTER'S SHOW IMAGES, DOWN THE PIPE ──────────────────────────────────────────────
  *
- * The shared Reader's (`packages/app/src/reader`) wiring over the desktop's own api-client and
- * its two image wires, driven through
- * a stand-in shell. A sender not let in loads nothing on open, so the press is the one road to its
- * pictures, on both window origins: `http://tauri.localhost` (WebView2, Windows) and
- * `tauri://localhost` (WebKit, macOS and Linux), where the proxy has no source a frame could name.
+ * The shared Reader's (`packages/app/src/reader`) wiring over the desktop's own picture wire, driven through a
+ * stand-in shell. A sender not let in loads nothing on open, so the press is the one road to its pictures. No
+ * address the wire names stands on the window's own origin, so `http://tauri.localhost` (WebView2, Windows) and
+ * `tauri://localhost` (WebKit, macOS and Linux) read alike.
  */
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const h = React.createElement;
@@ -256,24 +255,12 @@ function engineBehindThePipe(refuse: string | null = null): string[] {
   return asked;
 }
 
-/** What `proxyFor` mints on a `tauri://localhost` window: the real url builder, that origin. */
-const tauriProxies = new Map<string, (url: string) => string>();
-function tauriProxyFor(id: string): (url: string) => string {
-  if (!tauriProxies.has(id)) tauriProxies.set(id, (url) => imageProxyUrl("", "tauri://localhost", id, url));
-  return tauriProxies.get(id)!;
-}
-
-/** The desktop's two wires as its host hands them: one pipe. */
-const DESKTOP_PIPE = { fetch: localImageWire, record: localLoadRemote };
-
 /** The shared Reader's (`packages/app/src/reader`) lines for one held letter, over the desktop's wires. */
-function Pane({ tauri, failed, notices, html }: { tauri: boolean; failed: string[]; notices: (string | null)[]; html: string }) {
-  const real = useRemoteImages({
+function Pane({ failed, notices, html }: { failed: string[]; notices: (string | null)[]; html: string }) {
+  const chrome = useRemoteImages({
     onFailed: (sentence) => { failed.push(sentence); }, mode: "auto", loadPixels: false,
-    wire: DESKTOP_PIPE,
+    wire: localImageDoor,
   });
-  const chrome = React.useMemo(() => (real && tauri ? { ...real, proxyFor: tauriProxyFor } : real), [real, tauri]);
-  const onRemoteImages = React.useCallback((urls: string[]) => chrome?.needRemote?.(HELD.id, urls), [chrome]);
   return h(MessageBody, {
     owner: null,
     messageId: HELD.id, text: "plain", html,
@@ -281,8 +268,6 @@ function Pane({ tauri, failed, notices, html }: { tauri: boolean; failed: string
     imageProxy: chrome ? chrome.proxyFor(HELD.id) : null,
     onLoadRemote: chrome && !autoLoadsImages(chrome, HELD) ? () => chrome.consent(HELD.id) : undefined,
     loadTrackingPixels: chrome?.loadPixels ?? false,
-    resolvedRemoteImages: chrome?.resolvedFor(HELD.id),
-    onRemoteImages,
     onNotice: (n: { caption: string } | null) => { notices.push(n?.caption ?? null); },
   });
 }
@@ -294,6 +279,7 @@ afterEach(async () => {
   mounted?.remove();
   mounted = null;
   delete desktop.__TAURI_INTERNALS__;
+  vi.restoreAllMocks();
 });
 
 /** One round: the pipe's answers land, then React renders and runs the effects they cause. */
@@ -304,12 +290,12 @@ async function rounds(n: number): Promise<void> {
   }
 }
 
-async function openHeld(tauri: boolean, failed: string[], notices: (string | null)[] = [], html = ONE_PICTURE) {
+async function openHeld(failed: string[], notices: (string | null)[] = [], html = ONE_PICTURE) {
   loadLetterFrames();
   mounted = document.createElement("div");
   document.body.appendChild(mounted);
   root = createRoot(mounted);
-  await act(async () => { root!.render(h(Pane, { tauri, failed, notices, html })); });
+  await act(async () => { root!.render(h(Pane, { failed, notices, html })); });
   await rounds(3);
   return {
     show: () => [...mounted!.querySelectorAll("button")].find((b) => b.textContent === COPY.show) ?? null,
@@ -318,57 +304,56 @@ async function openHeld(tauri: boolean, failed: string[], notices: (string | nul
 }
 
 describe("a held letter's Show images on the desktop", () => {
-  for (const [door, tauri] of [["http://tauri.localhost (Windows)", false], ["tauri://localhost (macOS, Linux)", true]] as const) {
-    it(`${door}: nothing on open; the press is stored down the pipe, then the picture arrives`, async () => {
-      const asked = engineBehindThePipe();
-      const failed: string[] = [];
-      const notices: (string | null)[] = [];
-      const pane = await openHeld(tauri, failed, notices);
-      expect(asked, "a held sender's picture was asked for on open").toEqual([]);
-      expect(notices.at(-1), "the held letter did not say its pictures are blocked").toBe(COPY.imagesCaption);
-      expect(pane.show(), "the held letter offers no Show images").not.toBeNull();
-      await act(async () => { pane.show()!.click(); });
-      await rounds(6);
-      expect(asked).toEqual([
-        `POST /messages/${HELD.id}/load-remote`,
-        `GET /img?mid=${HELD.id}&u=${encodeURIComponent(PICTURE)}`,
-      ]);
-      expect(pane.drawn(), "the picture never reached the frame").toBe(1);
-      expect(notices.at(-1), "the shown picture is still said to be blocked").toBeNull();
-      expect(failed).toEqual([]);
-    });
-  }
+  it("nothing on open; the press is stored down the pipe, then the picture arrives", async () => {
+    const asked = engineBehindThePipe();
+    const failed: string[] = [];
+    const notices: (string | null)[] = [];
+    const pane = await openHeld(failed, notices);
+    expect(asked, "a held sender's picture was asked for on open").toEqual([]);
+    expect(notices.at(-1), "the held letter did not say its pictures are blocked").toBe(COPY.imagesCaption);
+    expect(pane.show(), "the held letter offers no Show images").not.toBeNull();
+    await act(async () => { pane.show()!.click(); });
+    await rounds(6);
+    expect(asked).toEqual([
+      `POST /messages/${HELD.id}/load-remote`,
+      `GET /img?mid=${HELD.id}&u=${encodeURIComponent(PICTURE)}`,
+    ]);
+    expect(pane.drawn(), "the picture never reached the frame").toBe(1);
+    expect(notices.at(-1), "the shown picture is still said to be blocked").toBeNull();
+    expect(failed).toEqual([]);
+  });
 
-  /* The pipe fetches `<img>` pictures only, at most INLINE_IMAGE_MAX_PARTS a letter: what it leaves blank stays said. */
+  /* A letter may name any number of pictures, and stand on one in its styles: the press brings all of it. */
   const BACKGROUND = `https://${SENDER}/banner.jpg`;
-  for (const [what, html, gets] of [
-    ["a CSS background", `<table width="600"><tr><td style="background-image:url(${BACKGROUND})"><p>hello</p></td></tr></table>`, 0],
-    ["a CSS background beside a picture", `<table width="600"><tr><td style="background-image:url(${BACKGROUND})">${ONE_PICTURE}</td></tr></table>`, 1],
-    ["14 pictures", `<table width="600"><tr><td><p>hello</p>${
-      Array.from({ length: 14 }, (_, i) => `<img src="${PICTURE}?n=${i}" width="600" height="200">`).join("")}</td></tr></table>`, 12],
+  for (const [what, html, images, gets] of [
+    ["a CSS background", `<table width="600"><tr><td style="background-image:url(${BACKGROUND})"><p>hello</p></td></tr></table>`, 0, 1],
+    ["a CSS background beside a picture", `<table width="600"><tr><td style="background-image:url(${BACKGROUND})">${ONE_PICTURE}</td></tr></table>`, 1, 2],
+    ["40 pictures", `<table width="600"><tr><td><p>hello</p>${
+      Array.from({ length: 40 }, (_, i) => `<img src="${PICTURE}?n=${i}" width="600" height="200">`).join("")}</td></tr></table>`, 40, 40],
   ] as const) {
-    it(`tauri://localhost: ${what} the pipe cannot draw keeps the letter's Images blocked`, async () => {
+    it(`${what}: Show images brings everything the letter names, and nothing is said to be blocked`, async () => {
+      // jsdom draws nothing: a picture counts as drawn once its bytes stand in it.
+      vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+      vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1);
       const asked = engineBehindThePipe();
       const notices: (string | null)[] = [];
-      const pane = await openHeld(true, [], notices, html);
+      const pane = await openHeld([], notices, html);
       const show = pane.show();
-      expect(show !== null).toBe(gets > 0);
-      if (show) {
-        await act(async () => { show.click(); });
-        await rounds(8);
-      } else {
-        expect(asked).toEqual([]);
-      }
-      expect(asked.filter((a) => a.startsWith("GET ")).length).toBe(gets);
-      expect(pane.drawn()).toBe(gets);
-      expect(notices.at(-1), "a blank picture was said to be shown").toBe(COPY.imagesCaption);
+      expect(show, "the letter offers no Show images").not.toBeNull();
+      expect(asked).toEqual([]);
+      await act(async () => { show!.click(); });
+      const brought = () => asked.filter((a) => a.startsWith("GET ")).length;
+      for (let i = 0; i < 100 && (brought() < gets || pane.drawn() < images); i += 1) await rounds(5);
+      expect(brought()).toBe(gets);
+      expect(pane.drawn()).toBe(images);
+      expect(notices.at(-1), "a shown picture is still said to be blocked").toBeNull();
     });
   }
 
   it("a refused press says the engine's sentence and loads nothing", async () => {
     const asked = engineBehindThePipe("ohmail could not record that just now.");
     const failed: string[] = [];
-    const pane = await openHeld(false, failed);
+    const pane = await openHeld(failed);
     await act(async () => { pane.show()!.click(); });
     await rounds(4);
     expect(failed).toEqual(["ohmail could not record that just now."]);

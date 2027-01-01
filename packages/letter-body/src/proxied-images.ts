@@ -9,7 +9,7 @@
  * `<style>` sheet with proxied `url()`s in its parked form (those urls as `none`), the live form in
  * {@link DEFERRED_STYLE_ATTR} or {@link DEFERRED_SHEET_ATTR} and its urls in {@link DEFERRED_URLS_ATTR}.
  * This queue hands them out once the frame has loaded, at most {@link PROXIED_IMAGES_IN_FLIGHT} in
- * flight. Pictures on the first screen start before the rest of the frame's batch. A CSS url is fetched by
+ * flight. Pictures on the screen start before all others, and then those of the letter nearest to the screen. A CSS url is fetched by
  * a probe `<img>` of the frame's own document, so the live style swapped in once its urls have
  * ended finds them already loaded there and asks for none of them again. A url whose probe did not
  * load is swapped in as `none` until the reader retries it.
@@ -37,12 +37,20 @@ export const PROXIED_IMAGES_IN_FLIGHT = 6;
 const POLL_MS = 50;
 /** Past the proxy's own fetch budget: a slot is never held longer than this. */
 const SLOT_MAX_MS = 15_000;
+/** The app's own deadline for a picture: a request older than this is answered or lost. */
+const REQUEST_MAX_MS = 60_000;
 
 export type ResolveImage = (address: string) => Promise<string | null>;
 
 export interface ProxiedImageQueue {
-  /** Start the parked pictures of a frame's document that has just loaded. */
-  admit(doc: Document | null | undefined, reportFailure?: (failed: boolean) => void, resolve?: ResolveImage): void;
+  /**
+   * Start the parked pictures of a frame's document that has just loaded. `repaint` runs the writing of live styles
+   * and sheets, for a caller that has colours of its own in the document.
+   */
+  admit(
+    doc: Document | null | undefined, reportFailure?: (failed: boolean) => void, resolve?: ResolveImage,
+    repaint?: (write: () => void) => void,
+  ): void;
   release(doc: Document): void;
   retry(doc: Document): void;
   /** How many pictures are being fetched now. */
@@ -134,14 +142,34 @@ function cssTasks(el: Element): Task[] {
   }));
 }
 
-function tasksOf(doc: Document): Task[] {
+/** Where a letter's frame stands now, and how high the screen is. */
+function standing(doc: Document): { screen: number; top: number; bottom: number } {
+  const frame = doc.defaultView?.frameElement;
+  const { top = 0, bottom = 0 } = frame?.getBoundingClientRect() ?? {};
+  return { screen: frame?.ownerDocument.documentElement.clientHeight ?? 0, top, bottom };
+}
+
+/** The place in a lane of the letter nearest to the screen, the newest of several that are on it. */
+function nearest(lane: readonly Task[][]): number {
+  if (lane.length < 2) return 0;
+  const away = lane.map(([task]) => {
+    if (!task || !live(task.owner)) return 0;
+    const { screen, top, bottom } = standing(task.owner.ownerDocument);
+    return Math.max(0, top - screen, -bottom);
+  });
+  return away.indexOf(Math.min(...away));
+}
+
+/** A letter's parked pictures: those on the screen where its frame stands now, and the rest. */
+function tasksOf(doc: Document): { first: Task[]; rest: Task[] } {
   const first: Task[] = [];
   const rest: Task[] = [];
-  const screen = doc.defaultView?.frameElement?.ownerDocument.documentElement.clientHeight ?? 0;
+  const { screen, top } = standing(doc);
   for (const el of doc.querySelectorAll(`[${DEFERRED_SRC_ATTR}],[${DEFERRED_URLS_ATTR}]`)) {
     // Style sheets can name many pictures without revealing where any will be displayed.
     const box = el.tagName === "STYLE" ? null : el.getBoundingClientRect();
-    const tasks = box && box.top < screen && (box.width > 0 || box.height > 0) ? first : rest;
+    const drawn = box !== null && (box.width > 0 || box.height > 0);
+    const tasks = drawn && top + box.top < screen && top + box.bottom >= 0 ? first : rest;
     const src = el.tagName === "IMG" ? el.getAttribute(DEFERRED_SRC_ATTR) : null;
     if (src) {
       tasks.push({
@@ -153,28 +181,69 @@ function tasksOf(doc: Document): Task[] {
           el.setAttribute("src", value);
           return el as HTMLImageElement;
         },
-        settle: () => el.removeAttribute(PARK_FLAT_ATTR),
+        // A picture that never came keeps its waiting size: the blank would stand as high as it is wide.
+        settle: () => { if (!el.hasAttribute(DEFERRED_SRC_ATTR)) el.removeAttribute(PARK_FLAT_ATTR); },
         retryable: !el.hasAttribute("data-ohmail-pixel"),
       });
     }
     if (el.hasAttribute(DEFERRED_URLS_ATTR)) tasks.push(...cssTasks(el));
   }
-  return [...first, ...rest];
+  return { first, rest };
 }
 
 export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): ProxiedImageQueue {
-  /** One batch per admitted document, newest first. */
+  /** One batch per admitted document, newest first: what is on the screen, and after all of it the rest. */
+  const ahead: Task[][] = [];
   const waiting: Task[][] = [];
   type Flight = { image?: HTMLImageElement; at: number; refused?: boolean };
   const flying = new Map<Flight, Task>();
+  /** When each unanswered request of a host was sent: its slot may be given on and its letter closed, it still loads. */
+  const asking = new Set<{ at: number }>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   const failures = new WeakMap<Document, Task[]>();
   const reports = new WeakMap<Document, (failed: boolean) => void>();
+  const repaints = new WeakMap<Document, (write: () => void) => void>();
+
+  /** Takes a task back from where it waits for its picture; false where it has one, or its letter let it go. */
+  const recall = (task: Task): boolean => {
+    for (const [flight, flown] of flying) if (flown === task) return !flight.image && flying.delete(flight);
+    for (const batch of [...ahead, ...waiting]) {
+      const at = batch.indexOf(task);
+      if (at >= 0) return batch.splice(at, 1).length > 0;
+    }
+    const doc = task.owner.ownerDocument;
+    const failed = failures.get(doc);
+    const at = failed?.indexOf(task) ?? -1;
+    if (!failed || at < 0) return false;
+    failed.splice(at, 1);
+    if (failed.length === 0) {
+      failures.delete(doc);
+      reports.get(doc)?.(false);
+    }
+    return true;
+  };
+
+  const next = (): Task | undefined => {
+    for (const lane of [ahead, waiting]) {
+      while (lane.length > 0) {
+        const at = nearest(lane);
+        const task = lane[at]!.shift();
+        if (lane[at]!.length === 0) lane.splice(at, 1);
+        if (task && live(task.owner)) return task;
+      }
+    }
+  };
+
+  /** A slow line is not given more: past twice the slots, unanswered requests only slow each other down. */
+  const lineIsFull = (now: number): boolean => {
+    for (const request of asking) if (now - request.at > REQUEST_MAX_MS) asking.delete(request);
+    return asking.size >= 2 * max;
+  };
 
   const pump = (): void => {
     // Monotonic time: a wall clock correction must not age flights out or in.
     const now = performance.now();
-    const paints = new Set<() => void>();
+    const painted = new Map<Document, Set<() => void>>();
     for (const [flight, task] of flying) {
       const { image, at, refused } = flight;
       const gone = !live(task.owner);
@@ -182,9 +251,11 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
         flying.delete(flight);
         if (gone) continue;
         const failedLoad = !image?.complete || image.naturalWidth === 0;
+        const doc = task.owner.ownerDocument;
+        const paints = painted.get(doc) ?? new Set();
+        painted.set(doc, paints);
         task.settle(failedLoad, paints);
         if (task.retryable && failedLoad) {
-          const doc = task.owner.ownerDocument;
           const failed = failures.get(doc);
           if (failed) failed.push(task);
           else failures.set(doc, [task]);
@@ -192,30 +263,38 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
         }
       }
     }
-    for (const paint of paints) paint();
-    while (flying.size < max && waiting.length > 0) {
-      const batch = waiting[0]!;
-      const task = batch.shift();
-      if (batch.length === 0) waiting.shift();
-      if (!task || !live(task.owner)) continue;
+    for (const [doc, paints] of painted) {
+      const write = (): void => { for (const paint of paints) paint(); };
+      if (paints.size > 0) (repaints.get(doc) ?? ((run) => run()))(write);
+    }
+    while (flying.size < max && !lineIsFull(now)) {
+      const task = next();
+      if (!task) break;
       const flight: Flight = { at: now };
       flying.set(flight, task);
       if (task.resolve) {
         // Count the request and decode against the same slot. A retry owns a different flight.
-        void task.resolve(task.address).then((data) => {
-          const active = flying.get(flight);
-          if (!active || !live(active.owner)) return;
+        const request = { at: now };
+        asking.add(request);
+        void task.resolve(task.address).finally(() => asking.delete(request)).then((data) => {
+          if (!live(task.owner)) return;
           if (!data || !/^data:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|apng);base64,[a-z0-9+/]+=*$/i.test(data)) {
             flight.refused = true;
             return;
           }
-          flight.image = active.start(data);
+          if (flying.has(flight)) {
+            flight.image = task.start(data);
+          } else if (recall(task)) {
+            // On a slow line a picture can come after its slot was given on. It is here: it is drawn.
+            flying.set({ at: performance.now(), image: task.start(data) }, task);
+            pump();
+          }
         }).catch(() => { flight.refused = true; });
       } else {
         flight.image = task.start(task.address);
       }
     }
-    if (timer === null && flying.size > 0) {
+    if (timer === null && flying.size + ahead.length + waiting.length > 0) {
       timer = setTimeout(() => {
         timer = null;
         pump();
@@ -224,17 +303,21 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
   };
 
   return {
-    admit(doc, reportFailure, resolve) {
+    admit(doc, reportFailure, resolve, repaint) {
       if (doc && reportFailure) reports.set(doc, reportFailure);
-      const parked = doc ? tasksOf(doc) : [];
-      if (resolve) for (const task of parked) task.resolve = resolve;
-      if (parked.length > 0) waiting.unshift(parked);
+      if (doc && repaint) repaints.set(doc, repaint);
+      const { first, rest } = doc ? tasksOf(doc) : { first: [], rest: [] };
+      if (resolve) for (const task of [...first, ...rest]) task.resolve = resolve;
+      if (first.length > 0) ahead.unshift(first);
+      if (rest.length > 0) waiting.unshift(rest);
       pump();
     },
     release(doc) {
       // Batches belong to one frame. A late resolver holds only its flight, never the document.
-      for (let i = waiting.length - 1; i >= 0; i--) {
-        if (waiting[i]?.[0]?.owner.ownerDocument === doc) waiting.splice(i, 1);
+      for (const lane of [ahead, waiting]) {
+        for (let i = lane.length - 1; i >= 0; i--) {
+          if (lane[i]?.[0]?.owner.ownerDocument === doc) lane.splice(i, 1);
+        }
       }
       for (const [flight, task] of flying) {
         if (task.owner.ownerDocument !== doc) continue;
@@ -243,18 +326,19 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
       }
       failures.delete(doc);
       reports.delete(doc);
+      repaints.delete(doc);
       if (!flying.size && timer !== null) {
         clearTimeout(timer);
         timer = null;
       }
-      if (waiting.length) pump();
+      if (ahead.length + waiting.length > 0) pump();
     },
     retry(doc) {
       const failed = failures.get(doc);
       if (!failed) return;
       failures.delete(doc);
       reports.get(doc)?.(false);
-      waiting.unshift(failed);
+      ahead.unshift(failed);
       pump();
     },
     inFlight: () => flying.size,

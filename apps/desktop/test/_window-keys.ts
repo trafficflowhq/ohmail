@@ -15,6 +15,7 @@ import { readingAlongKey } from "@ohmail/app-logic/reading/reading-along";
 import { unsubscribeSeenKey } from "@ohmail/app-logic/screener";
 import { screenerIntentsKey } from "@ohmail/app-logic/screener/screener-intents";
 import { screenerPressKey } from "../../../packages/app-logic/src/screener/screener-presses.js";
+import { keptRescueKey } from "../../../packages/app-logic/src/screener/kept-rescues.js";
 import { seedNotNowKey } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 import { sendLocksKey } from "@ohmail/app-logic/writing/send-lock";
 import { ACCESS_VERDICT_PREFIX } from "@ohmail/app-logic/doors/wall-lift";
@@ -23,6 +24,7 @@ import { windowSentFoldersKey } from "../src/window-outbox-store.js";
 export interface WindowKeys { gone: string[]; kept: string[] }
 
 const PRESS = "0b7e3a52-5d2b-4c7e-9a41-2f1d6c8e9a01";
+const RESCUED = { mailboxId: PRESS, uid: 59, uidValidity: "1700000000" };
 
 /** A mailbox's preferences; the impersonation mark is the Screener's (#777), by name until its builder is on main. */
 const preferences = (scope: string): string[] => [
@@ -49,6 +51,7 @@ export function seedWindowKeys(end?: "erased"): WindowKeys {
   const own = [sendLocksKey("mbx-1"), ...preferences("mbx-1"), note("mbx-1"), ...(end === "erased" ? RETIRED_ID_SETS : [])];
   const gone = [
     screenerIntentsKey("mbx-1"), screenerPressKey(PRESS, "mbx-1"), deleteIntentsKey("mbx-1"), routingIntentsKey("mbx-1"),
+    keptRescueKey(RESCUED, "mbx-1"),
     composeDraftKey("mbx-1"), composeSessionKey("mbx-1"), composeRowKey("mbx-1"), `${COMPOSE_DRAFT_PREFIX}mbx-1`,
     readingAlongKey("mbx-1"), `${ACCESS_VERDICT_PREFIX}mbx-1`, bootCacheKey("consent", "mbx-1"), windowSentFoldersKey("mbx-1"),
     `${TOLD_DEVICES_PREFIX}mbx-1`,
@@ -56,7 +59,7 @@ export function seedWindowKeys(end?: "erased"): WindowKeys {
     LEGACY_COMPOSE_DRAFT_KEY, sentCopyNotesKey("mbx-1"), ...(end === "erased" ? own : []),
   ];
   const kept = [
-    screenerIntentsKey("mbx-10"), screenerPressKey(PRESS, "mbx-10"), composeDraftKey("mbx-10"), composeDraftKey("mbx-1.x"), `${ACCESS_VERDICT_PREFIX}mbx-10`,
+    screenerIntentsKey("mbx-10"), screenerPressKey(PRESS, "mbx-10"), keptRescueKey(RESCUED, "mbx-10"), composeDraftKey("mbx-10"), composeDraftKey("mbx-1.x"), `${ACCESS_VERDICT_PREFIX}mbx-10`,
     bootCacheKey("consent", "mbx-10"), sendLocksKey("mbx-10"), sendLocksKey("mbx-1.x"), ...(end === "erased" ? [] : own),
     sentCopyNotesKey("mbx-10"), sentCopyNotesKey("mbx-1.x"),
     replyDraftKey("msg-1", "mbx-10"), replyMetaKey("lane-1", "mbx-1.x"), "ohmail.theme", "ohmail.layout",

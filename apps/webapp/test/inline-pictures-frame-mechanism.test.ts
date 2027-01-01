@@ -82,6 +82,7 @@ type Rig = {
   displayPictures: typeof import("../../../packages/letter-body/src/display-pictures").displayPictures;
   SCREEN_PICTURES: string;
   mountPictures: (png: number[], consent: boolean) => { requested: string[]; objectUrl: string; data: string };
+  mountBrought: (png: number[], html: string, refuse: string) => { asked: string[]; most: () => number; show: (open: boolean) => void };
   mount: (png: number[], arm: Arm) => Promise<{ written: boolean; policy: string | null; sandbox: string; naturalWidth: number | null }>;
   mountAsk: (arm: boolean, hosted?: boolean) => Promise<{
     asks: string[]; href: string | null; marked: boolean; at: Record<"ask" | "honest", { x: number; y: number }>;
@@ -245,6 +246,57 @@ for (const [name, engine] of ENGINES) {
           await page.emulateMedia({ media: "print" });
           expect(await page.frameLocator("iframe").locator("img").first().evaluate((img) => getComputedStyle(img).backgroundImage)).toBe("none");
           if (name === "chromium") expect((await page.pdf()).toString("latin1")).toMatch(/\/Width 32\s+\/Height 32/);
+        } finally {
+          await page.context().close();
+        }
+      }, 60_000);
+    }
+
+    for (const label of ["the Linux window's", "the Windows window's"]) {
+      it(`${label} policy: a letter in an app draws every picture it names, offers a refused one again, and asks once`, async () => {
+        const page = await open(browser!, POLICIES[label]!);
+        const sent: string[] = [];
+        page.on("request", (r) => { if (/^https?:/.test(r.url())) sent.push(r.url()); });
+        const at = (name: string) => `https://shop.invalid/${name}.png`;
+        const wares = Array.from({ length: 30 }, (_, i) => at(`ware-${i}`));
+        // One is as wide as its box and names its shape: refused, it may not stand as high as it is wide.
+        const shape = (u: string) => u === wares[17] ? 'width="600" height="200" style="width:90px;height:auto"' : 'width="20" height="20"';
+        const html = `<table style="background-image:url(${at("banner")})"><tr><td>${
+          [...wares, at("line"), at("line"), at("line")].map((u) => `<img src="${u}" ${shape(u)}>`).join("")
+        }<img src="${at("open")}" width="1" height="1"><p style="width:1px;height:1px;background:url(${at("seen")})"></p></td></tr></table>`;
+        /* Drawn pictures, the banner behind them, the refused one's height, and whether the letter offers it again. */
+        const drawn = () => page.evaluate(() => {
+          const doc = document.querySelector("iframe")?.contentDocument;
+          const images = [...(doc?.images ?? [])].filter((img) => img.naturalWidth === 32);
+          const banner = doc?.querySelector("table");
+          return {
+            images: images.length,
+            banner: banner ? getComputedStyle(banner).backgroundImage.startsWith('url("data:image/png') : false,
+            refused: doc?.images[17]?.getBoundingClientRect().height,
+            retry: [...document.querySelectorAll("button")].filter((b) => b.textContent === "Retry images.").length,
+          };
+        });
+        try {
+          const rig = await page.evaluateHandle(
+            ([png, letter, refuse]) => (window as unknown as { rig: Rig }).rig.mountBrought(png, letter, refuse),
+            [PNG, html, wares[17]!] as const,
+          );
+          await expect.poll(drawn, { timeout: 15_000 }).toEqual({ images: 32, banner: true, refused: 30, retry: 1 });
+          const first = await rig.evaluate((r) => ({ asked: [...r.asked].sort(), most: r.most() }));
+          expect(new Set(first.asked).size, "a picture was asked for twice").toBe(first.asked.length);
+          expect(first.asked, "a tracking picture was asked for").toEqual([...wares, at("line"), at("banner")].sort());
+          expect(first.most).toBeLessThanOrEqual(6);
+
+          await page.getByRole("button", { name: "Retry images." }).click();
+          await expect.poll(drawn, { timeout: 5_000 }).toEqual({ images: 33, banner: true, refused: 90, retry: 0 });
+          expect(await rig.evaluate((r) => r.asked.length)).toBe(first.asked.length + 1);
+
+          await rig.evaluate((r) => r.show(false));
+          await expect.poll(() => page.locator("iframe").count()).toBe(0);
+          await rig.evaluate((r) => r.show(true));
+          await expect.poll(drawn, { timeout: 5_000 }).toEqual({ images: 33, banner: true, refused: 90, retry: 0 });
+          expect(await rig.evaluate((r) => r.asked.length), "the letter opened again asked its sender again").toBe(first.asked.length + 1);
+          expect(sent, "the letter's frame asked the network itself").toEqual([]);
         } finally {
           await page.context().close();
         }
