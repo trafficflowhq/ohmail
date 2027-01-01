@@ -354,7 +354,8 @@ for (const [name, engine] of ENGINES) {
           '<img src="https://pictures.example.test/cover.png" width="600" height="180" alt="Cover"></td></tr>' +
           '<tr><td style="height:1000px">Weekend edition</td></tr>' + rows + '</table>';
         await page.evaluate((value) => (window as unknown as { rig: DesignRig }).rig.openAnchored(value, 760), html);
-        await expect.poll(() => proxied.urls?.size).toBe(6);
+        // Six are out; the seventh follows as soon as the cover is there, and the held ones never end.
+        await expect.poll(() => proxied.urls?.size).toBeGreaterThanOrEqual(6);
         expect(proxied.urls?.has("https://pictures.example.test/cover.png")).toBe(true);
         const cover = page.frameLocator(".mb-frame").getByRole("img", { name: "Cover" });
         await expect.poll(() => cover.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(8);
