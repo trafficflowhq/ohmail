@@ -14,27 +14,34 @@ export interface RestingSearchPerson {
   readonly to: number;
 }
 
-/** Compare two names as NFC, with every whitespace run folded to one space and the final sigma met as plain sigma. */
-function foldName(s: string): string {
+/** A text as NFC, with every whitespace run folded to one space and the final sigma met as plain sigma. */
+function foldText(s: string): string {
   return s.toLowerCase().normalize("NFC").replaceAll("ς", "σ").trim().replace(/\s+/g, " ");
+}
+
+/** A name on top of that with ß as the ss a keyboard may spell it. Never an address: two domains differ in just that. */
+function foldName(s: string): string {
+  return foldText(s).replaceAll("ß", "ss");
 }
 
 /** The text is one whole address of the book: nearer than any name prefix. */
 const EXACT_ADDRESS = -1;
 
-/** The folded query with whether it counts as three letters (not UTF-16 units) to match inside a name. */
-function foldQuery(t: string): { q: string; infix: boolean } {
-  const q = foldName(t);
-  return { q, infix: [...q].length >= 3 };
+/** The query folded for names and for addresses, and whether it counts as three letters (not UTF-16 units) inside one. */
+interface FoldedQuery {
+  readonly q: string;
+  readonly at: string;
+  readonly infix: boolean;
+}
+
+function foldQuery(t: string): FoldedQuery {
+  const at = foldText(t);
+  return { q: foldName(t), at, infix: [...at].length >= 3 };
 }
 
 /** How near a person is to the text: −1 is the exact address, 0 the nearest name, null not meant at all. */
-function rankOf(
-  p: Pick<AddressBookEntry, "name" | "address">,
-  t: string,
-  query: { q: string; infix: boolean },
-): number | null {
-  const { q, infix } = query;
+function rankOf(p: Pick<AddressBookEntry, "name" | "address">, t: string, query: FoldedQuery): number | null {
+  const { q, at, infix } = query;
   const address = p.address.toLowerCase();
   if (address === t) return EXACT_ADDRESS;
   // The book stores the punycode form; the search shows the readable one, so match it as a second spelling.
@@ -49,11 +56,11 @@ function rankOf(
   if (address.startsWith(t) || domain.startsWith(t)) return 2;
   if (infix && (name.includes(t) || address.includes(t) || folded.includes(q))) return 3;
   if (readable === null) return null;
-  const shown = foldName(readable);
-  if (shown === q) return EXACT_ADDRESS;
+  const shown = foldText(readable);
+  if (shown === at) return EXACT_ADDRESS;
   const shownDomain = shown.slice(shown.lastIndexOf("@") + 1);
-  if (shown.startsWith(q) || shownDomain.startsWith(q)) return 2;
-  if (infix && (shown.includes(q) || shownDomain.includes(q))) return 3;
+  if (shown.startsWith(at) || shownDomain.startsWith(at)) return 2;
+  if (infix && (shown.includes(at) || shownDomain.includes(at))) return 3;
   return null;
 }
 
