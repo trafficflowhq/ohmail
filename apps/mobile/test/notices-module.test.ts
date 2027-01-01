@@ -137,7 +137,7 @@ describe("what the module answers, and what the poster is handed", () => {
   const poster = kotlin("NoticePoster.kt");
   const post = block(poster, "fun post(");
   /** What the poster is handed: the port's own names. */
-  const HANDED = ["instance", "kind", "count", "change", "device"];
+  const HANDED = ["instance", "kind", "count", "change", "device", "open"];
 
   it("answers the count and preview commands with their port parameters and declares no events or constants", () => {
     expect(module.match(/\bName\("[^"]*"\)/g)).toEqual(['Name("OhmailNotices")']);
@@ -147,24 +147,25 @@ describe("what the module answers, and what the poster is handed", () => {
     expect(module).not.toMatch(/\b(?:Events|Constants|Property|Prop|View|OnCreate|OnDestroy|OnNewIntent|OnActivity\w*)\s*[({]/);
     expect(lines(block(module, 'AsyncFunction("setLive")'))[0]).toBe('AsyncFunction("setLive") { instance: String? ->');
     expect(lines(block(module, 'AsyncFunction("post")'))[0]).toBe(
-      'AsyncFunction("post") { instance: String, kind: String, count: Int, change: String?, device: String? ->',
+      'AsyncFunction("post") { instance: String, kind: String, count: Int, change: String?, device: String?, open: String? ->',
     );
     // The same lists, as the page's side of the port types them.
     expectTypeOf<Parameters<NoticesNative["setLive"]>>().toEqualTypeOf<[string | null]>();
-    expectTypeOf<Parameters<NoticesNative["post"]>>().toEqualTypeOf<[string, string, number, string | null, string | null]>();
-    expectTypeOf<Parameters<NonNullable<NoticesNative["postDetails"]>>>().toEqualTypeOf<[string, string, string]>();
+    expectTypeOf<Parameters<NoticesNative["post"]>>().toEqualTypeOf<[string, string, number, string | null, string | null, string | null]>();
+    expectTypeOf<Parameters<NonNullable<NoticesNative["postDetails"]>>>().toEqualTypeOf<[string, string, string, string | null]>();
     expect(lines(block(module, 'AsyncFunction("postDetails")'))).toEqual([
-      'AsyncFunction("postDetails") { instance: String, sender: String, subject: String ->',
+      'AsyncFunction("postDetails") { instance: String, sender: String, subject: String, open: String? ->',
       "val ctx = context ?: return@AsyncFunction false",
       "if (sender.length !in 1..160 || subject.length !in 1..160 ||",
       "sender.any { it.isISOControl() } || subject.any { it.isISOControl() }) return@AsyncFunction false",
-      'NoticePoster.post(ctx, instance, "ohbox", 1, null, null, sender, subject)',
+      'NoticePoster.post(ctx, instance, "ohbox", 1, null, null, sender = sender, subject = subject, open = open)',
       "}",
     ]);
     expect(lines(block(module, 'AsyncFunction("post")'))).toEqual([
-      'AsyncFunction("post") { instance: String, kind: String, count: Int, change: String?, device: String? ->',
+      'AsyncFunction("post") { instance: String, kind: String, count: Int, change: String?, device: String?, open: String? ->',
       "val ctx = context ?: return@AsyncFunction false",
-      "NoticePoster.post(ctx, instance, kind, count, change, device)",
+      // By name: in its place the handle would be taken for the sender and stand as the notice's title.
+      "NoticePoster.post(ctx, instance, kind, count, change, device, open = open)",
       "}",
     ]);
   });
@@ -174,7 +175,7 @@ describe("what the module answers, and what the poster is handed", () => {
     expect(body.slice(0, 5)).toEqual([
       "fun post(",
       "context: Context, instance: String, kind: String, count: Int, change: String?, device: String?,",
-      "sender: String? = null, subject: String? = null,",
+      "sender: String? = null, subject: String? = null, open: String? = null,",
       "): Boolean {",
       "if (!LiveInstanceGate.mayDraw(LiveInstanceStore.kept(context), instance)) return false",
     ]);

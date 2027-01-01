@@ -150,6 +150,7 @@ const classified: Record<string, number> = {
   [logic + "writing/undo-draft-copy.ts"]: 1,
   // mirrors
   "apps/mobile/web/src/calendar-device.ts": 1,
+  "apps/mobile/web/src/notice-letter.ts": 1,
   "apps/mobile/web/src/page.tsx": 1,
   "apps/webapp/app/shell/face-mirror.ts": 1,
   "apps/webapp/app/shell/locale.ts": 1,
