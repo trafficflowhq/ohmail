@@ -12,7 +12,7 @@ beforeAll(async () => {
         import { createRoot } from "react-dom/client";
         import { MessageBody } from "@ohmail/letter-body";
         const root = createRoot(document.querySelector("main"));
-        window.readLetter = (html, scheme) => root.render(<MessageBody key={scheme + html} look="reader" text="" html={html} scheme={scheme} />);
+        window.readLetter = (html, scheme, text = "") => root.render(<MessageBody key={scheme + html} look="reader" text={text} html={html} scheme={scheme} />);
       `,
     },
     bundle: true,
@@ -172,4 +172,18 @@ it("keeps the horizontal place when details open in a wide letter", async () => 
   expect(before).toBe(310);
   await expect.poll(async () => (await position()).height).toBeGreaterThan(800);
   expect((await position()).left).toBe(before);
+});
+
+it.each(["sup", "sub", "code"])("words in many %s stay large enough to read: an address cannot hide its end", async (tag) => {
+  const nested = `<${tag}>`.repeat(24) + ".elsewhere.example" + `</${tag}>`.repeat(24);
+  await page.evaluate(
+    (html) => (window as Window & { readLetter(body: string, scheme: string, text: string): void }).readLetter(html, "light", "words"),
+    `<div><p>Sign in at <a href="https://bank.example.elsewhere.example/x">bank.example${nested}</a></p></div>`,
+  );
+  await page.waitForFunction(() => document.querySelector("main .msg-p a")?.textContent?.includes("elsewhere"));
+  const [least, around] = await page.evaluate(() => {
+    const size = (el: Element): number => parseFloat(getComputedStyle(el).fontSize);
+    return [Math.min(...[...document.querySelectorAll("main .msg-p a *")].map(size)), size(document.querySelector("main .msg-p")!)];
+  });
+  expect(least! / around!).toBeGreaterThan(0.7);
 });

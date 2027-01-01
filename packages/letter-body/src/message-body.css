@@ -268,6 +268,12 @@ h1.msg-h, h2.msg-h { font-size: 1.2em; }
 h3.msg-h { font-size: 1.08em; }
 h4.msg-h, h5.msg-h, h6.msg-h { font-size: 1em; }
 
+/* A raised or lowered figure leaves the lines where they stand. One inside another is no smaller: figures nested
+   without end would shrink a part of a link's address out of sight. Code inside code the same. */
+.msg-shifted { font-size: 0.75em; line-height: 0; }
+.msg-shifted .msg-shifted { font-size: inherit; vertical-align: baseline; }
+.msg-code .msg-code { font-size: inherit; }
+
 .msg-list { margin: 0 0 10px; padding-inline-start: 24px; }
 .msg-list:last-child { margin-bottom: 0; }
 .msg-list .msg-p { margin-bottom: 2px; }
