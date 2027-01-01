@@ -152,20 +152,18 @@ export function threadSquaresEntryCases(states: () => { browser: Browser; html: 
           expect.soft(opacity[1]).toBeLessThan(1);
           expect.soft(opacity[2]).toBe(1);
         }
-        for (const sample of samples) {
+        const group = (await squares.boundingBox())!;
+        for (const sample of [...samples, await entry.evaluate((value) => value.sample())]) {
           expect(sample).toHaveLength(before.length);
           for (const [index, box] of sample.entries()) {
             expect.soft(box.x).toBeCloseTo(before[index]!.x, 0);
             expect.soft(box.y).toBeCloseTo(before[index]!.y, 0);
-            expect.soft(box.width).toBeCloseTo(before[index]!.width, 0);
+            // A phone's bar lends a long subject the empty place beside it, and the squares take that back.
+            if (device === "phone" && index === 0) {
+              expect.soft(before[0]!.x + before[0]!.width).toBeGreaterThan(group.x);
+              expect.soft(box.x + box.width).toBeLessThanOrEqual(group.x);
+            } else expect.soft(box.width).toBeCloseTo(before[index]!.width, 0);
           }
-        }
-        const after = await entry.evaluate((value) => value.sample());
-        expect(after).toHaveLength(before.length);
-        for (const [index, box] of after.entries()) {
-          expect.soft(box.x).toBeCloseTo(before[index]!.x, 0);
-          expect.soft(box.y).toBeCloseTo(before[index]!.y, 0);
-          expect.soft(box.width).toBeCloseTo(before[index]!.width, 0);
         }
       } finally {
         await page.close();

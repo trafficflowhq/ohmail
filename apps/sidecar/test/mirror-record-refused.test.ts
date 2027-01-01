@@ -4,7 +4,8 @@
  * new account's session beside the previous account's letters, or the letters of an account that is gone.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { messages } from "@trafficflow/db/mail";
 import { afterEach, describe, expect, it } from "vitest";
@@ -25,18 +26,28 @@ async function stop(engine: CloudSidecar) {
   await engine.stop();
 }
 
-/** The name a new record is staged under is taken by a folder: every write of it is refused, as on a full disk. */
-function refuseRecord(dir: string) {
-  const staged = join(dir, `${MIRROR_OWNER_FILE}.${process.pid}.tmp`);
+/** The name a new file is staged under is taken by a folder: every write of it is refused, as on a full disk. */
+function refuse(dir: string, name = MIRROR_OWNER_FILE) {
+  const staged = join(dir, `${name}.${process.pid}.tmp`);
   mkdirSync(staged);
   return () => rmdirSync(staged);
+}
+/** The new session stands in its place, and the disk refuses to flush the folder it stands in. */
+function refuseFlush(dir: string) {
+  const flush = fs.fsyncSync;
+  const put = (one: typeof flush) => { fs.fsyncSync = one; syncBuiltinESMExports(); };
+  put((fd) => {
+    if (sealed(dir) && fs.fstatSync(fd).isDirectory()) throw Object.assign(new Error("EIO: i/o error, fsync"), { code: "EIO" });
+    flush(fd);
+  });
+  return () => put(flush);
 }
 /** The store takes no write either, so the letters stand until their files go. */
 function noRoom(engine: CloudSidecar, dir: string) {
   const store = engine.db as { transaction: unknown };
   const transaction = store.transaction;
   store.transaction = () => Promise.reject(new Error("could not extend file: No space left on device"));
-  const record = refuseRecord(dir);
+  const record = refuse(dir);
   return () => { record(); store.transaction = transaction; };
 }
 const record = (dir: string) => decodeMirrorRecord(readFileSync(join(dir, MIRROR_OWNER_FILE), "utf8"));
@@ -60,10 +71,14 @@ function letter(account: string) {
 
 /** The other end, with one letter for whoever is signed in there. */
 function other() {
-  const at = { account: FIRST, over: null as null | ((path: string) => Response) };
-  const fetchImpl = (async (input: string | URL | Request) => {
+  const at = { account: FIRST, over: null as null | ((path: string) => Response), ended: [] as (string | null)[] };
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const { pathname } = new URL(input instanceof Request ? input.url : String(input));
     if (at.over) return at.over(pathname);
+    if (pathname === "/auth/logout") {
+      at.ended.push(new Headers(init?.headers).get("authorization"));
+      return new Response(null, { status: 204 });
+    }
     if (pathname === "/pair/redeem") {
       return json({ grant: "device-pair", tokens: { accessToken: `access-${at.account}`, refreshToken: `refresh-${at.account}` } }, 200, { "x-ohmail-account": at.account });
     }
@@ -104,7 +119,7 @@ describe("a pairing whose record the disk refuses", () => {
     expect(sealed(dir)).toBe(false);
 
     at.account = SECOND;
-    const room = refuseRecord(dir);
+    const room = refuse(dir);
     expect(await pair(engine, true).then((answer) => answer.status, () => 500)).toBe(500);
     room();
     expect(record(dir)).toMatchObject({ account: FIRST, discardPending: false });
@@ -120,13 +135,21 @@ describe("a pairing whose record the disk refuses", () => {
     await expect.poll(() => subjects(last), { timeout: 20_000 }).toEqual([`A letter of ${SECOND}`]);
   }, 90_000);
 
-  it("a first pairing leaves no session in a folder that does not say whose it is", async () => {
-    const { dir, launch, pair } = await door();
+  it.each([
+    ["write the record", (dir: string) => refuse(dir), null],
+    ["write the session", (dir: string) => refuse(dir, "cloud-tokens.seal"), FIRST],
+    ["flush the session", refuseFlush, FIRST],
+  ])("a first pairing that cannot %s keeps no session, here or at the other computer", async (_what, refused, named) => {
+    const { dir, at, launch, ask, pair } = await door();
     const engine = await launch();
-    const room = refuseRecord(dir);
+    const room = refused(dir);
     expect(await pair(engine).then((answer) => answer.status, () => 500)).toBe(500);
     room();
-    expect([record(dir).account, sealed(dir), engine.signedIn()]).toEqual([null, false, false]);
+    expect([record(dir).account, sealed(dir), engine.signedIn()]).toEqual([named, false, false]);
+    expect(at.ended, "the other computer still lists this one").toEqual([`Bearer access-${FIRST}`]);
+    const pressed = performance.now();
+    await ask(engine, "/cloud/session", "DELETE");
+    expect(performance.now() - pressed, "a sign-out waits for a pairing that is over").toBeLessThan(2_500);
     expect((await pair(engine)).status).toBe(200);
     expect([record(dir).account, sealed(dir)]).toEqual([FIRST, true]);
   }, 60_000);
