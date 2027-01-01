@@ -8,9 +8,12 @@ const fixture = vi.hoisted(() => ({ connections: new Map<string, unknown>(), eve
 
 vi.mock("../../src/frame/commands.js", async (load) => {
   const real = await load<typeof import("../../src/frame/commands.js")>();
+  const { heardNow } = await import("../support/heard-now.js");
   return {
     ...real,
-    useFrame: (() => ({ host: { wires: { calendar: {} } } })) as unknown as typeof real.useFrame,
+    useFrame: (() => ({
+      host: { ...heardNow(), wires: { calendar: {} } },
+    })) as unknown as typeof real.useFrame,
   };
 });
 

@@ -11,6 +11,16 @@ import { connectionRecord } from "../calsetup/world.js";
 
 const world = vi.hoisted(() => ({ connections: [] as unknown[] }));
 
+vi.mock("../../src/frame/commands.js", async (load) => {
+  const real = await load<typeof import("../../src/frame/commands.js")>();
+  const { heardNow } = await import("../support/heard-now.js");
+  return {
+    ...real,
+    useFrame: (() => ({
+      host: heardNow(),
+    })) as unknown as typeof real.useFrame,
+  };
+});
 vi.mock("../../src/calsetup/index.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/calsetup/index.js")>()),
   useCalendarMirror: () => ({ connections: world.connections, calendars: [] }),

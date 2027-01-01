@@ -2318,6 +2318,7 @@
     "copyDiag": "Diagnose kopieren",
     "copyShort": "Kopieren",
     "copied": "Kopiert",
+    "notCopied": "Nicht kopiert",
     "versionLabel": "Version",
     "subject": "Hilfe zu ohmail",
     "draftDiagWhat": "Der Block enthält deine Account-ID, sofern vorhanden. Er enthält nie Adressen, Hosts, Betreffe, Ordnernamen oder Mailinhalte.",

@@ -68,6 +68,44 @@ const boxOf = (rect: DOMRect): Box => ({
 });
 
 describe("a letter's subject in the phone reading bar", () => {
+  it("the way back shows the whole foot of a g", async () => {
+    const page = await openLetter();
+    try {
+      const cut = await page.evaluate(async () => {
+        document.documentElement.removeAttribute("data-face");
+        const word = document.querySelector<HTMLElement>(".oh-sheet-back > .oh-button > :not(.oh-icon)")!;
+        word.textContent = "Settings";
+        await document.fonts.ready;
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const style = getComputedStyle(word);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const ink = pen.measureText("Settings");
+        const foot =
+          range.getBoundingClientRect().bottom - ink.fontBoundingBoxDescent + ink.actualBoundingBoxDescent;
+        let below = 0;
+        for (let box: HTMLElement | null = word; box && !box.matches(".oh-sheet-back"); box = box.parentElement)
+          if (getComputedStyle(box).overflowY !== "visible")
+            below = Math.max(below, foot - box.getBoundingClientRect().bottom);
+        word.textContent = "Settings ".repeat(20);
+        const pill = word.parentElement!.getBoundingClientRect();
+        const long = word.getBoundingClientRect();
+        return {
+          foot: ink.actualBoundingBoxDescent,
+          below,
+          cut: style.overflowX !== "visible" && style.textOverflow === "ellipsis" && word.scrollWidth > word.clientWidth,
+          inside: long.left >= pill.left && long.right <= pill.right,
+        };
+      });
+      expect(cut.foot, "the word has no foot: this case measures nothing").toBeGreaterThan(1);
+      expect(cut.below, "px of the g under a cut").toBe(0);
+      expect(cut, "a long way back ends in an ellipsis inside its pill").toMatchObject({ cut: true, inside: true });
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
   it("at a large text size the subject's first word stands whole inside the heading", async () => {
     const page = await openLetter();
     try {

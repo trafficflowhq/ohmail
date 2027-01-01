@@ -362,6 +362,7 @@
     "copyDiag": "Copy diagnostics",
     "copyShort": "Copy",
     "copied": "Copied",
+    "notCopied": "Not copied",
     "versionLabel": "Version",
     "subject": "Help with ohmail",
     "draftDiagWhat": "Includes your account ID when available. It never holds addresses, hosts, subjects, folder names or mail content.",

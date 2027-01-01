@@ -175,6 +175,13 @@ describe("parseIcsEvent — time forms", () => {
     expect(ev.start.tzid).toBeNull();
   });
 
+  it("the letters of a date count in either case", () => {
+    const upper = parseIcsEvent(wrap(["DTSTART:20260915T080000Z", "DTEND:20260915T090000Z"]));
+    expect(upper?.start.epochMs).toBe(Date.UTC(2026, 8, 15, 8));
+    const lower = parseIcsEvent(wrap(["DTSTART:20260915t080000z", "DTEND:20260915t090000z"]));
+    expect(lower).toEqual(upper);
+  });
+
   it("VALUE=DATE is an all-day event with an exclusive end", () => {
     const ev = parseIcsEvent(wrap(["SUMMARY:Holiday", "DTSTART;VALUE=DATE:20260915", "DTEND;VALUE=DATE:20260917"]))!;
     expect(ev.start.allDay).toBe(true);

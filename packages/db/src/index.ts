@@ -36,6 +36,7 @@ export {
 export { junkSweepCandidateWhere, JUNK_SWEEP_SOURCE_PILE, queueJunkSweep, readJunkSweepCommand, clearJunkSweepCommand, retireLegacyJunkSweep, clearLegacyJunkSweepNotice } from "./junk-sweep.js";
 // Where a search document's body words came from (mail 0125) — the CHECK's one definition.
 export { SEARCH_SOURCES, isSearchSource, type SearchSource } from "./search-sources.js";
+export { storeRefusalOf, type StoreRefusal } from "./store-refusal.js";
 export { SCREENER_ACT_REFUSALS, isScreenerActRefusal, type ScreenerActRefusal } from "./screener-act-refusal.js";
 export {
   SENDER_CHECKS, SENDER_CHECK_BY, isSenderCheck, isSenderCheckBy, type SenderCheckBy, type SenderCheckValue,

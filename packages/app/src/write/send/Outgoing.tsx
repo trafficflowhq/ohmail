@@ -102,6 +102,8 @@ function useSaid(out: OutgoingSend): { state: SendStateChipState; words: string;
     const time = headStamp(at.toISOString(), at, zone, locale, { yesterday: (clock) => clock }).short;
     return { state: "sent", words: t("status.sentAt", { time }), undoLeft: null };
   }
+  if (send.code === "schedule_unconfirmed")
+    return { state: "held", words: t("status.scheduleUnconfirmed"), undoLeft: null };
   if (send.phase === "failed") return { state: "failed", words: t("status.unknown"), undoLeft: null };
   if (send.phase === "unverified") return { state: "held", words: t("status.unverified"), undoLeft: null };
   /* Held for the person's word: nothing tries it, so it is not said as sending, nor as waiting for a connection. */
