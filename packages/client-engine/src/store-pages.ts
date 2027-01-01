@@ -465,39 +465,37 @@ export function readTimelineWire(wire: unknown): StoreTimeline | null {
 }
 
 /**
- * WHAT THE STORE HOLDS THAT THIS MIRROR DOES NOT — the mirror's rows counted per UTC ARRIVAL month
- * ({@link storeInstantOf}) against the store's own timeline, which buckets by the same key. `whole` when every month (and the undated tail) holds at least the
- * store's count. Otherwise `below` is where the first short month starts, newest first: every
+ * WHAT THE STORE HOLDS THAT THIS MIRROR DOES NOT — the mirror's rows by arrival ({@link storeInstantOf}) counted into the
+ * months of the store's own timeline. A month reaches from its newest letter down to the next month's: the store
+ * counts its months in the reader's zone, an older one in UTC, and these bounds hold for both. A letter newer than
+ * all of them came after the timeline was read and counts nowhere. `whole` when every month (and the undated tail)
+ * holds at least the store's count. Otherwise `below` is where the first short month starts, newest first: every
  * store row above it is held, so a page asked strictly below it skips nothing the mirror lacks.
  */
 export function mirrorCoverage(
   t: StoreTimeline,
   held: Iterable<{ date?: string | null; sortAt?: string | null }>,
 ): { whole: true } | { whole: false; below: StoreKeyset } {
-  const perMonth = new Map<string, number>();
+  const segments = timelineSegments(t);
+  const newest = segments.filter((s) => s.month !== null).map((s) => storeInstantOf({ date: s.before.date }));
+  const counted = new Array<number>(newest.length).fill(0);
   let undated = 0;
-  // The last UTC month seen, as its [first, next) milliseconds: a row inside those bounds skips
-  // the formatting entirely; only a row outside it pays for one. Zero means "not seen yet".
-  let month = "";
-  let first = 0;
-  let next = 0;
   for (const m of held) {
     // Undated as the store counts it: no header date AND no recorded arrival.
     if (!m.sortAt && !m.date) { undated += 1; continue; }
     const at = storeInstantOf(m);
-    if (at < first || at >= next) {
-      const d = new Date(at);
-      month = d.toISOString().slice(0, 7);
-      d.setUTCHours(0, 0, 0, 0);
-      first = d.setUTCDate(1);
-      next = d.setUTCMonth(d.getUTCMonth() + 1);
-      if (!Number.isFinite(first) || !Number.isFinite(next)) { first = 0; next = 0; }
+    // The last month whose newest letter is not older than this one.
+    let lo = 0;
+    let hi = newest.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (newest[mid]! >= at) lo = mid + 1;
+      else hi = mid;
     }
-    perMonth.set(month, (perMonth.get(month) ?? 0) + 1);
+    if (lo > 0) counted[lo - 1]! += 1;
   }
-  for (const s of timelineSegments(t)) {
-    const have = s.month === null ? undated : perMonth.get(s.month) ?? 0;
-    if (have < s.count) return { whole: false, below: s.before };
+  for (const [i, s] of segments.entries()) {
+    if ((s.month === null ? undated : counted[i]!) < s.count) return { whole: false, below: s.before };
   }
   return { whole: true };
 }
