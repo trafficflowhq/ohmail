@@ -301,7 +301,8 @@ describe("the calendar's body", () => {
     const { engine, port, setReady } = mirror();
     setReady(false);
     mount(engine, port, at, room);
-    if (at.includes("/month/")) fireEvent.click(screen.getByRole("button", { name: /Monday 16 November/ }));
+    // Read from another year, the day is called "Monday, 16 November 2026".
+    if (at.includes("/month/")) fireEvent.click(screen.getByRole("button", { name: /Monday,? 16 November/ }));
     const answer = () => document.querySelector(selector)?.textContent;
     expect(answer()).toContain("Loading events");
     expect(answer()).not.toContain("Nothing");
