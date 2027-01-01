@@ -49,7 +49,8 @@ export function draftSource(texts: Omit<WriteOwnText, "messageId"> | null, now: 
   }
   const { note: before, inQuote: beforeInQuote } = written(texts.yours);
   return {
-    made: now.text === texts.draft.text ? texts.yours : now,
+    // Under a deleted quote the editor ends the same words in a line of their own.
+    made: flat(now.text) === flat(texts.draft.text) ? texts.yours : now,
     words: join(before, beforeInQuote, inQuote),
     landed: true,
   };

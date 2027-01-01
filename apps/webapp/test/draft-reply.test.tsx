@@ -42,6 +42,7 @@ type Control = NonNullable<ReturnType<typeof useDraftReply>>;
  */
 function mount(
   wire: Exclude<Parameters<typeof useDraftReply>[0]["wire"], "none"> = CLOUD_WIRE, owner?: string, placed?: boolean,
+  words?: { text: string; html: string },
 ) {
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -55,6 +56,7 @@ function mount(
         return placed;
       },
       owner, wire, t: useTranslations(),
+      ...(words ? { workingBody: () => words } : {}),
     })!;
     return <p>{control.phase}{control.preview}</p>;
   }
@@ -449,6 +451,32 @@ describe("draft from your text: one press, one purchase", () => {
     expect([...h.control.own.keys()]).toEqual(["m1"]);
     act(() => { h.control.forget("m1"); });
     expect(h.control.own.size).toBe(0);
+  });
+
+  it("a draft in place of a reply whose quote was deleted leaves it deleted; an untouched or changed quote is not its matter", async () => {
+    const quote = (inside: string) => `<blockquote data-quoted-history="edited">${inside}</blockquote>`;
+    const landing = async (html: string) => {
+      const words = { text: "noon ok", html };
+      const h = mount(CLOUD_WIRE, undefined, undefined, words);
+      fetchMock.mockResolvedValueOnce({ draftId: "d1" }).mockResolvedValueOnce({ body: "Noon suits me.", html: "" });
+      act(() => { (h.control.fromText as (id: string, text: string, own: typeof NO_WORDS) => void)("m1", "noon ok", words); });
+      await flush();
+      const { draft } = h.drafts.at(-1)!;
+      // The tab beside the person's own text holds the very words that landed.
+      expect(h.control.own.get("m1")?.draft).toEqual(draft);
+      expect(draft.text).toBe("Noon suits me.");
+      act(() => root!.unmount());
+      host!.remove();
+      return draft.html;
+    };
+    expect(await landing(`<p>noon ok</p>${quote("")}`)).toBe(`<p>Noon suits me.</p>${quote("")}`);
+    expect(await landing(`<p>noon ok</p>${quote('<p style="margin:0"></p>')}`)).toBe(`<p>Noon suits me.</p>${quote("")}`);
+    // The letter stands in a quote of its own: its words selected and deleted leave that one empty.
+    for (const left of ["<blockquote><p></p></blockquote>", "<blockquote><p> <br></p></blockquote>", "<hr>", "<ul><li><p>&nbsp;</p></li></ul>"])
+      expect(await landing(`<p>noon ok</p>${quote(left)}`)).toBe(`<p>Noon suits me.</p>${quote("")}`);
+    expect(await landing(`<p>noon ok</p>${quote("<blockquote><p></p></blockquote><p>One line</p>")}<p></p>`)).toBe("");
+    expect(await landing("<p>noon ok</p>")).toBe("");
+    expect(await landing(`<p>noon ok</p>${quote("<p>Shorter</p>")}`)).toBe("");
   });
 
   /* A host that hands no draft wire is answered no control at all (the file's last describe): nothing is offered. */

@@ -12,7 +12,7 @@
 import { useState, type ReactNode } from "react";
 import { ariaShortcut, useModGlyph, useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import { DRAFT_REPLY_KEY } from "../keys.js";
-import { isRichEmpty, type RichValue } from "@ohmail/app-logic/writing/rich-text";
+import { isRichEmpty, keepDeletedQuote, type RichValue } from "@ohmail/app-logic/writing/rich-text";
 import { Button, Dialog, Menu, MenuItem } from "@ohmail/ui/base";
 import { DraftControl, DraftTabs, GroupHeading } from "@ohmail/ui/mail";
 import { useOptionalReport } from "../../frame/commands.js";
@@ -37,7 +37,9 @@ function ownTabs<T extends Omit<WriteOwnText, "messageId">>(
   const show = (shown: Shown): void => {
     if (shown === texts.shown) return;
     const leaving = texts.shown;
-    put(texts[shown], { ...texts, [leaving]: now, shown });
+    // One reply, one quote: deleted under the one text, it is deleted under the other.
+    const next = keepDeletedQuote(now, texts[shown]);
+    put(next, { ...texts, [leaving]: now, [shown]: next, shown });
   };
   return (
     <DraftTabs

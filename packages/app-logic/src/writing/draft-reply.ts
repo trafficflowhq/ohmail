@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { repairLegacyDraftHtml } from "@trafficflow/core/outbound-text";
-import type { RichValue } from "./rich-text.js";
+import { keepDeletedQuote, type RichValue } from "./rich-text.js";
 import type { MirrorStore } from "@ohmail/client-engine";
 import {
   buyRecordedReply, purchaseVersions, readPaidReply, replyPurchaseJournal, settlePaidReply, useReplayReplyPurchase, type ReplyPurchase,
@@ -188,12 +188,11 @@ export function useDraftReply(opts: {
         setNotice(null);
         if (letGo || draft === null || (journal && !editorStillOwns())) return;
         const text = draft.body ?? "";
+        const current = workingBody?.(id, lands);
         const landed: DraftedReply = {
-          text,
-          html: repairLegacyDraftHtml(draft.html ?? "", text),
+          ...keepDeletedQuote(current, { text, html: repairLegacyDraftHtml(draft.html ?? "", text) }),
           ...(lands === "letter" ? { aiDraft: true } : {}),
         };
-        const current = workingBody?.(id, lands);
         const versions = purchaseVersions({ id, owner: owner ?? null, current, startedBody, landed, typed, replayed });
         if (lands === "reply") {
           setOwn((all) => versions === undefined ? without(all, id) : withEntry(all, { ...versions, messageId: id }));
