@@ -120,8 +120,9 @@ export function useFiles({
                     : {
                         label: t("files.remove", { filename: file.filename }),
                         onPress: (from) => {
-                          const direct = from === "tile" && focusEditor;
-                          if (!direct) removalFocus.remember(at);
+                          const stays = from === "tile" && removalFocus.writing();
+                          const direct = !stays && from === "tile" && focusEditor;
+                          if (!stays && !direct) removalFocus.remember(at);
                           model.remove(at);
                           if (direct) direct();
                         },

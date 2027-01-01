@@ -15,6 +15,7 @@ import { SenderMenu } from "../app/components/sender-menu/SenderMenu";
 import { senderScreening } from "@ohmail/app-logic/press/sender-screening";
 import { within } from "@testing-library/react";
 import { act as webAct, tick } from "./fixtures/screening-web.js";
+import { settleFirstPaint } from "./_first-paint.js";
 import { withMountedSender } from "./fixtures/mounted-sender-sheet.js";
 
 /**
@@ -160,7 +161,7 @@ describe("the shell hands the sheet the list's placement", () => {
     await withMountedSender(async ({ shell, sheet }) => {
       const history = within(shell).getByRole("list", { name: "History" });
       const row = within(history).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
-      expect(within(row).getByText("Ohbox")).toBeTruthy();
+      expect(within(row).getByText("Screened out")).toBeTruthy();
       expect(sheet.getByText(/Now in/).textContent).toContain("Screened out");
       expect(sheet.getByRole("radio", { name: "Screen out", checked: true })).toBeTruthy();
 
@@ -169,6 +170,7 @@ describe("the shell hands the sheet the list's placement", () => {
         window.dispatchEvent(new Event("hashchange"));
       });
       await tick(300);
+      await settleFirstPaint();
       const sections = within(shell).getByRole("group", { name: "Screener sections" });
       expect(within(sections).getByRole("button", { name: /^Screened out/, pressed: true })).toBeTruthy();
       expect(within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!).toBeTruthy();

@@ -197,6 +197,7 @@ export function RichEditor({
       content: richToHtml(value),
       editable,
       immediatelyRender: replacingLetter === true,
+      injectCSS: false, // The library's sheet stands in `prosemirror.css`.
       /* A draft put back through the default parser collapses runs of spaces and strips a leading
          one, so an indent the author typed inside a paragraph vanishes on reload. Parsing keeps the
          spaces as written (line breaks still read as breaks), which is what a letter's lines are. */

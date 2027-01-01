@@ -12,6 +12,12 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { useReplyRunState } from "@ohmail/app-logic/piles";
 import { scrollProgrammatically, stampLive } from "@ohmail/app-logic/session/programmatic-scroll";
+import {
+  dockedBoxes,
+  dockedFieldSeen,
+  showWrittenLine,
+  type DockedBoxes,
+} from "../editor/scroll-selection.js";
 
 const FULL = { lines: 6, keep: 200, peek: 148 } as const;
 const COMPACT = { lines: 5, keep: 112, peek: 64 } as const;
@@ -55,10 +61,18 @@ export function useDock(
     const win = el?.ownerDocument.defaultView;
     if (!el || !sheet || !win) return undefined;
     let frame = 0;
+    /* What the reply is seen in, at the last measure and as it is laid out now. */
+    let stood: DockedBoxes = new Map();
+    let boxes = stood;
+    let files = false;
     const measure = (): void => {
       frame = 0;
       const pane = sheet.clientHeight;
       if (pane === 0) return;
+      const bringBack = dockedFieldSeen(el, stood, boxes);
+      stood = boxes;
+      const had = files;
+      files = el.querySelector(".oh-attachroom") !== null;
       const small = phone || pane < COMPACT_BELOW;
       // Use the shorter editor on a phone, but keep the Reply Run panel with Skip and Exit.
       const inlineSend = small && !running;
@@ -85,14 +99,25 @@ export function useDock(
       el.style.setProperty("--oh-dock-min", String(room.lines));
       el.style.setProperty("--oh-dock-cap", `${room.cap}px`);
       el.style.setProperty("--oh-dock-wide", `${room.wide}px`);
+      bringBack?.();
+      /* The last file is off: what scrolled above the text is laid out in full again, and the caret with it. */
+      if (had && !files) showWrittenLine(el);
     };
     const schedule = (): void => {
       if (!frame) frame = win.requestAnimationFrame(measure);
     };
     measure();
-    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    const watch =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => {
+            boxes = dockedBoxes(el);
+            schedule();
+          })
+        : null;
     watch?.observe(sheet);
     watch?.observe(el);
+    const text = el.querySelector(".oh-composer-scroll");
+    if (text) watch?.observe(text);
     return () => {
       if (frame) win.cancelAnimationFrame(frame);
       watch?.disconnect();

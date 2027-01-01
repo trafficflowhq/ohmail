@@ -61,6 +61,8 @@ export interface FolderInput extends Omit<PlaceListInput, "rows"> {
   readonly stamp: (iso: string) => string;
   readonly move?: FolderMove;
   readonly find?: FolderFind;
+  /** The mailbox's own Junk by its facts, never by a name: its letters are not kept here. */
+  readonly junk?: boolean;
   /** Under words: how many letters the folder is known to hold, the extra hits and the nonmatches alike. */
   readonly wholeCount?: number;
 }
@@ -78,6 +80,10 @@ export interface FolderModel {
   readonly count: number | undefined;
   readonly loading: boolean;
   readonly empty: boolean;
+  /** The mailbox's own Junk, whose letters are not kept here: its list says nothing about the server. */
+  readonly junk: boolean;
+  /** Empty here because it is that Junk. */
+  readonly junkElsewhere: boolean;
   /** The name of the folder that was open here and left the mail server; null otherwise. */
   readonly goneName: string | null;
   readonly stamp: (iso: string) => string;
@@ -147,6 +153,7 @@ export function useFolderList(input: FolderInput): FolderModel {
     });
     return { path: segments.map((s) => s.label), way };
   }, [folder, folders, openFolder]);
+  const empty = folder !== null && saysEmpty(surface) && (!input.older?.available || input.older.exhausted);
   return {
     list,
     folder,
@@ -157,7 +164,9 @@ export function useFolderList(input: FolderInput): FolderModel {
     older: input.older ?? null,
     count: countWhen(facts, input.wholeCount ?? facts.count),
     loading: goneName === null && (surface === "skeleton" || surface === "pending"),
-    empty: folder !== null && saysEmpty(surface) && (!input.older?.available || input.older.exhausted),
+    empty,
+    junk: input.junk === true,
+    junkElsewhere: empty && input.junk === true,
     goneName,
     stamp: input.stamp,
     move: input.move ?? null,

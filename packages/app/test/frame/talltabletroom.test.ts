@@ -43,7 +43,7 @@ function world() {
       size("innerWidth", width);
       size("innerHeight", height);
       win.dispatchEvent(new win.Event("resize"));
-      queued.shift()?.(0);
+      for (const draw of queued.splice(0)) draw(0);
     },
     stop: () => {
       stop();

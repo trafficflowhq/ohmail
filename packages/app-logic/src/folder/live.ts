@@ -115,6 +115,8 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
   }, [folder, probe, loadMore]);
   const { commands } = args;
   const move = useFolderMove(args, own.moveWords);
+  const { mailboxes } = useMailState();
+  const ownJunk = mailboxes?.find(({ id }) => id === folder?.mailboxId)?.junkFolder;
   const model = useFolderList({
     ...feed.list,
     /* A folder opens no letter on arrival: its list stands alone until a row is chosen. */
@@ -131,6 +133,7 @@ export function useFolderLive(args: PlaceLiveArgs, own: FolderLiveOwn): FolderMo
     owed: feed.owed,
     stamp: useMemo(() => stampOver(now), [now]),
     move,
+    junk: folder !== null && folder.name === ownJunk,
   });
   usePlaceListKeys(model.list, own);
   return model;

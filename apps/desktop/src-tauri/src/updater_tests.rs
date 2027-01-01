@@ -2687,11 +2687,11 @@ fn the_hook_records_that_it_ran_stops_the_engine_and_starts_nothing() {
 #[cfg(feature = "local-engine")]
 #[test]
 fn the_hook_stops_the_engine_as_a_restart() {
-    use crate::engine::tests::{is_the_restart_frame, quick, wait_for, Fixture};
+    use crate::engine::tests::{is_the_restart_frame, unhurried, wait_for, Fixture};
     use crate::engine::{Engine, EngineState, Shell};
     let _live = crate::inherited_fds::tests::live_process();
     let fixture = Fixture::new("hook-restart");
-    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), quick())));
+    let shell = Arc::new(Shell::around(Engine::spawn_with(fixture.launch("record"), unhurried())));
     wait_for(
         || matches!(shell.engine().state(), EngineState::Serving { .. }),
         Duration::from_secs(20),

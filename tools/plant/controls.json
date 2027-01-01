@@ -610,6 +610,59 @@
     ]
   },
   {
+    "id": "a rule behind :has() ends in any child",
+    "rule": "stylelint:ohmail/has-names-its-end",
+    "plant": "packages/app/src/planted/anychild.css",
+    "expect": "refused",
+    "source": [
+      ".row:has(> .mark) > * {",
+      "  gap: var(--g-2);",
+      "}"
+    ]
+  },
+  {
+    "id": "a nested rule behind :has() ends in anything but one",
+    "rule": "stylelint:ohmail/has-names-its-end",
+    "plant": "packages/app/src/planted/nested.css",
+    "expect": "refused",
+    "source": [
+      ".row:has(.mark) {",
+      "  > :not(.mark) {",
+      "    gap: var(--g-2);",
+      "  }",
+      "}"
+    ]
+  },
+  {
+    "id": "a rule behind :has() inside a choice",
+    "rule": "stylelint:ohmail/has-names-its-end",
+    "plant": "packages/app/src/planted/choice.css",
+    "expect": "refused",
+    "source": [
+      ":is(.row:HAS(.mark) > *, .word) {",
+      "  gap: var(--g-2);",
+      "}"
+    ]
+  },
+  {
+    "id": "a rule behind :has() that says what it styles",
+    "rule": "stylelint:ohmail/has-names-its-end",
+    "plant": "packages/app/src/planted/hasend.css",
+    "expect": "passes",
+    "source": [
+      ".row:has(> .mark) > .word,",
+      ".row > :not(.mark):has(~ .mark),",
+      ".row:has(.mark) :is(.word, [data-word]) {",
+      "  gap: var(--g-2);",
+      "}",
+      ".row:has(.mark) > * {",
+      "  &.word {",
+      "    gap: var(--g-2);",
+      "  }",
+      "}"
+    ]
+  },
+  {
     "id": "a kit class without the prefix",
     "rule": "stylelint:selector-class-pattern",
     "plant": "packages/ui/src/planted/prefix.css",

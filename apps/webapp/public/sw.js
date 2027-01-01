@@ -38,6 +38,9 @@
  * disliked for. If any client is visible, this draws nothing and posts a message instead: the
  * page syncs, sees exactly what changed, and applies the per-event switches this worker cannot.
  *
+ * A window out of sight asks before it draws new mail itself: a server without push keys, or a
+ * browser that refuses push, wakes nobody here, and the open tab is then the only one that can tell.
+ *
  * ── WHY PER-EVENT SWITCHES DO NOT APPLY HERE, STATED RATHER THAN HIDDEN ───────────────────
  *
  * They cannot. The wake says only "something changed" — by design, because the kind of thing
@@ -358,9 +361,19 @@ function maintain(event, work) {
   event.waitUntil(maintenance);
 }
 
+/** Whether new mail needs nothing of a window out of sight: another one is on screen, or a wake is drawn here. */
+async function newMailIsTold() {
+  return await aWindowIsVisible() || withNotifyState((state) => liveRegistration(state.registration));
+}
+
 self.addEventListener("message", (event) => {
   const source = event.source;
   if (!source?.id || !source.url.startsWith(self.registration.scope)) return;
+  if (event.data?.type === "ohmail:new-mail-told") {
+    const [port] = event.ports;
+    if (port) event.waitUntil(newMailIsTold().then((told) => port.postMessage(told), () => port.postMessage(true)));
+    return;
+  }
   const build = event.data?.build;
   if (assetWorker && typeof caches !== "undefined" && event.data === "purge") {
     enabled = false;

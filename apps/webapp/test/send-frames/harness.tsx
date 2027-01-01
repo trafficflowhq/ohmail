@@ -6,6 +6,7 @@
  */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { createElement as h } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import {
@@ -16,6 +17,7 @@ import {
   type SyncChange,
 } from "@ohmail/client-engine";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
+import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { AppShell, HARNESS_SCOPE } from "../_todays-shell.js";
 import { WEB_PANE_PARTS } from "../../app/(product)/mailbox/pane-parts";
@@ -422,7 +424,8 @@ async function boot(): Promise<void> {
       timeZone: "Europe/Zurich",
       now: NOW,
       children: h(ThemeProvider, {
-        children: h(ToastHost, {
+        // Menus stand in the window's own layer, as the product's root hands it.
+        children: h(portalRenderer.Provider, { value: createPortal }, h(ToastHost, {
           children: h(AppShell as never, {
             demo: false,
             ...(q.has("settings") ? { accountDoors: WEB_PANE_PARTS.account, general: WEB_PANE_PARTS.general } : {}),
@@ -438,7 +441,7 @@ async function boot(): Promise<void> {
               save: async () => { throw new Error("The layout fixture does not send changes."); },
             },
           } as never),
-        }),
+        })),
       }),
     } as never),
   );

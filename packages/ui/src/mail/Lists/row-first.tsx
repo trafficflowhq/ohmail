@@ -75,8 +75,9 @@ export function RowFirst(props: RowProps & { twin?: boolean; timeId?: string | u
     : undefined;
   const reserve = Boolean(props.place?.choices);
   const groupSender = !reserve && keepAddressDomain && address && !props.senderCheck;
+  const domainOnly = keepAddressDomain && !address;
   const sender = (
-    <b className="oh-row-who" data-domain={keepAddressDomain && !address ? "" : undefined}>
+    <b className="oh-row-who" data-domain={domainOnly ? "" : undefined}>
       {groupSender ? <span className="oh-row-who-words">{name}</span> : name}
     </b>
   );
@@ -132,7 +133,12 @@ export function RowFirst(props: RowProps & { twin?: boolean; timeId?: string | u
   return (
     <>
       {expanded ? time : null}
-      <span ref={line} className="oh-row-first" aria-hidden={props.twin ? true : undefined}>
+      <span
+        ref={line}
+        className="oh-row-first"
+        data-sender-line={groupSender || (domainOnly && !reserve) ? "" : undefined}
+        aria-hidden={props.twin ? true : undefined}
+      >
         {contents}
       </span>
     </>

@@ -179,30 +179,54 @@ export function folderWaitingRefusal(reason: string | null, path: string, words:
   return words.refused();
 }
 
+/** The newest move that waits for a folder with each letter. */
+const waitingWith = new Map<string, object>();
+
 /**
- * Whether the folder takes a move now, said where it does not: a folder still being made is waited for (said once,
- * where the mirror's changes can be watched), one a rename or delete stands on, or no folder by that path, is said
- * in plain words and nothing is sent.
+ * The letters a move takes into the folder now; null where the folder takes none, said in plain words: one a rename or
+ * delete stands on, or no folder by that path. A folder still being made is waited for (said once, where the mirror's
+ * changes can be watched). A letter that leaves its place during the wait, or that a later press sends to another
+ * folder still being made, is that press's: this move leaves it alone, and with none left it ends without a word.
  */
-async function folderTakes(
+async function lettersTaken(
   reader: EntityReader,
   toast: (sentence: string) => void,
+  ids: readonly string[],
   folder: Pick<FolderEntity, "mailboxId" | "name">,
   words: FolderMoveWords,
   watch: MirrorWatch | undefined,
-): Promise<boolean> {
+): Promise<ReadonlySet<string> | null> {
   const name = folderLeafOf(folder.name);
   const standing = folderStanding(reader, folder.mailboxId, folder.name);
-  if (standing === "ready") return true;
-  if (standing === "gone") toast(words.gone(name));
-  else if (standing === "busy") toast(words.busy(name));
-  else if (watch === undefined) toast(words.notMade(name));
-  else {
-    toast(words.making(name));
-    if (await untilFolderMade(reader, watch, folder)) return true;
-    toast(words.notMade(name));
+  if (standing === "ready") return new Set(ids);
+  if (standing !== "making" || watch === undefined) {
+    toast(
+      standing === "gone" ? words.gone(name) : standing === "busy" ? words.busy(name) : words.notMade(name),
+    );
+    return null;
   }
-  return false;
+  toast(words.making(name));
+  const move = {};
+  const placeOf = (id: string) => reader.get<EngineMessage>("message", id)?.folder;
+  const own = new Map(ids.map((id) => [id, placeOf(id)]));
+  for (const id of ids) waitingWith.set(id, move);
+  const letGo = () => {
+    for (const [id, place] of own) if (waitingWith.get(id) !== move || placeOf(id) !== place) own.delete(id);
+  };
+  const made = await untilFolderMade(
+    reader,
+    (changed) =>
+      watch(() => {
+        letGo();
+        changed();
+      }),
+    folder,
+  );
+  letGo();
+  for (const id of ids) if (waitingWith.get(id) === move) waitingWith.delete(id);
+  if (made || own.size === 0) return new Set(own.keys());
+  toast(words.notMade(name));
+  return null;
 }
 
 /** The press seam's doors a move goes through (`ShellDispatch`): the press, the one filing door, the Undo offer. */
@@ -229,11 +253,11 @@ export async function moveIntoFolder(
 ): Promise<boolean> {
   const letter = reader.get<EngineMessage>("message", message.id);
   if (letter?.folder === folder.name) return true;
-  if (
-    letter !== undefined &&
-    !(await folderTakes(reader, toast, { mailboxId: letter.mailboxId, name: folder.name }, words, watch))
-  )
-    return false;
+  if (letter !== undefined) {
+    const into = { mailboxId: letter.mailboxId, name: folder.name };
+    const taken = await lettersTaken(reader, toast, [letter.id], into, words, watch);
+    if (taken === null || taken.size === 0) return false;
+  }
   if (reader.get<EngineMessage>("message", message.id)?.folder === folder.name) return true;
   const mutation: EngineMutation = { kind: "move", messageId: message.id, folder: folder.name };
   /* Read before the press: the way back names the place this press is about to leave. */
@@ -257,7 +281,8 @@ export async function moveIntoFolder(
  * selection): the letters of the folder's own mailbox that stand elsewhere each get the move every place sends, and
  * one sentence says where they went, with one Undo for all of them. A refusal is said once; letters a refusal or a
  * wait for the organizer held back offer no Undo. Where only some were held back, the ones that went say so and keep
- * theirs, and the answer is false: what stayed stays picked.
+ * theirs, and the answer is false: what stayed stays picked. So it is where a letter was left to a later press: whether
+ * that one stands is its own answer.
  */
 export async function moveLettersIntoFolder(
   seam: MovePressSeam,
@@ -273,11 +298,22 @@ export async function moveLettersIntoFolder(
       const m = reader.get<EngineMessage>("message", id);
       return m !== undefined && m.mailboxId === folder.mailboxId && m.folder !== folder.name ? [m] : [];
     });
-  if (elsewhere().length === 0) return false;
-  if (!(await folderTakes(reader, toast, folder, words, watch))) return false;
-  const letters = elsewhere();
+  const asked = elsewhere();
+  if (asked.length === 0) return false;
+  const taken = await lettersTaken(
+    reader,
+    toast,
+    asked.map((m) => m.id),
+    folder,
+    words,
+    watch,
+  );
+  if (taken === null) return false;
+  const letters = elsewhere().filter((m) => taken.has(m.id));
   if (letters.length === 0) return false;
-  if (letters.length === 1) return moveIntoFolder(seam, reader, toast, letters[0]!, folder, words);
+  const all = taken.size === asked.length;
+  if (letters.length === 1)
+    return (await moveIntoFolder(seam, reader, toast, letters[0]!, folder, words)) && all;
   const mutations: EngineMutation[] = letters.map((m) => ({
     kind: "move",
     messageId: m.id,
@@ -299,5 +335,5 @@ export async function moveLettersIntoFolder(
     seam.toastWithUndo([words.moved(folderLeafOf(folder.name)), ...stayed, ...waits].join(" "), went.flat());
   } else if (refused[0] !== undefined) toast(folderMoveRefusal(refused[0].refusal, folder.name, words));
   else waits.forEach(toast);
-  return held.length === 0;
+  return held.length === 0 && all;
 }

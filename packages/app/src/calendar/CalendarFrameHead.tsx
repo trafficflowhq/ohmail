@@ -141,10 +141,13 @@ function useCalendarHead({
   const { place, anchor, today } = where;
   const panelOn = agendaPanel.visible;
   const heading = headingOf(where, plan, panelOn, settings, monthRun, locale, t);
-  const { one, phone, dated, single, visibleMonth } = heading;
+  const { one, phone, dated, single, months, bareMonths, visibleMonth } = heading;
   const samples = useMemo(
-    () => (dated ? titleSamples(place, single, phone, locale) : undefined),
-    [dated, place, single, phone, locale],
+    () =>
+      dated
+        ? { titleSamples: titleSamples(place, single, phone, locale, bareMonths), titleSteady: months }
+        : undefined,
+    [dated, place, single, phone, locale, months, bareMonths],
   );
   const [menu, setMenu] = useState<HeadMenu | null>(null);
   const openDate = () => setMenu("date");
@@ -273,7 +276,7 @@ function calendarHeadBar(
     <CalendarHead
       title={title}
       shortTitle={shortTitle}
-      titleSamples={samples}
+      {...samples}
       todayNumber={todayNumber}
       hot={dated && hot}
       away={!hot}

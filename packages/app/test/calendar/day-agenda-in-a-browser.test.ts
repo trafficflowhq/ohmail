@@ -3,10 +3,12 @@ import { chromium, expect as browserExpect, type Browser, type Locator, type Pag
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { gardenGuests } from "./guest-fixture.js";
 import { annualCardCases } from "./annual-card-in-a-browser.cases.js";
+import { onePressOneActCases } from "./one-press-one-act-in-a-browser.cases.js";
 import { calendarDeleteCases } from "./delete-in-a-browser.cases.js";
 import { calendarChoiceCases } from "./calendar-choices-in-a-browser.cases.js";
 import { calendarTimedTripCases } from "./timed-trips-in-a-browser.cases.js";
 import { calendarEditAndDragCases } from "./edit-and-drag-in-a-browser.cases.js";
+import { calendarLargerTextCases } from "./larger-text-in-a-browser.cases.js";
 import { calendarMonthRangeCases } from "./month-range-in-a-browser.cases.js";
 import { openCalRestPage } from "../states/calrest-page-open.js";
 import { calendarBrowserCases } from "../../../../test/calendar-browser/cases.js";
@@ -504,10 +506,12 @@ it.each(["en", "de"])(
 );
 
 annualCardCases(() => browser);
+onePressOneActCases(() => browser);
 calendarChoiceCases(() => browser);
 calendarDeleteCases();
 calendarEditAndDragCases(() => browser);
 calendarMonthRangeCases();
+calendarLargerTextCases(() => browser);
 calendarTimedTripCases(() => browser);
 calendarBrowserCases();
 

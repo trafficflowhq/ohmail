@@ -511,6 +511,28 @@ describe("a dialog's other ways", () => {
   }, 60_000);
 });
 
+describe("a layer on the page itself, beside the app's root", () => {
+  it("counts a part's padding into its width, as inside the root", async () => {
+    const seen = await drawn(
+      <div className="oh-over" data-of="layer">
+        <div data-of="sheet" style={{ width: "100%", padding: 12, border: "1px solid" }}>
+          <input data-of="field" style={{ width: "100%", padding: 12 }} />
+        </div>
+      </div>,
+      () => {
+        const of = (name: string) => document.querySelector<HTMLElement>(`[data-of="${name}"]`)!;
+        const widths = () => ["sheet", "field"].map((name) => of(name).getBoundingClientRect().width);
+        const inside = widths();
+        document.body.append(of("layer"));
+        return { inside, beside: widths(), room: innerWidth };
+      },
+      { entry: "base", device: "phone" },
+    );
+    expect(seen.beside).toEqual([seen.room, seen.room - 26]);
+    expect(seen.beside).toEqual(seen.inside);
+  }, 60_000);
+});
+
 describe("what a press inside a dialog came to", () => {
   it("stands in sight under the longest list: outside what scrolls, over the answers, its words in line with the dialog's", async () => {
     const seen = await drawn(

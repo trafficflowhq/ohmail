@@ -1,5 +1,6 @@
 // The style linter's configuration. `node tools/check.mjs` runs it over the stylesheets of the
 // folders tools/new-tree.txt lists and reads the findings against tools/baseline.tsv.
+import hasEnd, { HAS_END } from "./tools/stylelint-has-end.mjs";
 
 // Every class of the kit carries this prefix, and the app styles no class that does.
 export const KIT_PREFIX = "oh-";
@@ -48,7 +49,9 @@ const tokenOnly = {
 };
 
 export default {
+  plugins: [hasEnd],
   rules: {
+    [HAS_END]: true,
     // No rule is switched off from inside a stylesheet.
     "comment-word-disallowed-list": ["/^\\s*stylelint-/"],
   },

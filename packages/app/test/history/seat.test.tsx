@@ -24,8 +24,8 @@ const at = (
     ...over,
     folder: (over.folder ?? "INBOX") as EngineMessage["folder"],
   });
-/* Three letters: one of an undecided sender in the Ohbox's folder (the Ohbox does not present it; History does), one
-   in News, one in a folder of the person's own. */
+/* Three letters: one of an undecided sender in the mail server's Inbox (it waits in the Screener; the Ohbox does not
+   present it), one in News, one in a folder of the person's own. */
 const THREE = [
   at(10, { id: "a", subject: "Kiln schedule", folder: "INBOX" }),
   at(11, { id: "b", subject: "Glaze order", folder: "ohmail/Reads" }),
@@ -92,12 +92,19 @@ describe("History's own seat, over the mail ground", () => {
   });
 
   it("lists every letter newest first, each with the place it is in, whoever sent it", () => {
-    listSeat({ letters: THREE, first: "#/history" });
+    listSeat({ letters: THREE, more: ADMITTED, first: "#/history" });
     expect(rows().map((r) => r.dataset.id)).toEqual(["c", "b", "a"]);
     const list = screen.getByRole("list", { name: "History" });
     expect(within(list).getByText("Clay")).toBeTruthy();
     expect(within(list).getByText("News")).toBeTruthy();
     expect(within(list).getByText("Ohbox")).toBeTruthy();
+  });
+
+  it("says of an undecided sender's letter in the server's Inbox that it waits in the Screener, as Search does", () => {
+    listSeat({ letters: THREE, first: "#/history" });
+    const row = rows().find((r) => r.dataset.id === "a")!;
+    expect(within(row).getByText("Screener")).toBeTruthy();
+    expect(within(row).queryByText("Ohbox")).toBeNull();
   });
 
   it("a row opens its letter beside the list, in place: the address stays History's", async () => {

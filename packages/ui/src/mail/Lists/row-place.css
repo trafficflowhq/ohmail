@@ -172,7 +172,7 @@
   }
 
   /* Centre each set of choices on its own line, clear of the other line. */
-  :root[data-touch="0"] .oh-row-slot:has(.oh-row-place-options) {
+  :root[data-touch="0"] .oh-row-slot[data-choices] {
     > :is(.oh-row, .oh-row-beside) {
       row-gap: var(--s2);
     }
@@ -233,7 +233,7 @@
     box-shadow: none;
   }
 
-  :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within):has(.oh-row-place-options) {
+  :root[data-touch="0"] .oh-row-slot[data-choices]:is(:hover, :focus-within) {
     .oh-row-place-options {
       visibility: visible;
     }
@@ -294,6 +294,11 @@
 
   :root[data-touch="1"] :is(.oh-row:has(.oh-row-place), .oh-row-beside) {
     --oh-row-actions: 0px;
+  }
+
+  /* Its middle line is as high as the word in it: less stands above and below, so the usual size keeps the usual row. */
+  :root[data-touch="1"] .oh-row:has(.oh-row-place):where(:not([data-preview-wrap], [data-leaving])) {
+    padding-block: var(--s1);
   }
 
   /* Match the receiving mailbox label on regular mail, including its text baseline. */
@@ -469,7 +474,7 @@
       justify-content: center;
 
       &::before,
-      > :not(.oh-icon) {
+      > .oh-row-place-said {
         display: none;
       }
 

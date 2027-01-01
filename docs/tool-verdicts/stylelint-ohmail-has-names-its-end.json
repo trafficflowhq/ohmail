@@ -1,0 +1,32 @@
+{
+  "id": "stylelint:ohmail/has-names-its-end",
+  "base": "17c1e8b24988a98cc16c445d697c1b85284cf2ff",
+  "recorded": "2026-12-31",
+  "command": "node tools/check.mjs --controls",
+  "arms": [
+    {
+      "control": "a rule behind :has() ends in any child",
+      "file": "packages/app/src/planted/anychild.css",
+      "line": 1,
+      "refused": "\".row:has(> .mark) > *\" looks through :has() and ends in anything; end it in a class (ohmail/has-names-its-end)"
+    },
+    {
+      "control": "a nested rule behind :has() ends in anything but one",
+      "file": "packages/app/src/planted/nested.css",
+      "line": 2,
+      "refused": "\".row:has(.mark) > :not(.mark)\" looks through :has() and ends in anything; end it in a class (ohmail/has-names-its-end)"
+    },
+    {
+      "control": "a rule behind :has() inside a choice",
+      "file": "packages/app/src/planted/choice.css",
+      "line": 1,
+      "refused": "\":is(.row:HAS(.mark) > *, .word)\" looks through :has() and ends in anything; end it in a class (ohmail/has-names-its-end)"
+    }
+  ],
+  "green": [
+    {
+      "control": "a rule behind :has() that says what it styles",
+      "file": "packages/app/src/planted/hasend.css"
+    }
+  ]
+}

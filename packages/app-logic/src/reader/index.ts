@@ -2,6 +2,7 @@
 export * from "./blank-model.js";
 export * from "./body-words.js";
 export * from "./doors.js";
+export * from "./end-landing.js";
 export * from "./file-retry.js";
 export * from "./files-model.js";
 export * from "./head-model.js";

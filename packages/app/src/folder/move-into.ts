@@ -105,9 +105,13 @@ export function useFolderMoveOffer(): FolderMoveOffer | null {
 /**
  * The folder half of a Move menu (the kit's `MovePicker`): the folders these letters may go to, a line to find one
  * once there are many, and the move a choice sends. Undefined where no folder can be offered. Letters of several
- * mailboxes: the folders of one, its address over them; `done` is told which letters the move leaves where they are.
+ * mailboxes: the folders of one, its address over them; `done` is told which letters the move leaves where they are,
+ * and what it answers runs when the letters did not move after all.
  */
-export function useFolderMovePicker(ids: readonly string[], done?: (stay: readonly string[]) => void) {
+export function useFolderMovePicker(
+  ids: readonly string[],
+  done?: (stay: readonly string[]) => (() => void) | void,
+) {
   const offer = useFolderMoveOffer();
   const t = useText("folder");
   const [find, setFind] = useState<{ letters: string; value: string } | null>(null);
@@ -148,8 +152,9 @@ export function useFolderMovePicker(ids: readonly string[], done?: (stay: readon
     choose: (id: string): boolean => {
       const to = all.find(({ folder }) => folder.id === id);
       if (to === undefined) return false;
-      done?.(of?.stay ?? []);
-      if (!to.disabled) void offer.move(ids, to.folder);
+      const refused = done?.(of?.stay ?? []) ?? (() => undefined);
+      if (to.disabled) refused();
+      else void offer.move(ids, to.folder).then((stands) => (stands ? undefined : refused()), refused);
       return true;
     },
   };
