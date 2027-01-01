@@ -481,6 +481,58 @@ describe("the page's emitter", () => {
     expect(r.shown).toHaveLength(2);
   });
 
+  it("draws new mail in a tab out of sight where neither the worker nor another window tells it", async () => {
+    const mail: Notice = { kind: "ohbox", count: 2 };
+    const state = { visible: false, focused: false };
+    const r = page(state);
+    const post = (toldElsewhere: () => Promise<boolean>) =>
+      webNoticeEmitter({ ...r.p, toldElsewhere, show: (...draw) => { if (draw[3]?.() !== false) r.p.show(...draw); return true; } },
+        () => wordingIn("en")).post(mail);
+    expect(await post(async () => true), "the worker draws it").toBe(false);
+    expect(await post(async () => { throw new Error("no worker"); }), "no answer").toBe(false);
+    expect(r.tags).toEqual([]);
+    expect(await post(async () => false)).toBe(true);
+    expect(r.tags).toEqual(["ohmail-new-mail"]);
+    await post(async () => { state.focused = true; return false; });
+    expect(r.tags, "the person came to the tab meanwhile").toHaveLength(1);
+  });
+
+  it("asks the worker who tells new mail, and takes silence and a missing worker for a yes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const asked: unknown[] = [];
+      const standing = (answer?: unknown) => vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({
+        active: { postMessage: (question: unknown, [port]: MessagePort[]) => {
+          asked.push(question);
+          if (answer !== undefined) port!.postMessage(answer);
+        } },
+      }) } });
+      standing(false);
+      expect(await browserNoticePage.toldElsewhere!()).toBe(false);
+      standing(true);
+      expect(await browserNoticePage.toldElsewhere!()).toBe(true);
+      standing();
+      const silent = browserNoticePage.toldElsewhere!();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await silent, "a worker of an earlier release").toBe(true);
+      expect(asked).toEqual(Array.from({ length: 3 }, () => ({ type: "ohmail:new-mail-told" })));
+      vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ active: null }) } });
+      expect(await browserNoticePage.toldElsewhere!()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("registers the worker for the first notice where New mail never did, and draws through it", async () => {
+    const showNotification = vi.fn(async () => undefined);
+    const registration = { showNotification, getNotifications: async () => [] };
+    const register = vi.fn(async () => registration);
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => undefined, register, ready: Promise.resolve(registration) } });
+    expect(await webNoticeEmitter(browserNoticePage, () => wordingIn("en")).post({ kind: "screener", count: 1 })).toBe(true);
+    expect(register).toHaveBeenCalledWith("/sw.js");
+    expect(showNotification).toHaveBeenCalledTimes(1);
+  });
+
   it("draws nothing for a kind it does not carry, even when handed one", () => {
     const r = page();
     const emitter = webNoticeEmitter(r.p, () => wordingIn("en"));

@@ -15,7 +15,7 @@ class CalendarAlertReceiver : BroadcastReceiver() {
   companion object {
     private fun ring(context: Context, generation: CalendarStore.Generation, nowMs: Long) {
       CalendarStore.locked {
-        if (!CalendarLive.allows(generation.pairing)) return@locked
+        if (!CalendarLive.mayRing(generation.pairing)) return@locked
         val current = CalendarStore.active(context) ?: return@locked
         if (current.generation != generation) return@locked
         val pairing = generation.pairing

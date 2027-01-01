@@ -77,14 +77,21 @@ describe("the calendar's module", () => {
     expect(store).toContain("base.listFiles() ?: return false");
     const live = kotlin("CalendarLive.kt");
     expect(live).toContain("if (admitted != pairing || publication == null || writable != publication) return@locked false");
+    const clearing = live.slice(live.indexOf("fun clear("), live.indexOf("private fun clean("));
+    const locked = clearing.indexOf("if (blockedByDevice(context)) return@locked false");
+    expect(locked, "a locked phone takes no new record, so it keeps the one it has").toBeGreaterThan(-1);
+    expect(clearing.indexOf("writable = null")).toBeGreaterThan(locked);
+    expect(clearing.indexOf("clean(context, pairing)")).toBeGreaterThan(locked);
     const cleanup = live.slice(live.indexOf("private fun clean("), live.indexOf("fun keep("));
     const revoke = cleanup.indexOf("val revoked = CalendarStore.revoke(context)");
     expect(revoke).toBeGreaterThan(-1);
     expect(cleanup.indexOf("CalendarAlarms.cancelAll(context)")).toBeGreaterThan(revoke);
     expect(cleanup.indexOf("CalendarWidgets.redrawAll(context, showTarget = false)")).toBeGreaterThan(revoke);
-    const restart = live.slice(live.indexOf("fun cancelBeforeAdmission("), live.indexOf("fun allows("));
-    expect(restart).toContain("if (admitted == null) CalendarAlarms.cancelAll(context)");
-    expect(restart).not.toMatch(/CalendarAlarms\.arm|CalendarWidgets\.redrawAll/);
+    const restart = live.slice(live.indexOf("fun restoreAlarms("), live.indexOf("fun allows("));
+    expect(restart).toContain("if (admitted != null) return@locked");
+    expect(restart, "only the record the marker names").toContain("val current = CalendarStore.active(context)");
+    expect(restart).toContain("CalendarAlarms.arm(context, current.generation, current.snapshot.alerts,");
+    expect(restart).toContain("if (!restored) CalendarAlarms.cancelAll(context)");
   });
 
   it("asks at firing before anything is drawn, and draws for the pairing the alarm was set for", () => {
@@ -92,6 +99,9 @@ describe("the calendar's module", () => {
     const ask = receiver.indexOf("if (current.generation != generation) return@locked");
     const decide = receiver.indexOf("CalendarRing.decide(");
     const post = receiver.indexOf("CalendarAlertPoster.post(");
+    expect(receiver, "the system may have ended the app: no page has told who is signed in")
+      .toContain("if (!CalendarLive.mayRing(generation.pairing)) return@locked");
+    expect(kotlin("CalendarLive.kt")).toContain("pairing != leaving && (admitted == null || admitted == pairing)");
     expect(ask).toBeGreaterThan(-1);
     expect(decide).toBeGreaterThan(ask);
     expect(post).toBeGreaterThan(decide);
@@ -408,9 +418,9 @@ describe("private calendar system surfaces", () => {
   });
 });
 
-it("redraws the eligible local presentation after restart without rearming reminders", () => {
+it("sets the reminders again after a restart or an update, and redraws the eligible local presentation", () => {
   const receiver = kotlin("CalendarRestartReceiver.kt");
-  expect(receiver).not.toMatch(/CalendarLive\.recover|CalendarAlarms\.arm/);
+  expect(receiver).toContain("CalendarLive.restoreAlarms(app)");
   expect(receiver).toContain("CalendarLive.redrawAdmitted(app)");
   expect(receiver).toContain("MailWidgets.redraw(app)");
 });

@@ -12,8 +12,8 @@ import android.os.Build
  *
  * A set is REPLACED WHOLE: slot k holds the k-th alert of the new set that has not rung and may still ring; every
  * other slot is cancelled, so an alert missing from the new set is taken back. Each alarm carries the pairing it
- * was set for and nothing else: when it fires, the receiver asks again whether that pairing is the one signed in
- * and what of the set is due ([CalendarAlertReceiver]).
+ * was set for and nothing else: when it fires, the receiver asks again whether the record on disk is still that
+ * pairing's, which signing out revokes, and what of the set is due ([CalendarAlertReceiver]).
  *
  * THE KIND OF ALARM, by what the platform documents: `setExactAndAllowWhileIdle`, which fires at its minute in
  * Doze too, wherever the app may set exact alarms (below Android 12 always; from 12 on where
