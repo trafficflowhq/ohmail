@@ -27,6 +27,7 @@ const NO_RETRY = new Set([
   "forward_source_moved",
   "send_not_secured",
   "send_login_refused",
+  "smtp_not_settled",
   "send_refused_by_server",
   "draft_changed",
   "sender_name_changed",
@@ -173,7 +174,7 @@ export function Status({
       {hasVerdict ? words.slice(verdict.length + 1) : words}
     </SendStatus>
   );
-  if (line.key === "statusNotSignedIn" && frame !== null) {
+  if ((line.key === "statusNotSignedIn" || line.key === "statusNoOutgoing") && frame !== null) {
     return status([
       {
         label: frameText("connection.act.mailboxes"),

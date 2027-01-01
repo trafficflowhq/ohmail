@@ -30,6 +30,9 @@
     "liveOlderLoading": "Looking further back…",
     "liveBodyLoading": "Reading the message from your mail server…",
     "liveBodyFailed": "The message couldn’t be read from your mail server.",
+    "liveBodyGone": "This message is no longer in Trash on your mail server.",
+    "liveBodyLarge": "This message is too large to show here. It’s complete on your mail server.",
+    "liveReload": "Reload list",
     "title": "Trash"
   }
 }

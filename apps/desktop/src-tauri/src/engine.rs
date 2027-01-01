@@ -1625,8 +1625,8 @@ impl Shutdown {
     }
 }
 
-/// The last line of the app: wait, bounded, for the engine to finish leaving, then end the process
-/// with the loop's own exit code.
+/// The last line of the app: wait, bounded, for the engine to finish leaving, start the app once more
+/// where somebody opened it meanwhile (`reopen.rs`), then end the process with the loop's own exit code.
 ///
 /// It is here rather than in `main.rs` because that file is compiled into EVERY build, the preview
 /// included, and what it does NOT contain is a property of the shipped binary — no command, no
@@ -1634,6 +1634,7 @@ impl Shutdown {
 #[cfg(feature = "local-engine")]
 pub fn leave_the_process(shell: &Arc<Shell>, code: i32) -> ! {
     shell.finish_stop(SHUTDOWN_BOUND);
+    crate::reopen::start_again();
     std::process::exit(code)
 }
 
@@ -8124,6 +8125,9 @@ fn mailto_claim(pending: tauri::State<'_, MailtoPending>) -> Option<String> {
 #[cfg(feature = "local-engine")]
 fn announce_link<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     use tauri::{Emitter, Manager};
+    if crate::reopen::REOPEN.keep([raw]) {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -8565,6 +8569,9 @@ pub fn attach<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
          * because a second copy of ohmail being asked to open is a person looking for this one. */
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             use tauri::Manager;
+            if crate::reopen::REOPEN.keep(argv.iter().skip(1)) {
+                return;
+            }
             for raw in argv.iter().skip(1) {
                 crate::calendar_file::announce_path(app, raw);
             }
@@ -8773,6 +8780,13 @@ pub fn manage(app: &tauri::App, shell: Arc<Shell>) {
     if let Ok(Some(urls)) = app.deep_link().get_current() {
         for url in urls {
             announce_link(&handle, url.as_str());
+        }
+    }
+    // There only the copy that closed while the link came hands it over as an argument.
+    #[cfg(target_os = "macos")]
+    for raw in std::env::args().skip(1) {
+        if mailto_link(&raw).is_some() || code_from_link(&raw).is_some() {
+            announce_link(&handle, &raw);
         }
     }
 

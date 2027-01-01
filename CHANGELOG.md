@@ -21,6 +21,72 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.59] — 2027-01-01
+
+### An unfinished all-day event moved to another day ends on that day
+
+An event that ended at midnight, switched to all day and left unfinished, could end one day too late when another day was pressed and its times were shown again. It now ends on the day you pressed.
+
+### Crossed-out words keep their line
+
+In a plain letter, words the writer had crossed out looked like any other, so a time that was crossed out and replaced read as two times. They now show their line. Raised and lowered figures stand where the writer put them, and a list counted a, b, c or i, ii, iii keeps its letters, also as a second level inside another list.
+
+### Every picture of a letter in the apps
+
+The desktop and phone apps now load all pictures of a letter, also those in its styles. Before, they loaded the first twelve and left the others out. If a picture could not be loaded, “Retry images.” asks for it again, and a letter you open again usually shows its pictures without loading them a second time.
+
+On a slow connection a picture that takes long still appears when it arrives. A picture that cannot be loaded no longer leaves a large empty space, and an invisible one-pixel picture behind the text counts as tracking like any other.
+
+### The app opens whole when the network changes in that moment
+
+If a laptop changed its network just while ohmail was opening in the browser, the app could stand there without any design, or as an empty page, until it was reloaded. What broke off is now fetched again.
+
+### Updating waits for the files of a letter in another window
+
+If a letter with files stood open in a window of its own, "Restart to update" closed it and the letter came back without them. The restart waits for those files now too.
+
+### "Later" on an update holds for a day
+
+With automatic updates off, "Later" hid the notice until ohmail was started again. The notice comes back after a day now.
+
+### A letter with a box as tall as the window shows its last lines
+
+Some newsletters open with a box that is made as tall as the window. The lines below it could stand behind a second, smaller scroll inside the letter, and in a conversation in Safari, on the Mac and on the iPhone such a letter could grow longer and longer with empty space. Both are gone: the letter ends where its words end.
+
+### Mark all read in History reads more than the screen
+
+In a long History, **Mark all read** only reached the 40 or so letters near the
+screen. It now covers every unread letter your device holds, or every one your
+search found. In a very large mailbox, older letters that only the server holds
+stay unread: scroll to them and press again.
+
+### A mailbox without an outgoing server says so when you send
+
+If a mailbox was set up to receive only, sending from it said "try again", and
+trying again never helped. ohmail now says that the outgoing server is missing
+and takes you to Mailboxes to set it.
+
+### “Not junk” counts even when you reload right away
+
+“Not junk” and “Not junk, always allow” waited for their Undo to pass before anything was sent. Reloading the page or closing the app in those seconds lost the press, although the message had said the letter would move and the sender was allowed. The press is now kept for up to a day and carried out by another open window, or when ohmail opens again. What you decide about that sender in the meantime stands.
+
+### Opening ohmail again right after closing it
+
+On Windows and Linux the desktop app takes a few seconds to finish after you
+close it. If you opened it again in that time, or clicked a mail address or
+opened a calendar file, it closed anyway and nothing came up. Now it starts
+again with what you opened.
+
+### Search finds a person with an ß typed as ss
+
+A person whose name holds an ß, such as Tanja Groß, was offered in the address field of a new message when you typed "gross", but the people in Search did not show them. Both find them now.
+
+### Trash says why a letter on your mail server can't be shown
+
+A letter that has left the Trash on your mail server, or one that is too large
+to show, used to offer **Try again**, which could not help. Now it says what
+happened, and you can reload the list.
+
 ## [2.2.58] — 2027-01-01
 
 ### A date from last year no longer cuts the sender's name on a phone
@@ -27772,7 +27838,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.58...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.59...HEAD
+[2.2.59]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.59
 [2.2.58]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.58
 [2.2.57]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.57
 [2.2.56]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.56

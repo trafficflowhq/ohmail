@@ -13,7 +13,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { COPY, MessageBody } from "../../../packages/letter-body/src/MessageBody";
 import type { BlockNotice } from "../../../packages/letter-body/src/BlockNotice";
-import { DEFERRED_SRC_ATTR } from "../../../packages/letter-body/src/proxied-images";
+import { DEFERRED_SRC_ATTR, DEFERRED_URLS_ATTR } from "../../../packages/letter-body/src/proxied-images";
 import { useRemoteImages } from "../app/shell/remote-images";
 import { WEB_IMAGES } from "../app/(product)/mailbox/image-wire";
 
@@ -132,6 +132,17 @@ describe("a sized picture with a size query is a picture", () => {
     const el = await mount(SIZED_LETTER, { mode: "auto" });
     expect(proxiedOnOpen(el), "images-by-default left the sized picture blank").toEqual([SIZED]);
     expect(thePicture(el)?.hasAttribute("data-ohmail-pixel"), "the picture is marked a pixel").toBe(false);
+    expect(el.querySelector(".mb-bar-text")?.textContent ?? "").not.toContain(COPY.pixelOnly);
+  });
+
+  it("empty sizes say nothing: a picture behind a cell and one of its own are asked for", async () => {
+    const empty = (style: string) => `<td width="" height="" style="${style}">words</td>`;
+    const el = await mount(
+      `<table width="600"><tr>${empty(`background-image:url(${SIZED})`)}</tr><tr><td><img src="${SIZED}" width="" height=" "></td></tr></table>`,
+      { mode: "auto" },
+    );
+    expect(proxiedOnOpen(el)).toEqual([SIZED]);
+    expect(frameDoc(el).querySelector(`[${DEFERRED_URLS_ATTR}]`)?.getAttribute(DEFERRED_URLS_ATTR)).toContain(encodeURIComponent(SIZED));
     expect(el.querySelector(".mb-bar-text")?.textContent ?? "").not.toContain(COPY.pixelOnly);
   });
 });

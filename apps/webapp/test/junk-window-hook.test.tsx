@@ -308,7 +308,7 @@ describe("the shell's gate reads the hook's own answer", () => {
     // The real consent check and the Junk hook's result are the only facts that hand it a window.
     const source = readFileSync("packages/app-logic/src/screener/live.ts", "utf8");
     const handed = sliceOfDeclaration(source, "junk");
-    expect(handed).toMatch(/useJunkHere\(\s*press,\s*junkWire,\s*text\.screener,\s*at,\s*!invented && consent\.foldersEnabled,\s*!demo && consent\.foldersEnabled,\s*\)/);
+    expect(handed).toMatch(/useJunkHere\(\s*press,\s*junkWire,\s*text\.screener,\s*\{ \.\.\.at, scope \},\s*!invented && consent\.foldersEnabled,\s*!demo && consent\.foldersEnabled,\s*\)/);
     expect(handed).not.toMatch(/autoOptIn|suggestWire/);
     const gate = sliceOfDeclaration(source, "useJunkHere");
     expect(gate).toMatch(/const junk = useJunkWindow\(/);
@@ -525,6 +525,192 @@ describe("useJunkWindow — Not junk moves the row at once, with Undo", () => {
     await act(async () => { root!.unmount(); });
     root = null;
     expect(junkRescue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useJunkWindow — a Not junk press outlives its page", () => {
+  const KEPT: Keep = { on: true, moved: 0, scope: "acct-1" };
+  const ROWS = [60, 59].map((uid) => item(uid, "7", "2026-08-20T10:00:00.000Z"));
+  const stored = (): string[] => Object.keys(window.localStorage).filter((k) => k.includes("acct-1.rescue-"));
+  const pressOn = (uid: number, over: object = {}): string =>
+    JSON.stringify({ v: "rescue", mailboxId: "mb1", uid, uidValidity: "7", allow: null, at: Date.now(), ...over });
+  const KEY = "ohmail.screener.intents.acct-1.rescue-mb1-7-60";
+  const visible = (): number[] => control!.visible.map((i) => i.uid);
+  /** The page ends without its effects' clean-up, as a reload or a closed tab ends it: what stood on disk stands. */
+  const pageEnds = async (): Promise<void> => {
+    const disk = Object.entries({ ...window.localStorage }) as [string, string][];
+    await act(async () => { root!.unmount(); });
+    root = null;
+    await settle();
+    window.localStorage.clear();
+    for (const [key, value] of disk) window.localStorage.setItem(key, value);
+    junkRescue.mockClear();
+    toasts = [];
+  };
+  const tick = (ms: number): Promise<void> => act(async () => { vi.advanceTimersByTime(ms); });
+  /** What another page of the account writes, as this one hears it. */
+  const elsewhere = async (value: string | null): Promise<void> => {
+    if (value === null) window.localStorage.removeItem(KEY);
+    else window.localStorage.setItem(KEY, value);
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: value })); });
+    await settle();
+  };
+  const open = (keep: Keep = KEPT): Promise<void> => mountHook(true, undefined, false, keep);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    junkList.mockResolvedValue(pageWire(ROWS, null));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("a page reloaded under its Undo: the next one keeps the row off the list and asks the same, once", async () => {
+    await open();
+    await act(async () => { control!.rescue(control!.items[0]!, { allow: true }); });
+    await pageEnds();
+    await open();
+    expect(visible()).toEqual([59]);
+    await tick(UNDO_GONE_MS);
+    expect(junkRescue, "another page may still offer its Undo").not.toHaveBeenCalled();
+    await tick(5_000);
+    await settle();
+    expect(junkRescue.mock.calls).toEqual([["mb1", 60, "7", { allow: { sender: "s60@example.invalid", pressedMsAgo: 13_400 } }]]);
+    expect(stored()).toEqual([]);
+    await pageEnds();
+    await open();
+    await tick(60_000);
+    expect(junkRescue).not.toHaveBeenCalled();
+  });
+
+  it("waits for the account that files into folders, and asks nothing for another one", async () => {
+    await open();
+    await act(async () => { control!.rescue(control!.items[0]!); });
+    await pageEnds();
+    await open({ ...KEPT, scope: "acct-2" });
+    await tick(60_000);
+    await act(async () => { root!.unmount(); });
+    await open({ ...KEPT, on: false });
+    await tick(60_000);
+    expect(junkRescue).not.toHaveBeenCalled();
+    await act(async () => { setKeep!(KEPT); });
+    await tick(60_000);
+    expect(junkRescue.mock.calls).toEqual([["mb1", 60, "7", {}]]);
+  });
+
+  it("a page standing open beside it takes the press over when the other one closes", async () => {
+    await open();
+    await elsewhere(pressOn(60));
+    expect(visible()).toEqual([59]);
+    await tick(13_399);
+    expect(junkRescue).not.toHaveBeenCalled();
+    await tick(1);
+    expect(junkRescue.mock.calls).toEqual([["mb1", 60, "7", {}]]);
+  });
+
+  it("a press taken back in another page brings the row back, one carried out there does not", async () => {
+    await open();
+    await elsewhere(pressOn(60));
+    await elsewhere(null);
+    expect(visible()).toEqual([60, 59]);
+
+    await elsewhere(pressOn(60));
+    junkList.mockResolvedValue(pageWire([{ ...ROWS[0]!, rescue: "queued", rescueId: "r1" }, ROWS[1]!], null));
+    await elsewhere(pressOn(60, { at: Date.now(), asked: Date.now() }));
+    await elsewhere(null);
+    expect(visible()).toEqual([59]);
+    await tick(60_000);
+    expect(junkRescue, "asked again beside the page that asked").not.toHaveBeenCalled();
+
+    // Moved by the time this page looks: no longer in Junk, so its row stays off.
+    await elsewhere(pressOn(59, { asked: Date.now() }));
+    junkList.mockResolvedValue(pageWire([], null));
+    await elsewhere(null);
+    expect(visible()).toEqual([]);
+  });
+
+  it("a letter the first page no longer names stays off once it was asked, and comes back when it was taken back", async () => {
+    await open();
+    for (const answer of [() => junkList.mockResolvedValue(pageWire([ROWS[1]!], "more")), () => junkList.mockRejectedValue(new Error("no answer"))]) {
+      answer();
+      await elsewhere(pressOn(60));
+      await elsewhere(null);
+      expect(visible(), "taken back").toEqual([60, 59]);
+    }
+    await elsewhere(pressOn(60));
+    await tick(UNDO_GONE_MS);
+    await elsewhere(null);
+    expect(visible(), "asked there").toEqual([59]);
+  });
+
+  it("a page's own timer asks nothing when another page asked first, and marks what it asks itself", async () => {
+    await open();
+    await act(async () => { control!.rescue(control!.items[0]!); });
+    window.localStorage.setItem(KEY, pressOn(60, { asked: Date.now() }));
+    await tick(UNDO_GONE_MS);
+    await settle();
+    expect(junkRescue).not.toHaveBeenCalled();
+
+    junkRescue.mockReturnValue(new Promise(() => undefined));
+    await act(async () => { control!.rescue(control!.items.find((i) => i.uid === 59)!); });
+    await tick(UNDO_GONE_MS);
+    expect(junkRescue).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(window.localStorage.getItem(KEY.replace(/60$/, "59"))!)).toMatchObject({ uid: 59, asked: Date.now() });
+  });
+
+  it("a page that died while it asked is answered for by the next one", async () => {
+    window.localStorage.setItem(KEY, pressOn(60, { at: Date.now() - 9_000, asked: Date.now() - 600 }));
+    await open();
+    await tick(13_400);
+    expect(junkRescue, "its answer may still come").not.toHaveBeenCalled();
+    await tick(6_000);
+    expect(junkRescue).toHaveBeenCalledTimes(1);
+  });
+
+  it("an undone press leaves nothing behind, and one another page has asked is not said to be undone", async () => {
+    await open();
+    await act(async () => { control!.rescue(control!.items[0]!); });
+    await act(async () => { lastAction!(); });
+    expect([stored(), toasts.at(-1), visible()]).toEqual([[], "Left in Junk.", [60, 59]]);
+    await act(async () => { control!.rescue(control!.items[0]!); });
+    // This computer slept: the time went on, its timer did not, and another page asked meanwhile.
+    window.localStorage.setItem(KEY, pressOn(60, { asked: Date.now() }));
+    junkList.mockResolvedValue(pageWire([{ ...ROWS[0]!, rescue: "queued", rescueId: "r1" }, ROWS[1]!], null));
+    await act(async () => { lastAction!(); });
+    await settle();
+    expect(toasts.at(-1)).toBe("Will be moved to your inbox.");
+    expect(visible()).toEqual([59]);
+    await tick(UNDO_GONE_MS);
+    expect(junkRescue).not.toHaveBeenCalled();
+  });
+
+  it("a request cut off by the page's end stays for the next page; a refused one in a living page is not asked again", async () => {
+    junkRescue.mockRejectedValue(new TypeError("Failed to fetch"));
+    await open();
+    await act(async () => { control!.rescue(control!.items[0]!); });
+    await tick(UNDO_GONE_MS);
+    await settle();
+    expect(toasts.at(-1)).toBe("Nothing moved. Try moving the letter again.");
+    expect(visible()).toEqual([60, 59]);
+    await tick(9_999);
+    expect(stored()).toHaveLength(1);
+    await tick(1);
+    expect(stored()).toEqual([]);
+    await tick(60_000);
+    expect(junkRescue).toHaveBeenCalledTimes(1);
+
+    // Refused in so many words: no page asks it again.
+    junkRescue.mockRejectedValue(Object.assign(new Error("gone"), { status: 410 }));
+    await act(async () => { control!.rescue(control!.items[0]!); });
+    await tick(UNDO_GONE_MS);
+    await settle();
+    expect(stored()).toEqual([]);
+  });
+
+  it("a press older than a day is taken off, not asked, and said once", async () => {
+    window.localStorage.setItem(KEY, pressOn(60, { at: Date.now() - 25 * 60 * 60_000 }));
+    await open();
+    await tick(60_000);
+    expect(junkRescue).not.toHaveBeenCalled();
+    expect([stored(), toasts, visible()]).toEqual([[], ["Nothing moved. Try moving the letter again."], [60, 59]]);
   });
 });
 

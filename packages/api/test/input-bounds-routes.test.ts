@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { accountSettings, contacts, rules as rulesTable, workflowRuns, workflows } from "@trafficflow/db";
+import { accountSettings, contacts, mailboxes, rules as rulesTable, workflowRuns, workflows } from "@trafficflow/db";
 import { apiRoutes, createApp, type ApiDeps } from "@trafficflow/api";
 import {
   CONTACTS_QUERY_MAX_CHARS, DRAFT_MAX_RECIPIENTS, DRAFT_SUBJECT_MAX_CHARS, KB_MAX_TAGS,
@@ -590,6 +590,29 @@ describe("a malformed identifier is a 400, never a 500 from a uuid column", () =
     expect(res.status).toBe(400);
     const rules = await db.select().from(rulesTable).where(eq(rulesTable.accountId, s.accountId));
     expect(rules, "nothing was written before the refusal").toHaveLength(0);
+  });
+
+  it("reads how long an allow waited on its device, and takes anything but a length of time for pressed now", async () => {
+    for (const [pressedMsAgo, left] of [[60_000, "ohmail/Quarantine"], [undefined, "INBOX"], ["60000", "INBOX"], [-5, "INBOX"], [1e300, "INBOX"]] as const) {
+      const { db, deps } = await makeDeps();
+      const s = await seedSession(db, { now: FIXED_NOW });
+      await enableFolders(db, s.accountId);
+      const mb = await seedMailbox(db, { accountId: s.accountId });
+      await db.update(mailboxes).set({ junkFolder: "Junk" }).where(eq(mailboxes.id, mb));
+      // Decided half a minute ago, after the press that waited a minute.
+      const decided = new Date(FIXED_NOW.getTime() - 30_000);
+      await db.insert(rulesTable).values({
+        accountId: s.accountId, kind: "sender", match: "post@example.com", destination: "ohmail/Quarantine", priority: 0,
+        enabled: true, provenance: "manual", personDecidedAt: decided, routeUpdatedAt: decided, updatedAt: decided,
+      });
+      const res = await H(req("POST", "/screener/junk/rescue", {
+        bearer: s.token,
+        body: JSON.stringify({ mailboxId: mb, uid: 7, uidValidity: "1", allow: { sender: "post@example.com", pressedMsAgo } }),
+      }), deps);
+      expect(res.status, String(pressedMsAgo)).toBe(202);
+      const rules = await db.select().from(rulesTable).where(eq(rulesTable.accountId, s.accountId));
+      expect(rules.filter((r) => r.enabled).map((r) => r.destination), String(pressedMsAgo)).toEqual([left]);
+    }
   });
 
   it("refuses a hand-built snapshot cursor whose keyset id is not an id", async () => {

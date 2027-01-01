@@ -64,7 +64,6 @@ function hostOn(setting: ShellSetting, mailFetch: PhoneSupplies["mailFetch"]): H
 
 function Pane({ wire, notices }: { wire: Exclude<HostContract["wires"]["images"], typeof NONE>; notices: (string | null)[] }) {
   const real = useRemoteImages({ onFailed: () => {}, mode: "auto", loadPixels: false, wire });
-  const onRemoteImages = React.useCallback((urls: string[]) => real?.needRemote(HELD.id, urls), [real]);
   return h(MessageBody, {
     owner: null,
     messageId: HELD.id, text: "plain", html: ONE_PICTURE,
@@ -72,8 +71,6 @@ function Pane({ wire, notices }: { wire: Exclude<HostContract["wires"]["images"]
     imageProxy: real ? real.proxyFor(HELD.id) : null,
     onLoadRemote: real && !autoLoadsImages(real, HELD) ? () => real.consent(HELD.id) : undefined,
     loadTrackingPixels: false,
-    resolvedRemoteImages: real?.resolvedFor(HELD.id),
-    onRemoteImages,
     onNotice: (n: { caption: string } | null) => { notices.push(n?.caption ?? null); },
   });
 }

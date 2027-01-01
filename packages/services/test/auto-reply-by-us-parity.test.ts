@@ -68,6 +68,7 @@ const SHAPES: ReadonlyArray<{ what: string; headers: Record<string, unknown>; ma
   { what: "precedence: junk", headers: { precedence: ["junk"] }, machine: true },
   { what: "precedence: auto_reply — the optional underscore", headers: { precedence: ["auto_reply"] }, machine: true },
   { what: "precedence: autoreply — the same arm without it", headers: { precedence: ["autoreply"] }, machine: true },
+  { what: "precedence: auto-reply — written with a hyphen, as some responders do", headers: { precedence: ["Auto-Reply"] }, machine: true },
   { what: "precedence: first-class — a real header value that is NOT a marker", headers: { precedence: ["first-class"] }, machine: false },
   { what: "precedence: normal", headers: { precedence: ["normal"] }, machine: false },
   { what: "precedence: ' bulk ' — NOT trimmed on either side; substring match", headers: { precedence: [" bulk "] }, machine: true },

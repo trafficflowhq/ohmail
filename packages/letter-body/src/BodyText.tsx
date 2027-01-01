@@ -183,13 +183,14 @@ export interface QuoteNode { kind: "quote"; depth: number; children: BodyNode[] 
 export interface TextRun { kind: "text"; text: string }
 export interface LineBreak { kind: "break" }
 /**
- * Inline emphasis — `strong`/`b`, `em`/`i`, `u` — and `code`, folded to one kind per meaning.
+ * Inline emphasis — `strong`/`b`, `em`/`i`, `u` —, words crossed out, raised or lowered, and `code`, folded to one
+ * kind per meaning.
  *
  * `code` sits with the emphasis kinds because it has their shape and their job: it marks a run
  * of the sentence as literal characters — a path, a header name, a flag — rather than words.
  * The BLOCK form is {@link PreNode}, which is a different thing and is not built out of these.
  */
-export interface StyledRun { kind: "strong" | "em" | "underline" | "code"; children: InlineNode[] }
+export interface StyledRun { kind: "strong" | "em" | "underline" | "struck" | "raised" | "lowered" | "code"; children: InlineNode[] }
 /**
  * A link that passed {@link anchorFor} — the same single gate the plain-text path uses; a
  * rejected href never becomes a node at all, its label stays in the surrounding run as text.
@@ -296,6 +297,8 @@ export interface ListNode {
   /** The sender's own step numbers where written: the ol's start, and each item's value by index. */
   start?: number;
   itemValues?: readonly (number | undefined)[];
+  /** Counted in letters or Roman numbers: the ol's `type`. Absent: figures. */
+  letters?: "a" | "A" | "i" | "I";
 }
 /** Spans are PARSED, BOUNDED INTS — see `MessageBody`'s `boundedSpan` — never sender strings. */
 export interface TableCellNode { header: boolean; colSpan: number; rowSpan: number; children: BodyNode[] }
@@ -590,6 +593,9 @@ function renderInline(nodes: InlineNode[], keyBase: string, own: ReadonlySet<str
       case "strong": return <strong key={key}>{renderInline(node.children, key, own, links, lead, tail)}</strong>;
       case "em": return <em key={key}>{renderInline(node.children, key, own, links, lead, tail)}</em>;
       case "underline": return <u key={key}>{renderInline(node.children, key, own, links, lead, tail)}</u>;
+      case "struck": return <s key={key}>{renderInline(node.children, key, own, links, lead, tail)}</s>;
+      case "raised": return <sup className="msg-shifted" key={key}>{renderInline(node.children, key, own, links, lead, tail)}</sup>;
+      case "lowered": return <sub className="msg-shifted" key={key}>{renderInline(node.children, key, own, links, lead, tail)}</sub>;
       case "ink": return <span className="msg-ink" data-tone={node.tone} key={key}>{renderInline(node.children, key, own, links, lead, tail)}</span>;
       // Literal characters inside a sentence. Faint tint, no border, no highlighting — this is
       // received mail, and the app is not pretending to be an editor for somebody else's source.
@@ -739,7 +745,7 @@ function renderNodes(nodes: BodyNode[], keyPrefix: string, own: ReadonlySet<stri
           </li>
         ));
         return node.ordered ? (
-          <ol className="msg-list" data-compact={node.compact} start={node.start} key={key}>{items}</ol>
+          <ol className="msg-list" data-compact={node.compact} start={node.start} type={node.letters} key={key}>{items}</ol>
         ) : (
           <ul className="msg-list" data-compact={node.compact} key={key}>{items}</ul>
         );

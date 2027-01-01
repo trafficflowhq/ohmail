@@ -58,7 +58,8 @@ const SCRIPT: Array<TrashWindowPageWire | "fail"> = [
   { mailboxes: [box("unreachable")], items: [], nextCursor: null },
 ];
 
-async function play(use: (wire: TrashWire) => ReturnType<typeof useShellWindow>, state: typeof shellState) {
+/* The place's window says one thing more, which no answer of this script brings: a letter the server will not hand out. */
+async function play(use: (wire: TrashWire) => ReturnType<typeof usePlaceWindow>, state: typeof placeState) {
   const { wire, asked } = scripted(SCRIPT);
   const h = renderHook(() => use(wire));
   const flush = () => act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); });

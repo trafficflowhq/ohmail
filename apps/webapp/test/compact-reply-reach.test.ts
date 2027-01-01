@@ -91,6 +91,8 @@ async function wrapped(page: Page): Promise<void> {
   await page.getByRole("button", { name: writeEn.write.marks.show, exact: true }).click();
   await page.getByRole("button", { name: writeEn.write.reply.change, exact: true }).click();
   await page.locator('.oh-sheet-dock [data-line="from"]').waitFor();
+  // The text gives its empty lines to the recipients a frame later; a wheel turned in between would end there.
+  await settled(page);
 }
 
 /** Wait until the reply's scroll and Send's box have stood still for a few frames. */
@@ -115,6 +117,7 @@ async function settled(page: Page): Promise<void> {
             else requestAnimationFrame(look);
           } else {
             last = at;
+            still = 0;
             requestAnimationFrame(look);
           }
         };

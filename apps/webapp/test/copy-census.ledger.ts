@@ -88,6 +88,7 @@ export const EXEMPT: Record<string, Exemption[]> = {
     { text: "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">", why: "a document meta tag, parsed not read" },
     { text: "<style>{} {}</style></head><body>", why: "the frame document's style block and body open" },
     { text: "</body></html>", why: "the frame document, closed" },
+    { text: "{};min-height:var(--ohmail-holds,fit-content) !important", why: "CSS — a box as tall as the window also holds its own words" },
   ],
   "packages/ui/src/theme/ThemeProvider.tsx": [
     { text: "(prefers-color-scheme: dark)", why: "a media query the browser evaluates" },

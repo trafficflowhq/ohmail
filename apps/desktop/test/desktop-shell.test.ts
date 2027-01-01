@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.2.58");
+    expect(conf.version).toBe("2.2.59");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -831,6 +831,10 @@ describe("the Rust side", () => {
       // own address again, and asks through the dialog plugin the updater already carries.
       "renderer_recovery.rs",
       "renderer_recovery_tests.rs",
+      // OPENED AGAIN WHILE IT STILL CLOSES: what a second start handed to the closing copy, and the one
+      // start of the next copy as its last act. ALWAYS compiled; of Tauri it asks only where this app lies.
+      "reopen.rs",
+      "reopen_tests.rs",
       // WHICH LANGUAGE THE SHELL SPEAKS. ALWAYS compiled: the window's choice, kept for the next
       // launch in one file under the app's own data directory and read once, right after the
       // runtime is built. Only the engine build has `set_shell_language`; the preview speaks English.
@@ -1169,7 +1173,7 @@ describe("the Rust side", () => {
       "dropped_files.rs announce_paths", "engine.rs announce_path", "main.rs announce_paths", "main.rs settle_startup",
     ]);
     expect(main).toMatch(/RunEvent::Opened \{ urls \}[^}]*for url in urls[^}]*url\.scheme\(\) == "file"[^}]*url\.to_file_path\(\)/);
-    expect(engine).toMatch(/single_instance::init\(\|app, argv, _cwd\| \{\s*use tauri::Manager;\s*for raw in argv\.iter\(\)\.skip\(1\) \{\s*crate::calendar_file::announce_path\(app, raw\)/);
+    expect(engine).toMatch(/single_instance::init\(\|app, argv, _cwd\| \{\s*use tauri::Manager;\s*if crate::reopen::REOPEN\.keep\(argv\.iter\(\)\.skip\(1\)\) \{\s*return;\s*\}\s*for raw in argv\.iter\(\)\.skip\(1\) \{\s*crate::calendar_file::announce_path\(app, raw\)/);
     expect(calendar).toContain("calendar_paths(std::env::args().skip(1))");
     expect(drops).toMatch(/let paths = pairing\.borrow_mut\(\)\.dropped\(\);\s*crate::calendar_file::announce_paths\(&app, &paths\)/);
     expect(calendar.match(/#\[tauri::command\]/g)).toHaveLength(1);

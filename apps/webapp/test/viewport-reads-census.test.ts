@@ -52,8 +52,8 @@ const ADMITTED: Record<string, { count: number; why: string }> = {
     why: "the lift's slop: two pointer reads compared, the hand's own travel; the ghost, the caret and the hit test go through cssPoint and cssRect",
   },
   "packages/letter-body/src/proxied-images.ts": {
-    count: 1,
-    why: "picture priority reads the position inside the mail frame's viewport, which does not inherit the shell zoom",
+    count: 2,
+    why: "picture priority: the frame's place against the page's own client height, and a picture's place inside the frame, whose document does not inherit the shell zoom",
   },
   "packages/letter-body/src/MessageBody.tsx": {
     count: 1,

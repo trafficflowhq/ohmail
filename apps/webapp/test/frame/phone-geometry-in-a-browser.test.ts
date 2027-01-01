@@ -375,8 +375,11 @@ it("keeps the fold band clear as the browser's separated panes rotate", async ()
   });
   await capture(page, "fold-book-842");
   await expect.poll(() => page.locator("html").getAttribute("data-fold")).toBe("book");
-  const list = (await page.locator(".fr-list").boundingBox())!;
-  expect.soft(list.x + list.width).toBeLessThanOrEqual(414);
+  // The mark says which way the fold runs; the columns that keep clear of it are laid out after.
+  await expect.poll(async () => {
+    const list = (await page.locator(".fr-list").boundingBox())!;
+    return list.x + list.width;
+  }).toBeLessThanOrEqual(414);
   await page.evaluate(() => {
     Object.defineProperty(window, "viewport", {
       configurable: true,
@@ -386,7 +389,7 @@ it("keeps the fold band clear as the browser's separated panes rotate", async ()
   });
   await capture(page, "fold-table-842");
   await expect.poll(() => page.locator("html").getAttribute("data-fold")).toBe("table");
-  // The mark says which way the fold runs; the sheet that keeps the frame above it is laid out after.
+  // And here the sheet that keeps the frame above it.
   await expect.poll(async () => (await page.locator(".fr-root").boundingBox())?.height).toBeLessThanOrEqual(254);
 }, 20_000);
 

@@ -46,7 +46,7 @@ export function productStylesReady() {
 
     function failed(event: Event) {
       // One marked so is asked for again (`chunk-styles`): only its last failure ends the wait.
-      if (isProductStylesheet(event.target) && event.target.dataset.again === undefined) finish(false);
+      if (isProductStylesheet(event.target) && event.target.dataset.again !== "") finish(false);
     }
 
     fail = () => finish(false);

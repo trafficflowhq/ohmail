@@ -957,7 +957,7 @@ export const screener: {
         text: string;
     }>;
     junkRescue: (mailboxId: string, uid: number, uidValidity: string, opts?: {
-        allow?: { sender: string };
+        allow?: { sender: string; pressedMsAgo?: number };
     }) => Promise<JunkRescueWire>;
     junkSearch: (q: string, cursor?: string) => Promise<JunkSearchWire>;
     junkSweepPreview: () => Promise<JunkSweepWire>;

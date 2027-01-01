@@ -78,6 +78,25 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.59" date="2027-01-01">
+      <description>
+        <ul>
+          <li>An unfinished all-day event moved to another day ends on that day</li>
+          <li>Crossed-out words keep their line</li>
+          <li>Every picture of a letter in the apps</li>
+          <li>The app opens whole when the network changes in that moment</li>
+          <li>Updating waits for the files of a letter in another window</li>
+          <li>"Later" on an update holds for a day</li>
+          <li>A letter with a box as tall as the window shows its last lines</li>
+          <li>Mark all read in History reads more than the screen</li>
+          <li>A mailbox without an outgoing server says so when you send</li>
+          <li>“Not junk” counts even when you reload right away</li>
+          <li>Opening ohmail again right after closing it</li>
+          <li>Search finds a person with an ß typed as ss</li>
+          <li>Trash says why a letter on your mail server can't be shown</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.58" date="2027-01-01">
       <description>
         <ul>
@@ -176,50 +195,6 @@
           <li>Take a hundred and sixty more unused sentences out of the texts</li>
           <li>A new text size reaches every open window</li>
           <li>The apps start a little lighter</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.54" date="2026-12-30">
-      <description>
-        <ul>
-          <li>A calendar file with a cancelled meeting says so</li>
-          <li>A refused calendar sign-in says so</li>
-          <li>AI switched off is off on your own server too</li>
-          <li>On Android, a large letter no longer blocks the ones beside it</li>
-          <li>A letter with large files goes, also when the connection drops among them</li>
-          <li>A forwarded letter names its sender and says which files go along</li>
-          <li>A subscribed calendar no longer asks for a sign-in</li>
-          <li>The calendar tile and reminders work where the clock is half an hour off</li>
-          <li>Help &amp; contact names your mailbox correctly</li>
-          <li>On iPhone, a full disk no longer loses a waiting letter</li>
-          <li>Keys stay on the letter you just read</li>
-          <li>The keyboard reaches a list with one press of Tab</li>
-          <li>Long newsletters scroll on the phone again</li>
-          <li>Settings say when a mailbox stands still</li>
-          <li>Self-hosting: a model server's address may end in /v1</li>
-          <li>At a larger text size, the phone's "More" sheet keeps its counts in sight</li>
-          <li>Moving a selection from two mailboxes</li>
-          <li>Old mail can be moved, marked and deleted however far back you went</li>
-          <li>The phone app reads a little less at the start</li>
-          <li>The phone says 100 % storage only when it is full</li>
-          <li>A printed letter names its day and its readers</li>
-          <li>Quitting the desktop app sends the letter you just pressed Send on</li>
-          <li>Large counts in the side bar read as you write them</li>
-          <li>Reply all leaves you out under a tagged address too</li>
-          <li>A reply dates the quoted letter on your own clock</li>
-          <li>Resetting your password takes a corrected address</li>
-          <li>A notification when a scheduled message goes out</li>
-          <li>The Screener says "Mails" in German</li>
-          <li>A quick second tap in the Screener decides nobody</li>
-          <li>Self-hosting: nine settings of the guide now reach the worker</li>
-          <li>Setup shows that it is loading</li>
-          <li>Signing up names the right password length</li>
-          <li>The number at Spam matches the letters below it</li>
-          <li>A subscribed calendar says when its address stopped working</li>
-          <li>The phone's page reads its program without the licence notes</li>
-          <li>Unsubscribe can be pressed again</li>
-          <li>The update button feels like a stamp</li>
-          <li>You can write to your guests while a calendar waits for its sign-in</li>
         </ul>
       </description>
     </release>

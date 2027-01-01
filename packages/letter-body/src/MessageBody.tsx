@@ -30,6 +30,7 @@ import {
   type BodyNode,
   IMAGE_PLACEHOLDER_PX,
   type InlineNode,
+  type ListNode,
   type QuoteNode,
   type RichParagraphNode,
   type TableCellNode,
@@ -254,7 +255,7 @@ export function hostOfUrl(url: string): string {
 
 /** A CSS/HTML length that is 1 or 0 — `"1"`, `"1px"`, `"0"`. `null` when it is not a number. */
 function tinyDimension(v: string | null): boolean {
-  if (v == null) return false;
+  if (!v?.trim()) return false; // an empty size says nothing, and Number("") is 0
   const n = Number(v.trim().replace(/px$/i, ""));
   return Number.isFinite(n) && n <= 1;
 }
@@ -806,6 +807,38 @@ export function neutraliseCss(
     CSS_TOKEN.lastIndex = end;
   }
   return copied === 0 ? css : out + css.slice(copied);
+}
+
+/** A height given by the window, as a value of its own: not in a name (`.h-100vh`) or an escaped one. */
+const WINDOW_HEIGHT = /(?<=^|[\s:,*]|[^\\]\()([+-]?(?:\d+(?:\.\d*)?|\.\d+))[sld]?v[hb](?=$|[\s;),}!*/])/gi;
+/** What is the sender's own text in a sheet: comments, strings, addresses and escapes. Each runs to its end or the sheet's. */
+const CSS_OWN_TEXT = String.raw`/\*[\s\S]*?(?:\*/|$)|"(?:[^"\\\n]|\\[\s\S])*"?|'(?:[^'\\\n]|\\[\s\S])*'?|url\((?:"[^"]*"?|'[^']*'?|[^)"'])*\)?|\\[\s\S]`;
+/** That text, left alone; a whole `height`; or any other value. */
+const WINDOW_HEIGHTS = new RegExp(
+  `${CSS_OWN_TEXT}|(?<=^|[\\s;{}/])(?<box>(?:height|block-size)\\s*:[^;{}"'\\\\]*)|(?<value>${WINDOW_HEIGHT.source})`, "gi",
+);
+
+/**
+ * A LETTER'S WINDOW IS AS TALL AS THE LETTER, so "as tall as the window" names no height: written out in px at the one
+ * height its conditions are decided at, before the letter reaches the frame. Left in, a box of `100vh` grew with the
+ * frame that was made for it: what stood below it slid out of the frame, and WebKit, which hands a frame its new height
+ * a task late, added as much again at every measure, up to {@link MAX_FRAME_PX}.
+ *
+ * A box of exactly that height holds its words all the same: they can need more than the height written here, and light
+ * words below the end of a dark box stand on white. Also where the sender names a least height beside it. A picture holds no
+ * words, only its own shape, which can be many times that height: the frame's sheet takes it out again.
+ */
+function atWindowHeight<T extends string | null>(css: T): T {
+  if (css === null || !/v[hb]/i.test(css)) return css;
+  const px = (value: string): string =>
+    value.replace(WINDOW_HEIGHT, (_, n: string) => `${Math.round(Number(n) * PROBE_PX) / 100}px`);
+  return css.replace(WINDOW_HEIGHTS, (...m) => {
+    const all = m[0] as string;
+    const { box, value } = m.at(-1) as { box?: string; value?: string };
+    if (box === undefined) return value === undefined ? all : px(value);
+    const held = px(box);
+    return held === box ? box : `${held.trimEnd()};min-height:var(--ohmail-holds,fit-content) !important`;
+  }) as T;
 }
 
 /**
@@ -2374,7 +2407,7 @@ export const MAX_RICH_CHARS = BODY_PAGE_CHARS;
  * The walk's budget, per EMITTED node and per character of text; below zero the build is refused.
  * `own` rides with it: the message's own picture URLs, the only `blob:` srcs an image run copies.
  */
-interface RichBudget { left: number; chars: number; own: ReadonlySet<string>; tone: TagHueName | null; reserveImages: boolean }
+interface RichBudget { left: number; chars: number; own: ReadonlySet<string>; tone: TagHueName | null; struck: boolean; reserveImages: boolean }
 function spend(b: RichBudget): boolean { return --b.left >= 0; }
 /** Spend a node that carries `n` characters of the sender's text. */
 function spendText(b: RichBudget, n: number): boolean {
@@ -2449,7 +2482,37 @@ function appendInline(node: ChildNode, out: InlineNode[], b: RichBudget, nest: n
   if (node.nodeType !== 1 /* ELEMENT_NODE */) return;
   const el = node as Element;
   if (unseen(el)) return;
-  inTone(el, b, out, (into) => appendElement(el, into, b, nest));
+  const marks = marksOf(el);
+  if (marks.length === 0) { inTone(el, b, out, (into) => appendElement(el, into, b, nest)); return; }
+  let inner: InlineNode[] = [];
+  inTone(el, b, inner, (into) => appendElement(el, into, b, nest));
+  // A mark is a mark on words: round a picture or a line break alone it says nothing.
+  if (!drawsNoWords(textOfInline(inner))) for (const kind of marks) if (spend(b)) inner = [{ kind, children: inner }];
+  out.push(...inner);
+}
+
+/** The lines an element's own style asks for, "none" among them; `undefined` where it says nothing of them. */
+function ownLines(el: Element): string | undefined {
+  const said = (el.getAttribute("style") ?? "").matchAll(/(?:^|;)\s*text-decoration(?:-line)?\s*:([^;]*)/gi);
+  return [...said].at(-1)?.[1]?.toLowerCase();
+}
+
+/** Does the element draw a line through its words: by its own style, or by its tag where the style says nothing? */
+function struckThrough(el: Element): boolean {
+  return /\bline-through\b/.test(ownLines(el) ?? (/^(?:s|strike|del)$/i.test(el.tagName) ? "line-through" : ""));
+}
+
+/**
+ * The marks that change what the words say: a time crossed out, a raised figure (ten to the sixth is no 106), a
+ * lowered one. By the element's tag or its own style, which is how word processors write them.
+ */
+function marksOf(el: Element): ("struck" | "raised" | "lowered")[] {
+  const set = /(?:^|;)\s*vertical-align\s*:\s*(super|sub)\b/i.exec(el.getAttribute("style") ?? "")?.[1]?.toLowerCase()
+    ?? /^su[pb]$/i.exec(el.tagName)?.[0].toLowerCase();
+  return [
+    ...(set === undefined ? [] : [set === "sub" ? "lowered" as const : "raised" as const]),
+    ...(struckThrough(el) ? ["struck" as const] : []),
+  ];
 }
 
 function imageSizeOf(el: Element): { width: number; height: number } | undefined {
@@ -2551,7 +2614,7 @@ function appendElement(el: Element, out: InlineNode[], b: RichBudget, nest: numb
     if (spend(b)) out.push({ kind: "em", children: inlineOf(el, b, nest) });
     return;
   }
-  if (tag === "u") {
+  if (tag === "u" || (tag === "ins" && /\bunderline\b/.test(ownLines(el) ?? "underline"))) {
     if (spend(b)) out.push({ kind: "underline", children: inlineOf(el, b, nest) });
     return;
   }
@@ -2692,6 +2755,11 @@ function inTone(el: Element, b: RichBudget, out: InlineNode[], emit: (into: Inli
   if (inner.length > 0 && spend(b)) out.push({ kind: "ink", tone: tone ?? "plain", children: inner });
 }
 
+/** A whole block's words with the line its own element draws through them. */
+function struckIn(struck: boolean, children: InlineNode[], b: RichBudget): InlineNode[] {
+  return struck && spend(b) ? [{ kind: "struck", children }] : children;
+}
+
 /** Take the ink off a run, in place: a link draws in the link's own colour. */
 function uninked(nodes: InlineNode[]): void {
   for (let i = 0; i < nodes.length; i++) {
@@ -2728,6 +2796,24 @@ function quietWholeInk(nodes: BodyNode[]): BodyNode[] {
   return nodes;
 }
 
+/**
+ * A list the sender counted in letters or Roman numbers: "see b)" needs a b. Read off its first item, where Google
+ * Docs writes it, then off the list, each by its own style before its `type`.
+ */
+function listLetters(list: Element): ListNode["letters"] {
+  for (const el of [list.querySelector(":scope > li"), list]) {
+    const style = /(?:^|;)\s*list-style(?:-type)?\s*:\s*([^;]+)/i.exec(el?.getAttribute("style") ?? "")?.[1];
+    if (style !== undefined) {
+      const [, size, script] = /\b(lower|upper)-(alpha|latin|roman)\b/i.exec(style.toLowerCase()) ?? [];
+      if (size === undefined) return undefined;
+      return script === "roman" ? (size === "lower" ? "i" : "I") : size === "lower" ? "a" : "A";
+    }
+    const type = (el?.getAttribute("type") ?? "").trim();
+    if (type === "a" || type === "A" || type === "i" || type === "I") return type;
+  }
+  return undefined;
+}
+
 /** The tags the BLOCK walk handles by name. Anything else is a transparent block. */
 const RICH_INLINE = new Set(["br", "img", "strong", "b", "em", "i", "u", "a", "span", "font",
   "abbr", "acronym", "bdi", "bdo", "big", "cite", "code", "data", "dfn", "del", "ins",
@@ -2754,7 +2840,10 @@ const RICH_PARAGRAPH_CONTAINERS = new Set(["p", "li"]);
  * whitespace, since one carrying a `br` is a blank line somebody wrote and survives as exactly one
  * empty line.
  */
-function blocksOf(container: Element, depth: number, b: RichBudget, nest: number): BodyNode[] {
+function blocksOf(
+  container: Element, depth: number, b: RichBudget, nest: number,
+  nodes: Iterable<ChildNode> = container.childNodes,
+): BodyNode[] {
   if (nest > MAX_WALK_DEPTH) { poison(b); return []; }
   const out: BodyNode[] = [];
   let run: InlineNode[] = [];
@@ -2766,6 +2855,7 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
     && parseFloat((container as HTMLElement).style.marginBottom) !== 0;
   /** The ink this container's runs are drawn in; a run's own spans are read against it. */
   const tone = b.tone;
+  const struck = b.struck;
   const flush = (): void => {
     if (run.length === 0) return;
     const children = run;
@@ -2798,13 +2888,13 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
         ...(paragraphBreak ? { paragraphBreak } : {}),
         attribution: isAttribution(words),
         spacing,
-        children: tone !== null && spend(b) ? [{ kind: "ink", tone, children }] : children,
+        children: struckIn(struck, tone !== null && spend(b) ? [{ kind: "ink", tone, children }] : children, b),
       };
       out.push(para);
     }
   };
 
-  for (const node of container.childNodes) {
+  for (const node of nodes) {
     if (b.left < 0) break;
     if (node.nodeType !== 1 /* ELEMENT_NODE */) { appendInline(node, run, b, nest + 1); continue; }
     const el = node as Element;
@@ -2814,7 +2904,9 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
 
     flush();
     const prevTone = b.tone;
+    const prevStruck = b.struck;
     b.tone = nextTone(el, b.tone);
+    b.struck ||= struckThrough(el);
     if (tag === "blockquote") {
       // The clamp is the SAME semantic as the text path's: past MAX_QUOTE_DEPTH the words
       // survive at the deepest level and only the wrapper count is capped.
@@ -2843,8 +2935,8 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
         // Beyond 32 bits the browser reads no value either: the count goes on.
         if (written !== null && Math.abs(Number(written[1])) <= 0x7fffffff) itemValues[items.length] = Number(written[1]);
       };
-      const placeLoose = (blocks: BodyNode[]): void => {
-        if (tag === "ol") {
+      const placeLoose = (blocks: BodyNode[], belongs = tag === "ol"): void => {
+        if (belongs) {
           const last = items.at(-1);
           if (last !== undefined) last.push(...blocks);
           else out.push(...blocks);
@@ -2870,7 +2962,17 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
         flushLoose();
         const item = child as Element;
         if (unseen(item)) continue;
+        // A list written straight into a list, as Outlook, Gmail and Google Docs write a second level, is the item's above.
+        if (/^[ou]l$/i.test(item.tagName)) {
+          const inner = blocksOf(el, depth, b, nest + 1, [item]);
+          if (inner.length > 0) placeLoose(inner, true);
+          continue;
+        }
+        const { struck, tone } = b;
+        b.struck ||= struckThrough(item);
+        b.tone = nextTone(item, tone);
         const blocks = blocksOf(item, depth, b, nest + 1);
+        Object.assign(b, { struck, tone });
         if (blocks.length === 0) continue;
         // Only real `<li>` blocks start a numbered step; anything else between them stays loose.
         if (numbered && item.tagName.toLowerCase() !== "li") placeLoose(blocks);
@@ -2883,7 +2985,11 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
       if (items.length > 0 && spend(b)) {
         const { marginTop, marginBottom } = (el as HTMLElement).style;
         const compact = parseFloat(marginTop) === 0 && parseFloat(marginBottom) === 0;
-        const numbering = { ...(stepStart !== undefined ? { start: stepStart } : {}), ...(itemValues.length > 0 ? { itemValues } : {}) };
+        const letters = tag === "ol" ? listLetters(el) : undefined;
+        const numbering = {
+          ...(stepStart !== undefined ? { start: stepStart } : {}), ...(itemValues.length > 0 ? { itemValues } : {}),
+          ...(letters !== undefined ? { letters } : {}),
+        };
         out.push({ kind: "list", ordered: tag === "ol", ...(compact ? { compact } : {}), items, ...numbering });
       }
     } else if (tag === "pre") {
@@ -2906,7 +3012,7 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
         out.push({
           kind: "heading",
           level: Number(tag[1]) as 1 | 2 | 3 | 4 | 5 | 6,
-          children: b.tone !== null && spend(b) ? [{ kind: "ink", tone: b.tone, children }] : children,
+          children: struckIn(b.struck, b.tone !== null && spend(b) ? [{ kind: "ink", tone: b.tone, children }] : children, b),
         });
       }
     } else {
@@ -2917,6 +3023,7 @@ function blocksOf(container: Element, depth: number, b: RichBudget, nest: number
       out.push(...blocksOf(el, depth, b, nest + 1));
     }
     b.tone = prevTone;
+    b.struck = prevStruck;
   }
   flush();
   return out;
@@ -2939,7 +3046,9 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
       if ((tag !== "td" && tag !== "th") || unseen(c)) continue;
       if (!spend(b)) break;
       const prevTone = b.tone;
+      const prevStruck = b.struck;
       b.tone = nextTone(c, b.tone);
+      b.struck ||= struckThrough(tr) || struckThrough(c);
       // rowspan="0" in a grouped row means "to the end of this group" — held as 0 here,
       // resolved once the group's rows are all in (see the walk below); a positive span
       // is clipped to the group's end there too, so a cell never borrows the next group.
@@ -2952,6 +3061,7 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
         children: blocksOf(c, depth, b, nest + 1),
       });
       b.tone = prevTone;
+      b.struck = prevStruck;
     }
     if (cells.length > 0 && spend(b)) rows.push({ cells });
   };
@@ -3002,7 +3112,7 @@ export function buildRichNodes(root: Element, own: ReadonlySet<string> = NO_OWN_
 
 /** The walk of one side of a folded body's cut: empty when it holds nothing, `null` past the budget. */
 function buildRichNodesOf(root: Element, own: ReadonlySet<string>, reserveImages: boolean): BodyNode[] | null {
-  const b: RichBudget = { left: MAX_RICH_NODES, chars: MAX_RICH_CHARS, own, tone: null, reserveImages };
+  const b: RichBudget = { left: MAX_RICH_NODES, chars: MAX_RICH_CHARS, own, tone: null, struck: false, reserveImages };
   const nodes = blocksOf(root, 0, b, 0);
   return b.left < 0 ? null : quietWholeInk(nodes);
 }
@@ -3332,8 +3442,8 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   /**
    * What replaces a remote `url()` in css: the proxy when the reader has consented and the url is not beacon-shaped,
    * `null` (⇒ `none`) otherwise. A css `url()` in a STYLESHEET has no width or height to inspect, so {@link
-   * BEACON_PATH} is the only signal there. On an `<img>`'s own inline `style` there IS one, and `declaresPixel` is
-   * passed in as `tiny` — otherwise a 1×1 image whose beacon hides in a css background classifies as a picture. That
+   * BEACON_PATH} is the only signal there. In an element's own inline `style` there IS one, and `declaresPixel` is
+   * passed in as `tiny` — otherwise a 1×1 box whose beacon hides in a css background classifies as a picture. That
    * asymmetry is the reason this is a named function rather than an inline lambda: the img branch and this one must
    * agree that a beacon is never fetched, and one place saying it is easier to keep true than two.
    */
@@ -3388,9 +3498,11 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
     const pixel =
       tag === "img" && (declaresPixel(node) || BEACON_PATH.test(decodeUnreservedEscapes(node.getAttribute("src") ?? "")));
 
-    const original = node.getAttribute("style");
+    const written = node.getAttribute("style");
+    const original = atWindowHeight(written);
+    if (original !== null && original !== written) node.setAttribute("style", original);
     const proxiedCss = new Map<string, boolean>();
-    neutraliseStyleAttr(node, (url) => cssUrl(url, proxiedCss, pixel), cssCid);
+    neutraliseStyleAttr(node, (url) => cssUrl(url, proxiedCss, pixel || declaresPixel(node)), cssCid);
     if (original !== null && proxiedCss.size > 0) {
       // Parked with those urls as `none`: the frame would fetch them all at parse.
       node.setAttribute(DEFERRED_STYLE_ATTR, node.getAttribute("style") ?? "");
@@ -3489,7 +3601,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
           if (via !== "") {
             node.setAttribute(DEFERRED_SRC_ATTR, via);
             // The blank image's 1:1 ratio must not decide the waiting picture's size.
-            if (opts.reserveImages && size && !style.aspectRatio) parkDeclaredRatio(node as HTMLImageElement, size);
+            if (size && !style.aspectRatio) parkDeclaredRatio(node as HTMLImageElement, size);
             if (waitsFlat && !size) node.setAttribute(PARK_FLAT_ATTR, "1");
           }
         } else {
@@ -3638,7 +3750,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   for (const el of parsed.querySelectorAll("style")) {
     const raw = el.textContent ?? "";
     // Decided for this frame first: no sender condition reaches DOMPurify or the frame, and a picture in a block that does not apply is never counted.
-    const text = media.sheet(raw, { media: el.getAttribute("media"), type: el.getAttribute("type") });
+    const text = atWindowHeight(media.sheet(raw, { media: el.getAttribute("media"), type: el.getAttribute("type") }));
     if (text === null) {
       el.remove();
       continue;
@@ -3988,6 +4100,7 @@ body{margin:0;padding:16px var(--ohmail-paper-inset,16px);background:var(--ohmai
 :where(body > :is(table,div,center), td:only-child > table:only-child){
   margin-inline:auto}
 img{border:0}
+img,svg,video,canvas,object,embed,iframe{--ohmail-holds:auto}
 ${SCREEN_PICTURES}
 img:not([width]){max-width:100%;height:auto}
 a{color:#1a56db}
@@ -4153,13 +4266,13 @@ a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
    keeps a sideways gesture that reaches the block's end from turning into a history swipe.
    Same rule, same reason, on the native path's \`.msg-pre-wrap\`/\`.msg-table-wrap\`. */
 :root[data-ohmail-reflow] pre{white-space:pre !important;overflow-x:auto !important;overflow-y:hidden !important;overscroll-behavior-x:contain;overflow-wrap:normal !important}
-/* The picture queue clears the waiting size when the bytes arrive or fail (proxied-images.ts). */
+/* The picture queue clears the waiting size once the bytes are here (proxied-images.ts). */
 /* The declared ratio applies only while the blank stands in for the real picture. */
 :root img[data-ohmail-waitratio]:is([data-ohmail-blocked],[data-ohmail-embedded]){aspect-ratio:var(--ohmail-parked-ratio)}
 :root img[data-ohmail-blockflat]{height:14px !important}
 :root img[data-ohmail-parkflat="1"]{height:0 !important}
 :root[data-ohmail-reader] img[data-ohmail-parkflat="1"]{height:${IMAGE_PLACEHOLDER_PX}px !important}
-:root[data-ohmail-reader] img[data-ohmail-parkflat="ratio"]{aspect-ratio:var(--ohmail-parked-ratio)}
+:root img[data-ohmail-parkflat="ratio"]{aspect-ratio:var(--ohmail-parked-ratio)}
 `;
 
 /**
@@ -5011,7 +5124,10 @@ export function MessageBody({
         : null,
     [imageProxy],
   );
-  const proxy = remoteLoaded && imgSource !== null ? imageProxy : null;
+  /* A host that brings the bytes itself (`resolveImage`) needs no source: the frame is handed `data:` pictures alone,
+     which its policy admits everywhere, and the window's own origin may be one no policy can name. */
+  const canDraw = imgSource !== null || (imageProxy?.resolveImage !== undefined && imageProxy(CSP_PROBE_URL) !== "");
+  const proxy = remoteLoaded && canDraw ? imageProxy : null;
   const reader = look === "reader";
   const [finishedParts, setFinishedParts] = useState<{
     messageId: typeof messageId; html: typeof html; ids: ReadonlySet<string>;
@@ -5854,7 +5970,7 @@ export function MessageBody({
   // A transport supplying image bytes can fill ordinary image elements only.
   const canLoad = imageProxy != null && onLoadRemote != null && !remoteLoaded && !proseView &&
     named.some((asset) => {
-      if (imgSource !== null) {
+      if (canDraw) {
         return (asset.via === "img" || asset.via === "css") &&
           (!asset.pixel || loadTrackingPixels) && imageProxy(asset.url) !== "";
       }
@@ -6116,7 +6232,12 @@ export function MessageBody({
               setFailedPictures(null);
               proxiedImages.admit(doc, (failed) => {
                 if (frameRef.current?.contentDocument === doc) setFailedPictures(failed ? doc ?? null : null);
-              }, proxy?.resolveImage);
+              }, proxy?.resolveImage, (write) => {
+                // The dark colours of a long letter are written from what its styles say: taken off, and read anew.
+                if (doc) releaseDarkPaint(doc);
+                write();
+                if (doc) fitDarkPaint(doc, scrollAncestors);
+              });
             }}
           />
         </div>
