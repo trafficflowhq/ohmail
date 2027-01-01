@@ -14,6 +14,8 @@ import java.util.UUID
 internal object CalendarLive {
   private var admitted: String? = null
   private var writable: String? = null
+  /** The account this process is taking off the phone. */
+  private var leaving: String? = null
 
   private var lockObserverInstalled = false
 
@@ -54,6 +56,7 @@ internal object CalendarLive {
   }
 
   fun fenceWidgets(context: Context, pairing: String): Boolean = CalendarStore.locked {
+    leaving = pairing
     if (admitted == pairing) {
       writable = null
       admitted = null
@@ -114,16 +117,29 @@ internal object CalendarLive {
       }
     } else if (!clean(context)) return@locked false
     admitted = instance
+    leaving = null
     observeDeviceLock(context)
     MailWidgets.redraw(context)
     true
   }
 
-  fun cancelBeforeAdmission(context: Context) = CalendarStore.locked {
-    if (admitted == null) CalendarAlarms.cancelAll(context)
+  /** A restart and an update of the app drop every alarm. Set those of the active record again; without one, none stays. */
+  fun restoreAlarms(context: Context) = CalendarStore.locked {
+    if (admitted != null) return@locked
+    val current = CalendarStore.active(context)
+    val restored = current != null &&
+      CalendarAlarms.arm(context, current.generation, current.snapshot.alerts, CalendarStore.rung(context, current.generation.pairing))
+    if (!restored) CalendarAlarms.cancelAll(context)
   }
 
   fun allows(pairing: String): Boolean = CalendarStore.locked { admitted == pairing }
+
+  /**
+   * Whether an alarm set for `pairing` may ring. The system ends the app in the background, and the alarm then
+   * starts a process no page has told who is signed in. The active record decides there: signing out revokes it.
+   */
+  fun mayRing(pairing: String): Boolean =
+    CalendarStore.locked { pairing != leaving && (admitted == null || admitted == pairing) }
 
   fun redrawAdmitted(context: Context) = CalendarStore.locked {
     CalendarWidgets.redrawAll(context)
@@ -143,6 +159,8 @@ internal object CalendarLive {
 
   fun clear(context: Context, pairing: String, publication: String): Boolean = CalendarStore.locked {
     if (admitted != pairing) return@locked false
+    // A locked phone takes no new record, so the one it has keeps ringing; the page asks again at its next minute.
+    if (blockedByDevice(context)) return@locked false
     writable = null
     if (!clean(context, pairing)) return@locked false
     writable = publication

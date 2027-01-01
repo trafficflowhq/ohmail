@@ -102,6 +102,7 @@ const NOT_STORED: Readonly<Record<string, string>> = {
   "ohmail.desktop": "the tail of the desktop identifier inside a longer literal",
   "ohmail://link?code=": "the desktop's link scheme with its one parameter",
   "ohmail:wake": "a message type between the service worker and its page",
+  "ohmail:new-mail-told": "the page's question to the service worker, whether somebody else tells new mail",
   "ohmail:durability-lost": "a window event's name",
   "ohmail:session-refresh": "a lock's name: tabs take turns under it and nothing is stored",
   "ohmail.same-tab-sign-out": "a DOM event's name, dispatched and listened for in the same tab",

@@ -301,6 +301,51 @@ describe("the one caller", () => {
     expect(r.posted, "a settle with nothing new draws nothing").toHaveLength(1);
   });
 
+  it("tells what is new since the last look, and not old letters that only now came into the Ohbox", async () => {
+    const DAY = 86_400_000;
+    const monday = Date.parse(AT);
+    const from = (id: string, days: number, over: object = {}): SyncChange => {
+      const change = letter(id);
+      const time = new Date(monday - days * DAY).toISOString();
+      return {
+        ...change,
+        entity: { ...(change.entity as object), date: time, sortAt: time, ...over },
+      } as SyncChange;
+    };
+    const { emitter, posted } = recording(["ohbox"]);
+    const caller = callerOf(emitter);
+    const store = await copyWith("one");
+    const told = async (atMs: number, ...changes: SyncChange[]): Promise<Notice[]> => {
+      posted.length = 0;
+      await store.applyChanges(changes);
+      caller.settle("acct", store, atMs);
+      return [...posted];
+    };
+    await told(monday - 3 * DAY);
+    const imported = Array.from({ length: 30 }, (_, i) => from(`import-${i}`, 10 + 7 * i));
+    expect(await told(monday - 3 * DAY, ...imported), "a mailbox read for the first time").toEqual([]);
+    expect(
+      await told(monday, from("friday", 2.9), from("saturday", 2), from("months", 90)),
+      "a computer that slept over the weekend",
+    ).toEqual([{ kind: "ohbox", count: 2 }]);
+    expect(await told(monday, from("late", 1.95)), "written two days ago, here only now").toEqual([
+      { kind: "ohbox", count: 1 },
+    ]);
+    await told(monday, from("parked", 200, { folder: "ohmail/Archive" }));
+    const back = {
+      type: "message_state",
+      op: "create",
+      id: "parked:resurfaced",
+      seq: ++seq,
+      updatedAt: AT,
+      entity: { id: "parked:resurfaced", messageId: "parked", state: "resurfaced", setAt: AT, updatedAt: AT },
+    } as unknown as SyncChange;
+    expect(
+      await told(monday, from("parked", 200), back, from("import-late", 200)),
+      "an old letter the person had come back",
+    ).toEqual([{ kind: "ohbox", count: 1 }]);
+  });
+
   it("tells a letter sent at its time, and nothing of one thrown away before it", async () => {
     const draft = (id: string, status: string | null, sendAt: string | null = AT): SyncChange =>
       ({
