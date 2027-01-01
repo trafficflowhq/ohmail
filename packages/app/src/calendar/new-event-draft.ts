@@ -36,6 +36,7 @@ function atPressed(kept: NewEventDraft, { day, endDay, from, to, allDay }: NewEv
     allDay,
     laterEnd: undefined,
     moveLength: undefined,
+    timedEnd: undefined,
     zone: undefined,
   };
   return changedEntry(kept, entryOf(kept, day).draft, pressed);

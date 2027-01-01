@@ -71,6 +71,6 @@ export function hasMachineSentHeaders(headers: Readonly<Record<string, unknown>>
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   };
   if (values("auto-submitted").some((v) => !/^no$/i.test(v.trim()))) return true;
-  if (values("precedence").some((v) => /bulk|auto_?reply|junk|list/i.test(v))) return true;
+  if (values("precedence").some((v) => /bulk|auto[-_]?reply|junk|list/i.test(v))) return true;
   return values("x-auto-response-suppress").length > 0;
 }
