@@ -10,7 +10,7 @@ import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Editor as TiptapEditor } from "@tiptap/react";
 import { Composer, letterText } from "@ohmail/ui/mail";
-import type { RichValue } from "@ohmail/app-logic/writing/rich-text";
+import { hasEditedQuotedHistory, type RichValue } from "@ohmail/app-logic/writing/rich-text";
 import { TextProvider } from "../../src/text/index.js";
 import type { EditorHandle, WriteEditor } from "../../src/write/ports.js";
 import { richEditor } from "../../src/write/editor/index.js";
@@ -237,6 +237,84 @@ describe("the rich editor", () => {
     expect(reopened.said.at(-1)).toEqual(draft);
     fireEvent.keyDown(surface(), { key: "z", ctrlKey: true });
     expect(reopened.said.at(-1)).toEqual(edited);
+  });
+
+  it("a quote deleted in a reply opened again stays deleted", async () => {
+    const history = {
+      load: async () => ["Earlier message"],
+      show: "Show quoted text",
+      hide: "Hide quoted text",
+      edit: "Edit",
+      restore: "Restore original",
+      unavailable: "Quoted text unavailable",
+    };
+    const saved = {
+      text: "My reply\n\nEdited message",
+      html: '<p>My reply</p><blockquote data-quoted-history="edited"><p>Edited message</p></blockquote>',
+    };
+    const m = mount(rich, saved, history);
+    fireEvent.click(mark(history.show));
+    fireEvent.click(await screen.findByRole("button", { name: history.edit }));
+    const editor = (surface() as HTMLElement & { editor: TiptapEditor }).editor;
+    act(() => {
+      editor.chain().selectAll().deleteSelection().run();
+    });
+    type(m, "New words");
+    expect(editor.getText()).toBe("New words");
+    // Without this mark the server takes the quote for untouched and adds the whole letter again.
+    expect(hasEditedQuotedHistory(m.said.at(-1)!.html)).toBe(true);
+    expect(m.said.at(-1)!.text.trim()).toBe("New words");
+
+    // Another draft lands in the same editor: its quote was never touched, so its words say nothing of it.
+    m.land({ text: "Another reply", html: "" });
+    type(m, "And more. ");
+    expect(hasEditedQuotedHistory(m.said.at(-1)!.html)).toBe(false);
+  });
+
+  it.each([
+    ["in its first opening", { text: "My reply", html: "" }],
+    [
+      "in a reply opened again",
+      {
+        text: "My reply\n\nEdited message",
+        html: '<p>My reply</p><blockquote data-quoted-history="edited"><p>Edited message</p></blockquote>',
+      },
+    ],
+  ])("a quote deleted %s is shown empty, and only Reset brings it back", async (_when, saved) => {
+    const history = {
+      load: async () => ["Earlier message"],
+      show: "Show quoted text",
+      hide: "Hide quoted text",
+      edit: "Edit",
+      restore: "Restore original",
+      unavailable: "Quoted text unavailable",
+    };
+    const m = mount(rich, saved, history);
+    fireEvent.click(mark(history.show));
+    fireEvent.click(await screen.findByRole("button", { name: history.edit }));
+    const editor = (surface() as HTMLElement & { editor: TiptapEditor }).editor;
+    act(() => {
+      editor.chain().selectAll().deleteSelection().run();
+    });
+    type(m, "New words");
+    fireEvent.click(mark(history.hide));
+    await act(async () => {
+      fireEvent.click(mark(history.show));
+    });
+    // The field shows what goes out: no quote.
+    expect(screen.queryByText("Earlier message")).toBeNull();
+    fireEvent.click(mark(history.hide));
+    type(m, " and more");
+    expect(hasEditedQuotedHistory(m.said.at(-1)!.html)).toBe(true);
+    expect(m.said.at(-1)!.text).not.toContain("Earlier message");
+
+    fireEvent.click(mark(history.show));
+    fireEvent.click(await screen.findByRole("button", { name: history.edit }));
+    await act(async () => {
+      fireEvent.click(mark(history.restore));
+    });
+    expect(surface().contains(await screen.findByText("Earlier message"))).toBe(true);
+    expect(hasEditedQuotedHistory(m.said.at(-1)!.html)).toBe(false);
   });
 
   it("keeps folded history out of copy and cut and treats pasted history as an ordinary quote", () => {

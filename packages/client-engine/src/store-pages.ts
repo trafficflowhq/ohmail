@@ -474,10 +474,11 @@ export function readTimelineWire(wire: unknown): StoreTimeline | null {
  */
 export function mirrorCoverage(
   t: StoreTimeline,
-  held: Iterable<{ date?: string | null; sortAt?: string | null }>,
+  held: Iterable<{ id?: string; date?: string | null; sortAt?: string | null }>,
 ): { whole: true } | { whole: false; below: StoreKeyset } {
   const segments = timelineSegments(t);
   const newest = segments.filter((s) => s.month !== null).map((s) => storeInstantOf({ date: s.before.date }));
+  const newestIds = t.months.filter((m) => m.count > 0).map((m) => m.first.id);
   const counted = new Array<number>(newest.length).fill(0);
   let undated = 0;
   for (const m of held) {
@@ -492,6 +493,8 @@ export function mirrorCoverage(
       if (newest[mid]! >= at) lo = mid + 1;
       else hi = mid;
     }
+    // A month's own newest letter stays in it: a copy kept from an older server may hold a later instant for it.
+    if (m.id !== undefined && m.id === newestIds[lo]) lo += 1;
     if (lo > 0) counted[lo - 1]! += 1;
   }
   for (const [i, s] of segments.entries()) {

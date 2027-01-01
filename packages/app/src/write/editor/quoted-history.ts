@@ -134,15 +134,31 @@ export function historyIn(doc: ProseMirrorNode) {
   return found;
 }
 
+/** What the editor holds, for the saved and the sent body. `edited`: it was opened on a quote already edited. */
+export function readEditorValue(
+  editor: Editor,
+  original: ProseMirrorNode | null,
+  visible: boolean,
+  before: ProseMirrorNode,
+  edited: boolean,
+): RichValue {
+  // Selecting all while the history is folded selects the written note.
+  if (!visible && historyIn(editor.state.doc) === undefined) {
+    const folded = historyIn(before);
+    if (folded !== undefined) appendHistory(editor, folded.node);
+  }
+  return historyValue(editor.state.doc, original, edited);
+}
+
 /** Only an edit takes the history into the saved and sent body. */
-export function historyValue(doc: ProseMirrorNode, original: ProseMirrorNode | null): RichValue {
+function historyValue(doc: ProseMirrorNode, original: ProseMirrorNode | null, edited: boolean): RichValue {
   const history = historyIn(doc);
   let body = doc;
   if (history !== undefined && original !== null && history.node.eq(original)) {
     body = doc.copy(
       doc.content.cut(0, history.pos).append(doc.content.cut(history.pos + history.node.nodeSize)),
     );
-  } else if (history === undefined && original !== null) {
+  } else if (history === undefined && (original !== null || edited)) {
     body = doc.copy(doc.content.append(Fragment.from(doc.type.schema.nodes[NAME]!.create())));
   }
   const dividerOnly =

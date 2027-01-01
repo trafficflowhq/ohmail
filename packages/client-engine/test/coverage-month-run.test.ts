@@ -95,4 +95,11 @@ describe("months counted in the reader's zone", () => {
     expect(mirrorCoverage(read(2, later.sortAt), [{ sortAt: "2026-09-12T10:00:00.000Z" }, midnight, august]))
       .toEqual({ whole: false, below: { date: later.sortAt, id: uuidSuccessor("sep") } });
   });
+
+  it("a month's newest letter counts in it, also where the device kept a later instant for it", () => {
+    const kept = { id: "aug", sortAt: "2026-08-20T10:00:03.000Z" };
+    expect(mirrorCoverage(read(2, later.sortAt), [later, midnight, kept])).toEqual({ whole: true });
+    expect(mirrorCoverage(read(2, later.sortAt), [midnight, kept]))
+      .toEqual({ whole: false, below: { date: later.sortAt, id: uuidSuccessor("sep") } });
+  });
 });
