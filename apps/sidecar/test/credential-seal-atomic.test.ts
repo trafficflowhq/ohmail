@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { loadSealedTokens, openSealedTokens, readSessionMarker, sealTokens } from "../src/cloud-auth.js";
-import { removeAtomic } from "../src/fs-atomic.js";
+import { removeAtomic, writeAtomic } from "../src/fs-atomic.js";
 
 /**
  * THE SEAL IS THE PREVIOUS COMPLETE FILE OR THE NEW COMPLETE FILE — never a prefix of either.
@@ -19,6 +19,8 @@ import { removeAtomic } from "../src/fs-atomic.js";
 
 /** Armed only for the seal's own rename, so nothing else in the process can meet it. */
 let renameFaultFor: string | null = null;
+/** How many of a path's next renames another program holds up, with the code Windows gives then. */
+let held: { to: string; code: string; left: number } | null = null;
 /** Armed only for the flush of the seal's staging file. */
 let flushFaultFor: string | null = null;
 /** Each flush, by the path its descriptor was opened on, and each rename, in order. */
@@ -49,6 +51,10 @@ vi.mock("node:fs", async (importOriginal) => {
       if (renameFaultFor !== null && String(to) === renameFaultFor) {
         throw Object.assign(new Error("the test refused this rename"), { code: "EIO" });
       }
+      if (held !== null && held.left > 0 && String(to) === held.to) {
+        held.left -= 1;
+        throw Object.assign(new Error("another program holds the file"), { code: held.code });
+      }
       ops.push(`rename ${String(from)} -> ${String(to)}`);
       actual.renameSync(from, to);
     },
@@ -59,6 +65,7 @@ const dirs: string[] = [];
 afterEach(() => {
   renameFaultFor = null;
   flushFaultFor = null;
+  held = null;
   ops.length = 0;
   opened.clear();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -117,6 +124,26 @@ describe("the token seal is written atomically", () => {
     await sealTokens(path, new StaticKeyProvider({ 1: aKek() }), { accessToken: "a", refreshToken: "r" });
     expect(ops, "a rename can reach the disk ahead of the bytes it names, and an unflushed rename is undone")
       .toEqual([`flush ${staging}`, `rename ${staging} -> ${path}`, ...(process.platform === "win32" ? [] : [`flush ${dir}`])]);
+  });
+
+  it.each([
+    ["win32", "EPERM", 2, "new"],
+    ["win32", "EBUSY", 9, "old"],
+    ["win32", "EIO", 1, "old"],
+    ["linux", "EPERM", 1, "old"],
+  ] as const)("on %s a rename refused with %s %i times leaves the %s file", (platform, code, left, stands) => {
+    const path = join(tmp(), "cloud-cursor.json");
+    writeAtomic(path, "old", 0o600);
+    const real = process.platform;
+    Object.defineProperty(process, "platform", { value: platform });
+    held = { to: path, code, left };
+    try {
+      if (stands === "new") writeAtomic(path, "new", 0o600);
+      else expect(() => writeAtomic(path, "new", 0o600)).toThrow();
+    } finally {
+      Object.defineProperty(process, "platform", { value: real });
+    }
+    expect(readFileSync(path, "utf8")).toBe(stands);
   });
 
   it("a seal the disk cannot flush is refused, and the previous one stays whole", async () => {

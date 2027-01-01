@@ -105,6 +105,15 @@ describe("a pending launch keeps the mirror owner it finds", () => {
     expect(readMirrorOwner(dir)).toBeNull();
   });
 
+  it("an emptied record owes a removal: the mail goes before the first claim can take the folder", () => {
+    const dir = tempDir();
+    owned(dir, "first@ohmail.test");
+    writeFileSync(join(dir, MIRROR_OWNER_FILE), "");
+    expect(enforceMirrorOwner(dir, null, HOSTED, undefined, { identityPending: true })).toBe(true);
+    expect(existsSync(join(dir, "pgdata"))).toBe(false);
+    expect(readMirrorOwner(dir)).toBeNull();
+  });
+
   it("a mirror from another server is discarded and the pending record names nobody", () => {
     const dir = tempDir();
     owned(dir, "first@example.com", "https://ohmail.example.com/api");
