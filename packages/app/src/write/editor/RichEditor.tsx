@@ -10,14 +10,14 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { dropCarriesFiles } from "@ohmail/app-logic/write/dropped-files";
-import { richToHtml, type RichValue } from "@ohmail/app-logic/writing/rich-text";
+import { hasEditedQuotedHistory, richToHtml, type RichValue } from "@ohmail/app-logic/writing/rich-text";
 import type { EditorHandle, EditorMarks, EditorProps, MarkId, ParagraphStyle } from "../ports.js";
 import { applyCodeBlock, applyDivider, applyList, applyParagraphStyle, applyQuote } from "./commands.js";
 import { insertAtCaret } from "./insert-at-caret.js";
 import { linkAtCaret, nextMarks } from "./marks.js";
 import { EXTENSIONS, escapeUnlessTaken, linksIn } from "./schema.js";
 import { LETTER_TEXT, LetterNames } from "./letter-names.js";
-import { QuotedHistory, appendHistory, historyIn, historyValue } from "./quoted-history.js";
+import { QuotedHistory, appendHistory, historyIn, readEditorValue } from "./quoted-history.js";
 import { focusAuthoredEnd, HistorySelection } from "./history-selection.js";
 import { HistoryEditorContent } from "./HistoryEditorContent.js";
 import { UnlinkedText } from "./unlinked-text.js";
@@ -190,6 +190,8 @@ export function RichEditor({
   canEdit.current = editable;
   const original = useRef<ProseMirrorNode | null>(null);
   const historyVisible = useRef(false);
+  /** The letter came with an edited quote: deleted whole, it is still an edit, and the server adds no other. */
+  const cameEdited = useRef(hasEditedQuotedHistory(value.html));
 
   const editor = useEditor(
     {
@@ -224,6 +226,7 @@ export function RichEditor({
           original.current,
           historyVisible.current,
           transaction.before,
+          cameEdited.current,
         );
         emitted.current = richToHtml({ text, html });
         if (text === told.current.text && html === told.current.html) return;
@@ -240,6 +243,7 @@ export function RichEditor({
     if (!editor) return;
     const incoming = richToHtml({ text, html });
     if (incoming === emitted.current) return;
+    cameEdited.current = hasEditedQuotedHistory(html);
     if (incoming === (editor.isEmpty ? "" : editor.getHTML())) return;
     emitted.current = incoming;
     editor
@@ -275,6 +279,7 @@ export function RichEditor({
       quotedHistory={quotedHistory}
       editable={editable}
       original={original}
+      deleted={() => hasEditedQuotedHistory(told.current.html)}
       historyVisible={historyVisible}
     />
   );
@@ -315,20 +320,6 @@ function useEditorHandle(editor: Editor | null, asks: Set<() => void>) {
         : null,
     [editor, asks],
   );
-}
-
-function readEditorValue(
-  editor: Editor,
-  original: ProseMirrorNode | null,
-  visible: boolean,
-  before: ProseMirrorNode,
-): RichValue {
-  // Selecting all while the history is folded selects the written note.
-  if (!visible && historyIn(editor.state.doc) === undefined) {
-    const folded = historyIn(before);
-    if (folded !== undefined) appendHistory(editor, folded.node);
-  }
-  return historyValue(editor.state.doc, original);
 }
 
 /** The links the text draws, on the shell's list while it is mounted; a keystroke that keeps them reports none. */
