@@ -36,11 +36,11 @@ describe("a span written with its month once", () => {
     // Numbers that are a time or a room number stay as they are.
     [
       "July 1 from 2 to 3 pm Dentist",
-      "To 3 pm Dentist",
+      "Dentist",
       "2026-07-01",
       [
         [0, 6],
-        [7, 13],
+        [7, 21],
       ],
     ],
     ["Room 1 to 15 July 3", "Room 1 to 3", "2026-07-15", [[10, 17]]],
@@ -70,10 +70,12 @@ describe("a span written with its month once", () => {
   });
 
   it("keeps a pair of numbers a time and not a span", () => {
-    const plain = readQuickEntry("from 9 to 5", options);
-    expect(plain).toMatchObject({ title: "To 5", from: 540 });
+    const plain = readQuickEntry("Shift from 9 to 5", options);
+    expect(plain).toMatchObject({ title: "Shift", from: 540, to: 1020 });
     expect(plain?.day).toBeUndefined();
-    expect(readQuickEntry("July 1 from 2 to 3 pm Dentist", options)).toMatchObject({ from: 120 });
+    const dentist = readQuickEntry("July 1 from 2 to 3 pm Dentist", options);
+    expect(dentist).toMatchObject({ day: "2026-07-01", from: 840, to: 900 });
+    expect(dentist?.endDay).toBeUndefined();
   });
 
   it("keeps the first day where an hour, or a day that does not exist, stands behind it", () => {

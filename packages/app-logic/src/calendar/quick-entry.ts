@@ -1,5 +1,6 @@
 import { dayOfIso } from "./grid/days.js";
 import { addDays, weekStartOf } from "./spans/days.js";
+import { clock, clockMinute, type ClockPart, DAY, found, type Part, rangePart } from "./quick-clock.js";
 import {
   civil,
   clockWord,
@@ -15,10 +16,8 @@ import {
 } from "./quick-tokens.js";
 
 type Word = { text: string; key: string; from: number; to: number };
-type Part<T> = { size: number; value: T; keep?: boolean };
 type DatePart = { day: string; endDay?: string };
 type DateEnd = { day: string; month: number; year?: number };
-type ClockPart = { from: number; to?: number };
 type Reading = {
   title: string;
   marks: readonly (readonly [number, number])[];
@@ -33,7 +32,6 @@ type Reading = {
   alert?: number;
 };
 
-const DAY = 1440;
 const RELATIVE = new Map([
   ["today", 0],
   ["heute", 0],
@@ -42,7 +40,12 @@ const RELATIVE = new Map([
   ["übermorgen", 2],
   ["uebermorgen", 2],
 ]);
-const found = <T>(size: number, value: T, keep = false): Part<T> => ({ size, value, keep });
+/** What may stand behind the bare end of a range: a number before any other word counts things. */
+const AFTER_END = new Set([
+  ...PLACE,
+  ...EVERY,
+  ..."am with mit for für fuer and und about alert erinnerung".split(" "),
+]);
 const keyAt = (words: Word[], index: number): string => words[index]?.key ?? "";
 
 function namedDate(words: Word[], at: number, today: string): Part<DateEnd> | undefined {
@@ -172,19 +175,37 @@ export function dateAt(
   return weekday ? found(weekday.size + Number(prefixed), weekday.value, weekday.keep) : undefined;
 }
 
-type Clock = { hour: number; minute: number; suffix: string; explicit: boolean };
-function clock(word: string, suffix = ""): Clock | undefined {
-  const match = /^(\d{1,2})(?:[:.](\d{2}))?(am|pm)?$/.exec(word);
-  if (!match) return undefined;
-  const hour = Number(match[1]);
-  const minute = Number(match[2] ?? 0);
-  const sign = match[3] ?? suffix;
-  const max = sign === "am" || sign === "pm" ? 12 : 23;
-  if (hour > max || (max === 12 && hour === 0) || minute > 59) return undefined;
-  return { hour, minute, suffix: sign, explicit: !!(match[2] || sign) };
-}
-function clockMinute({ hour, minute, suffix }: Clock): number {
-  return (suffix === "am" || suffix === "pm" ? (hour % 12) + (suffix === "pm" ? 12 : 0) : hour) * 60 + minute;
+function wordRange(words: Word[], at: number, headed: boolean, today: string): Part<ClockPart> | undefined {
+  const sign = keyAt(words, at + 1);
+  const start = clock(keyAt(words, at), clockWord(sign) ? sign : "");
+  if (!start) return undefined;
+  const mark = at + 1 + Number(clockWord(sign));
+  const between = keyAt(words, mark);
+  if (!RANGE.has(between) && !["till", "until"].includes(between)) return undefined;
+  // "20 to 22 nov" is a pair of days, not of hours.
+  if (namedDate(words, mark + 1, today)) return undefined;
+  const after = keyAt(words, mark + 2);
+  const dated = !!dateAt(words, mark + 2, today);
+  // Behind "bis" the word "am" belongs to the day or the place: "9 bis 12 am Montag".
+  const dash = !/^\p{L}/u.test(between);
+  const german = between === "bis" || (dated && dash);
+  const signed = clockWord(after) && !(after === "am" && german);
+  const end = clock(keyAt(words, mark + 1), signed ? after : "");
+  // "10am to 4 investors", "14 Uhr bis 20 Personen"
+  const counts =
+    (at > 0 || dash) &&
+    !["from", "von"].includes(keyAt(words, at - 1)) &&
+    /^[\p{L}\p{N}]/u.test(after) &&
+    !AFTER_END.has(after) &&
+    !dated;
+  if (end && !end.explicit && counts) return undefined;
+  const daily = after === "am" && german && dated && !!clock(keyAt(words, mark + 1), "am");
+  const range = rangePart(headed || daily, mark + 2 + Number(signed) - at, start, end);
+  if (at === 0 || headed || daily || start.explicit || start.hour === 0 || !range) return range;
+  // A bare number may end the title instead: "Room 12 - 14:00", "Exercise 3 until 12 pm", "Room 14 - 9 am".
+  const { from, to = from } = range.value;
+  const title = (dash && !end?.suffix) || from < 360 || to > Math.max(DAY, from + 720);
+  return title ? undefined : range;
 }
 
 function clockAt(words: Word[], at: number, today: string): Part<ClockPart> | undefined {
@@ -198,40 +219,14 @@ function clockAt(words: Word[], at: number, today: string): Part<ClockPart> | un
   let standalone = clockWord(suffixAt) ? suffixAt : "";
   // "am Freitag" is a date prefix when the last time token only reads as a 24-hour clock.
   const last = compact.at(-1)!;
-  if (standalone === "am" && dateAt(words, i + 1, today) && clock(last)?.explicit && !clock(last, "am"))
-    standalone = "";
+  const dated = standalone === "am" && !!dateAt(words, i + 1, today);
+  if (dated && (compact.length === 2 || (clock(last)?.explicit && !clock(last, "am")))) standalone = "";
   if (compact.length === 2) {
-    const end = clock(compact[1]!, standalone);
-    const start = clock(compact[0]!);
-    if (!start || !end || (!headed && !start.explicit && !end.explicit)) return undefined;
-    // A start written with minutes is not marked am/pm, yet a growing afternoon range still means pm.
-    const inheritsEnd =
-      start.suffix === "" &&
-      end.suffix === "pm" &&
-      start.hour < 12 &&
-      end.hour < 12 &&
-      start.hour * 60 + start.minute < end.hour * 60 + end.minute;
-    if (
-      (!start.explicit || inheritsEnd) &&
-      /^(am|pm)$/.test(end.suffix) &&
-      start.hour >= 1 &&
-      start.hour <= 12
-    ) {
-      // An end at noon counts up from morning, so start takes the opposite half.
-      start.suffix =
-        end.hour === 12 && start.hour <= 11
-          ? end.suffix === "pm"
-            ? "am"
-            : "pm"
-          : start.hour > end.hour && start.hour !== 12 && end.suffix === "pm"
-            ? "am"
-            : end.suffix;
-    }
-    const from = clockMinute(start);
-    const to = clockMinute(end);
-    if (from === to) return undefined;
-    return found(1 + Number(headed) + Number(!!standalone), { from, to: to < from ? to + DAY : to });
+    const size = 1 + Number(headed) + Number(!!standalone);
+    return rangePart(headed || dated, size, clock(compact[0]!), clock(compact[1]!, standalone));
   }
+  const worded = wordRange(words, i, headed, today);
+  if (worded) return found(worded.size + Number(headed), worded.value);
   const one = clock(word, standalone);
   if (!one || (!headed && !one.explicit)) return undefined;
   return found(1 + Number(headed) + Number(!!standalone), { from: clockMinute(one) });

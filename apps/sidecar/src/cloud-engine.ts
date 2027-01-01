@@ -706,9 +706,11 @@ export function enforceMirrorOwner(
        at a sign-in screen with a code that no longer works. The mirror and cursor are the previous
        world's and go; the credential is the NEW world's and stays.
 
-       On the other two paths nothing has been sealed for the world being arrived at, so the seal
-       there belongs to the world being left and must go — which is what it has always done. */
-    const stale = askedToStartOver && !addressChanged && !serverChanged
+       On every other path nothing has been sealed for the world being arrived at, so the seal
+       there belongs to the world being left and must go — an EMPTIED record among them, which
+       owes a removal and was written by no pairing. */
+    const pairedAnew = askedToStartOver && priorRecord?.legacy !== true;
+    const stale = pairedAnew && !addressChanged && !serverChanged
       ? ["pgdata", "cloud-cursor.json"]
       : ["pgdata", "cloud-cursor.json", "cloud-tokens.seal", SESSION_MARKER_FILE, SESSION_REFUSED_FILE];
     /* THE WINDOW'S QUEUED CHANGES ARE THEIR OWNER'S, not the directory's: a launch for another account
@@ -2209,6 +2211,22 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
           }
           throw err;
         }
+        /* THE RECORD FIRST, then the session: a session beside a record that does not name its world would open the
+           mail of the one that is there. A session this computer cannot keep ends at the other one too, instead of
+           standing on its Devices list; the pairing is over then, and no later sign-out waits for it. */
+        const keep = async (record: () => void): Promise<void> => {
+          try {
+            record();
+            await writeSeal(redeemed.tokens);
+          } catch (err) {
+            // A seal that got its place before the refusal would open a session that is over, and have the copy removed.
+            try { removeAtomic(sealPath); } catch { /* the next launch is told by the other computer */ }
+            flight.settle(await revokeHeldSession(
+              config.fetchImpl ?? fetch, cloudBase, redeemed.tokens, deadlineIn(SIGN_OUT_AT_HOST_MS),
+            ));
+            throw err;
+          }
+        };
         // BEFORE ANY SEAL: a marked redeem writes nothing here and signs its bearer out there.
         const undoneBy = flight.undoneBy();
         if (undoneBy !== null) return undone(redeemed.tokens, undoneBy);
@@ -2237,9 +2255,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
              record is stamped and the next launch performs it (`enforceMirrorOwner`); the pair sealed
              below is spared, because it belongs to the world being arrived at. NOTHING IS ACTIVATED —
              reads stay `409 not_signed_in` until the relaunch. */
-          // The record first: a session beside the previous world's record would open that world's mail.
-          writeMirrorRecord(config.dataDir, config.address, cloudBase, redeemed.accountId, true);
-          await writeSeal(redeemed.tokens);
+          await keep(() => writeMirrorRecord(config.dataDir, config.address, cloudBase, redeemed.accountId, true));
           restartRequired = true;
           flight.settle(null);
           log?.("cloud_pair_started_over", { changed: true });
@@ -2304,10 +2320,15 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
 
         /* THE BINDING IS WRITTEN ONLY WHEN THE HOST NAMED ONE. A composition that names no account
            leaves the field as it was rather than stamping `null` over a recorded id — "this answer
-           carried no header" is not evidence about whose mail is here. Before the seal: a session in a
-           directory that does not say whose it is would let the next pairing in for any account. What
-           the record still owes stays in it, and `activate` drops it once the session is there. */
-        if (redeemed.accountId !== null) {
+           carried no header" is not evidence about whose mail is here. What the record still owes
+           stays in it, and `activate` drops it once the session is there.
+
+           SEALED BEFORE THE MIRROR IS TOLD, and after the account check, for `/cloud/signin`'s
+           reasons exactly: a pair belonging to another world must not be written into this
+           directory even briefly, and a pair that could not reach the disk is a session that
+           silently is not there after the next quit. */
+        await keep(() => {
+          if (redeemed.accountId === null) return;
           const record = readMirrorRecordRaw(config.dataDir);
           const prior = record === null ? null : decodeMirrorRecord(record);
           writeMirrorRecord(
@@ -2315,15 +2336,10 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
             prior?.address ?? config.address, prior?.base ?? cloudBase, redeemed.accountId,
             prior?.discardPending ?? false, prior?.erased ?? false, prior?.revoked ?? false,
           );
-        }
-        // SEALED BEFORE THE MIRROR IS TOLD, and after the account check, for `/cloud/signin`'s
-        // reasons exactly: a pair belonging to another world must not be written into this
-        // directory even briefly, and a pair that could not reach the disk is a session that
-        // silently is not there after the next quit.
-        await writeSeal(redeemed.tokens);
-        const live = activate(redeemed.tokens);
-        // Kept, and signed in: an undo from here signs `authed` out like any session.
+        });
+        // Kept, and signed in by the next line: an undo from here signs `authed` out like any session.
         flight.settle(null);
+        const live = activate(redeemed.tokens);
         log?.("cloud_paired", { mailboxId: served });
         // NOT AWAITED — a first pull takes a while and a pairing that appears to hang for it looks
         // broken. The mirror reports its own progress through `/health.online`.

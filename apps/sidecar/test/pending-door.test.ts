@@ -109,8 +109,10 @@ describe("a pending launch keeps the mirror owner it finds", () => {
     const dir = tempDir();
     owned(dir, "first@ohmail.test");
     writeFileSync(join(dir, MIRROR_OWNER_FILE), "");
+    writeFileSync(join(dir, "cloud-tokens.seal"), "the session that ended with that mail");
     expect(enforceMirrorOwner(dir, null, HOSTED, undefined, { identityPending: true })).toBe(true);
     expect(existsSync(join(dir, "pgdata"))).toBe(false);
+    expect(existsSync(join(dir, "cloud-tokens.seal"))).toBe(false);
     expect(readMirrorOwner(dir)).toBeNull();
   });
 

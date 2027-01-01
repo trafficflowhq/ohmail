@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.61" date="2027-01-01">
+      <description>
+        <ul>
+          <li>A quote you deleted from a reply stays deleted</li>
+          <li>A new draft leaves a deleted quote deleted</li>
+          <li>No older mail offered where there is none</li>
+          <li>A pairing that could not be saved leaves no entry on the other computer</li>
+          <li>A new event typed as "9 to 5" ends the same day</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.60" date="2027-01-01">
       <description>
         <ul>
@@ -168,31 +179,6 @@
           <li>A search of your spam says when nothing is left</li>
           <li>The month list on a phone stands still between two months</li>
           <li>Undo stays in view after a long reply</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.56" date="2027-01-01">
-      <description>
-        <ul>
-          <li>Send later says how far ahead it goes</li>
-          <li>"Add to calendar" is there at once on a new device</li>
-          <li>The app opens when your network changes while it loads</li>
-          <li>"Check now" is offered only where it works</li>
-          <li>Your mailbox opens with less to load</li>
-          <li>The first-day review has a Try again button</li>
-          <li>The guide says how often the desktop app looks for updates</li>
-          <li>Ticks in History stay while you scroll</li>
-          <li>A reply planned for later quotes the right hour</li>
-          <li>A moved series shows a changed day once</li>
-          <li>The phone app loads less when it opens</li>
-          <li>A letter planned while the line was gone respects what you did on another device</li>
-          <li>A new event that could not be saved is kept</li>
-          <li>A reminder is saved only when it will ring</li>
-          <li>A sender put back into the Screener stands in their place at once</li>
-          <li>Search no longer shows a half-finished number as the count</li>
-          <li>Calendar search finds the nearest day</li>
-          <li>Typing a new start time keeps a meeting's length</li>
-          <li>A reply brought back with Undo shows its file once</li>
         </ul>
       </description>
     </release>

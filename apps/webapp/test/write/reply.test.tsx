@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import { writeReplyDraft, writeReplyMeta } from "@ohmail/app-logic/writing/mail-send";
+import { hasEditedQuotedHistory } from "@ohmail/app-logic/writing/rich-text";
 import { UNDO_MS } from "@ohmail/app-logic/press";
 import en from "../../messages/en.json";
 import { act, message, replyDraft, storeWith, stubDom, waitFor } from "../_draft-shell.js";
@@ -80,6 +81,24 @@ async function editHistory(): Promise<void> {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.show })); });
   const edit = await screen.findByRole("button", { name: W.history.edit });
   await act(async () => { fireEvent.click(edit); });
+}
+
+const box = () => screen.getByRole("textbox", { name: W.reply.text }) as HTMLElement & { editor: TiptapEditor };
+
+/** Selects the quoted words and deletes them, as a person does: the quote's own frame stays, with nothing in it. */
+async function deleteQuote(): Promise<void> {
+  await editHistory();
+  await screen.findByText(/The original wording/);
+  await act(async () => {
+    let quote = -1;
+    const words: number[] = [];
+    box().editor.state.doc.descendants((node, at) => {
+      if (node.type.name === "quotedHistory") quote = at;
+      if (quote >= 0 && node.isText) words.push(at, at + node.nodeSize);
+    });
+    box().editor.chain().setTextSelection({ from: words[0]!, to: words.at(-1)! }).deleteSelection().run();
+  });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.hide })); });
 }
 
 async function write(name: string, words: string): Promise<void> {
@@ -770,6 +789,47 @@ describe("the person's own text, one tab away", () => {
     await unmountWritings();
     resetComposerForTest();
     await keepOneCopyOfAuthoredWords();
+  });
+
+  it("a draft over a reply whose quote was deleted leaves it deleted, as often as it is drafted", async () => {
+    const d = serial();
+    const w = await open("reply", [message("m1", { body: "The original wording." })], ["m1"], { draftWire: d.wire });
+    await write(W.reply.text, "noon ok");
+    await deleteQuote();
+    await press(W.draft.fromText);
+    expect(replyText().trim()).toBe("first draft");
+    expect(hasEditedQuotedHistory(w.now().replyBody.html)).toBe(true);
+    // A letter typed and taken back leaves the draft as it landed: the next one is made from the person's words again.
+    await act(async () => { box().editor.commands.insertContentAt(1, "x"); });
+    await act(async () => { box().editor.commands.deleteRange({ from: 1, to: 2 }); });
+    await press(W.draft.again);
+    expect(d.asked.map((a) => (a.body as { text?: string } | undefined)?.text ?? a.body)).toEqual(["noon ok", "noon ok"]);
+    expect(replyText().trim()).toBe("second draft");
+    await press(W.draft.yours, 4);
+    expect(replyText().trim()).toBe("noon ok");
+    await press(W.draft.draft, 4);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.show })); });
+    expect(screen.queryByText(/The original wording/)).toBeNull();
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    expect(sends(w)).toHaveLength(1);
+    expect(sends(w)[0]!.body).toContain("second draft");
+    expect(hasEditedQuotedHistory(sends(w)[0]!.html)).toBe(true);
+  });
+
+  it.each([["draft", "yours"], ["yours", "draft"]] as const)("a quote deleted under %s is deleted under %s, until Reset", async (under, other) => {
+    const w = await open("reply", [message("m1", { body: "The original wording." })], ["m1"], { draftWire: serial().wire });
+    await write(W.reply.text, "noon ok");
+    await press(W.draft.fromText);
+    if (under === "yours") await press(W.draft.yours, 4);
+    await deleteQuote();
+    await press(W.draft[other], 4);
+    expect(hasEditedQuotedHistory(w.now().replyBody.html)).toBe(true);
+    await editHistory();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.restore })); });
+    await rounds(4);
+    await press(other === "draft" ? W.draft.again : W.draft.fromText);
+    expect(hasEditedQuotedHistory(w.now().replyBody.html)).toBe(false);
   });
 
   it("a reload keeps the person's own words and their quote edit one tab away, the draft still shown", async () => {
