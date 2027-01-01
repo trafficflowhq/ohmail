@@ -18,6 +18,7 @@ import {
   type NoticeAhead,
   type NoticeTaken,
 } from "@ohmail/client-engine";
+import { Arrivals } from "./arrivals.js";
 import { CalendarSummary } from "./calendar-summary.js";
 import { InvitationHistory, mayDeliver, scheduleNoticeWake } from "./notice-delivery.js";
 import type { HostNoticeEmitter, NoticeReads, NoticesMount } from "./notice-reads.js";
@@ -50,6 +51,7 @@ export {
 export class NoticeCaller {
   private scope: string | null = null;
   private before: ReturnType<typeof noticeSampleOf> | null = null;
+  private readonly arrivals = new Arrivals();
   private readonly invitations: InvitationHistory;
   /** What was last kept for this scope, for a device whose storage keeps nothing: the app's life then. */
   private told: ToldDevices | null = null;
@@ -68,8 +70,7 @@ export class NoticeCaller {
   /** One settle of the copy `reader` shows for the account `scope`, at `nowMs`. */
   settle(scope: string, reader: EntityReader, nowMs: number = Date.now()): void {
     if (scope !== this.scope) {
-      // Another account, or the first: what was drawn for the one left goes, and nothing of this
-      // one is an event until there is something of its own to compare against.
+      // Another account, or the first: what was drawn for the one left goes.
       if (this.scope !== null) this.takeBack();
       this.scope = scope;
       this.before = null;
@@ -88,10 +89,9 @@ export class NoticeCaller {
     }
     const after = noticeSampleOf(reader, seen, changes?.sample ?? null, nowMs);
     const endOf = changes?.look.invitationEndMs;
-    // Mail is compared with the sample before; the first sample with itself, so nothing of it is
-    // an event. The devices are compared with what this device has told, at the first sample too.
+    // The first sample is compared with itself: nothing of it is an event, but for the devices' told numbers.
     const previous = this.before ?? after;
-    const arrived = [...after.unreadIds].filter((id) => !previous.ohboxIds.has(id));
+    const arrived = this.arrivals.since(reader, this.before, after, nowMs);
     const before: NoticeSample = {
       ...settledBefore(previous, after),
       // A letter read elsewhere since the last look cancels none that arrived, and one marked unread

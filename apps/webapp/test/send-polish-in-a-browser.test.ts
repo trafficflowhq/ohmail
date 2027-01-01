@@ -419,7 +419,7 @@ describe("fresh letter landing", () => {
     }
   }, 45_000);
 
-  it.each([1440, 390])("shows a new send at the thread's natural end at width %s", async (width) => {
+  it.each([1440, 390])("shows a new send taller than the column from its head at width %s", async (width) => {
     const page = await open(width, 840);
     try {
       const body = Array.from({ length: 40 }, (_, i) => `Please keep test tile number ${i + 1}.`).join("\n\n");
@@ -431,14 +431,15 @@ describe("fresh letter landing", () => {
         const port = card.closest<HTMLElement>("[data-reading-scroll]")!;
         return {
           remaining: port.scrollHeight - port.clientHeight - port.scrollTop,
-          scrolled: port.scrollTop,
           top: card.getBoundingClientRect().top - port.getBoundingClientRect().top,
+          undo: card.closest("[data-outgoing]")!.getBoundingClientRect().top - port.getBoundingClientRect().top,
           moving: card.getAnimations().length,
           headingMoving: !!port.closest(".oh-sheet")?.querySelector(".oh-readinghead")?.getAnimations({ subtree: true }).length,
         };
       });
-      expect(position.remaining).toBeLessThanOrEqual(1);
-      expect(position.scrolled).toBeGreaterThan(0);
+      expect(position.remaining, "the letter is taller than what is seen of it").toBeGreaterThan(400);
+      expect(position.undo, "its head stands in view, with Undo").toBeGreaterThanOrEqual(-1);
+      expect(position.top).toBeLessThan(200);
       expect(position.moving).toBe(0);
       expect(position.headingMoving).toBe(false);
       await page.waitForFunction(() => window.__sf.delivered.length === 1);
@@ -450,12 +451,10 @@ describe("fresh letter landing", () => {
         const port = card.closest<HTMLElement>("[data-reading-scroll]")!;
         return {
           samePort: port === original,
-          remaining: port.scrollHeight - port.clientHeight - port.scrollTop,
           top: card.getBoundingClientRect().top - port.getBoundingClientRect().top,
         };
       }, port);
       expect(settled.samePort).toBe(true);
-      expect(settled.remaining).toBeLessThanOrEqual(1);
       expect(Math.abs(position.top - settled.top)).toBeLessThanOrEqual(1);
     } finally {
       await page.context().close();

@@ -9,6 +9,7 @@ export function titleSamples(
   single: boolean,
   phone: boolean,
   locale: string,
+  bareMonths: boolean,
 ): CalendarHeadProps["titleSamples"] {
   // Include the year, two-digit days, all month names, and the longest month with every weekday.
   const referenceYear = "2087";
@@ -36,5 +37,8 @@ export function titleSamples(
     }));
   }
   if (place === "year") return [{ full: "2088" }];
-  return SAMPLE_MONTHS.map((month) => ({ full: monthName(month, locale, null) }));
+  return SAMPLE_MONTHS.map((month) => ({
+    full: monthName(month, locale, null),
+    narrow: bareMonths ? monthName(month, locale) : undefined,
+  }));
 }

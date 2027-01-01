@@ -56,7 +56,10 @@
   .oh-mini-days {
     display: contents;
   }
+  /* Its letter stands in the middle at every text size: a phone's larger words are higher than their line here. */
   .oh-mini-wd {
+    display: grid;
+    place-content: center;
     height: var(--oh-mini-wd);
     color: var(--ink2);
     font-size: var(--oh-mini-type);
@@ -105,7 +108,7 @@
     position: relative;
     z-index: var(--oh-mini-z);
     display: grid;
-    place-items: center;
+    place-content: center;
     /* As high as it is wide in every room: a day narrower than its disc makes the whole disc smaller. */
     width: min(100%, var(--oh-mini-disc));
     min-height: 0;

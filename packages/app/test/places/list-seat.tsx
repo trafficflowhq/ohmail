@@ -70,6 +70,8 @@ interface ListSeatOptions {
   readonly first: string;
   readonly room?: "desktop" | "phone";
   readonly consent?: ConsentWire;
+  /** The window over the mail server's own Junk folder; absent: this host has none. */
+  readonly junk?: NonNullable<FakeHostInput["wires"]>["junk"];
   /** The account's mailbox facts as the host reads them; absent, the mail state never learns them. */
   readonly mailboxes?: FakeHostInput["mailboxes"];
   /** What the engine answers beside the fake's own (the store's pages, where a case reads them). */
@@ -104,7 +106,9 @@ export function listFrame(o: ListSeatOptions) {
     reader: READER,
     window: fakeWindow(o.room ?? "desktop"),
     address,
-    ...(o.consent ? { wires: { consent: o.consent } } : {}),
+    ...(o.consent || o.junk
+      ? { wires: { ...(o.consent && { consent: o.consent }), ...(o.junk && { junk: o.junk }) } }
+      : {}),
     ...(o.mailboxes ? { mailboxes: o.mailboxes } : {}),
   });
   return { host, mail, address };

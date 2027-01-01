@@ -44,15 +44,16 @@ export function useSlotDraft(
         if (kind !== "time" && kind !== "month") return;
         if (kind === "time" && (event.target as Element).closest("button, a")) return;
         if (kind === "month" && event.pointerType !== "touch") event.preventDefault();
+        const opens = clickEndsWithTouch(event.nativeEvent);
         stop.current = trackSlot(
           day,
           kind,
           cell,
           event.nativeEvent,
-          create,
+          opens(create),
           stepDay && ((direction) => step.current?.(direction)),
           showPreview,
-          dateMenu ? openMenu : undefined,
+          dateMenu ? opens(openMenu) : undefined,
           () => {
             stop.current = null;
             endDrag?.();
@@ -65,6 +66,32 @@ export function useSlotDraft(
     preview,
     menu: { context: dateMenu ? context : null, close: () => openMenu(null) },
   };
+}
+
+/**
+ * A finger or a pen ends its press in three steps: pointerup, touchend and a click, and the click goes to whatever
+ * stands under it by then, a control of the form its pointerup has opened. Once a press has opened something its own end
+ * is taken back, so no click follows; the next press is its own. Returns the wrapper for what this press may open.
+ */
+function clickEndsWithTouch(press: PointerEvent) {
+  let opened = false;
+  if (press.pointerType !== "mouse") {
+    const over = new AbortController();
+    const end = (event: Event) => {
+      if (opened && event.cancelable) event.preventDefault();
+      over.abort();
+    };
+    press.target?.addEventListener("touchend", end, { passive: false, signal: over.signal });
+    press.target?.addEventListener("touchcancel", () => over.abort(), { signal: over.signal });
+    // Some pens end without a touchend: the next press is not theirs.
+    const next = (event: PointerEvent) => event.isPrimary && over.abort();
+    press.view?.document.addEventListener("pointerdown", next, { capture: true, signal: over.signal });
+  }
+  return <Args extends unknown[]>(open: (...args: Args) => void) =>
+    (...args: Args) => {
+      opened = true;
+      open(...args);
+    };
 }
 
 function trackSlot(

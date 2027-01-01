@@ -79,6 +79,7 @@ export const rnDom = {
   StyleSheet: { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }, create: <T,>(s: T) => s },
   Platform: { OS: "android", select: <T,>(o: { android?: T; default?: T }) => o.android ?? o.default },
   useColorScheme: (): "light" | "dark" => "light",
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 };
 
 export function styleOf(el: Element | null): Record<string, unknown> {

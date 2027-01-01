@@ -137,6 +137,46 @@ describe("a held letter", () => {
     expect(within(reading()).getByText("first")).toBeTruthy();
   });
 
+  it.each([
+    ["S/MIME", "application/pkcs7-mime", 1],
+    ["another file", "application/pdf", 0],
+  ])(
+    "a held letter without a word stands under a note where its file is sealed: %s",
+    (_name, mimeType, count) => {
+      const { letters } = parts();
+      const sealed = {
+        id: "f1",
+        filename: "smime.p7m",
+        mimeType,
+        sizeBytes: 900,
+        state: "idle",
+        inline: false,
+      } as const;
+      const files = {
+        hold: () => () => undefined,
+        itemsOf: () => ({ state: "ready", items: [sealed] }),
+        downloadingAll: () => false,
+        cidImagesOf: () => new Map(),
+        needCidImages: () => undefined,
+      } as unknown as Exclude<HeldParts["files"], "none">;
+      const { engine } = screenerEngine({
+        "lena-1": { state: "ready", text: "", html: null, withheld: null },
+        "lena-2": { state: "ready", text: "Plums", html: null, withheld: null },
+      });
+      mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }), {
+        engine,
+        beside: { ...BESIDE, letters: { ...letters, files } },
+      });
+      const detail = within(reading());
+      const notes = detail.queryAllByRole("alert");
+      expect(notes).toHaveLength(count);
+      for (const note of notes)
+        expect(note.compareDocumentPosition(detail.getByText("Plums"))).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+    },
+  );
+
   it("a held letter that arrived damaged stands under its note, its neighbour does not", () => {
     const { letters, seen } = parts();
     const { engine, asked: engineAsked } = screenerEngine({

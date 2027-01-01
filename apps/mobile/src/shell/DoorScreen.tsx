@@ -9,7 +9,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Platform, StyleSheet, View } from "react-native";
+import { BackHandler, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { buildCommit } from "../build-info";
@@ -25,12 +25,11 @@ import { networkNow, onNetworkChange } from "../net/network-door";
 import { NotifyPermission } from "../ui/NotifyPermission";
 import { AppLockSetting } from "../ui/AppLock";
 import { nativePosture } from "../ui/posture/posture-native";
-import { foldReading, pageKeyboardHeight, watchFolds } from "./glass-facts";
+import { foldReading, pageInsets, pageKeyboardHeight, watchFolds } from "./glass-facts";
 import { watchKeyboardHeight } from "../ui/keyboard-lift";
 import { useNotifyPermission } from "../ui/useNotifyPermission";
 import { APP } from "../variant-native";
 import { markCalendarCopiesPrepared } from "./shell-stores-native";
-import type { SafeInsets } from "./bridge-kinds";
 import { DoorHost } from "./door-host";
 import type { DoorAt, Rect } from "./door-kinds";
 import { wakeShell } from "./doors";
@@ -48,6 +47,8 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
   /* The page's own ground: what stands until the page has drawn. */
   const ground = usePageGround();
   const insets = useSafeAreaInsets();
+  /* The page's pixels are the system's text size, which can change while it stands. */
+  const { fontScale } = useWindowDimensions();
   const topInset = useRef(top);
   topInset.current = top;
   const [permission, requestPermission] = useCameraPermissions();
@@ -74,8 +75,8 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
       build: { version: appRelease() ?? null, commit: buildCommit(process.env.EXPO_PUBLIC_COMMIT) },
       facts: {
         posture: foldReading(nativePosture(), topInset.current),
-        insets: pageInsets(now.current.insets),
-        keyboard: { height: pageKeyboardHeight(Platform.OS, keyboard.current, now.current.insets.bottom) },
+        insets: pageInsets(native, now.current.insets),
+        keyboard: { height: pageKeyboardHeight(native, Platform.OS, keyboard.current, now.current.insets.bottom) },
         online: networkNow() !== "offline",
       },
     }),
@@ -149,18 +150,18 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
 
   /* The facts, as they change: each one an event to the page that is open now. */
   useEffect(() => {
-    host.send({ type: "insets", insets: pageInsets(insets) });
-  }, [host, insets.top, insets.right, insets.bottom, insets.left]);
+    host.send({ type: "insets", insets: pageInsets(native, insets) });
+  }, [host, insets.top, insets.right, insets.bottom, insets.left, fontScale]);
   useEffect(() => watchFolds(nativePosture(), (reading) => host.send({ type: "posture", reading }), top), [host, top]);
   useEffect(() => {
     if (keyboard.current > 0) {
-      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, insets.bottom) } });
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(native, Platform.OS, keyboard.current, insets.bottom) } });
     }
-  }, [host, insets.bottom]);
+  }, [host, insets.bottom, fontScale]);
   useEffect(() => {
     const stopKeys = watchKeyboardHeight((height) => {
       keyboard.current = height;
-      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, height, now.current.insets.bottom) } });
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(native, Platform.OS, height, now.current.insets.bottom) } });
     });
     const net = onNetworkChange((s) => host.send({ type: "network", online: s !== "offline" }));
     /* BACK ASKS THE PAGE, which answers within its deadline or not at all. Not taken, the door's own way out; and
@@ -214,11 +215,6 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
       <NotifyPermission open={notify.open} onAnswer={notify.answer} />
     </View>
   );
-}
-
-/** The edges the page pads itself by: the route pads the top (the status bar) natively. */
-function pageInsets(i: SafeInsets): SafeInsets {
-  return { top: 0, right: i.right, bottom: i.bottom, left: i.left };
 }
 
 const styles = StyleSheet.create({

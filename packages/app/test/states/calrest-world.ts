@@ -500,6 +500,10 @@ export function worldOf(at: WorldState): World {
       }),
     );
   }
+  if (at.state === "own-notes") {
+    const dentist = events.findIndex(({ id }) => id === "ev-dentist");
+    events[dentist] = { ...events[dentist]!, notes: "Bring the insurance card" };
+  }
   if (at.state === "garden-guests") {
     events.push({
       ...event({ ...OWN[0]!, id: "garden-workshop", title: "Garden workshop" }),

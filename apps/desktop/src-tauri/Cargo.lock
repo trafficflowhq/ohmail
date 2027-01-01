@@ -2562,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "ohmail"
-version = "2.2.56"
+version = "2.2.57"
 dependencies = [
  "base64 0.22.1",
  "block2",

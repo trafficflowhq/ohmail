@@ -4,9 +4,9 @@
  * from the catalogue, and decides nothing about whether a kind is wanted.
  *
  * Every kind it carries is drawn while this tab lives and is not the one being looked at. New mail
- * is drawn only while the tab is visible as well: with no window visible the service worker draws
- * its own fixed "New mail" on the wake, so the page stays quiet then and one arrival is never drawn
- * twice (`public/sw.js`, unchanged).
+ * in a tab out of sight is the service worker's where the server can wake it: it draws its own fixed
+ * "New mail" then, and one arrival is never drawn twice. So the tab asks the worker first, and draws
+ * only where the worker would not and no other window is on screen (`public/sw.js`).
  *
  * A notice is closed words and numbers: the title and the body are the catalogue's sentences over
  * a count or a closed word, composed by `noticeFields`, and a tag that is its kind's own closed word.
@@ -20,6 +20,7 @@ import {
 import { clockTimeAt } from "@ohmail/app-logic/calendar";
 import { noticeClockOf, readerZones } from "@ohmail/app-logic/calendar/alerts";
 import type { HostNoticeEmitter } from "@ohmail/app-logic/notices/use-notices";
+import { registerNotificationWorker } from "../shell-cache";
 
 /** What the emitter asks of the page and its browser. */
 export interface NoticePage {
@@ -27,6 +28,8 @@ export interface NoticePage {
   focused(): boolean;
   /** This tab is on screen, though perhaps not in front. */
   visible(): boolean;
+  /** New mail is told without this tab: by the worker, or in another window on screen. Without an answer it is. */
+  toldElsewhere?(): Promise<boolean>;
   /**
    * Draw one notice through the worker's registration, over any listed with the same tag, and say
    * whether the browser took it: no registration, or a browser that refused, is `false`. Never throws.
@@ -214,7 +217,8 @@ export function webNoticeEmitter(
           return lines ? page.show(lines.title, lines.body, TAGS.cal_summary!, current) ?? false : false;
         }
         if (page.focused()) return false;
-        if (notice.kind === "ohbox" && !page.visible()) return false;
+        const unseen = notice.kind === "ohbox" && !page.visible();
+        if (unseen && !page.toldElsewhere) return false;
         const tag = notice.kind === "scheduled" && notice.outcome === "failed" ? FAILED_TAG : TAGS[notice.kind];
         if (tag === undefined) return false;
         const generic = noticeFields(notice, wording());
@@ -222,11 +226,12 @@ export function webNoticeEmitter(
         const subject = sender === null ? null : cleanNoticeText(details?.subject ?? "");
         const { title, body } = sender && subject ? { title: sender, body: subject } : generic;
         if (title === "") return false;
-        return page.show(
+        const draw = () => page.show(
           title, body, tag,
-          () => !page.focused() && (notice.kind !== "ohbox" || page.visible()) && (current?.() ?? true),
+          () => !page.focused() && (notice.kind !== "ohbox" || unseen || page.visible()) && (current?.() ?? true),
           opening?.(notice, letter),
         ) ?? false;
+        return unseen ? page.toldElsewhere!().then((told) => (told ? false : draw()), () => false) : draw();
       } catch {
         /* A notice that could not be drawn takes nothing down. */
         return false;
@@ -364,7 +369,7 @@ async function showBrowser(
 ): Promise<boolean> {
   const seat = generation;
   try {
-    const reg = await registration();
+    const reg = await registration() ?? await installed();
     if (reg === undefined || seat !== generation || current?.() === false) return false;
     if (replacing !== undefined && seat.latest.get(tag)?.stamp !== replacing) return false;
     const dated = open !== undefined || tag.startsWith("ohmail-cal-") || sweeping !== null || pending.has(tag);
@@ -451,6 +456,7 @@ export function subscribeBrowserNoticeOpening(
 export const browserNoticePage: NoticePage = {
   focused: () => typeof document !== "undefined" && document.hasFocus(),
   visible: () => typeof document !== "undefined" && document.visibilityState === "visible",
+  toldElsewhere: newMailToldElsewhere,
   show: showBrowser,
   async closeAll(strict = false) {
     const seat = newGeneration(Math.max(Date.now(), lastDisplayTime));
@@ -467,8 +473,34 @@ export const browserNoticePage: NoticePage = {
   },
 };
 
-/** The worker's registration for this page, if one stands. The page registers none here: the wake does. */
+/** How long the worker has for its answer. One of an earlier release knows no such question and stays silent. */
+const TOLD_WAIT_MS = 5_000;
+
+async function newMailToldElsewhere(): Promise<boolean> {
+  const worker = (await registration() ?? await installed())?.active;
+  if (!worker) return true;
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = (told: unknown) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(told !== false);
+    };
+    const timer = setTimeout(() => finish(true), TOLD_WAIT_MS);
+    port1.onmessage = ({ data }) => finish(data);
+    worker.postMessage({ type: "ohmail:new-mail-told" }, [port2]);
+  });
+}
+
+/** The worker's registration for this page, if one stands. */
 async function registration(): Promise<ServiceWorkerRegistration | undefined> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return undefined;
   return navigator.serviceWorker.getRegistration();
+}
+
+/** Only the wake for new mail registers the worker at the start, and every other kind is drawn through it too. */
+async function installed(): Promise<ServiceWorkerRegistration | undefined> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return undefined;
+  await registerNotificationWorker(navigator.serviceWorker);
+  return navigator.serviceWorker.ready;
 }

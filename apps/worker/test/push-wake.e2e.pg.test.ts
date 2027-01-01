@@ -268,7 +268,7 @@ describe.skipIf(!AVAILABLE)("acceptance — the new-mail wake, both arms", () =>
     }
   }, 60_000);
 
-  it("a letter moved into the Ohbox wakes only when it arrived lately: one coming back from months ago is no new mail", async () => {
+  it("a letter stored or moved into the Ohbox wakes only when it arrived lately: one from months ago is no new mail", async () => {
     const accountId = await anAccount();
     const host = "coming-back.example.test";
     const guard = makePushEndpointGuard(fixedResolver({ [host]: [PUBLIC_IP] }), { allowPrivate: false });
@@ -281,8 +281,8 @@ describe.skipIf(!AVAILABLE)("acceptance — the new-mail wake, both arms", () =>
       dbOf: () => db, source: hub, guard, ownsAccount: OWN_ALL, vapid: NO_VAPID,
       post: async () => { posts++; return { status: 201 }; }, debounceMs: 30, minIntervalMs: 0,
     });
-    /** An unread letter that arrived `daysAgo`, moved from the Screener into the Ohbox now. */
-    const comesBack = async (daysAgo: number): Promise<void> => {
+    /** An unread letter that arrived `daysAgo`: moved from the Screener into the Ohbox now, or only now stored. */
+    const comesBack = async (daysAgo: number, stored = false): Promise<void> => {
       const at = new Date(Date.now() - daysAgo * 86_400_000);
       const seq = await dz.transaction(async (tx) => {
         const [message] = await tx.insert(messages).values({
@@ -293,7 +293,8 @@ describe.skipIf(!AVAILABLE)("acceptance — the new-mail wake, both arms", () =>
           accountId, messageId: message!.id, observedFolder: "ohmail/Screener", desiredFolder: "INBOX", lastSetBy: "us",
         });
         return (await recordChanges(tx as never, [{
-          accountId, entityType: "message", entityId: message!.id, op: "move", meta: { from: "ohmail/Screener", to: "INBOX" },
+          accountId, entityType: "message", entityId: message!.id,
+          ...(stored ? { op: "create" as const } : { op: "move" as const, meta: { from: "ohmail/Screener", to: "INBOX" } }),
         }])).at(-1);
       });
       await waitFor(() => delivered === seq);
@@ -308,6 +309,10 @@ describe.skipIf(!AVAILABLE)("acceptance — the new-mail wake, both arms", () =>
       expect(posts, "an old letter coming back rang").toBe(before);
       await comesBack(0);
       expect(posts, "CONTROL: a letter of today, let in, is new mail").toBe(before + 1);
+      await comesBack(200, true);
+      expect(posts, "an old letter of a mailbox read for the first time rang").toBe(before + 1);
+      await comesBack(2, true);
+      expect(posts, "CONTROL: a letter of the weekend, read on Monday, is new mail").toBe(before + 2);
     } finally {
       wake.stop();
       unsubscribe();

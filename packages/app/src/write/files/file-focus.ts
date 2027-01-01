@@ -16,6 +16,16 @@ export function useRemovalFocus(list: readonly ComposeAttachment[], focusEditor?
   }, [list, focusEditor]);
   return {
     attachButton,
+    /** Whether a line of this letter is being written: a file taken off then moves no focus. */
+    writing: (): boolean => {
+      const composer = attachButton.current?.closest(".oh-composer");
+      const at = composer?.ownerDocument.activeElement;
+      return (
+        at instanceof HTMLElement &&
+        composer!.contains(at) &&
+        (at.isContentEditable || at.matches("input, textarea"))
+      );
+    },
     track: (at: number, button: HTMLButtonElement | null) => {
       if (button) tileButtons.current.set(at, button);
       else tileButtons.current.delete(at);

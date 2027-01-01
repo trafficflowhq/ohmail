@@ -301,7 +301,8 @@ describe("the calendar's body", () => {
     const { engine, port, setReady } = mirror();
     setReady(false);
     mount(engine, port, at, room);
-    if (at.includes("/month/")) fireEvent.click(screen.getByRole("button", { name: /Monday 16 November/ }));
+    // Read from another year, the day is called "Monday, 16 November 2026".
+    if (at.includes("/month/")) fireEvent.click(screen.getByRole("button", { name: /Monday,? 16 November/ }));
     const answer = () => document.querySelector(selector)?.textContent;
     expect(answer()).toContain("Loading events");
     expect(answer()).not.toContain("Nothing");
@@ -1770,12 +1771,12 @@ it.each([
 });
 
 it.each([
-  ["day/2026-11-16", "7d3fcebf9272afdc78c51e87e11472354ea3a56be6f2c5540dee916367ce9807"],
-  ["week/2026-11-16", "5b6be3f67837e72772ac7ff6c4eed77cfd031021744651a8de7e968f451dc3c1"],
-  ["year/2026-11-16", "d74f7a1ac87bf1b2825ddda26df643c21dc1a98150f4ddd5149cd72814e9dda6"],
-  ["agenda/2026-11-16", "bdc6b7ff8c20d8e05815f1eba58a486cee0f895997a67afbb41f1d6339696575"],
+  ["day/2026-11-16", "7be260feccd0b55bd9b89e96ec5045d0d66319fd72f449fc22cc62e9d22eacf1"],
+  ["week/2026-11-16", "42d78326a7a920216de2a7c4f2387e611c8268fbe01c1ef926ad132d87445ceb"],
+  ["year/2026-11-16", "5fb0cae89bf4833e71d3abaa4b0e79755707d3e62356be59f8ea6ddaf2558d0a"],
+  ["agenda/2026-11-16", "9721a38fef2625ccfa8368c14777d8346c27c1f48a989a8498bdecc69d418367"],
   ["find?q=Workshop", "b839a7231b246224979319818f89b5bac6e87c1c6a6ad476d326784cb1eee7d8"],
-  ["agenda/2026-11-16/e/0", "42d937ad0ad91d9c67532cba385b536512c8bfabf9bd0b03615b81a91c3a4544"],
+  ["agenda/2026-11-16/e/0", "35705d6517a00adf36614c4ae7c8c477fe7b923bc69a433ab9a262200a16e2b9"],
   ["from-mail", "b5defbb193a058c47afd7c74d9e4382f6473df4b7e5208ae981d1670fdd49cd2"],
   ["calendars", "106091292ea8b0b740bb5f65d71e8276de6487706661945fe9de9ffd75bdd3c9"],
 ])("keeps the phone calendar markup at %s", async (view, expected) => {

@@ -648,21 +648,19 @@
   }
 
   /* Spacers and things that wrap out of sight have no gap outside their box. */
-  :root[data-device="phone"] .oh-row-first:has(> :is(.oh-row-sender, .oh-row-who[data-domain])) {
+  :root[data-device="phone"] .oh-row-first[data-sender-line] {
     --oh-row-wrap-gap: var(--s2);
 
     column-gap: 0;
   }
 
   :root[data-device="phone"]
-    .oh-row-first:has(> :is(.oh-row-sender, .oh-row-who[data-domain]))
+    .oh-row-first[data-sender-line]
     > :not(:first-child, .oh-row-room, .oh-row-labels) {
     margin-inline-start: var(--s2);
   }
 
-  :root[data-device="phone"]
-    .oh-row-first:has(> :is(.oh-row-sender, .oh-row-who[data-domain]))
-    > .oh-row-labels::before {
+  :root[data-device="phone"] .oh-row-first[data-sender-line] > .oh-row-labels::before {
     margin-left: 0;
   }
 
@@ -1156,8 +1154,9 @@
     inset: var(--oh-row-own-reach);
   }
 
-  /* Where the button has a line of its own, the row grows by it. */
-  :root[data-touch="1"] .oh-row[data-own]:not([data-preview-wrap]) {
+  /* The row grows with its words: a phone's larger text leaves the measures here as they are, and a button may take a
+     line of its own. A row on its way out closes from the height it is given. */
+  :root[data-touch="1"] .oh-row:where(:not([data-preview-wrap], [data-leaving])) {
     height: auto;
     min-height: var(--row);
     padding-block: var(--s2);

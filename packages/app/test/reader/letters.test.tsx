@@ -574,6 +574,48 @@ it("a letter that arrived damaged shows what is left of its text under one note,
   expect(screen.queryByText(words, { exact: false })).toBeNull();
 });
 
+describe("a letter whose words are locked in its files", () => {
+  const words = "This letter is protected with S/MIME or PGP";
+  const open = (text: string, types: readonly string[], html: string | null = null) => {
+    const { door } = fileDoor(types.map((mimeType, i) => file(`f${i}`, { mimeType })));
+    mountReaderFiles({
+      letters: [letter("m1", { body: undefined, hasAttachments: true } as never)],
+      open: "m1",
+      bodies: { m1: { state: "ready", withheld: null, text, html } },
+      parts: { files: door },
+    });
+    return screen.queryByText(words, { exact: false });
+  };
+
+  it.each([
+    ["OpenPGP", ["application/pgp-encrypted", "application/octet-stream"]],
+    ["S/MIME", ["application/pkcs7-mime"]],
+    ["S/MIME by its older name", ["application/x-pkcs7-mime"]],
+  ])("%s: says so where the text would stand", (_name, types) => {
+    expect(open(" \n", types)).not.toBeNull();
+    cleanup();
+    expect(
+      open("", types, "<html><head><title>x</title></head><body><br>&nbsp;\n</body></html>"),
+    ).not.toBeNull();
+  });
+
+  it("says nothing where there is something to read, and nothing of an empty letter with other files", () => {
+    expect(open("The words", ["application/pkcs7-mime"])).toBeNull();
+    cleanup();
+    expect(open("", ["application/pkcs7-mime"], "<p>The words</p>")).toBeNull();
+    cleanup();
+    expect(open("", ["application/pkcs7-mime"], '<img src="cid:plan">')).toBeNull();
+    cleanup();
+    expect(open("", ["application/pkcs7-mime", "text/calendar; method=REQUEST"])).toBeNull();
+    cleanup();
+    expect(open("", ["application/pkcs7-mime", "application/ics"])).toBeNull();
+    cleanup();
+    expect(open("", ["application/pkcs7-signature", "application/pdf"])).toBeNull();
+    cleanup();
+    expect(open("", [])).toBeNull();
+  });
+});
+
 describe("the head", () => {
   const ME = [{ id: "mb-1", address: "me@studio.example", addressIsOwn: true, status: "active" }];
 

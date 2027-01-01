@@ -378,6 +378,27 @@ describe("Search Junk", () => {
     }
   });
 
+  it("says nothing matches once the last letter found on the server was let out", () => {
+    const hit = item(9, "Prize");
+    const done = { query: "prize", phase: "done" as const, hits: [hit], localCount: 0 };
+    const none = () => screen.queryAllByText("Nothing in Junk matches “prize”.");
+    mountJunk(junkOf({ visible: [hit] }, done).junk);
+    expect(none()).toHaveLength(0);
+    cleanup();
+    mountJunk(junkOf({ visible: [] }, done).junk);
+    expect(none()).toHaveLength(1);
+    for (const open of [
+      { phase: "searching" as const },
+      { phase: "failed" as const },
+      { nextCursor: "c-2" },
+      { mailboxes: [{ id: "mb-1", address: "one@junk.example", window: "unreachable" as const }] },
+    ]) {
+      cleanup();
+      mountJunk(junkOf({ visible: [] }, { ...done, ...(open as object) }).junk);
+      expect(none(), JSON.stringify(open)).toHaveLength(0);
+    }
+  });
+
   it("a search that failed offers Search again", () => {
     const { junk, got } = junkOf({}, { query: "o", phase: "failed", localCount: 2 });
     mountJunk(junk);

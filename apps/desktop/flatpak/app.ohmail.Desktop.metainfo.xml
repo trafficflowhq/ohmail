@@ -78,6 +78,42 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.57" date="2027-01-01">
+      <description>
+        <ul>
+          <li>A press with a pen in the calendar opens one thing</li>
+          <li>An open browser tab tells new mail without push</li>
+          <li>Calendar reminders on Android ring with the app closed</li>
+          <li>The calendar on a phone with larger text</li>
+          <li>Two time zones in the calendar stand clear of each other in Mono</li>
+          <li>On a phone, an event can be edited above the keyboard</li>
+          <li>Taking a file off a reply leaves you where you write</li>
+          <li>History says Screener where a letter waits there</li>
+          <li>A new event keeps the name in its title in mind</li>
+          <li>The Junk folder says where your spam is</li>
+          <li>Junk no longer says that it is everything on your server</li>
+          <li>On an iPhone with larger text, the foot of the screen takes less room</li>
+          <li>Larger text on Android: whole rows, and labels clear of what they name</li>
+          <li>The later of two moves decides where a letter goes</li>
+          <li>No red "Error" when a phone changes networks</li>
+          <li>Old letters are no longer announced as new mail</li>
+          <li>An older search result keeps the keyboard's place</li>
+          <li>One tap on a free hour opens the new event, and nothing in it</li>
+          <li>A refused move keeps your selection</li>
+          <li>A reply or forward opens again the way you left it</li>
+          <li>Reply opens faster in long conversations</li>
+          <li>A letter ohmail cannot open says so</li>
+          <li>On a phone, a reply with its recipients open can be scrolled to Send</li>
+          <li>Send stays within reach in a low window</li>
+          <li>Setup says when older mail moves</li>
+          <li>On a phone, sheets and menus stand on the keyboard</li>
+          <li>The signature stays in sight while you edit it on a phone</li>
+          <li>A search of your spam says when nothing is left</li>
+          <li>The month list on a phone stands still between two months</li>
+          <li>Undo stays in view after a long reply</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.56" date="2027-01-01">
       <description>
         <ul>
@@ -186,44 +222,6 @@
           <li>Empty folders say so at once, and a meeting's place is typed where you see it</li>
           <li>The phone lists what the Screener filed by itself, and an old notice stays away</li>
           <li>Undo puts back everything a read changed</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.52" date="2026-12-30">
-      <description>
-        <ul>
-          <li>German landline numbers can be tapped</li>
-          <li>A question no longer comes over a letter you are writing</li>
-          <li>The away reply is shown as it really is</li>
-          <li>A drop on a folder that refuses keeps the letters picked</li>
-          <li>No misleading number beside a person in a narrowed search</li>
-          <li>New mail does not wait after an update of the server</li>
-          <li>Writing to the guests of a meeting reaches every guest</li>
-          <li>Selecting while you read, swiping rows, and the bar of an open event</li>
-          <li>An invitation's calendar file no longer appears for a moment and goes</li>
-          <li>Edit an event with the phone on its side</li>
-          <li>An address on a new line links to itself</li>
-          <li>A list pasted behind a word starts on its own line</li>
-          <li>A pasted list with empty lines stays one list</li>
-          <li>The number a screening press says never goes down</li>
-          <li>Names and places keep a gap</li>
-          <li>After a wrong code, the next one takes its place</li>
-          <li>A letter you throw away is no longer announced as sent</li>
-          <li>Offline letters say what is missing</li>
-          <li>Two windows of ohmail no longer undo each other</li>
-          <li>A smaller start package</li>
-          <li>A list of people copied from a spreadsheet becomes names with their address</li>
-          <li>A reply typed and left at once is still there</li>
-          <li>Search results stay when their letters move</li>
-          <li>A tag name over the limit says so in the tag menu</li>
-          <li>A tag's command in the palette keeps off while letters are picked</li>
-          <li>The question before a tag is deleted names how many letters really carry it</li>
-          <li>A new text size reaches every open tab</li>
-          <li>The sender's name in a confirmation is no longer cut</li>
-          <li>A sign-in code pasted with a space works</li>
-          <li>Addresses with umlauts can be typed as they are read</li>
-          <li>New mail shows at once, even while something else is being read</li>
-          <li>Your line stays in view when a phone folds or turns</li>
         </ul>
       </description>
     </release>

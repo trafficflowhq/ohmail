@@ -79,7 +79,7 @@ function keepLandingRoom(scroller: HTMLElement, wanted: number, max: number): nu
 }
 
 /** The gap below the scroller’s sticky heading, or below its top on a phone. */
-function openingClearance(scroller: HTMLElement, names: ThreadDomNames, scrollerTop: number): number {
+export function openingClearance(scroller: HTMLElement, names: ThreadDomNames, scrollerTop: number): number {
   const head = names.head === undefined ? null : scroller.querySelector<HTMLElement>(names.head);
   const win = scroller.ownerDocument.defaultView;
   if (head === null || win === null) return OPEN_GAP_PX;

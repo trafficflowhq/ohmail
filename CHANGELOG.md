@@ -21,6 +21,153 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.57] — 2027-01-01
+
+### A press with a pen in the calendar opens one thing
+
+On a tablet, a press with a pen on a free hour opened the new event and could also press what appeared under the pen, such as "All day" or Cancel. It opens the new event only now.
+
+### An open browser tab tells new mail without push
+
+In a tab behind others, new mail was announced only where the server could wake the browser. On a server without push keys, or in a browser that refuses push, nobody was told although Settings said so. The open tab now tells it itself. With "New mail" switched off, the other notices now also come in a browser where it was never on.
+
+### Calendar reminders on Android ring with the app closed
+
+ohcal's reminders stayed silent once Android had ended the app in the background, after the phone was restarted or the app was updated, and when the phone lay locked for a few minutes with the app still open. They now ring in all these cases, as on the iPhone; after a restart once the phone has been unlocked. They still say only "Calendar", and signing out on the phone takes them off.
+
+### The calendar on a phone with larger text
+
+With a larger text size set on an Android phone, the hours beside a day were cut at the edge of the screen, the numbers of the days ran out of their circles, and a long month such as September lost its end. All of them stand whole now. The arrows and the cross over an invitation stay on the screen too, in German also at the usual size.
+
+### Two time zones in the calendar stand clear of each other in Mono
+
+With a second time zone switched on, the hours of the two zones ran into each other in the Mono look. Each has its own
+place now, as in the Paper look.
+
+### On a phone, an event can be edited above the keyboard
+
+With the keyboard open, the form of an event left one line for its fields, or none on a small phone, and Duplicate and
+Delete lay over Save. The whole form scrolls now, and those two stand after Save.
+
+### Taking a file off a reply leaves you where you write
+
+With the cursor in the recipients or the subject, taking a file off moved it into the text. It stays now. In a low window
+and above a phone's keyboard the line you were writing went out of sight with the last file. It stays in view.
+
+### History says Screener where a letter waits there
+
+An older letter of a sender you have not decided about was called Ohbox in History and Screener in Search. Both say
+Screener now.
+
+### A new event keeps the name in its title in mind
+
+With a name in a new event's title, choosing a time by hand took away the notice that the calendar cannot send
+invitations, and on other calendars the offer to invite that person. Both stay now.
+
+### The Junk folder says where your spam is
+
+Opened from the Folders, a mailbox's own Junk folder said "Nothing here" and "That is everything on your server", although
+its mail stood in the Screener under Spam. It says so now, with a button that opens it.
+
+### Junk no longer says that it is everything on your server
+
+ohmail keeps no copy of what lies in a mailbox's own Junk folder. With a letter of yours in it, the folder still ended with "That is everything on your server." It no longer says so.
+
+### On an iPhone with larger text, the foot of the screen takes less room
+
+With a larger text size, ohmail left up to twice the room it needs below the buttons at the foot. It leaves the right
+room now.
+
+### Larger text on Android: whole rows, and labels clear of what they name
+
+With a larger text size chosen in Android, the rows of the mail list and the Screener grow with their words. Subject and
+first words were cut off there. In a reply, From, Subject and Bcc no longer run into what stands beside them, and the
+word for the quoted text takes a line of its own where there is no room beside the signature.
+
+In a phone's browser with a larger text size, menus and sheets stand right on the keyboard, not above it.
+
+In the phone apps, the search for a place and other sheets and menus end at the screen's edge. They ran a little past it.
+
+### The later of two moves decides where a letter goes
+
+Moving a letter into a folder you just made waits until your mail server has made the folder. If you moved the same letter somewhere else in the meantime, it could still end up in the new folder afterwards. Now it stays where you put it last.
+
+### No red "Error" when a phone changes networks
+
+When the app came back to the front before the network did, the status could show a red "Error" for up to half a minute although nothing was wrong. ohmail now asks again after a few seconds and speaks of an error only when it keeps failing.
+
+### Old letters are no longer announced as new mail
+
+Connecting a mailbox, or letting in a sender on another device, announced letters that were months old. Only letters of the last three days are announced now, and those you had come back with Resurface.
+
+### An older search result keeps the keyboard's place
+
+Opened with the keyboard, a result your device did not hold yet left the arrow keys without a place in the list. The
+opened result now takes it as soon as it is there.
+
+### One tap on a free hour opens the new event, and nothing in it
+
+On a phone, tapping a free hour in the calendar could also press what the new event showed under your finger: "All day"
+went on, a list opened, or the event was cancelled at once. A day held in the month could lose its menu the same way.
+Now one tap does one thing.
+
+### A refused move keeps your selection
+
+When the mail server refuses a move you chose from a selection's Move menu, the letters are picked again, so you can try another folder at once.
+
+### A reply or forward opens again the way you left it
+
+A recipient you took off a forward could come back when you opened it again, and a forward without a note forgot whom it
+was for. A reply you had switched to another of your mailboxes went back to the first one. Both now open with the people
+and the mailbox you chose.
+
+### Reply opens faster in long conversations
+
+Pressing Reply in a long conversation made the page work out the look of every letter several times over. It now does so for the reply alone, so the editor is there much sooner on every device.
+
+### A letter ohmail cannot open says so
+
+A letter protected with S/MIME or PGP looked empty. It says now that ohmail cannot open it.
+
+### On a phone, a reply with its recipients open can be scrolled to Send
+
+With the recipients and the formatting open, a reply on a phone stood taller than the room above the keyboard. Send was
+below it and could not be reached, and on a small phone the line being written was hidden too. The reply scrolls now,
+and the line you write in comes back into view when the keyboard opens and as you type. What you had scrolled to keeps
+its place when the keyboard or the window changes its height.
+
+### Send stays within reach in a low window
+
+In a low window, or with the page zoomed in, a reply with its recipients and formatting open could reach below the window, Send with it. The reply now scrolls, so every part of it can be reached.
+
+### Setup says when older mail moves
+
+Setup said that older mail is never moved. It stays where it is until you choose a place for its sender, and setup says
+so now.
+
+### On a phone, sheets and menus stand on the keyboard
+
+In the phone apps, New event, the search for a place and the menus rose by the height of the keyboard although the
+window already ended above it, and stood far too high. In a phone's browser they stayed under the keyboard. They stand
+on it now, and a field you tap stays in view when the keyboard comes.
+
+### The signature stays in sight while you edit it on a phone
+
+When you edited the signature in a reply on a phone, the keyboard could cover the line you were writing; now it stays above the keys. On an Android phone with a large system text size, "Remove signature" also ran off the right edge of the screen. It goes onto a line of its own now.
+
+### A search of your spam says when nothing is left
+
+After you let the last letter a search had found out of Spam, the list stayed blank. It now says that nothing matches.
+
+### The month list on a phone stands still between two months
+
+On a narrow phone or with larger text, the calendar's month could shake between two months: the longer name made the heading taller, which brought the other month back, and so on. The name now stands still until you scroll or turn the phone.
+
+### Undo stays in view after a long reply
+
+After a reply taller than the conversation's column, the column showed the reply's end, and its Undo stood out of
+sight above. It now shows the reply from its top.
+
 ## [2.2.56] — 2027-01-01
 
 ### Send later says how far ahead it goes
@@ -27579,7 +27726,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.56...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.57...HEAD
+[2.2.57]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.57
 [2.2.56]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.56
 [2.2.55]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.55
 [2.2.54]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.54

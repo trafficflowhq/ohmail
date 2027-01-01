@@ -924,12 +924,9 @@ export function useShellCompose({
     else if (adopted && adopted.lane === audienceKey) {
       edit = adopted.envelope;
       if (!edit && adopted.people) setFoldedPeople(adopted.people);
-    } else if (
-      audienceKey !== null &&
-      (forward || !isRichEmpty(replyBody) || hasEditedQuotedHistory(replyBody.html))
-    ) {
+    } else if (audienceKey !== null) {
       const { envelope, envelopeText } = readReplyMeta(audienceKey, scope);
-      if (envelope) {
+      if (envelope && (forward || holdsReplyWords(replyBody))) {
         edit = forward
           ? (envelopeText ?? draftRecipientLines(envelope))
           : localReplyEdit(envelope, envelopeText);
@@ -1055,24 +1052,26 @@ export function useShellCompose({
     if (lane !== null && adopted?.lane === lane) adoptedEdits.current = null;
     const back = replyTo === null ? null : pressBackOf(replyTo, replyMode);
     if (lane === null) setReplyFilesInMemory(null);
+    const notes = lane === null ? null : readReplyMeta(lane, scope);
+    // A subject of the person's own is saved without a word below it: the sender chosen for it counts too.
+    const written = replyMode === "forward" || holdsReplyWords(replyBody) || notes?.subject !== undefined;
     setReplyFromId(
-      back !== null ? back.fromId : lane !== null && adopted?.lane === lane ? adopted.fromId : null,
+      back !== null
+        ? back.fromId
+        : lane !== null && adopted?.lane === lane
+          ? adopted.fromId
+          : written
+            ? (notes?.envelope?.picked ?? null)
+            : null,
     );
     setReplyFilesOf(lane);
     setReplyAttachments(
       back?.attachments ?? (adopted?.lane === lane ? adopted.attachments : undefined) ?? [],
     );
-    if (replyTo !== null) {
-      const meta = readReplyMeta(replyMode === "forward" ? inlineForwardKey(replyTo) : replyTo, scope);
-      setReplySig(meta.sig ?? SIG_FOLLOWING);
-      // The subject edit is the REPLY's; a forward carries its own `Fwd:` subject.
-      setReplySubjectEdit(replyMode === "reply" ? (meta.subject ?? null) : null);
-      setReplyForwardParts(replyMode === "forward" ? (meta.forwardParts ?? null) : null);
-    } else {
-      setReplySig(SIG_FOLLOWING);
-      setReplySubjectEdit(null);
-      setReplyForwardParts(null);
-    }
+    setReplySig(notes?.sig ?? SIG_FOLLOWING);
+    // The subject edit is the REPLY's; a forward carries its own `Fwd:` subject.
+    setReplySubjectEdit(replyMode === "reply" ? (notes?.subject ?? null) : null);
+    setReplyForwardParts(replyMode === "forward" ? (notes?.forwardParts ?? null) : null);
     setReplyForwardSaid(false);
   }, [replyTo, replyMode, replyOpening]);
   /**
@@ -1997,10 +1996,12 @@ export function useShellCompose({
     const lane = replyDraftKey(replyMode, replyTo);
     if (choice) draftReply?.keep(choice);
     const hasWords = !isRichEmpty(next) || hasEditedQuotedHistory(next.html);
+    // A forward keeps its people when its note is taken out again.
+    const emptied = !hasWords && replyMode === "forward" && !isRichEmpty(readReplyDraft(lane, scope));
     if (writeReplyDraft(lane, next, scope, choice ?? draftReply?.own.get(lane))) {
       clearLegacyReplyVersions(lane);
       // Another window may have written this lane since our last recipient change.
-      if (laneEnvelope?.lane === lane && hasWords) {
+      if (laneEnvelope?.lane === lane && (hasWords || emptied)) {
         const { envelope, envelopeText } = laneEnvelope;
         writeReplyMeta(
           lane,
@@ -2755,6 +2756,7 @@ export function useShellCompose({
     all: boolean,
     forward: boolean,
     holds: boolean,
+    picked: string | null,
   ): void => {
     const plan = replyEnvelopePlan(parent, ownAddresses, all, null, answeredBy(parent, all));
     const who = (xs: readonly EmailAddress[]): string => xs.map((a) => a.address.toLowerCase()).join(",");
@@ -2771,15 +2773,23 @@ export function useShellCompose({
       // person's own and the audience stands with them, whatever the letter names next. An empty
       // row stays a proposal, worked out again as the facts land — a late Reply-To still finds it.
       people: !edited && holds ? { to: d.to, cc: d.cc } : undefined,
-      fromId: parent !== null && d.mailboxId !== parent.mailboxId ? d.mailboxId : null,
+      fromId: picked,
     };
   };
+  /** A mailbox that is not the one the letter came to stands as picked. */
+  const pickedFor = (mailboxId: string, parent: EngineMessage | null): string | null =>
+    parent !== null && mailboxId !== parent.mailboxId ? mailboxId : null;
+  /** Notes that name the row's mailbox know whether it was picked or only stood in for one that is switched off. */
+  const rowPicked = (d: EngineDraft, parent: EngineMessage | null, noted?: LaneEnvelope): string | null =>
+    noted?.mailboxId === d.mailboxId && noted.picked !== undefined
+      ? noted.picked
+      : pickedFor(d.mailboxId, parent);
   /** The people and the sender this lane's words were written under, as the editor showed them. */
   const adoptLaneEnvelope = (
     lane: string,
     envelope: LaneEnvelope,
     envelopeText: ReplyEditorMeta["envelopeText"],
-    parent: EngineMessage,
+    parent: EngineMessage | null,
     mode: "reply" | "forward",
   ): void => {
     adoptedEdits.current = {
@@ -2789,13 +2799,13 @@ export function useShellCompose({
         mode === "forward"
           ? (envelopeText ?? draftRecipientLines(envelope))
           : localReplyEdit(envelope, envelopeText),
-      fromId: envelope.mailboxId !== parent.mailboxId ? envelope.mailboxId : null,
+      fromId: envelope.picked === undefined ? pickedFor(envelope.mailboxId, parent) : envelope.picked,
     };
   };
   /**
-   * The audience a taken row leaves: the row's own, or this editor's unsaved recipient edits when
-   * the lane's text won over the row's. Either way the lane marker drops, so the open's next
-   * render re-derives what the editor shows.
+   * The audience a taken row leaves: the row's own, or the people and the sender this device chose
+   * for the lane's words (`chosenHere`). Either way the lane marker drops, so the open's next render
+   * re-derives what the editor shows.
    */
   const settleLaneAudience = (
     lane: string,
@@ -2803,21 +2813,18 @@ export function useShellCompose({
     parent: EngineMessage | null,
     all: boolean,
     forward: boolean,
-    rowWins: boolean,
-    ours: boolean,
+    chosenHere: boolean,
     meta: ReplyEditorMeta,
     holds: boolean,
+    fromRow: string | null,
   ): void => {
-    // Keep unsaved local recipient edits with the scratch that won. A new row
-    // opened on the same parent must replace the previous editor's audience too.
-    if (!forward && !rowWins && ours && meta.envelope) {
-      adoptedEdits.current = {
-        lane,
-        people: { to: meta.envelope.to, cc: meta.envelope.cc },
-        envelope: localReplyEdit(meta.envelope, meta.envelopeText),
-        fromId: parent !== null && d.mailboxId !== parent.mailboxId ? d.mailboxId : null,
-      };
-    } else adoptRowAudience(lane, d, parent, all, forward, holds);
+    // A new row opened on the same parent must replace the previous editor's audience too.
+    if (chosenHere && meta.envelope) {
+      // Notes of an earlier version do not say whether a mailbox was picked: there the draft's tells.
+      const { picked = fromRow } = meta.envelope;
+      const left = { ...meta.envelope, picked };
+      adoptLaneEnvelope(lane, left, meta.envelopeText, parent, forward ? "forward" : "reply");
+    } else adoptRowAudience(lane, d, parent, all, forward, holds, fromRow);
     const memory = draftFrame.current?.undoFiles;
     if (adoptedEdits.current?.lane === lane) {
       adoptedEdits.current.attachments = engine.draftFilesPassed?.(d.id)
@@ -2926,10 +2933,21 @@ export function useShellCompose({
             : undefined
           : meta.subject;
       const at = engine.read().get<EngineDraft>("draft", id)?.updatedAt ?? d.updatedAt;
+      const body = rowWins ? rowBody : local ? local[local.shown] : shown!;
+      // What was chosen for a forward's words as they stand is newer than the row. Else the row's people are shown.
+      const chosenHere = forward
+        ? ours && !moved && meta.by?.words === replyContentMarker(readReplyDraft(lane, scope))
+        : ours && !rowWins;
+      const { mailboxId, to, cc, bcc } = d;
+      const picked = rowPicked(d, parent, ours && !moved ? meta.envelope : undefined);
+      const people = { mailboxId, picked, subject: d.subject, to, cc, bcc };
       writeReplyMeta(
         lane,
         {
           ...readReplyMeta(lane, scope),
+          ...(forward && !chosenHere
+            ? { envelope: people, envelopeText: undefined, by: writtenHere(body) }
+            : {}),
           subject,
           // A seal this opening could not undo: no block is offered over the words it stays in.
           sig: rowWins ? rowBody.sig : meta.sig,
@@ -2948,8 +2966,7 @@ export function useShellCompose({
         },
         scope,
       );
-      settleLaneAudience(lane, d, parent, all, forward, rowWins, ours, meta, !isRichEmpty(rowBody));
-      const body = rowWins ? rowBody : local ? local[local.shown] : shown!;
+      settleLaneAudience(lane, d, parent, all, forward, chosenHere, meta, !isRichEmpty(rowBody), picked);
       if (forward) {
         if (rowWins) writeReplyDraft(lane, body, scope);
       } else {
@@ -3489,7 +3506,7 @@ export function useShellCompose({
       },
       took: (lane, row, content, confirmed, made, revision) => {
         const was = replyRows.current.get(lane);
-        const meta = readReplyMeta(lane, scope);
+        const meta = notesAtSave(readReplyMeta(lane, scope), lane, readReplyDraft(lane, scope), laneEnvelope);
         // A queued write keeps its base: the adapter moves it along this client's own saves when it lands.
         const rev = confirmed
           ? revision
@@ -3678,6 +3695,7 @@ export function useShellCompose({
           lane: replyForm.lane,
           envelope: {
             mailboxId: replyForm.mailboxId,
+            picked: replyFromId,
             subject: replyForm.subject,
             to: replyForm.to,
             cc: replyForm.cc,
@@ -3692,6 +3710,7 @@ export function useShellCompose({
               mailboxId:
                 resolveReplyFrom(fromOptions, forwardParent.mailboxId, replyFromId).mailboxId ??
                 forwardParent.mailboxId,
+              picked: replyFromId,
               subject: forwardSubject(forwardParent.subject),
               to: typedLine(replyEnvelope?.to ?? ""),
               cc: typedLine(replyEnvelope?.cc ?? ""),
@@ -3722,7 +3741,7 @@ export function useShellCompose({
   const replyForwardFiles: { plan: ForwardFilesPlan; onRemove: (id: string) => void; said: boolean } | null =
     replyForward === null ? null : { plan: replyForward, onRemove: removeReplyPart, said: replyForwardSaid };
   const laneEnvelopeKey =
-    laneEnvelope === null || (isRichEmpty(replyBody) && !hasEditedQuotedHistory(replyBody.html))
+    laneEnvelope === null || (!holdsReplyWords(replyBody) && replySubjectEdit === null)
       ? null
       : JSON.stringify(laneEnvelope);
   useEffect(() => {
@@ -3736,9 +3755,38 @@ export function useShellCompose({
     // different words into this lane's store since, that version owns the envelope: it is left
     // alone, and this window keeps its own choice for its own save.
     if (!sameReplyWords(readReplyDraft(lane, scope), replyBodyRef.current)) return;
+    const notes = readReplyMeta(lane, scope);
+    // Without a word only a subject of this lane's own counts, not that of the reply this editor just left.
+    if (notes.subject === undefined && !holdsReplyWords(replyBodyRef.current)) return;
     const by = writtenHere(replyBodyRef.current);
-    writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText, by }, scope);
+    writeReplyMeta(lane, { ...notes, envelope, envelopeText, by }, scope);
   }, [laneEnvelopeKey]);
+  /**
+   * A forward is written to somebody before it has a word. Without one the effect above keeps nothing, so what the
+   * person changes is kept as it is changed, and only that: another window's people stay when the sender changes here.
+   */
+  const keepForwardChoice = (chosen: Partial<LaneEnvelope>, envelopeText?: ReplyEnvelopeEdit): void => {
+    if (forwardParent === null || laneEnvelope === null) return;
+    const { lane } = laneEnvelope;
+    const words = readReplyDraft(lane, scope);
+    if (!isRichEmpty(words) || !isRichEmpty(replyBody)) return;
+    const meta = readReplyMeta(lane, scope);
+    const by = writtenHere(words);
+    const base = meta.envelope && meta.by?.words === by.words ? meta : laneEnvelope;
+    const envelope = { ...laneEnvelope.envelope, ...base.envelope, ...chosen };
+    writeReplyMeta(lane, { ...meta, envelope, envelopeText: envelopeText ?? base.envelopeText, by }, scope);
+  };
+  const onReplyEnvelope = useStableCallback((next: ReplyEnvelopeEdit | null) => {
+    setReplyEnvelope(next);
+    if (next === null || sameLines(next, replyEnvelope)) return;
+    keepForwardChoice({ to: typedLine(next.to), cc: typedLine(next.cc), bcc: typedLine(next.bcc) }, next);
+  });
+  const onReplyFrom = useStableCallback((id: string | null) => {
+    setReplyFromId(id);
+    if (forwardParent === null || id === replyFromId) return;
+    const { mailboxId } = resolveReplyFrom(fromOptions, forwardParent.mailboxId, id);
+    keepForwardChoice({ mailboxId: mailboxId ?? forwardParent.mailboxId, picked: id });
+  });
 
   /**
    * The body comes from REACT STATE, not from `readReplyDraft`: private mode refuses the `localStorage` write, so
@@ -6194,6 +6242,7 @@ export function useShellCompose({
       files: replyAttachments,
       missing: missingReplyFiles,
       parts: mode === "forward" ? fwdKept : null,
+      people: laneEnvelope,
     };
   };
   const restoreDiscardedReply = (
@@ -6216,6 +6265,11 @@ export function useShellCompose({
     if (mode === "reply" || withFiles)
       keepReplyFileNames(lane, [...snapshot.missing, ...snapshot.files.map((file) => file.filename)]);
     setReplyAttachments(snapshot.files);
+    if (mode === "forward" && snapshot.people?.lane === lane) {
+      const { envelope, envelopeText } = snapshot.people;
+      const by = writtenHere(snapshot.body);
+      writeReplyMeta(lane, { ...readReplyMeta(lane, scope), envelope, envelopeText, by }, scope);
+    }
     if (mode === "forward" && snapshot.parts !== null) {
       setReplyForwardParts(snapshot.parts);
       writeReplyMeta(lane, { ...readReplyMeta(lane, scope), forwardParts: snapshot.parts }, scope);
@@ -6847,8 +6901,8 @@ export function useShellCompose({
     sendReply,
     replyAttachmentsNow,
     setReplyAttachments: onReplyAttachments,
-    setReplyEnvelope,
-    setReplyFromId,
+    setReplyEnvelope: onReplyEnvelope,
+    setReplyFromId: onReplyFrom,
     toggleReply,
     writeTo,
     writeSupport,
@@ -6867,10 +6921,37 @@ function unfinishedRecipients(envelope: ReplyEnvelopeEdit | null): Partial<Reply
   return text.to || text.cc || text.bcc ? text : undefined;
 }
 
-/** A complete To/Cc audience can reopen folded. Keep blind, empty and unfinished rows visible. */
+const sameLines = (a: ReplyEnvelopeEdit, b: ReplyEnvelopeEdit | null): boolean =>
+  b !== null && a.to === b.to && a.cc === b.cc && a.bcc === b.bcc;
+
 /** This tab and these words, as the lane's notes keep them beside the envelope. */
 const writtenHere = (body: RichValue) => ({ tab: composerId(), words: replyContentMarker(body) });
 
+/**
+ * A forward without a word that this tab saves: people another tab left in the notes are older than the saved ones.
+ * What this tab shows stands in for them, or nothing where it shows the forward no more.
+ */
+const notesAtSave = (
+  meta: ReplyEditorMeta,
+  lane: string,
+  words: RichValue,
+  shown: (Pick<ReplyEditorMeta, "envelope" | "envelopeText"> & { lane: string }) | null,
+): ReplyEditorMeta => {
+  if (!lane.startsWith("fwd:") || !isRichEmpty(words) || !meta.by || meta.by.tab === composerId())
+    return meta;
+  const own = shown?.lane === lane ? shown : null;
+  return {
+    ...meta,
+    envelope: own?.envelope,
+    envelopeText: own?.envelopeText,
+    by: own ? writtenHere(words) : undefined,
+  };
+};
+
+/** Words of the person's own, or their edit of the quoted letter. */
+const holdsReplyWords = (body: RichValue): boolean => !isRichEmpty(body) || hasEditedQuotedHistory(body.html);
+
+/** A complete To/Cc audience can reopen folded. Keep blind, empty and unfinished rows visible. */
 function localReplyEdit(envelope: LaneEnvelope, text?: ReplyEnvelopeEdit): ReplyEnvelopeEdit | null {
   if (!envelope.to.length || envelope.bcc.length || unfinishedRecipients(text ?? null))
     return text ?? draftRecipientLines(envelope);

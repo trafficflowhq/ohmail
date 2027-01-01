@@ -342,6 +342,100 @@ describe("a move into a folder the person just made", () => {
     expect(s.said.map((x) => x.sentence)).toEqual(["Moving to “test” once it’s made…", "Moved to test."]);
   });
 
+  /** Letters `a` and `b`, a folder still being made, another that is there and a second one still being made. */
+  function waiting() {
+    const folders = [
+      folder("f1", "test", { op: { kind: "create" } }),
+      folder("f2", "Archive"),
+      folder("f3", "later", { op: { kind: "create" } }),
+    ];
+    const world = mirror([letter({ id: "a" }), letter({ id: "b" })], folders);
+    const s = seam({ kind: "applied" }, world);
+    const w = watched();
+    const move = (ids: string[], at: number) =>
+      moveLettersIntoFolder(s.press, world, s.toast, ids, folders[at]!, WORDS, w.watch);
+    const make = (at: number) => {
+      folders[at] = folder(folders[at]!.id, folders[at]!.name);
+      w.change();
+    };
+    const places = () => ["a", "b"].map((id) => world.get<EngineMessage>("message", id)?.folder);
+    /** The mail server refuses the create: the folder goes with it. */
+    const refuse = (at: number) => {
+      folders.splice(at, 1);
+      w.change();
+    };
+    return { world, s, w, move, make, refuse, places };
+  }
+
+  it("gives way to a later move of the same letter to a folder that is there; the others still go", async () => {
+    const { s, w, move, make, places } = waiting();
+    const older = move(["a", "b"], 0);
+    expect(await move(["a"], 1)).toBe(true);
+    w.change();
+    make(0);
+    expect(await older, "it does not answer for the letter it left to the later one").toBe(false);
+    expect(places()).toEqual(["Archive", "test"]);
+    expect(s.said.map((x) => x.sentence)).toEqual([
+      "Moving to “test” once it’s made…",
+      "Moved to Archive.",
+      "Moved to test.",
+    ]);
+  });
+
+  it("is over for a letter that left, also when Undo puts it back where it was", async () => {
+    const { world, s, w, move, make, places } = waiting();
+    const older = move(["a"], 0);
+    await move(["a"], 1);
+    w.change();
+    world.paint({ kind: "move", messageId: "a", folder: "INBOX" });
+    w.change();
+    make(0);
+    expect(await older).toBe(false);
+    expect(places()).toEqual(["INBOX", "INBOX"]);
+    expect(s.said.map((x) => x.sentence)).toEqual(["Moving to “test” once it’s made…", "Moved to Archive."]);
+  });
+
+  it.each([
+    ["the older folder is made first", [0, 2]],
+    ["the newer folder is made first", [2, 0]],
+  ])("of two moves that both wait, the later one takes the letter: %s", async (_name, order) => {
+    const { s, w, move, make, places } = waiting();
+    const both = [move(["a", "b"], 0), move(["a"], 2)];
+    for (const at of order) make(at);
+    expect(await Promise.all(both)).toEqual([false, true]);
+    expect(places()).toEqual(["later", "test"]);
+    expect(s.sent.filter((m) => m.kind === "move" && m.messageId === "a")).toHaveLength(1);
+    expect(w.listening(), "neither listens any more").toBe(0);
+  });
+
+  it("pressed twice for the same folder sends one move and says once where the letter went", async () => {
+    const { s, move, make } = waiting();
+    const both = [move(["a"], 0), move(["a"], 0)];
+    make(0);
+    expect(await Promise.all(both)).toEqual([false, true]);
+    expect(s.sent).toHaveLength(1);
+    expect(s.said.filter((x) => x.sentence === "Moved to test.")).toHaveLength(1);
+  });
+
+  it("answers no to both of two presses for a folder that is then not made, and says so once", async () => {
+    const { s, move, refuse } = waiting();
+    const both = [move(["a", "b"], 0), move(["a", "b"], 0)];
+    refuse(0);
+    expect(await Promise.all(both), "what was picked stays picked").toEqual([false, false]);
+    expect(s.said.filter((x) => x.sentence === "Nothing moved — “test” isn’t made yet.")).toHaveLength(1);
+  });
+
+  it("has nothing to say when its folder is not made and no letter was left to it", async () => {
+    const { s, w, move, refuse } = waiting();
+    const older = move(["a"], 0);
+    await move(["a"], 1);
+    w.change();
+    const said = s.said.length;
+    refuse(0);
+    expect(await older).toBe(false);
+    expect(s.said).toHaveLength(said);
+  });
+
   it("says plainly when the mail server did not make it, and sends nothing", async () => {
     const m = letter();
     const folders = [folder("f1", "test", { op: { kind: "create" } })];

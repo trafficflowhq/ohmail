@@ -5,6 +5,8 @@ import { FrameContext } from "../frame/commands.js";
 import { NONE } from "../host/contract.js";
 import { revealWritingRect, writingCaretRect } from "./editor/scroll-selection.js";
 
+/** What the keyboard writes into; the signature is written as plain text. */
+const WRITTEN_IN = "input, textarea, [contenteditable=true], [contenteditable=plaintext-only]";
 const KEYBOARD_MIN = 100;
 const SHORT_ROOM = 200;
 
@@ -59,7 +61,7 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
       }
       height = Math.max(height, layoutHeight);
       const focus = doc.activeElement;
-      const editing = focus?.matches("input, textarea, [contenteditable=true]") && sheet.contains(focus);
+      const editing = focus?.matches(WRITTEN_IN) && sheet.contains(focus);
       const shrunk = height - visualHeight > KEYBOARD_MIN;
       keyboard = (shrunk || nativeHeight > 0) && (Boolean(editing) || keyboard);
       if (!keyboard) {

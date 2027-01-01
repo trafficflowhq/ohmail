@@ -45,11 +45,34 @@ function monthInView(firstWeek: string, top: number, end: number): string {
   return best;
 }
 
+interface Position {
+  readonly first: string;
+  readonly row: number;
+  readonly month: string;
+  /** The row the month was told at, and the weeks it was told for. */
+  readonly told: number;
+  readonly rows: number;
+}
+
+/**
+ * The month's name can make the head above the weeks taller, by half a week at most: that is the name's own doing and
+ * changes no name. A window that turns or is made lower takes more than that, and the month is told for what is left.
+ */
+const NAMES_OWN = 0.75;
+
+/** The weeks from `row` on, and the month they are told as. */
+function positionAt(prev: Position | null, first: string, row: number, rows: number): Position {
+  const here = prev?.first === first && Math.abs(prev.rows - rows) <= NAMES_OWN ? prev : null;
+  if (here && Math.abs(here.told - row) <= 0.05) return here.row === row ? here : { ...here, row };
+  const seen = here?.rows ?? rows;
+  return { first, row, month: monthInView(first, row, row + seen), told: row, rows: seen };
+}
+
 /** Keep a small window of occurrence rows mounted inside the kit's continuous grid. */
 export function useMonthRun(anchor: string | null, weekStart: number, owner: object): MonthRun | null {
   const [el, scrollRef] = useState<HTMLDivElement | null>(null);
   const [room, setRoom] = useState({ height: 0, minRow: 0 });
-  const [position, setPosition] = useState<{ first: string; row: number } | null>(null);
+  const [position, setPosition] = useState<Position | null>(null);
   const year = Number(anchor?.slice(0, 4) ?? "2000");
   const middle = `${String(Math.min(9999, Math.floor(year / 10) * 10 + 5)).padStart(4, "0")}-01-01`;
   const middleWeek = weekStartOf(middle, weekStart);
@@ -115,8 +138,8 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
     if (!previous?.mounted || previous.rowHeight !== rowHeight || row !== previous.row) {
       el.scrollTop = Math.max(0, Math.min(maxRow, row)) * rowHeight;
       row = el.scrollTop / rowHeight;
-      setPosition({ first, row });
     }
+    setPosition((prev) => positionAt(prev, first, row, visibleRows));
     before.current = { owner, mounted: true, first, rowHeight, anchor, row, visibleRows };
   }, [el, anchor, room.height, first, rowHeight, initial, picked, maxRow, visibleRows, owner]);
 
@@ -128,7 +151,7 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
   return {
     first: weekAt(start),
     last: addDays(weekAt(stop - 1), DAYS - 1),
-    month: room.height === 0 || top === initial ? monthOfDay(anchor) : monthInView(first, top, end),
+    month: room.height === 0 || top === initial ? monthOfDay(anchor) : position!.month,
     visibleFirst: weekAt(Math.floor(top)),
     visibleLast: addDays(weekAt(Math.ceil(end) - 1), DAYS - 1),
     start,
@@ -143,7 +166,7 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
       // A bounce past either end must not move the heading or the visible weeks.
       const row = Math.max(0, Math.min(maxRow, event.currentTarget.scrollTop / rowHeight));
       current.row = row;
-      setPosition((prev) => (prev?.first === first && prev.row === row ? prev : { first, row }));
+      setPosition((prev) => positionAt(prev, first, row, visibleRows));
     },
     jump: (day) => {
       // A short viewport may show fewer than six rows of the requested month.
@@ -154,7 +177,7 @@ export function useMonthRun(anchor: string | null, weekStart: number, owner: obj
       if (motionReduced(el)) {
         el.scrollTop = row * rowHeight;
         if (before.current) before.current.row = row;
-        setPosition({ first, row });
+        setPosition((prev) => positionAt(prev, first, row, visibleRows));
       } else {
         el.scrollTo({ top: row * rowHeight, behavior: "smooth" });
       }

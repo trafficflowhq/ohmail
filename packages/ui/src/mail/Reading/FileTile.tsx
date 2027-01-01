@@ -87,7 +87,8 @@ export function FileTile({ kind, name, wrapName, size, look, main, save, off, on
         </span>
       ) : null}
       {off ? (
-        <span className="oh-file-save">
+        /* A press leaves the caret in the line that is being written. */
+        <span className="oh-file-save" onMouseDown={(event) => event.preventDefault()}>
           <Button kind="quiet" size="s" icon="x" label={off.label} onPress={off.onPress} />
         </span>
       ) : null}

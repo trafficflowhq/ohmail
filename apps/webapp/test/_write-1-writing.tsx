@@ -277,6 +277,8 @@ export async function mountWriting(
     heldReply?: string;
     pictures?: WriteBeside["pictures"];
     secondMailbox?: boolean;
+    /** The mailbox that is switched off, by its id. */
+    off?: string;
     /** Draw the reply's sheet (the reader's slot) for these letters, in place of the new letter. */
     sheet?: readonly string[];
     docked?: boolean;
@@ -334,7 +336,12 @@ export async function mountWriting(
                   ? KNOWN
                   : { ...KNOWN, signatures: o.signatures, signaturesHtml: o.signaturesHtml ?? {} },
               pictures: o.pictures,
-              roster: o.account ? [{ ...ROSTER[0]!, id: o.account.mailboxId }] : o.secondMailbox === true ? TWO : ROSTER,
+              roster: (o.account
+                ? [{ ...ROSTER[0]!, id: o.account.mailboxId }]
+                : o.secondMailbox === true
+                  ? TWO
+                  : ROSTER
+              ).map((m) => (m.id === o.off ? { ...m, status: "disabled" as const } : m)),
               send: o.send,
               replySend: o.replySend,
               heldReply: o.heldReply,

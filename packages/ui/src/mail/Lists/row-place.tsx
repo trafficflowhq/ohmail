@@ -120,7 +120,7 @@ const placeSuggestion = (icon: IconName | undefined, word: string) =>
   icon ? (
     <>
       <Icon name={icon} size={18} />
-      <span>{word}</span>
+      <span className="oh-row-place-said">{word}</span>
     </>
   ) : (
     word

@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import readerEn from "../../../packages/app/messages/reader.en.json" with { type: "json" };
+import writeEn from "../../../packages/app/messages/write.en.json" with { type: "json" };
 
 const ROOT = process.cwd();
 const require_ = createRequire(resolve(ROOT, "package.json"));
@@ -70,9 +71,13 @@ afterAll(async () => {
 type Order = "bottom" | "top";
 
 /** The twenty-letter conversation open at 1440 wide; its Sent copy's text comes over a network, as a server's does. */
-async function conversation(browser: Browser, order: Order): Promise<Page> {
+async function conversation(
+  browser: Browser,
+  order: Order,
+  viewport = { width: 1440, height: 900 },
+): Promise<Page> {
   const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
+    viewport,
     locale: "en-GB",
     timezoneId: "Europe/Zurich",
   });
@@ -148,7 +153,7 @@ async function standsAsRead(
 }
 
 /** Open the dock with `verb`, write, and press Send. A forward is addressed first. */
-async function send(page: Page, verb: "reply" | "forward"): Promise<void> {
+async function send(page: Page, verb: "reply" | "forward", lines = 1): Promise<void> {
   /* Read away from the latest letter, the panel's Reply answers it and says so. */
   const name =
     verb === "reply"
@@ -162,8 +167,24 @@ async function send(page: Page, verb: "reply" | "forward"): Promise<void> {
     await page.keyboard.press("Enter");
   }
   await editor.click();
-  await page.keyboard.type("Thursday before noon works for the atelier.");
+  for (let line = 0; line < lines; line++) {
+    if (line > 0) await page.keyboard.press("Enter");
+    await page.keyboard.insertText("Thursday before noon works for the atelier.");
+  }
   await page.keyboard.press("Control+Enter");
+}
+
+/** Whether Undo can be pressed where it stands: nothing over it, no edge through it. */
+function undoInView(page: Page): Promise<boolean> {
+  return page
+    .locator("[data-outgoing]")
+    .getByRole("button", { name: writeEn.write.undo.word })
+    .evaluate((undo) => {
+      const box = undo.getBoundingClientRect();
+      return [box.top + 1, box.bottom - 1].every((y) =>
+        undo.contains(document.elementFromPoint(box.left + box.width / 2, y)),
+      );
+    });
 }
 
 /** The person's own wheel, over the letters, half the way back from where the send left the column. */
@@ -263,5 +284,27 @@ for (const [name, engine] of ENGINES) {
       },
       60_000,
     );
+
+    it.each([
+      { width: 1440, height: 900, lines: 36 },
+      { width: 720, height: 480, lines: 10 },
+    ])("a reply taller than the $height px window stands with Undo in view", async ({ width, height, lines }) => {
+      const page = await conversation(browser!, "bottom", { width, height });
+      try {
+        await send(page, "reply", lines);
+        await page.locator("[data-outgoing]").waitFor();
+        await settled(page);
+        expect(await undoInView(page)).toBe(true);
+        /* The person's own scroll is never taken back. */
+        await page.mouse.move(width * 0.75, height / 2);
+        await page.mouse.wheel(0, 200);
+        await page.waitForTimeout(300);
+        const read = await position(page);
+        await page.waitForTimeout(600);
+        expect((await position(page)).scrollTop).toBe(read.scrollTop);
+      } finally {
+        await page.context().close();
+      }
+    }, 90_000);
   });
 }

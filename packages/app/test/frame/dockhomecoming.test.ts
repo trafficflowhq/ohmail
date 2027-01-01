@@ -46,7 +46,7 @@ function world() {
     restore: (height: number, persisted: boolean) => {
       visual.height = height;
       win.dispatchEvent(new win.PageTransitionEvent("pageshow", { persisted }));
-      queued.shift()?.(0);
+      for (const draw of queued.splice(0)) draw(0);
     },
     stop: () => {
       stop();

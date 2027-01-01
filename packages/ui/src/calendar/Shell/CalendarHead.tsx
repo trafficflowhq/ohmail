@@ -16,13 +16,22 @@ interface Way {
   ref?: Ref<HTMLButtonElement>;
 }
 
+interface DateSample {
+  full: string;
+  short?: string;
+  /** What a phone's narrow head measures instead: this year's months stand there without the year. */
+  narrow?: string;
+}
+
 export interface CalendarHeadProps {
   /** The span on screen, or the place's name. */
   title: string;
   /** The same in fewer letters, for a head short of room. */
   shortTitle?: string;
   /** Representative date labels whose widest rendered form sizes the date slot. */
-  titleSamples?: readonly { full: string; short?: string }[];
+  titleSamples?: readonly DateSample[];
+  /** On a phone every title of the view takes the height of its tallest sample. */
+  titleSteady?: boolean;
   /** The date in a single-day title can stand as today’s badge. */
   todayNumber?: string;
   /** The span holds today, or something in the place waits: the title ends in the hot dot. */
@@ -116,6 +125,9 @@ function WeekBadge({ week }: { week: NonNullable<CalendarHeadProps["week"]> }) {
   );
 }
 
+/** Where the title wraps, its last word takes the dot along. */
+const JOINER = "\u2060";
+
 function DateMeasure({
   samples,
   week,
@@ -128,16 +140,22 @@ function DateMeasure({
   return (
     <div className="oh-calhead-date-measure" aria-hidden="true">
       <div className="oh-display oh-calhead-title oh-calhead-samples">
-        {samples?.map(({ full, short }) => (
+        {samples?.map(({ full, short, narrow }) => (
           <span className="oh-calhead-sample" key={full}>
             {short ? (
               <>
                 <span className="oh-calhead-full">{full}</span>
                 <span className="oh-calhead-short">{short}</span>
               </>
+            ) : narrow ? (
+              <>
+                <span className="oh-calhead-wide">{full}</span>
+                <span className="oh-calhead-narrow">{narrow}</span>
+              </>
             ) : (
               full
             )}
+            {JOINER}
             {dot}
           </span>
         ))}
@@ -192,7 +210,11 @@ export function CalendarHead(p: CalendarHeadProps) {
       data-phone-navigation={p.today?.alwaysOnPhone ? "" : undefined}
     >
       {p.switcher}
-      <div className="oh-calhead-date" data-measured={measured ? "" : undefined}>
+      <div
+        className="oh-calhead-date"
+        data-measured={measured ? "" : undefined}
+        data-steady={measured && p.titleSteady ? "" : undefined}
+      >
         {measured ? <DateMeasure samples={p.titleSamples} week={p.week} dot={dot} /> : null}
         <div className="oh-calhead-date-content">
           <h1 className="oh-text oh-display oh-calhead-title" aria-label={headingLabel}>
@@ -210,6 +232,7 @@ export function CalendarHead(p: CalendarHeadProps) {
                 onKeyDown={preventRepeatedEnter}
               >
                 {words}
+                {JOINER}
                 {dot}
               </button>
             ) : (

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileTile } from "../../src/mail/Reading/FileTile.js";
 
@@ -41,4 +41,13 @@ describe("FileTile keeps one Tab stop when the tile and the save press are one",
     expect(preview).toHaveBeenCalledTimes(1);
     expect(download).toHaveBeenCalledTimes(1);
   });
+});
+
+it("the way off a letter takes the caret from no line: the mouse press is its own alone", () => {
+  const off = vi.fn();
+  render(<FileTile kind="PDF" name="x.pdf" off={{ label: "Remove x.pdf", onPress: off }} />);
+  const cross = screen.getByRole("button", { name: "Remove x.pdf" });
+  expect(fireEvent.mouseDown(cross), "a browser would move the focus").toBe(false);
+  cross.click();
+  expect(off).toHaveBeenCalledTimes(1);
 });

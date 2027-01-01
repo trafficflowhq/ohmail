@@ -106,6 +106,22 @@ it("drops an earlier account's push when the first window lookup outlives its se
   expect(worker.shown).toHaveLength(1);
 });
 
+it("tells a tab out of sight whether new mail is told without it", async () => {
+  const askedOf = async (worker: ReturnType<typeof workerWith>) => {
+    const answers: unknown[] = [];
+    await worker.dispatch("message", {
+      source: { id: "hidden", url: `${worker.scope}mailbox` }, data: { type: "ohmail:new-mail-told" },
+      ports: [{ postMessage: (told: unknown) => { answers.push(told); } }],
+    });
+    return answers;
+  };
+  expect(await askedOf(workerWith(() => wake)), "a wake is drawn here").toEqual([true]);
+  expect(await askedOf(workerWith(() => null, unlocked, () => true)), "another window is on screen").toEqual([true]);
+  expect(await askedOf(workerWith(() => ({ ...wake, enabled: false }))), "a server without push keys").toEqual([false]);
+  expect(await askedOf(workerWith(() => wake, unlocked, () => false, undefined, () => "family-replacement")), "armed for another session").toEqual([false]);
+  expect(await askedOf(workerWith(() => wake, null)), "a browser whose worker cannot draw a wake").toEqual([false]);
+});
+
 it.each(["family-replacement", null])("does not route a closed-window wake once its family is %s", async (family) => {
   const focus = vi.fn();
   const navigate = vi.fn();
