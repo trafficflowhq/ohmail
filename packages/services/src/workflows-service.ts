@@ -1,5 +1,5 @@
 import type { Page, WorkflowDTO, WorkflowRunDTO, WorkflowStep, WorkflowTrigger } from "@ohmail/wire";
-import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   workflows, workflowRuns, workflowProposals, claimIdempotencyKey, endDraftFiles,
@@ -18,7 +18,7 @@ import { ServiceError, IdempotencyRaceLost } from "./errors.js";
 import {
   moveDestinationWord, planBulkMoveOnReader, writeReaderRequestSet,
 } from "./reader-request.js";
-import { clampLimit, decodeKeysetCursor, encodeListCursor } from "./pagination.js";
+import { belowClockCursor, clampLimit, encodeClockCursor } from "./pagination.js";
 import { requireUuid } from "./ids.js";
 
 const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
@@ -269,21 +269,19 @@ export class WorkflowsService {
     // SHAPE first: `workflow_runs.workflow_id` is a uuid column, and a malformed `?workflowId=`
     // reached it as 22P02 — a 500 for a bad query string. See `ids.ts`.
     if (opts.workflowId) filters.push(eq(workflowRuns.workflowId, requireUuid(opts.workflowId, "workflowId")));
+    const d = dialect(ctx.db);
     if (opts.cursor) {
-      const c = decodeRunCursor(opts.cursor);
-      // Keyset for `created_at desc, id desc`: strictly "older" rows than the cursor tuple.
-      filters.push(or(lt(workflowRuns.createdAt, c.createdAt),
-        and(eq(workflowRuns.createdAt, c.createdAt), lt(workflowRuns.id, c.id)))!);
+      filters.push(belowClockCursor(d, opts.cursor, ctx.accountId, workflowRuns, workflowRuns.createdAt, workflowRuns.id));
     }
     // scoped-by: `filters` above leads with eq(workflowRuns.accountId, ctx.accountId)
-    const rows = await ctx.db.select().from(workflowRuns)
+    const rows = await ctx.db.select({ run: workflowRuns, micros: d.subMillis(workflowRuns.createdAt) }).from(workflowRuns)
       .where(and(...filters))
       .orderBy(desc(workflowRuns.createdAt), desc(workflowRuns.id))
       .limit(limit + 1);
     const pageRows = rows.slice(0, limit);
     const last = pageRows[pageRows.length - 1];
-    const nextCursor = rows.length > limit && last ? encodeRunCursor(last.createdAt, last.id) : null;
-    return { items: pageRows.map(toRunDTO), nextCursor };
+    const nextCursor = rows.length > limit && last ? encodeClockCursor(last.run.createdAt, last.run.id, last.micros) : null;
+    return { items: pageRows.map(({ run }) => toRunDTO(run)), nextCursor };
   }
 
   /**
@@ -538,15 +536,6 @@ export class WorkflowsService {
     if (typeof v !== "boolean") throw new ServiceError("validation_failed", 400, "enabled must be a boolean");
     return v;
   }
-}
-
-// ── (createdAt, id) keyset cursor for the run list (`created_at desc, id desc`). ──
-function encodeRunCursor(createdAt: Date, id: string): string {
-  return encodeListCursor(`${createdAt.getTime()}:${id}`);
-}
-function decodeRunCursor(cursor: string): { createdAt: Date; id: string } {
-  const { millis, id } = decodeKeysetCursor(cursor);
-  return { createdAt: new Date(millis), id };
 }
 
 export const workflowsService = new WorkflowsService();

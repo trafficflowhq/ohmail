@@ -1,12 +1,11 @@
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import type { Dialect } from "@trafficflow/db/dialect";
 import { ServiceError } from "./errors.js";
 
 /**
- * Opaque list cursors (contract §1.5) — independent from the `/sync` seq cursor. TWO WIRE SHAPES:
- * most encoders write the last entity ID and page by `id`; four — `MessageService`,
- * `ScreenerService`, `PrivacyService.listTrackerEvents`, `WorkflowsService.listRuns` — write
- * `${millis}:${uuid}` because they order by (date, id), and so does `TriageService.listByState`
- * for a pile ordered by arrival; Resurface writes the three-part {@link decodeReturnKeysetCursor}.
- * A validator written from a one-shape reading would turn the second page of those routes into a 400.
+ * Opaque list cursors, independent of the sync sequence. Each route accepts its own
+ * shape. Trash and workflow runs add the database clock's sub-millisecond remainder
+ * to the usual millisecond and id pair.
  */
 export function encodeListCursor(id: string): string {
   return Buffer.from(id, "utf8").toString("base64url");
@@ -15,11 +14,8 @@ export function encodeListCursor(id: string): string {
 /**
  * The longest a list cursor may be on the wire.
  *
- * The largest shape any encoder produces is the KEYSET form — a signed millisecond timestamp, a
- * colon and a uuid. `Date#getTime()` spans ±8.64e15, so the timestamp is at most 17 characters
- * with its sign: 17 + 1 + 36 = 54, which is 72 of base64url. 96 leaves room without leaving room
- * for anything else, and it is consulted BEFORE the decode so an arbitrarily long value is
- * refused for the cost of a `.length` rather than of a base64 decode.
+ * Even a signed 17-character timestamp, colon, uuid and four characters for the
+ * microsecond suffix fit in 78 base64url characters. Check the bound before decoding.
  */
 export const LIST_CURSOR_MAX_CHARS = 96;
 
@@ -110,12 +106,45 @@ export function decodeListCursor(cursor: string): string {
  * that is not a time raises 22007 rather than paging.
  */
 export function decodeKeysetCursor(cursor: string): { millis: number; id: string } {
-  const decoded = decodedOr400(cursor);
+  return keysetOf(decodedOr400(cursor));
+}
+
+function keysetOf(decoded: string): { millis: number; id: string } {
   const m = CURSOR_KEYSET.exec(decoded);
   if (!m) invalidCursor();
   const millis = Number(m![1]);
   if (!Number.isFinite(millis) || millis > MAX_EPOCH_MS || millis < MIN_EPOCH_MS) invalidCursor();
   return { millis, id: m![2]! };
+}
+
+/** Database timestamps can fall between milliseconds. Keep the indexed order intact. */
+export function encodeClockCursor(at: Date, id: string, micros: number): string {
+  return encodeListCursor(`${at.getTime()}:${id}:${micros}`);
+}
+
+export function belowClockCursor(
+  d: Dialect, cursor: string, accountId: string,
+  table: SQLWrapper & { accountId: SQLWrapper }, time: SQLWrapper, id: SQLWrapper,
+): SQL {
+  const parts = decodedOr400(cursor).split(":");
+  const extra = parts.length === 3 ? parts.pop() : undefined;
+  if (extra !== undefined && !/^\d{1,3}$/.test(extra)) invalidCursor();
+  const pos = keysetOf(parts.join(":"));
+  const at = new Date(pos.millis);
+  if (d.name === "sqlite") return d.keysetBelow(sql`${time}`, sql`${id}`, at, pos.id);
+
+  const rowId = d.castUuid(pos.id);
+  const below = (stamp: SQL) => sql`(${time}, ${id}) < (${stamp}, ${rowId})`;
+  if (extra !== undefined) return below(d.ts(at, Number(extra)));
+
+  // Recover the old cursor's position by id. If it moved or vanished, replay that
+  // millisecond only. The list drops repeated ids. Exclude the next tick for every id.
+  const end = sql`(${d.ts(at)} + ${d.interval(1)})`;
+  const stamp = sql`coalesce((
+    select ${time} from ${table}
+    where ${table.accountId} = ${accountId} and ${id} = ${rowId} and ${d.truncMs(time)} = ${d.ts(at)}
+  ), ${end})`;
+  return sql`${time} < ${end} and ${below(stamp)}`;
 }
 
 /**
