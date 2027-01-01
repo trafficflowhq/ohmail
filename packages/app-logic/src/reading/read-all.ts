@@ -11,11 +11,14 @@ export { MARK_SEEN_CHUNK };
 /**
  * Mark all read as the requests that carry it: bulk `mark_seen` mutations of at most {@link MARK_SEEN_CHUNK} ids each,
  * so no single `PATCH /messages` exceeds the route's cap. The read state reaches `\Seen` on the person's IMAP through
- * the worker's flag reconciler.
+ * the worker's flag reconciler. `unread` marks the set unread instead.
  */
-export function markAllReads(ids: readonly string[]): Extract<EngineMutation, { kind: "mark_seen" }>[] {
+export function markAllReads(
+  ids: readonly string[],
+  unread: boolean = false,
+): Extract<EngineMutation, { kind: "mark_seen" }>[] {
   const reads: Extract<EngineMutation, { kind: "mark_seen" }>[] = [];
   for (let i = 0; i < ids.length; i += MARK_SEEN_CHUNK)
-    reads.push({ kind: "mark_seen", messageIds: ids.slice(i, i + MARK_SEEN_CHUNK), unread: false });
+    reads.push({ kind: "mark_seen", messageIds: ids.slice(i, i + MARK_SEEN_CHUNK), unread });
   return reads;
 }

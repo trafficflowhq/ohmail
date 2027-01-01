@@ -1,6 +1,7 @@
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { isOwnSent, ohboxView, resurfacedThreads } from "./selectors.js";
 import { inverseMutations } from "./undo.js";
+import { chunkMarkSeen } from "./mark-seen-chunk.js";
 import type { EntityReader } from "./store.js";
 
 /**
@@ -102,8 +103,8 @@ function threadIn(section: readonly EngineMessage[], m: EngineMessage): EngineMe
 
 /**
  * The release over one row, composed exactly as the row's own Done composes it: the bookings
- * first (a read left under a schedule is a message read out of a pile it is still in), then ONE
- * deliberate `mark_seen` over the whole row, which spends every pin in a single transaction.
+ * first (a read left under a schedule is a message read out of a pile it is still in), then the
+ * deliberate `mark_seen` over the whole row, in requests the route accepts.
  */
 function planOver(
   reader: EntityReader,
@@ -115,7 +116,7 @@ function planOver(
   const booked = bookedIn(rows);
   const read: EngineMutation = { kind: "mark_seen", messageIds, unread: false };
   const undo = [
-    ...inverseMutations(reader, read),
+    ...chunkMarkSeen(inverseMutations(reader, read)),
     ...booked.flatMap((messageId) =>
       inverseMutations(reader, { kind: "triage_set", messageId, state: "none" })),
   ];
@@ -127,7 +128,7 @@ function planOver(
     messageIds,
     mutations: [
       ...booked.map((messageId): EngineMutation => ({ kind: "triage_set", messageId, state: "none" })),
-      read,
+      ...chunkMarkSeen([read]),
     ],
     undo,
     readAt: reader.version(),

@@ -1,4 +1,5 @@
 import { useEngineOrNull } from "@ohmail/app-logic/engine";
+import { markAllReads } from "@ohmail/app-logic/reading/read-all";
 import type { EngineMessage, ScreenerSenderDTO } from "@ohmail/wire";
 import type { RowContact } from "../../place-list/use-row-contact.js";
 import { usePressWhereOn } from "../../frame/room.js";
@@ -48,10 +49,12 @@ export function useScreenedRow(
                 letter.unread || sender.held.some((m) => m.id !== id && m.unread === true),
                 reader,
                 (to) => {
-                  void press?.mutateAndReport(
-                    { kind: "mark_seen", messageIds: sender.held.map((m) => m.id), unread: to === "unread" },
-                    null,
-                  );
+                  for (const m of markAllReads(
+                    sender.held.map((h) => h.id),
+                    to === "unread",
+                  )) {
+                    void press?.mutateAndReport(m, null);
+                  }
                 },
               )
             : undefined,
