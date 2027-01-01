@@ -73,6 +73,9 @@ export function sendLine(send: SendState, longAt: boolean): { tone: SendTone; ke
                 ? { tone: "error", key: "statusNotSecured" }
               : send.code === "send_login_refused"
                 ? { tone: "error", key: "statusLoginRefused" }
+              /* This mailbox only receives so far: its outgoing server was never settled, and no press changes that. */
+              : send.code === "smtp_not_settled"
+                ? { tone: "error", key: "statusNoOutgoing" }
               /* It took the sign-in and refused the letter itself, for the cause it named or for none: nothing left. */
               : send.code === "send_refused_by_server"
                 ? { tone: "error", key: send.refusedFor === undefined ? "statusRefusedByServer" : REFUSED_FOR_KEYS[send.refusedFor] }

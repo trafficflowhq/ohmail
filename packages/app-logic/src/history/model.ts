@@ -13,6 +13,8 @@ import { readerZone } from "../reader/head-model.js";
 export interface HistoryInput extends Omit<PlaceListInput, "rows"> {
   readonly messages: readonly EngineMessage[];
   readonly conversationMarks?: ReadonlyMap<string, readonly ThreadMark[]>;
+  /** Every unread letter of the list, past the drawn part too. */
+  readonly unreadIds?: readonly string[];
   readonly timelineCount?: number;
   readonly timelineMonths?: readonly HistoryMonth[];
   readonly windowed?: HistoryWindow;
@@ -46,6 +48,7 @@ export interface HistoryModel {
   readonly windowed?: HistoryWindow;
   readonly list: PlaceList;
   readonly conversationMarks?: HistoryInput["conversationMarks"];
+  readonly unreadIds?: HistoryInput["unreadIds"];
   /** The list's months, newest first: what the month rail lays out for the room it has. */
   readonly months: readonly HistoryMonth[];
   readonly count: number | undefined;
@@ -72,6 +75,7 @@ export function useHistoryList(input: HistoryInput): HistoryModel {
   return {
     list,
     conversationMarks: input.conversationMarks,
+    unreadIds: input.unreadIds,
     months,
     windowed: input.windowed,
     count: countWhen(facts, facts.count),

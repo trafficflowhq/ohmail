@@ -1208,6 +1208,29 @@ describe("the cadence, running", () => {
     stop();
   });
 
+  it.each([
+    ["a release nothing fetches by itself", { state: "available", autoInstall: false }],
+    ["one that goes in only with a permission", { state: "ready", canInstall: true, autoInstall: true, autoInstallsAt: "restart" }],
+  ] as const)("LATER ON %s holds for a day, however long the window stays open", async (_, offer) => {
+    vi.useFakeTimers();
+    const clock = { at: START };
+    const standing = report({ offered: NEXT, canCheck: false, ...offer });
+    const s = shell(() => standing);
+    const stop = startUpdateCadence({ ...s.options, now: () => clock.at });
+    await vi.advanceTimersByTimeAsync(0);
+    for (const _day of [1, 2]) {
+      expect(currentUpdateOffer()?.kind).toBe(offer.state);
+      putUpdateAway();
+      clock.at += UPDATE_PERIOD_MS - HOUR;
+      s.tell(standing);
+      expect(currentUpdateOffer(), "the same day").toBeNull();
+      clock.at += 2 * HOUR;
+      s.tell(standing);
+    }
+    expect(currentUpdateOffer()?.kind, "a day on").toBe(offer.state);
+    stop();
+  });
+
   it("A STANDING LINE IS REFRESHED, NOT RE-ASKED: a send beginning greys it even after the day's ask", async () => {
     vi.useFakeTimers();
     const clock = { at: START };

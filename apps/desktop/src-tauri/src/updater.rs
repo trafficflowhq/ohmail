@@ -933,6 +933,8 @@ pub static LEAVE: LeaveAsk = LeaveAsk::new();
 /// [`LEAVE_ASK_BOUND`] passes, on a thread of its own: the save travels through the main loop. With
 /// no main window, or in the preview (whose window can call nothing), `then` runs at once.
 pub fn leave_saving<R: Runtime>(app: &AppHandle<R>, then: impl FnOnce() + Send + 'static) {
+    #[cfg(feature = "local-engine")]
+    crate::reopen::REOPEN.closing();
     let windows: Vec<_> = app.webview_windows().into_iter().filter(|(label, _)| {
         label == "main" || secondary_label(label)
     }).collect();
@@ -1131,6 +1133,8 @@ pub struct QuitFacts {
     pub replaceable: bool,
     /// Windows is ending the session.
     pub session_ending: bool,
+    /// Opened again while it closed, where the installer would start the app without the link it was opened with.
+    pub opened_again: bool,
     /// Another install holds the latch.
     pub busy: bool,
     /// The exit is a restart, which Tauri performs after it ([`InstallFence::restarts`]).
@@ -1155,6 +1159,7 @@ pub enum Skip {
     SendWaits,
     NeedsPermission,
     SessionEnding,
+    OpenedAgain,
 }
 
 impl Skip {
@@ -1170,6 +1175,7 @@ impl Skip {
             Skip::SendWaits => "sendWaits",
             Skip::NeedsPermission => "needsPermission",
             Skip::SessionEnding => "sessionEnding",
+            Skip::OpenedAgain => "openedAgain",
         }
     }
 }
@@ -1194,6 +1200,8 @@ pub fn quit_install(facts: QuitFacts) -> QuitInstall {
         Skip::NeedsPermission
     } else if facts.session_ending {
         Skip::SessionEnding
+    } else if facts.opened_again {
+        Skip::OpenedAgain
     } else {
         return QuitInstall::Install;
     };
@@ -2240,6 +2248,9 @@ pub fn install_on_quit<R: Runtime>(app: &AppHandle<R>) {
             self_applies: kind.self_applies(),
             replaceable: replaceable_without_a_prompt(kind),
             session_ending: session_ending(),
+            // The Windows installer starts the app with this copy's own first arguments. This copy starts the next one
+            // with the link it was handed, and the staged release goes in at the next plain launch.
+            opened_again: kind == InstallKind::WindowsSetup && crate::reopen::REOPEN.asked(),
             restarting: FENCE.restarts(),
             ..QuitFacts::default()
         };

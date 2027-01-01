@@ -269,6 +269,25 @@ describe("a failed send never relays the wire", () => {
     }
   });
 
+  it("smtp_not_settled names the outgoing server and where to set it, with no Try again, in both scopes and languages", async () => {
+    const send = phaseFor({ status: "rolled_back", error: {
+      code: "smtp_not_settled", retryable: false,
+      message: "Sending is not set up for this mailbox: its outgoing (SMTP) server has not been settled.",
+    } } as never);
+    expect(send).toMatchObject({ phase: "failed", code: "smtp_not_settled" });
+    for (const scope of ["reply", "compose"] as const) {
+      for (const [words, locale, said, again] of [
+        [en, "en", "Not sent. Your draft is kept. Set the outgoing server under Mailboxes.", "Try again"],
+        [de, "de", "Nicht gesendet. Dein Entwurf bleibt erhalten. Prüf den Ausgangsserver unter Postfächer.", "Erneut versuchen"],
+      ] as const) {
+        expect(await render(send, words, locale, scope)).toBe(said);
+        expect(host?.textContent, `${scope} ${locale}`).not.toContain(again);
+        act(() => root?.unmount());
+        host?.remove();
+      }
+    }
+  });
+
   it("a send refused past the draft limit names the limit, and claims neither a kept draft nor a retry", async () => {
     // Tester round 22: a 413 on Send said "your draft is kept. Try again." — neither was true.
     for (const code of ["draft_too_large", "payload_too_large"] as const) {

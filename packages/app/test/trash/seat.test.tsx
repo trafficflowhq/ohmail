@@ -39,6 +39,7 @@ import {
 } from "@ohmail/app-logic/trash";
 import { Frame } from "../../src/frame/Frame.js";
 import { NONE, type ConsentWire, type HostReads } from "../../src/host/index.js";
+import { trashVia } from "../../src/host/trash-wire.js";
 import { MailGround, mailPlaces } from "../../src/mail/index.js";
 import { paletteOver } from "../../src/palette/index.js";
 import { TextProvider } from "../../src/text/index.js";
@@ -2201,7 +2202,7 @@ async function providerBodySeat(
   });
   const bin = seat({ rows, folders: true, wire: { list, body } });
   await settled();
-  return bin;
+  return { ...bin, live: { list } };
 }
 
 describe("opening a row", () => {
@@ -2320,6 +2321,53 @@ describe("the body on open", () => {
     expect(reading().textContent).toContain("the body");
     expect(sent(bin)).toEqual([]);
     expect(bin.restores).toEqual([]);
+  });
+
+  it("a letter that left the folder says so and offers the list again, never the same read", async () => {
+    const row = { ...serverRow(1, "Emptied elsewhere"), mailboxId: "mb1", uidValidity: "77" };
+    const asked: string[] = [];
+    const wire = trashVia(async (path) => {
+      asked.push(path);
+      return new Response(JSON.stringify({ error: { code: "trash_message_gone", message: "gone" } }), {
+        status: 410,
+      });
+    });
+    const bin = await providerBodySeat(row, wire.body);
+    fireEvent.click(option("mb1:77:1")!);
+    await settled();
+    expect(reading().textContent).toContain(T.liveBodyGone);
+    expect(reading().textContent).not.toContain(T.liveBodyFailed);
+    expect(within(reading()).queryByRole("button", { name: T.liveRetry })).toBeNull();
+    bin.live.list.mockResolvedValue({ ...(await serverTrash([row], []).list()), items: [] });
+    fireEvent.click(within(reading()).getByRole("button", { name: T.liveReload }));
+    await settled();
+    expect(bin.live.list).toHaveBeenCalledTimes(2);
+    expect(option("mb1:77:1")).toBeUndefined();
+    expect(asked).toHaveLength(1);
+    expect(sent(bin)).toEqual([]);
+  });
+
+  it("a letter too large to read here says so and offers no second read", async () => {
+    const row = { ...serverRow(1, "A very long letter"), mailboxId: "mb1", uidValidity: "77" };
+    const asked: string[] = [];
+    const wire = trashVia(async (path) => {
+      asked.push(path);
+      return new Response(JSON.stringify({ error: { code: "trash_body_too_large", message: "large" } }), {
+        status: 413,
+      });
+    });
+    const bin = await providerBodySeat(row, wire.body);
+    fireEvent.click(option("mb1:77:1")!);
+    await settled();
+    expect(reading().textContent).toContain(T.liveBodyLarge);
+    expect(within(reading()).queryByRole("button", { name: T.liveRetry })).toBeNull();
+    act(() => bin.address.visit("#/trash"));
+    await settled();
+    fireEvent.click(option("mb1:77:1")!);
+    await settled();
+    expect(reading().textContent).toContain(T.liveBodyLarge);
+    expect(asked).toHaveLength(1);
+    expect(sent(bin)).toEqual([]);
   });
 
   it("a failed body is failed, and the human retry dispatches a second read", async () => {

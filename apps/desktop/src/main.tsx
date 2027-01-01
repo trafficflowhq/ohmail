@@ -40,6 +40,7 @@ import { omarchyFollowSource, omarchySchemeSource, startOmarchyFeed } from "./om
 import { BUILD_PLATFORM } from "./platform.js";
 import { configureSchemeTransitions } from "./scheme-platform.js";
 import { startLeaveSave, startUpdateCadence } from "./update-cadence.js";
+import { shareHeldFiles } from "./held-files.js";
 import { DOOR_COPY } from "./door-copy.js";
 import { desktopRootErrors, GateBoundary } from "./GateBoundary.js";
 import { GateNotice } from "./GateNotice.js";
@@ -173,6 +174,8 @@ void startOmarchyFeed();
    presses and can install nothing; `update-cadence.ts` carries the whole reasoning. The teardown
    it hands back is dropped deliberately: this window's life IS the cadence's life. */
 if (!secondary) startUpdateCadence();
+/* …and only it speaks for the whole app, so the other windows tell it while a letter in them holds files. */
+shareHeldFiles(!secondary);
 /* …and a quit or a close asks the open editors to save first (`update-cadence.ts`). */
 startLeaveSave(secondary ? { saved: async () => { handOffComposer(); await leaveSaved(); } } : undefined);
 
