@@ -153,7 +153,7 @@ export interface MailStateBinding {
    * the demo (2026-09-06); the desktop has supplied a probe since, so only its first poll lands there.
    */
   rosterProbed: boolean;
-  /** A roster read failed. A successful read clears this without replacing good facts on failure. */
+  /** No mailbox could be read yet, or several reads in a row failed. A successful read clears this. */
   rosterFailed: boolean;
   /**
    * Messages in the mirror — every folder, every mailbox — published as the fact it is. NOT
@@ -406,8 +406,23 @@ export function useMailStateBinding({
   const rosterReads = useRef({ started: 0, answered: 0 });
   /** See {@link MailStateBinding.factsReadAt}: reset with the identity, set by every accepted answer. */
   const factsReadAtRef = useRef<number | null>(null);
+  /** How many reads in a row have failed for the mailboxes now on screen. One read is no error. */
+  const misses = useRef(0);
+  /** The one early question after a failed read, if one is armed. */
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useCommitEffect(() => { answering.current = adopted; }, [adopted]);
   useCommitEffect(() => { factsReadAtRef.current = null; }, [adopted]);
+  // A new identity starts the count anew and no question armed for the old one survives it — and
+  // the cleanup runs at the unmount too, so no question outlives the tree.
+  useCommitEffect(() => {
+    misses.current = 0;
+    return () => {
+      if (retryTimer.current !== null) {
+        clearTimeout(retryTimer.current);
+        retryTimer.current = null;
+      }
+    };
+  }, [adopted]);
 
   /**
    * WHAT THE NEXT POLL NEEDS IN ORDER TO DECIDE `?counts=1` — the inputs, settled at commit. The
@@ -461,6 +476,11 @@ export function useMailStateBinding({
         if (canPublish()) {
           rosterReads.current.answered = readNumber;
           factsReadAtRef.current = Date.now();
+          misses.current = 0;
+          if (retryTimer.current !== null) {
+            clearTimeout(retryTimer.current);
+            retryTimer.current = null;
+          }
           setFacts((prev) => (sameWire(prev, got) ? prev : got));
           setRosterFailed(false);
         }
@@ -471,7 +491,32 @@ export function useMailStateBinding({
         // `SessionScreen`'s business, not this strip's.
         if (canPublish()) {
           rosterReads.current.answered = readNumber;
-          setRosterFailed(true);
+          // Only the clock's own reads count: several letters filed within a second ask as often, and say no more.
+          if (poll) misses.current += 1;
+          // One failed read says nothing yet: the flag rises only when nothing is known at all,
+          // or once the streak has failed — the rule the sync beside this read already follows.
+          if (countsInputs.current.facts === null || misses.current >= SYNC_FAILURE_STREAK) {
+            setRosterFailed(true);
+          }
+          // Until the streak, ask again soon — through the same read, once per failure, so an
+          // outage costs two extra questions per window and not one every few seconds. From the
+          // streak on, only the poll asks.
+          if (retryTimer.current !== null) {
+            clearTimeout(retryTimer.current);
+            retryTimer.current = null;
+          }
+          if (misses.current < SYNC_FAILURE_STREAK) {
+            retryTimer.current = setTimeout(() => {
+              retryTimer.current = null;
+              // Nobody is looking, so nothing is owed — the poll's own rule. The count ends with the look: the first
+              // read after it may fail as the first one does.
+              if (documentHidden()) {
+                misses.current = 0;
+                return;
+              }
+              void readRef.current(true);
+            }, MAIL_CLOCK_MS);
+          }
         }
       }
     },

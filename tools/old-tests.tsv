@@ -4540,6 +4540,7 @@ apps/webapp/test/mail-sign-out.test.tsx#the way out, on the new shell > a server
 apps/webapp/test/mail-sign-out.test.tsx#the way out, on the new shell > the rail leads to Settings, and its Account section says who is signed in	behaviour	apps/webapp/test/mail-sign-out.test.tsx#the way out, on the new shell > the rail leads to Settings, and its Account section says who is signed in	40	KEPT
 apps/webapp/test/mail-state-facts-read-at.test.tsx	behaviour	apps/webapp/test/mail-state-facts-read-at.test.tsx	10	KEPT
 apps/webapp/test/mail-state-identity.test.tsx	behaviour	apps/webapp/test/mail-state-identity.test.tsx	17	KEPT
+apps/webapp/test/mail-state-one-failed-read.test.tsx	behaviour	apps/webapp/test/mail-state-one-failed-read.test.tsx	10	KEPT
 apps/webapp/test/mailbox-error-key.test.ts	behaviour	apps/webapp/test/mailbox-error-key.test.ts	14	KEPT
 apps/webapp/test/mailbox-facts-owner.test.tsx#the mailbox facts poll > drops an answer that arrives after the jar has been rewritten	behaviour	apps/webapp/test/mailbox-facts-owner.test.tsx#the mailbox facts poll > drops an answer that arrives after the jar has been rewritten	15	KEPT
 apps/webapp/test/mailbox-facts-owner.test.tsx#the mailbox facts poll > stops asking, and stops publishing, once the browser holds another account's session	behaviour	apps/webapp/test/mailbox-facts-owner.test.tsx#the mailbox facts poll > stops asking, and stops publishing, once the browser holds another account's session	15	KEPT

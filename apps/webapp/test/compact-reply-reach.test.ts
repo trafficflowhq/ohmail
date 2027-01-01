@@ -297,7 +297,13 @@ describe.each(["chromium", "webkit"] as const)("%s: Send stays within reach in a
       });
       const off = page.getByRole("button", { name: writeEn.write.files.remove.replace("{filename}", "glaze.txt") });
       await off.waitFor();
-      await page.locator('.oh-sheet-dock .oh-composer [contenteditable="true"][role="textbox"]').focus();
+      // A finger puts the caret where it taps, here behind the last word; `focus()` alone leaves it before the first one in WebKit.
+      await page.locator('.oh-sheet-dock .oh-composer [contenteditable="true"][role="textbox"]').evaluate((editor: HTMLElement) => {
+        editor.focus();
+        const at = getSelection()!;
+        at.selectAllChildren(editor.lastElementChild!);
+        at.collapseToEnd();
+      });
       await page.setViewportSize({ width, height: left });
       await page.locator(".oh-sheet[data-writing-keyboard]").waitFor();
       await settled(page);
