@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerHeadingCases } from "./reader-heading-cases.js";
 import { readerLayoutCases } from "./reader-layout-cases.js";
+import { readerTurnCases } from "./reader-turn-cases.js";
 import { threadPictureCases } from "./thread-pictures-cases.js";
 import { threadSquaresEntryCases } from "./thread-squares-entry-cases.js";
 
@@ -1373,3 +1374,12 @@ it("wraps a long sent-forward audience within the phone reader", async () => {
 });
 
 threadSquaresEntryCases(() => ({ browser: browser!, html }));
+readerTurnCases(
+  () => browser!,
+  async (page) => {
+    await page.route(`${ORIGIN}/**`, (route) =>
+      route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+    );
+    return ORIGIN;
+  },
+);

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { readingLanding, useThreadPosition } from "../../src/reader/thread-landing.js";
+import { readingLanding, useThreadPosition } from "../../src/reader/reading-place.js";
 
 /**
  * A letter frame that starts just under the reading line must still be probed from its top: with the old
@@ -18,6 +18,7 @@ it("holds the first visible paragraph of a frame that starts under the reading l
   const scroller = document.createElement("div");
   scroller.getBoundingClientRect = () => box(0, 800, 500);
   scroller.scrollTop = 200;
+  Object.defineProperty(scroller, "scrollHeight", { value: 3000 });
   const article = document.createElement("article");
   const frame = document.createElement("iframe");
   frame.className = "mb-frame";
@@ -41,13 +42,14 @@ it("holds the first visible paragraph of a frame that starts under the reading l
 
   const { result } = renderHook(() => useThreadPosition(scroller, true, () => undefined, { current: null }));
   const at = new Map([["a", { letter: article, top: 150, bottom: 1200 }]]);
-  result.current.layout.current = { at, line: 14, view: 500, farEdge: 250 };
+  const layout = { at, line: 14, view: 500, farEdge: 250 };
+  result.current.layout.current = layout;
 
   // The paragraph sits at 40 in the frame document while the reading line is recorded.
   result.current.rememberReadingAnchor();
   // The picture below loads and the paragraph moves down; the hold must follow it.
   textTop = 140;
-  const landing = readingLanding(scroller, at, result.current.readingAnchor.current, true);
+  const landing = readingLanding(scroller, layout, result.current.readingAnchor.current!);
   expect(landing?.top! - landing?.offset!).toBe(300);
 
   // A frame wholly below the view is never probed: the reading line falls back to the letter's own top.
@@ -55,7 +57,7 @@ it("holds the first visible paragraph of a frame that starts under the reading l
   frameTop = 510;
   result.current.rememberReadingAnchor();
   expect(caret).not.toHaveBeenCalled();
-  const below = readingLanding(scroller, at, result.current.readingAnchor.current, true);
+  const below = readingLanding(scroller, layout, result.current.readingAnchor.current!);
   expect(below?.top! - below?.offset!).toBe(200);
 
   document.body.innerHTML = "";
