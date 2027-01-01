@@ -402,6 +402,8 @@
     "unsubUnfinished": "Ein früherer Versuch ist nicht durchgegangen. Versuch es noch einmal.",
     "unsubListRefused": "Die Liste hat die Abmeldung nicht angenommen.",
     "unsubListFailed": "Die Liste konnte die Abmeldung gerade nicht annehmen. Versuch es noch einmal.",
+    "unsubDisconnected": "Dieses Postfach ist getrennt. Von hier aus kann ohmail dich nicht abmelden.",
+    "unsubSenderUnconfirmed": "Dein Mailanbieter konnte den Absender nicht bestätigen. Deshalb verschickt ohmail keine Abmeldung.",
     "unsubDone": "Fertig.",
     "unsubExternal": "Auf der Seite des Absenders abmelden",
     "back": "Screener",

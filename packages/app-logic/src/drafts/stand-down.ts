@@ -38,4 +38,49 @@ export const standDownReasonKeys: ReadonlyMap<string, string> = new Map([
     "scheduledOrganizerStopped",
   ],
   ["A prior send attempt under this schedule failed and was not delivered.", "scheduledFailedBefore"],
+  ["This was not sent — the message never reached your mail server. Send it again.", "scheduledFailed"],
+  ["This was not sent — your mail server did not answer in time. Send it again.", "scheduledTimeout"],
+  [
+    "This was not sent — the connection to your mail server could not be secured, so nothing left.",
+    "scheduledNotSecured",
+  ],
+  ["This was not sent — your mail server refused the sign-in, so nothing left.", "scheduledLoginRefused"],
+  ["This was not sent — your mail server could not be reached. Send it again.", "scheduledUnreachable"],
+  ["This was not sent — your mail server is busy right now. Send it again.", "scheduledBusy"],
+  [
+    "This was not sent — the connection dropped before the whole message reached your mail server. Send it again.",
+    "scheduledUploadDropped",
+  ],
+  [
+    "This was not sent — your mail server refused it. Check the addresses and attachments.",
+    "scheduledRefusedByServer",
+  ],
+  [
+    "This mailbox is disconnected and cannot send. Reconnect it, or pick another sender.",
+    "scheduledMailboxDisconnected",
+  ],
+  [
+    "Sending is not set up for this mailbox: its outgoing (SMTP) server has not been settled. Receiving works. Set the outgoing server in Settings → Mailboxes.",
+    "scheduledNoOutgoing",
+  ],
+  [
+    "this mailbox is not signed in here, so nothing was fetched or sent — sign in again in Settings",
+    "scheduledNotSignedIn",
+  ],
+  [
+    "This mailbox's outgoing (SMTP) server is at an address that is not one this service will connect to. Check the server settings in Settings → Mailboxes.",
+    "scheduledOutgoingAddress",
+  ],
+  [
+    "This mailbox's incoming (IMAP) server is at an address that is not one this service will connect to. Check the server settings in Settings → Mailboxes.",
+    "scheduledIncomingAddress",
+  ],
+  [
+    "This mailbox's outgoing (SMTP) server's address is no longer on your own network, so ohmail will not send your password to it unencrypted.",
+    "scheduledOutgoingElsewhere",
+  ],
+  [
+    "This mailbox's incoming (IMAP) server's address is no longer on your own network, so ohmail will not send your password to it unencrypted.",
+    "scheduledIncomingElsewhere",
+  ],
 ]);

@@ -23,6 +23,18 @@ import type { ApiDeps } from "./deps.js";
  */
 const UNRESOLVED = "host did not resolve";
 
+const LEG = { imap: "incoming (IMAP)", smtp: "outgoing (SMTP)" } as const;
+const refusedAddress = (leg: string): string =>
+  `This mailbox's ${leg} server is at an address that is not one this service will connect to. `
+    + "Check the server settings in Settings → Mailboxes.";
+const refusedPlaintext = (leg: string): string =>
+  `This mailbox's ${leg} server's address is no longer on your own network, `
+    + "so ohmail will not send your password to it unencrypted.";
+
+/** Both address refusals, per leg. A planned letter keeps the one it met, and Drafts looks its words up by the sentence. */
+export const HOST_REFUSED_SENTENCES = { imap: refusedAddress(LEG.imap), smtp: refusedAddress(LEG.smtp) } as const;
+export const PLAINTEXT_REFUSED_SENTENCES = { imap: refusedPlaintext(LEG.imap), smtp: refusedPlaintext(LEG.smtp) } as const;
+
 /** Resolve, check through the deployment's guard, and answer with the addresses the dial may use. */
 export async function clearedFor(
   deps: ApiDeps, host: string, port: number, transport: "imap" | "smtp",
@@ -44,7 +56,7 @@ export async function clearedFor(
  */
 function hostRefusal(err: unknown, transport: "imap" | "smtp"): unknown {
   if (!(err instanceof ServiceError)) return err;
-  const leg = transport === "imap" ? "incoming (IMAP)" : "outgoing (SMTP)";
+  const leg = LEG[transport];
   // The socket's own code, as before the guard: the send reads an unresolved host by it.
   if (err.message.endsWith(UNRESOLVED)) {
     return Object.assign(new Error(`the ${leg} server's hostname did not resolve`), { code: "ENOTFOUND" });
@@ -63,8 +75,7 @@ function hostRefusal(err: unknown, transport: "imap" | "smtp"): unknown {
   }
   return new MailboxSideRefusal(
     "mailbox_host_refused", 502,
-    `This mailbox's ${leg} server is at an address that is not one this service will connect to. `
-      + "Check the server settings in Settings → Mailboxes.",
+    HOST_REFUSED_SENTENCES[transport],
     // Which leg, and which of the two refusals under this code: a client words it from these.
     { transport, why: "address" },
   );
@@ -135,7 +146,7 @@ export async function plaintextDialPin(
   const scope = await privateNetworkScope(host, resolver);
   if (scope.kind === "private") return pinFrom(scope.pin)!;
   if (scope.kind === "public") throw new PlaintextDialRefused(transport);
-  const leg = transport === "imap" ? "incoming (IMAP)" : "outgoing (SMTP)";
+  const leg = LEG[transport];
   throw Object.assign(new Error(`the ${leg} server's hostname did not resolve`), { code: "ENOTFOUND" });
 }
 
@@ -144,8 +155,7 @@ export class PlaintextDialRefused extends MailboxSideRefusal {
   constructor(readonly transport: "imap" | "smtp") {
     super(
       "mailbox_host_refused", 502,
-      `This mailbox's ${transport === "imap" ? "incoming (IMAP)" : "outgoing (SMTP)"} server's address `
-        + "is no longer on your own network, so ohmail will not send your password to it unencrypted.",
+      PLAINTEXT_REFUSED_SENTENCES[transport],
       { transport, why: "plaintext" },
     );
     this.name = "PlaintextDialRefused";

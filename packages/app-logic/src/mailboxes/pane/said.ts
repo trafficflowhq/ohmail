@@ -17,7 +17,7 @@ import {
 import { mailboxErrorKey } from "../../mail-state/mailbox-error-key.js";
 import { appPasswordPresetFor, providerById } from "../connect/providers.js";
 import type { PaneSaid } from "./organizer.js";
-import { firstReadRunning, mailboxCheckedAt } from "./rows.js";
+import { firstReadRunning, mailboxCheckedAt, mailKeepsArriving } from "./rows.js";
 import type { Stamps } from "./stamps.js";
 import type { MailboxRow } from "./types.js";
 
@@ -79,8 +79,8 @@ export function notCheckedOf(m: MailboxRow, ctx: Pick<RowContext, "now" | "stamp
 function errorTitle(m: MailboxRow, ctx: RowContext): string | undefined {
   const parts: string[] = [];
   const since = m.failedAt ?? m.unreachableSince ?? m.syncBlockedSince;
-  if (since)
-    parts.push(ctx.say({ key: "errSince", values: { when: ctx.stamps.when(since, ctx.now) || "—" } }));
+  const key = !hasMailboxFailure(m) && mailKeepsArriving(m) ? "limitedSince" : "errSince";
+  if (since) parts.push(ctx.say({ key, values: { when: ctx.stamps.when(since, ctx.now) || "—" } }));
   if (m.retryCount && m.retryCount > 1)
     parts.push(ctx.say({ key: "errAttempts", values: { count: m.retryCount } }));
   return parts.length > 0 ? parts.join(" · ") : undefined;
