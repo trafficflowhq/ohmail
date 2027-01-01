@@ -293,6 +293,9 @@ export function awayEligibility(
   return null;
 }
 
+/** What only a list puts on a letter (RFC 2369), beside the ones every bulk letter may carry. */
+const LIST_HEADERS = ["list-post", "list-help", "list-subscribe", "list-owner", "list-archive"] as const;
+
 /**
  * May this message EVER earn an automatic reply? — the reason it may not, or `null`. Composed,
  * never copied: every claimed-missing exclusion has existed since 0087 (`SERVICE_LOCAL_PREFIXES`
@@ -334,11 +337,11 @@ export function neverAutoReply(
     return "auto_reply_suppressed";
   }
   // A LIST'S OWN HEADERS: the answer to a list that posts under its own address would reach every subscriber.
-  if (["list-post", "list-help"].some((name) => awayHeaderValues(headers, name) !== null)) return "list_mail";
+  if (LIST_HEADERS.some((name) => awayHeaderValues(headers, name) !== null)) return "list_mail";
   const precedence = awayHeaderValues(headers, "precedence");
   if (precedence?.some((v) => /\b(?:list|junk)\b/i.test(v)) ?? false) return "list_mail";
   // The older spelling of an automatic answer, from a system that sets no `Auto-Submitted`.
-  if (precedence?.some((v) => /\bauto_?reply\b/i.test(v)) ?? false) return "auto_submitted";
+  if (precedence?.some((v) => /\bauto[_-]?reply\b/i.test(v)) ?? false) return "auto_submitted";
   // AN EMPTY `Return-Path` (`<>`) is the null reverse-path: a bounce, or a notification whose
   // sender has declared it will accept no reply. Answering it is undeliverable at best and a
   // bounce loop at worst. Only an EMPTY one — a present, non-empty Return-Path is ordinary mail.
