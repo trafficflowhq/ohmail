@@ -75,3 +75,12 @@ it("with no open operator the resting people stay, and the match supplier is nev
   expect(items[0].textContent).toContain("4 from · 2 to");
   expect(sideMatches).not.toHaveBeenCalled();
 });
+
+it("does not reinterpret a pasted name list in the free-text people suggestions", () => {
+  rendered({
+    model: { person: null, addressOnly: false, resting: false, restingPeople: [] },
+    words: "Anna, Bob;",
+    beside: { people: () => [{ ...alex, name: "Anna, Bob" }] },
+  });
+  expect(screen.queryByRole("listitem")).toBeNull();
+});

@@ -149,11 +149,21 @@ const VOWEL_SIGNS = /(?=[\u0591-\u06ed])\p{Mn}/gu;
 
 /**
  * The one spelling the index, the query and the marked word are read in: pasted text mixes the composed and the
- * decomposed umlaut, and Hebrew and Arabic come with and without vowel signs.
+ * decomposed umlaut, and Hebrew and Arabic come with and without vowel signs. A dotted capital I (`İkbal`) is a plain
+ * one: its small letter is an i and a loose dot, which would end the word behind the i.
  */
 export function searchSpelling(text: string): string {
-  const composed = text.normalize("NFC");
+  const composed = text.normalize("NFC").replaceAll("\u0130", "I").replaceAll("i\u0307", "i");
   return /[\u0591-\u06ed]/.test(composed) ? composed.replace(VOWEL_SIGNS, "") : composed;
+}
+
+/** Split text into prose and DNS domains, which can use either Unicode composition. */
+export function splitAddressDomains(text: string): string[] {
+  return text.split(/(@[\p{L}\p{N}\p{M}.-]+)/gu);
+}
+
+export function addressSearchSpelling(text: string): string {
+  return splitAddressDomains(text).map((part, i) => i % 2 === 0 ? part : part.normalize("NFC")).join("");
 }
 
 /**
@@ -178,15 +188,20 @@ function personWords(person: EmailAddress): string {
 
 /** A typed path, filename, domain, or address prefix. A period on a single word is sentence punctuation. */
 function compoundPrefixOf(text: string): { text: string; anchor: string } | null {
-  if (!/^\/?[\p{L}\p{N}][\p{L}\p{N}./@+_-]*$/u.test(text)) return null;
+  const spelling = searchSpelling(text);
+  const address = text.includes("@");
+  const shapePattern = address
+    ? /^[\p{L}\p{N}][\p{L}\p{N}\p{M}.'’@+_-]*$/u
+    : /^\/?[\p{L}\p{N}][\p{L}\p{N}./+_-]*$/u;
+  if (!shapePattern.test(address ? text : spelling)) return null;
   // The first run at tokenize's length, wherever it starts: `j@site.exa` anchors on `site`, not on the lone `j`.
-  const anchor = /[\p{L}\p{N}]{2,}/u.exec(text)?.[0];
+  const anchor = /[\p{L}\p{N}]{2,}/u.exec(spelling)?.[0];
   if (anchor === undefined) return null;
   const shape = text.endsWith(".") ? text.slice(0, -1) : text;
   if (!/[./@+]/u.test(shape)) return null;
   // The lexical arm owns decimals: literalHits answers a complete decimal exactly, without longer prefixes.
   if (!/\p{L}/u.test(shape)) return null;
-  return { text: text.toLowerCase(), anchor: anchor.toLowerCase() };
+  return { text: (address ? addressSearchSpelling(text) : spelling).toLowerCase(), anchor: anchor.toLowerCase() };
 }
 
 /** pg_trgm-style padded trigrams: "  t", " te", "ter", …, "rm " */
@@ -529,17 +544,21 @@ export class SearchIndex {
     const literal = prefix.text.replace(/[.+]/g, "\\$&");
     // A typed leading slash is its own boundary: `/docs/set` starts mid-word in `team/docs/Setup`.
     const edge = prefix.text.startsWith("/") ? "" : "(^|[^\\p{L}\\p{N}])";
-    const pattern = new RegExp(`${edge}(${literal})`, "iu");
+    const address = prefix.text.includes("@");
+    const spelling = address ? (value: string) => addressMatchKey(addressSearchSpelling(value)) : searchSpelling;
+    const pattern = address
+      ? new RegExp(`(^|[^\\p{L}\\p{N}\\p{M}])${literal}(?!\\p{M})`, "u")
+      : new RegExp(`${edge}(${literal})`, "iu");
     for (const id of this.literalHits(prefix.anchor).keys()) {
       const m = this.messages.get(id)!;
       // Subject first: when it carries the compound, the recipient strings are never built.
-      if (pattern.test(searchSpelling(m.subject))) {
+      if (pattern.test(spelling(m.subject))) {
         hits.set(id, { score: FIELD_WEIGHT.subject * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
         continue;
       }
       const people = [m.from, ...(m.to ?? []), ...(m.cc ?? [])].map(personWords).join(" ");
       for (const [value, weight] of [[people, FIELD_WEIGHT.from], [m.snippet, FIELD_WEIGHT.text]] as const) {
-        if (!pattern.test(searchSpelling(value))) continue;
+        if (!pattern.test(spelling(value))) continue;
         hits.set(id, { score: weight * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
         break;
       }
@@ -609,10 +628,16 @@ export class SearchIndex {
    * letter in doubt is left out.
    */
   private holding(excluded: readonly string[]): ((id: string) => boolean) | null {
-    const words = excluded.flatMap((t) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
-    if (words.length === 0) return null;
+    const addresses = new Set<string>();
+    const words = excluded.flatMap((t) => {
+      const address = t.includes("@") ? compoundPrefixOf(t) : null;
+      if (address === null) return searchSpelling(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+      for (const id of this.compoundHits(address).keys()) addresses.add(id);
+      return [];
+    });
+    if (words.length === 0) return addresses.size === 0 ? null : (id) => addresses.has(id);
     const holds = (term: string): boolean => words.some((w) => term.startsWith(w) || (term.length >= HELD_START_MIN && w.startsWith(term)));
-    return (id) => this.postedBy.get(id)?.terms.some(holds) ?? true;
+    return (id) => addresses.has(id) || (this.postedBy.get(id)?.terms.some(holds) ?? true);
   }
 
   /** Score → hit, phrase bonus applied, ordered by {@link compareRanked}, then cut to `limit`. */
@@ -664,7 +689,8 @@ export class SearchIndex {
    * `exact`: the typed characters are there, in order.
    */
   private verbatim(query: string, limit: number, leftOut: ((id: string) => boolean) | null): LocalSearchResult {
-    const needle = query.trim().toLowerCase();
+    const spelling = query.includes("@") ? addressMatchKey : (value: string) => searchSpelling(value).toLowerCase();
+    const needle = spelling(query.trim());
     if (needle === "") {
       return { items: [], similar: [], tier: "exact", facets: emptyFacets(), coverage: this.coverage(), indexing: false };
     }
@@ -678,10 +704,10 @@ export class SearchIndex {
     const rows: RankedRow[] = [];
     // One predicate for every person on a letter: same words, same case folding as the index posted.
     const holdsNeedle = (person: EmailAddress): boolean =>
-      searchSpelling(personWords(person)).toLowerCase().includes(needle);
+      spelling(personWords(person)).includes(needle);
     for (const [id, m] of this.messages) {
       // Subject first, so a letter that matches more than one field scores as the strongest one.
-      const weight = searchSpelling(m.subject).toLowerCase().includes(needle)
+      const weight = spelling(m.subject).includes(needle)
         ? FIELD_WEIGHT.subject
         : holdsNeedle(m.from) || m.to?.some(holdsNeedle) || m.cc?.some(holdsNeedle)
           ? FIELD_WEIGHT.from
@@ -706,9 +732,8 @@ export class SearchIndex {
   search(query: string, opts: { limit?: number; accept?: (message: EngineMessage) => boolean; compare?: (a: EngineMessage, b: EngineMessage) => number } = {}): LocalSearchResult {
     // AN EXCLUDED WORD ONLY LEAVES LETTERS OUT, as in the stores: the words asked are searched, and
     // a letter holding an excluded word is left out of both tiers. Excluded words alone paint nothing.
-    const typed = searchSpelling(query);
-    const asked = positiveText(typed);
-    const excluded = this.holding(excludedOperands(typed));
+    const asked = positiveText(query);
+    const excluded = this.holding(excludedOperands(query));
     const { accept, compare } = opts;
     const leftOut = accept ? (id: string) => {
       const message = this.messages.get(id);

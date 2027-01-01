@@ -8,7 +8,11 @@ import type { RowPerson } from "@ohmail/ui/mail";
 import type { SearchWords } from "./beside.js";
 import { graphemesOf } from "@ohmail/ui/base";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
-import { searchSpelling } from "@ohmail/app-logic/search/spelling";
+import {
+  addressSearchSpelling,
+  searchSpelling,
+  splitAddressDomains,
+} from "@ohmail/app-logic/search/spelling";
 
 /** The subject cut around the matched word: the first term that stands whole in it wins, else the first one that appears at all. */
 export interface MarkedSubject {
@@ -47,8 +51,11 @@ function occurrenceAt(lower: string, term: string): { literal: number; bound: nu
 function literalCut(
   subject: string,
   matches: Pick<SearchHit, "matches">["matches"],
-): { start: number; end: number } | null {
+  addressSubject?: string,
+): { start: number; end: number; address: boolean } | null {
   const lower = subject.toLowerCase();
+  const addressLower = addressSubject?.toLowerCase();
+  let address = false;
   let wholeAt = -1;
   let wholeLength = 0;
   /* Fallback, as before: the first term that appears in the subject at all — and where that same term also stands at
@@ -59,13 +66,16 @@ function literalCut(
   for (const { term } of matches) {
     if (term === "") continue;
     const lowered = term.toLowerCase();
-    const occ = occurrenceAt(lower, lowered);
+    const isAddress = addressLower !== undefined && term.includes("@");
+    const occ = occurrenceAt(isAddress ? addressLower : lower, lowered);
     if (occ.whole >= 0) {
+      address = isAddress;
       wholeAt = occ.whole;
       wholeLength = lowered.length;
       break;
     }
     if (firstAt < 0 && occ.literal >= 0) {
+      address = isAddress;
       firstAt = occ.literal;
       firstBound = occ.bound;
       firstLength = lowered.length;
@@ -86,10 +96,12 @@ function literalCut(
   let end = limit;
   /* Lowering can add code units (İ becomes i with a dot), so the lowered positions drift past the original;
      walk the code points once to map the lowered span back onto the subject. */
-  if (lower.length !== subject.length) {
+  const originalSubject = address ? addressSubject! : subject;
+  const loweredSubject = address ? addressLower! : lower;
+  if (loweredSubject.length !== originalSubject.length) {
     let original = 0;
     let folded = 0;
-    for (const ch of subject) {
+    for (const ch of originalSubject) {
       const next = folded + ch.toLowerCase().length;
       if (folded <= at && at < next) start = original;
       original += ch.length;
@@ -101,20 +113,37 @@ function literalCut(
     }
   }
   /* The accents that follow belong to the word: take the marks right behind the span into the mark. */
-  end += /^\p{M}+/u.exec(subject.slice(end))?.[0].length ?? 0;
-  return { start, end };
+  end += /^\p{M}+/u.exec(originalSubject.slice(end))?.[0].length ?? 0;
+  return { start, end, address };
 }
 
 /**
  * An offset in the composed spelling back onto the subject's original characters: one pass of graphemes, each
  * carrying its composed length. Where the offset meets a cluster, the whole cluster joins the mark.
  */
-function composedToSubject(subject: string, composed: string, at: number, isEnd: boolean): number {
+function composedToSubject(subject: string, at: number, isEnd: boolean, spell = searchSpelling): number {
   let folded = 0;
   for (const { index, segment } of graphemesOf(subject)) {
-    const next = folded + searchSpelling(segment).length;
+    const next = folded + spell(segment).length;
     if (at < next) return isEnd && at > folded ? index + segment.length : index;
     folded = next;
+  }
+  return subject.length;
+}
+
+/** Map a composed address back without composing the text on either side of its domain. */
+function addressToSubject(subject: string, at: number, isEnd: boolean): number {
+  let original = 0;
+  let folded = 0;
+  const compose = (text: string) => text.normalize("NFC");
+  for (const [i, part] of splitAddressDomains(subject).entries()) {
+    const length = i % 2 === 0 ? part.length : compose(part).length;
+    if (at < folded + length) {
+      const offset = at - folded;
+      return original + (length === part.length ? offset : composedToSubject(part, offset, isEnd, compose));
+    }
+    original += part.length;
+    folded += length;
   }
   return subject.length;
 }
@@ -128,18 +157,18 @@ export function markedSubject(subject: string, hit: Pick<SearchHit, "matches">):
   /* The engine indexes and ranks in one spelling, so the cut ranks there first; where the spelling
      differed, both edges map back onto the original characters. Only an unaccented term then retries the original. */
   const composed = searchSpelling(subject);
-  const found = literalCut(composed, hit.matches);
+  const addresses = hit.matches.some(({ term }) => term.includes("@"))
+    ? addressSearchSpelling(subject)
+    : undefined;
+  const found = literalCut(composed, hit.matches, addresses);
   if (found === null && composed !== subject) {
     const direct = literalCut(subject, hit.matches);
     if (direct !== null) return sliceMarked(subject, direct.start, direct.end);
   }
   if (found === null) return null;
-  if (composed === subject) return sliceMarked(subject, found.start, found.end);
-  return sliceMarked(
-    subject,
-    composedToSubject(subject, composed, found.start, false),
-    composedToSubject(subject, composed, found.end, true),
-  );
+  if ((found.address ? addresses : composed) === subject) return sliceMarked(subject, found.start, found.end);
+  const toSubject = found.address ? addressToSubject : composedToSubject;
+  return sliceMarked(subject, toSubject(subject, found.start, false), toSubject(subject, found.end, true));
 }
 
 export interface HitWho {
