@@ -54,4 +54,29 @@ describe("the latest copy keeps its word", () => {
     expect(screen.getByRole("button", { name: said("en", "help", "copied") })).toBeTruthy();
     expect(screen.getByRole("button", { name: said("en", "help", "copyAddress") })).toBeTruthy();
   });
+
+  it("says so when the browser refuses the copy, or has no clipboard", async () => {
+    const answer = Promise.resolve(false);
+    drawn(
+      <HelpContactPane host={host} mailboxes={[]} onWrite={null} os={null} copyText={vi.fn(() => answer)} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: said("en", "help", "copyAddress") }));
+    await act(async () => void (await answer));
+    expect(screen.getByRole("button", { name: said("en", "help", "notCopied") }).textContent).toBe(
+      "Not copied",
+    );
+    cleanup();
+    drawn(
+      <HelpContactPane
+        host={host}
+        mailboxes={[]}
+        onWrite={null}
+        os={null}
+        copyText={vi.fn(() => undefined)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: said("en", "help", "copyDiag") }));
+    expect(screen.getByRole("button", { name: said("en", "help", "notCopied") })).toBeTruthy();
+    expect(screen.getByRole("button", { name: said("en", "help", "copyAddress") })).toBeTruthy();
+  });
 });

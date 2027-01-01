@@ -78,6 +78,27 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.60" date="2027-01-01">
+      <description>
+        <ul>
+          <li>Calendar check overdue only when it is</li>
+          <li>A code written in two or three groups of digits is copied whole</li>
+          <li>A desktop app's copy of the mailbox goes on after a full disk or a power cut</li>
+          <li>A file storage that does not answer no longer holds things up for minutes</li>
+          <li>Help says when something could not be copied</li>
+          <li>New mail no longer waits for the hourly upkeep</li>
+          <li>An invitation whose dates are written in small letters shows its card</li>
+          <li>A connected mailbox no longer says it is failing</li>
+          <li>Why a planned letter was not sent, in German too</li>
+          <li>Connecting a Google or Microsoft mailbox no longer waits without end</li>
+          <li>The lines under a small reply stay at the first letter</li>
+          <li>More of a long subject on a phone</li>
+          <li>One tag for one name on phones and desktops, with an umlaut too</li>
+          <li>Unsubscribe says why it cannot go through</li>
+          <li>The "g" in Settings is whole on a phone</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.59" date="2027-01-01">
       <description>
         <ul>
@@ -172,29 +193,6 @@
           <li>Calendar search finds the nearest day</li>
           <li>Typing a new start time keeps a meeting's length</li>
           <li>A reply brought back with Undo shows its file once</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.55" date="2026-12-31">
-      <description>
-        <ul>
-          <li>A tap on a reminder opens the meeting</li>
-          <li>A waiting reply says it is sent as soon as it is</li>
-          <li>Away replies leave mailing lists alone</li>
-          <li>Letters keep still in Safari</li>
-          <li>A meeting says why it cannot be changed</li>
-          <li>Names and titles stay readable in a narrow window</li>
-          <li>The phone sends more than one photo</li>
-          <li>Asking for a new reset link says when it can go out</li>
-          <li>Send a reply later</li>
-          <li>Hebrew and Arabic words are found with and without vowel signs</li>
-          <li>The language follows a later choice on another device</li>
-          <li>Several picked letters, and words typed above a list</li>
-          <li>A folder dropped on a letter</li>
-          <li>Spam says who filed a letter</li>
-          <li>Take a hundred and sixty more unused sentences out of the texts</li>
-          <li>A new text size reaches every open window</li>
-          <li>The apps start a little lighter</li>
         </ul>
       </description>
     </release>

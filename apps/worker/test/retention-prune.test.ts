@@ -1,5 +1,5 @@
 import { accountOfUser } from "@trafficflow/db";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { retentionPrunePass, signInRetentionPass } from "../src/retention-prune.js";
 import { accounts, users, type Tx } from "@trafficflow/db";
@@ -55,6 +55,30 @@ describe("retentionPrunePass never throws", () => {
     // One warn per failing account, one per failing fixed-age prune — never a throw.
     expect(events.filter((e) => e === "retention_prune_account_failed")).toHaveLength(1);
     expect(events.filter((e) => e === "retention_prune_failed")).toHaveLength(3);
+  });
+});
+
+describe("the change log's compaction ends its tick after ten seconds", () => {
+  it("slow accounts: the tick says that it stopped, and the next one goes on behind the last account", async () => {
+    const db = await makeTestDb();
+    const ids = (await db.insert(accounts).values([{ name: "A" }, { name: "B" }, { name: "C" }]).returning()).map((a) => a.id).sort();
+    const start = Date.now();
+    let spent = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => start + spent);
+    const lines: Array<[string, unknown]> = [];
+    const log = { info: (e: string, f: unknown) => lines.push([e, f]), warn: (e: string, f: unknown) => lines.push([e, f]) } as unknown as Logger;
+    const visited: string[] = [];
+    const tick = () => retentionPrunePass(db as unknown as Tx, new Date(start), log, {
+      shardKey: "0", forAccount: (id) => { visited.push(id); spent += 6_000; return db as unknown as Tx; },
+    });
+    try {
+      await tick();
+      expect(visited).toEqual(ids.slice(0, 2));
+      expect(lines).toEqual([["retention_prune_change_log", { accounts: 2, pruned: 0, stoppedBy: "deadline", left: 1 }]]);
+      await tick();
+      expect(visited).toEqual(ids);
+      expect(lines, "a tick that reached its end has nothing to say").toHaveLength(1);
+    } finally { clock.mockRestore(); }
   });
 });
 

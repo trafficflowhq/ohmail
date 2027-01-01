@@ -95,6 +95,10 @@ const SYNC_BLOCK_WORDS: Readonly<Record<string, string>> = {
   organized_elsewhere_unknown: "status_connected",
 };
 
+/** A block that leaves the mail arriving: the row's word is "Connected", so nothing beside it says the mailbox fails. */
+export const mailKeepsArriving = (m: Pick<RowWordFacts, "syncBlockedReason" | "syncBlockedSince">): boolean =>
+  Boolean(m.syncBlockedSince) && SYNC_BLOCK_WORDS[m.syncBlockedReason ?? ""] === "status_connected";
+
 /** The facts the row's one word is picked from; the pane's mailbox row carries all of them. */
 export interface RowWordFacts {
   readonly status: string;

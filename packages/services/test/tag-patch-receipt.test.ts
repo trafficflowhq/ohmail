@@ -48,7 +48,7 @@ h.set.mockReturnValue({ where: h.where });
 h.where.mockReturnValue({ returning: h.returning });
 h.update.mockReturnValue({ set: h.set });
 
-const tx = { update: h.update };
+const tx = { update: h.update, select: () => ({ from: () => ({ where: () => [] }) }) };
 const ctx = {
   db: { transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)) },
   accountId: "a", now: () => now,

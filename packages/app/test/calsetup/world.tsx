@@ -100,20 +100,27 @@ export function calendarRecord(over: Partial<CalendarRecord> = {}): CalendarReco
 /** A mirror as far as setup and settings read one: the records by kind, a version that moves, who hears it move. */
 export function mirror(said: CalendarSettingsWire | null = null) {
   const kinds = new Map<string, Map<string, unknown>>();
-  const heard = new Set<() => void>();
+  const listeners = new Set<() => void>();
   let version = 0;
   const stamps = new Map<string, number>();
   const entries = (type: string) => [...(kinds.get(type)?.values() ?? [])].map((entity) => ({ entity }));
   const subscribe = (listener: () => void) => {
-    heard.add(listener);
+    listeners.add(listener);
     return () => {
-      heard.delete(listener);
+      listeners.delete(listener);
     };
   };
   const stampOf = (kind: string) => stamps.get(kind) ?? 0;
+  /** When this device last heard a complete answer; unset means just now. */
+  let heardAt: string | null | undefined;
+  const freshness = () =>
+    heardAt === undefined
+      ? { state: "current" as const, asOf: new Date(Date.now()).toISOString() }
+      : { state: (heardAt === null ? "unknown" : "current") as "unknown" | "current", asOf: heardAt };
   const engine = {
     store: { entries, stampOf, get: (type: string, id: string) => kinds.get(type)?.get(id) },
     subscribe,
+    freshness,
     read: () => ({
       version: () => version,
       stampOf,
@@ -145,11 +152,16 @@ export function mirror(said: CalendarSettingsWire | null = null) {
     else kind.set(id, entity);
     version += 1;
     stamps.set(type, version);
-    for (const listener of [...heard]) listener();
+    for (const listener of [...listeners]) listener();
   };
   /** Everything the mirror holds, as text: what a probe for a typed value reads. */
   const dump = () => JSON.stringify([...kinds.entries()].map(([k, m]) => [k, [...m.entries()]]));
-  return { engine, port, put, dump };
+  /** Moves the moment this device last heard a complete answer, and tells its subscribers. */
+  const heard = (at: string | null) => {
+    heardAt = at;
+    for (const listener of [...listeners]) listener();
+  };
+  return { engine, port, put, dump, heard };
 }
 
 /** A setup port: every member a counted double, the ways as handed in. */

@@ -6,8 +6,8 @@ import { readerStatesPage } from "../../../packages/app/test/states/reader-state
 /**
  * A SINGLE LETTER'S SUBJECT IN THE PHONE'S READING BAR, AT LARGE TEXT SIZES, MEASURED IN A REAL BROWSER: the hidden
  * reservation of the conversation's squares at the row's end gives up width when the bar is tight, so the subject
- * still reads whole words; it keeps its full allocation when there is room; and a second message leaves the letter
- * in place beside two full squares.
+ * still reads whole words; it keeps its full allocation when there is room; a longer subject is not cut for it; and a
+ * second message leaves the letter in place beside two full squares.
  */
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
@@ -28,20 +28,18 @@ afterAll(async () => {
 let body: Promise<string> | undefined;
 
 /** The letter open from the Ohbox at a phone's width, titled and carrying the hidden reservation. */
-async function openLetter() {
-  body ??= readerStatesPage("apps/webapp/test/stream-edge-page.tsx").then((html) =>
-    // The subject this job names, in place of the page's own short one.
-    html.replaceAll("Short letter", "Museum itinerary"),
-  );
-  const content = await body;
-  const page = await browser!.newPage({ viewport: { ...PHONE }, reducedMotion: "reduce" });
+async function openLetter(subject = "Museum itinerary", width: number = PHONE.width) {
+  body ??= readerStatesPage("apps/webapp/test/stream-edge-page.tsx");
+  // The subject this job names, in place of the page's own short one.
+  const content = (await body).replaceAll("Short letter", subject);
+  const page = await browser!.newPage({ viewport: { ...PHONE, width }, reducedMotion: "reduce" });
   await page.route("**/*", (route) =>
     route.request().url().startsWith(`${ORIGIN}/`)
       ? route.fulfill({ contentType: "text/html", body: content })
       : route.abort(),
   );
   await page.goto(`${ORIGIN}/?geometry=news&ohbox=news-0&face=mono`);
-  await page.locator(".oh-sheet-title").filter({ hasText: "Museum itinerary" }).waitFor({ timeout: 6_000 });
+  await page.locator(".oh-sheet-title").filter({ hasText: subject }).waitFor({ timeout: 6_000 });
   return page;
 }
 
@@ -70,6 +68,44 @@ const boxOf = (rect: DOMRect): Box => ({
 });
 
 describe("a letter's subject in the phone reading bar", () => {
+  it("the way back shows the whole foot of a g", async () => {
+    const page = await openLetter();
+    try {
+      const cut = await page.evaluate(async () => {
+        document.documentElement.removeAttribute("data-face");
+        const word = document.querySelector<HTMLElement>(".oh-sheet-back > .oh-button > :not(.oh-icon)")!;
+        word.textContent = "Settings";
+        await document.fonts.ready;
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const style = getComputedStyle(word);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const ink = pen.measureText("Settings");
+        const foot =
+          range.getBoundingClientRect().bottom - ink.fontBoundingBoxDescent + ink.actualBoundingBoxDescent;
+        let below = 0;
+        for (let box: HTMLElement | null = word; box && !box.matches(".oh-sheet-back"); box = box.parentElement)
+          if (getComputedStyle(box).overflowY !== "visible")
+            below = Math.max(below, foot - box.getBoundingClientRect().bottom);
+        word.textContent = "Settings ".repeat(20);
+        const pill = word.parentElement!.getBoundingClientRect();
+        const long = word.getBoundingClientRect();
+        return {
+          foot: ink.actualBoundingBoxDescent,
+          below,
+          cut: style.overflowX !== "visible" && style.textOverflow === "ellipsis" && word.scrollWidth > word.clientWidth,
+          inside: long.left >= pill.left && long.right <= pill.right,
+        };
+      });
+      expect(cut.foot, "the word has no foot: this case measures nothing").toBeGreaterThan(1);
+      expect(cut.below, "px of the g under a cut").toBe(0);
+      expect(cut, "a long way back ends in an ellipsis inside its pill").toMatchObject({ cut: true, inside: true });
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
   it("at a large text size the subject's first word stands whole inside the heading", async () => {
     const page = await openLetter();
     try {
@@ -146,6 +182,27 @@ describe("a letter's subject in the phone reading bar", () => {
         measured.titleRight - 0.5,
       );
       expect(measured.titleWidth, "the subject lost its room").toBeGreaterThan(100);
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
+  it("a subject of two lines is read whole on a narrow phone, the empty reservation aside", async () => {
+    const page = await openLetter("Programme for the spring reading", 360);
+    try {
+      await setTextSize(page, null);
+      const title = await page.evaluate(() => {
+        const heading = document.querySelector<HTMLElement>(".oh-sheet-title")!;
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        return {
+          lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size,
+          right: heading.getBoundingClientRect().right,
+          row: document.querySelector<HTMLElement>(".oh-sheet-top")!.getBoundingClientRect().right,
+        };
+      });
+      expect(title.lines, "the subject is cut while the place beside it stands empty").toBeLessThanOrEqual(2);
+      expect(title.right, "the subject runs out of the bar").toBeLessThanOrEqual(title.row + 0.5);
     } finally {
       await page.close();
     }

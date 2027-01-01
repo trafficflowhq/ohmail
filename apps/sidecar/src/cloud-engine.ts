@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, truncateSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { StaticKeyProvider, type KeyProvider } from "@trafficflow/core/mail";
@@ -24,7 +24,7 @@ import {
   createCloudAuth, openSealedTokens, readSessionMarker, sealTokens, ACCOUNT_ERASED, REFUSAL_CODES,
   REUSE_CAUSE, SESSION_MARKER_FILE, type CloudAuth, type CloudSessionReading, type CloudTokens, type SealOpen,
 } from "./cloud-auth.js";
-import { removeAtomic, writeAtomic } from "./fs-atomic.js";
+import { removeAtomic, removeStagedLeftovers, writeAtomic, writeAtomicIfNew } from "./fs-atomic.js";
 import { forgetStoreCopies, markProven, storeCopiesStand } from "./store-copies.js";
 import { readMachineBinding } from "./machine-binding.js";
 import {
@@ -570,9 +570,9 @@ export function readMirrorAccount(dataDir: string): string | null {
  * the record rather than a process flag — the flag says what THIS process did, and every caller
  * here asks what state the DIRECTORY is in. A pairing stages a discard by stamping the record;
  * until a construction performs it, the mail on disk belongs to the world being left while the
- * record already names the world being arrived at. `false` for an absent or unreadable record — the
- * ordinary, safe state; reading an unreadable one as "pending" would refuse every pairing on an
- * install whose marker was damaged.
+ * record already names the world being arrived at. An EMPTY record is pending too: a removal is owed
+ * and could not be written ({@link orderMailRemoved}). `false` for an absent or damaged record: the
+ * next launch settles that one, and no pairing is refused for it.
  */
 export function readMirrorDiscardPending(dataDir: string): boolean {
   const raw = readMirrorRecordRaw(dataDir);
@@ -583,6 +583,24 @@ function readMirrorRecordRaw(dataDir: string): string | null {
   const ownerPath = join(dataDir, MIRROR_OWNER_FILE);
   if (!existsSync(ownerPath)) return null;
   return readFileSync(ownerPath, "utf8");
+}
+
+/** Torn by a full disk or a power cut, it names nobody, and the next launch throws the copy away and signs the person out. */
+function writeMirrorRecord(dataDir: string, ...record: Parameters<typeof encodeMirrorRecord>): void {
+  writeAtomicIfNew(join(dataDir, MIRROR_OWNER_FILE), encodeMirrorRecord(...record), 0o600);
+}
+
+/**
+ * The record that has the next launch remove the mail. Where the disk refuses it, the old one would stand and keep that
+ * mail: it is emptied instead, which needs no room, names nobody, lets nobody in and has everything removed.
+ */
+function orderMailRemoved(dataDir: string, ...record: Parameters<typeof encodeMirrorRecord>): void {
+  try {
+    writeMirrorRecord(dataDir, ...record);
+  } catch (err) {
+    try { truncateSync(join(dataDir, MIRROR_OWNER_FILE)); } catch { /* the refusal below is said */ }
+    throw err;
+  }
 }
 
 /**
@@ -614,13 +632,14 @@ export function enforceMirrorOwner(
      still discards. The ACCOUNT recorded by the pairing redeem is the third, and it is the only
      one that can see a host reinstalled at the same address. */
   const served = address === null ? null : sameOwner(address);
+  // Whoever the copy belongs to, a half-finished write of an earlier launch outlives neither its owner nor a sign-out.
+  removeStagedLeftovers(dataDir, ["cloud-cursor.json", "cloud-tokens.seal", MIRROR_OWNER_FILE]);
   /* NULL WHEN IT DOES NOT PARSE, never the raw value. A base that is not a URL cannot be compared
      with anything, so recording it would be recording a fact this file's own predicate must then
      ignore — and it would put an arbitrary string into the record for no reader. `null` says
      exactly what is true: this launch's server could not be established, so no future launch is
      told it disagreed with one. `baseIsForeign`'s one-sided default is the same answer. */
   const servedBase = normalizeBase(cloudUrl);
-  const ownerPath = join(dataDir, MIRROR_OWNER_FILE);
   const priorRaw = readMirrorRecordRaw(dataDir);
   const priorRecord = priorRaw === null ? null : decodeMirrorRecord(priorRaw);
   const prior = priorRecord?.address == null ? null : sameOwner(priorRecord.address);
@@ -747,19 +766,16 @@ export function enforceMirrorOwner(
   const recordedAddress = opts.identityPending === true && !foreign
     ? priorRecord?.address ?? null
     : served;
-  writeFileSync(
-    ownerPath,
-    encodeMirrorRecord(
-      recordedAddress,
-      servedBase,
-      addressChanged || serverChanged ? null : priorRecord?.account ?? null,
-      false,
-      // AN ERASED ACCOUNT IS SAID ACROSS THE DISCARD that removed its mirror, until a session writes
-      // a record of its own. Another address or server is another world with nothing to say.
-      !addressChanged && !serverChanged && priorRecord?.erased === true,
-      revokedCopyLeft,
-    ),
-    { mode: 0o600 },
+  writeMirrorRecord(
+    dataDir,
+    recordedAddress,
+    servedBase,
+    addressChanged || serverChanged ? null : priorRecord?.account ?? null,
+    false,
+    // AN ERASED ACCOUNT IS SAID ACROSS THE DISCARD that removed its mirror, until a session writes
+    // a record of its own. Another address or server is another world with nothing to say.
+    !addressChanged && !serverChanged && priorRecord?.erased === true,
+    revokedCopyLeft,
   );
   return foreign;
 }
@@ -776,8 +792,7 @@ export function clearMirrorErased(dataDir: string): void {
   if (raw === null) return;
   const r = decodeMirrorRecord(raw);
   if (!r.erased) return;
-  writeFileSync(join(dataDir, MIRROR_OWNER_FILE),
-    encodeMirrorRecord(r.address, r.base, r.account, r.discardPending, false, r.revoked), { mode: 0o600 });
+  writeMirrorRecord(dataDir, r.address, r.base, r.account, r.discardPending, false, r.revoked);
 }
 
 /** Does a revoked session still owe this directory's database files? From the record; `false` for none. */
@@ -792,8 +807,7 @@ function clearMirrorRevoked(dataDir: string): void {
   if (raw === null) return;
   const r = decodeMirrorRecord(raw);
   if (!r.revoked) return;
-  writeFileSync(join(dataDir, MIRROR_OWNER_FILE),
-    encodeMirrorRecord(r.address, r.base, r.account, r.discardPending, r.erased, false), { mode: 0o600 });
+  writeMirrorRecord(dataDir, r.address, r.base, r.account, r.discardPending, r.erased, false);
 }
 
 /** What a revoked session's copy leaves on disk once its mail is out of the database. */
@@ -1474,11 +1488,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
       } catch { /* said by the removal's own line; it stays owed */ }
       const prior = readMirrorRecordRaw(config.dataDir);
       const record = prior === null ? null : decodeMirrorRecord(prior);
-      writeFileSync(
-        join(config.dataDir, MIRROR_OWNER_FILE),
-        encodeMirrorRecord(record?.address ?? config.address, record?.base ?? cloudBase, null, true, true),
-        { mode: 0o600 },
-      );
+      orderMailRemoved(config.dataDir, record?.address ?? config.address, record?.base ?? cloudBase, null, true, true);
       log?.("cloud_account_erased_discarded", {
         count: "count" in removed ? removed.count : 0,
         reason: "the hosted account was deleted, so its mail was removed from this computer and the " +
@@ -1507,13 +1517,10 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
       } catch { /* said by the removal's own line; it stays owed */ }
       const prior = readMirrorRecordRaw(config.dataDir);
       const record = prior === null ? null : decodeMirrorRecord(prior);
-      writeFileSync(
-        join(config.dataDir, MIRROR_OWNER_FILE),
-        encodeMirrorRecord(
-          record?.address ?? config.address, record?.base ?? cloudBase, record?.account ?? null,
-          record?.discardPending ?? false, record?.erased ?? false, true,
-        ),
-        { mode: 0o600 },
+      orderMailRemoved(
+        config.dataDir,
+        record?.address ?? config.address, record?.base ?? cloudBase, record?.account ?? null,
+        record?.discardPending ?? false, record?.erased ?? false, true,
       );
       log?.("cloud_session_revoked_discarded", {
         count: "count" in removed ? removed.count : 0,
@@ -1548,11 +1555,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
       }
       if (unowned) {
         try {
-          writeFileSync(
-            join(config.dataDir, MIRROR_OWNER_FILE),
-            encodeMirrorRecord(address, cloudBase, readMirrorAccount(config.dataDir)),
-            { mode: 0o600 },
-          );
+          writeMirrorRecord(config.dataDir, address, cloudBase, readMirrorAccount(config.dataDir));
         } catch (err) {
           log?.("cloud_door_write_failed", {
             err,
@@ -2234,12 +2237,9 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
              record is stamped and the next launch performs it (`enforceMirrorOwner`); the pair sealed
              below is spared, because it belongs to the world being arrived at. NOTHING IS ACTIVATED —
              reads stay `409 not_signed_in` until the relaunch. */
+          // The record first: a session beside the previous world's record would open that world's mail.
+          writeMirrorRecord(config.dataDir, config.address, cloudBase, redeemed.accountId, true);
           await writeSeal(redeemed.tokens);
-          writeFileSync(
-            join(config.dataDir, MIRROR_OWNER_FILE),
-            encodeMirrorRecord(config.address, cloudBase, redeemed.accountId, true),
-            { mode: 0o600 },
-          );
           restartRequired = true;
           flight.settle(null);
           log?.("cloud_pair_started_over", { changed: true });
@@ -2302,23 +2302,25 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
           );
         }
 
+        /* THE BINDING IS WRITTEN ONLY WHEN THE HOST NAMED ONE. A composition that names no account
+           leaves the field as it was rather than stamping `null` over a recorded id — "this answer
+           carried no header" is not evidence about whose mail is here. Before the seal: a session in a
+           directory that does not say whose it is would let the next pairing in for any account. What
+           the record still owes stays in it, and `activate` drops it once the session is there. */
+        if (redeemed.accountId !== null) {
+          const record = readMirrorRecordRaw(config.dataDir);
+          const prior = record === null ? null : decodeMirrorRecord(record);
+          writeMirrorRecord(
+            config.dataDir,
+            prior?.address ?? config.address, prior?.base ?? cloudBase, redeemed.accountId,
+            prior?.discardPending ?? false, prior?.erased ?? false, prior?.revoked ?? false,
+          );
+        }
         // SEALED BEFORE THE MIRROR IS TOLD, and after the account check, for `/cloud/signin`'s
         // reasons exactly: a pair belonging to another world must not be written into this
         // directory even briefly, and a pair that could not reach the disk is a session that
         // silently is not there after the next quit.
         await writeSeal(redeemed.tokens);
-        /* THE BINDING IS WRITTEN ONLY WHEN THE HOST NAMED ONE. A composition that names no account
-           leaves the field as it was rather than stamping `null` over a recorded id — "this answer
-           carried no header" is not evidence about whose mail is here. */
-        if (redeemed.accountId !== null) {
-          const record = readMirrorRecordRaw(config.dataDir);
-          const prior = record === null ? null : decodeMirrorRecord(record);
-          writeFileSync(
-            join(config.dataDir, MIRROR_OWNER_FILE),
-            encodeMirrorRecord(prior?.address ?? config.address, prior?.base ?? cloudBase, redeemed.accountId),
-            { mode: 0o600 },
-          );
-        }
         const live = activate(redeemed.tokens);
         // Kept, and signed in: an undo from here signs `authed` out like any session.
         flight.settle(null);

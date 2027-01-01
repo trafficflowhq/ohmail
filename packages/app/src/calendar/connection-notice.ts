@@ -1,13 +1,15 @@
 import { calendarNoticesKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { useMailPatterns } from "./patterns.js";
-import { useState } from "react";
+import { use, useCallback, useState, useSyncExternalStore } from "react";
 import { NOTICE_DELAY_MS } from "@ohmail/app-logic/mail-state/mail-state";
+import { MailStateContext } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
 import { hasVisibleName } from "@ohmail/app-logic/text/idn";
 import type { CalendarConnectionRecord } from "@ohmail/wire";
 import { useFrame, useNotice } from "../frame/commands.js";
 import { useText } from "../text/index.js";
 import { useCheckDeadline as useCalendarWake } from "../frame/use-check-deadline.js";
+import { NONE } from "../host/index.js";
 
 export { useCalendarWake };
 
@@ -17,6 +19,31 @@ export function calendarCheckDeadline(connection: CalendarConnectionRecord): num
   const due = Date.parse(connection.nextPollAt);
   if (!Number.isFinite(due) || Date.parse(connection.lastSyncedAt ?? "") >= due) return Infinity;
   return due + NOTICE_DELAY_MS + 1;
+}
+
+/**
+ * Which accounts missed a check. Said only once this device has a complete answer from after the check fell due:
+ * until then the rows are old, not the account. Beside Cloud a desktop's window is always up to date with the copy
+ * on the computer, so there the copy's own last answer counts.
+ */
+export function useOverdueChecks(
+  connections: Iterable<CalendarConnectionRecord>,
+): (connection: CalendarConnectionRecord) => boolean {
+  const { host } = useFrame();
+  const { engine } = host;
+  const beside = host.reads.copyAge !== NONE;
+  const copy = beside ? use(MailStateContext) : null;
+  const deadlines = [...connections].map(calendarCheckDeadline);
+  const read = () => {
+    const now = Date.now();
+    const passed = deadlines.filter((at) => at <= now);
+    if (passed.length === 0) return -Infinity;
+    const heard = Date.parse((beside ? copy?.freshness : engine.freshness())?.asOf ?? "");
+    return Math.max(-Infinity, ...passed.filter((at) => at <= heard));
+  };
+  const subscribe = useCallback((changed: () => void) => engine.subscribe(changed), [engine]);
+  const past = useSyncExternalStore(subscribe, read, read);
+  return (connection) => calendarCheckDeadline(connection) <= past;
 }
 
 /**
@@ -61,6 +88,7 @@ export function useCalendarConnectionNotice(
   const tf = useText("frame");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const connections = enabled ? [...sources.connections.values()] : [];
+  const overdue = useOverdueChecks(connections);
   const now = Date.now();
   const next = Math.min(
     ...connections.flatMap((c) => [calendarCheckDeadline(c), failureDeadline(c)]).filter((at) => at > now),
@@ -83,7 +111,7 @@ export function useCalendarConnectionNotice(
       .filter((c) => failureDeadline(c) <= now)
       .map((c) => ({ issue: c, title: "accounts.noticeConnection" as const, at: c.updatedAt })),
     ...connections
-      .filter((c) => calendarCheckDeadline(c) <= now)
+      .filter(overdue)
       .map((c) => ({ issue: c, title: "accounts.noticeOverdue" as const, at: c.nextPollAt })),
   ]
     .map((one) => ({ ...one, id: `${one.issue.id}:${one.title}:${one.at}` }))

@@ -7,12 +7,15 @@ import type { FrameNotice } from "../../src/frame/notice-contract.js";
 
 const captured = vi.hoisted(() => ({ notices: [] as FrameNotice[], lang: "en" }));
 
-vi.mock("../../src/frame/commands.js", () => ({
-  useFrame: () => ({ host: { session: { scope: null } }, commands: {} }),
-  useNotice: (notices: FrameNotice[]) => {
-    captured.notices = notices;
-  },
-}));
+vi.mock("../../src/frame/commands.js", async () => {
+  const { heardNow } = await import("../support/heard-now.js");
+  return {
+    useFrame: () => ({ host: { ...heardNow(), session: { scope: null } }, commands: {} }),
+    useNotice: (notices: FrameNotice[]) => {
+      captured.notices = notices;
+    },
+  };
+});
 vi.mock("../../src/calendar/patterns.js", () => ({ useMailPatterns: () => false }));
 vi.mock("../../src/text/index.js", () => ({ useText: () => (key: string) => captured.lang + key }));
 vi.mock("@ohmail/app-logic/storage/persisted-ui", () => ({

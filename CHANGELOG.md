@@ -21,6 +21,68 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.60] — 2027-01-01
+
+### Calendar check overdue only when it is
+
+After some hours away, the calendar said that an account's check was overdue until the first answer arrived, and it kept saying so while the device could not reach ohmail. It now says it only when ohmail has answered since and the check is still missing.
+
+### A code written in two or three groups of digits is copied whole
+
+"Copy code" beside a letter's code took only the first four digits of a code written as "1234 5678" or "1234-5678", and the first six of "123 456 789". It copies all of them now, and it does not stand where only a part of a longer number could be copied.
+
+### A desktop app's copy of the mailbox goes on after a full disk or a power cut
+
+The desktop app keeps a note of how far its copy of ohmail Cloud has come, and one of whose copy it is. Where the disk was full or the power went at the moment one of them was written, the next start could not read it: it loaded the whole mailbox again, or also asked you to sign in again. The last whole notes stay now, and the copy goes on from there.
+
+### A file storage that does not answer no longer holds things up for minutes
+
+ohmail keeps the files of a letter being written in a file storage. Where that took a request and then said nothing, attaching a file or the server's hourly upkeep waited five minutes for each. A question to it ends after half a minute now, a file's own way there or back after two, and it can be tried again.
+
+### Help says when something could not be copied
+
+"Copy address" and "Copy" in Settings, Help looked as if nothing had been pressed where the browser refused the copy. The button says "Not copied" now.
+
+### New mail no longer waits for the hourly upkeep
+
+Once an hour the server tidies up: expired uploads, old records, files of deleted drafts. New mail waited until all of it was done, usually a few seconds, but minutes if the file storage were slow. Mail goes through between any two steps now.
+
+### An invitation whose dates are written in small letters shows its card
+
+Some programs write the dates of an invitation with a small "t" and "z". The letter then came without its card. Both spellings are read now.
+
+### A connected mailbox no longer says it is failing
+
+Where your mail server does not allow the folders ohmail needs, or all your mail could not be read at once, mail keeps arriving and Settings says "Connected". The line beside it said "Failing since". It now says "Limited since".
+
+### Why a planned letter was not sent, in German too
+
+When the mail server refused a planned letter, or could not be reached at its time, Drafts gave the reason in English even where ohmail speaks German. These reasons now have German words.
+
+### Connecting a Google or Microsoft mailbox no longer waits without end
+
+Where the provider took the question and then said nothing, the page kept waiting, up to several minutes on your own server. After half a minute it now says that the provider could not be reached, and you can try again.
+
+### The lines under a small reply stay at the first letter
+
+On a phone, files and "Show quoted text" under an empty reply moved up by a line as soon as the first letter was written. They keep their place now where the prompt fits on one line. Where it takes two, a tap on its lower part now opens the keyboard: it did nothing before.
+
+### More of a long subject on a phone
+
+With a single message open on a phone, the subject beside the way back was cut after a few words although the right of the line stood empty. It now takes that room.
+
+### One tag for one name on phones and desktops, with an umlaut too
+
+On a phone, and on a desktop that keeps its mail itself, "ärzte" and "Ärzte" could become two tags when they were made in two windows, or on two devices before these had heard of each other. The second is now refused, as on the server, and a tag typed on a message lands on the one you have. Two such tags you already have both stay.
+
+### Unsubscribe says why it cannot go through
+
+On a kept-out letter, Unsubscribe answered "Try again" in two cases where that could never help. It now says so when the mailbox is disconnected, and when your mail provider could not confirm who sent the letter.
+
+### The "g" in Settings is whole on a phone
+
+The button that leads back, for example to Settings, cut the lower end of letters such as "g" and "p" on phones. So did "Draft reply" in a small reply. Both show them whole now.
+
 ## [2.2.59] — 2027-01-01
 
 ### An unfinished all-day event moved to another day ends on that day
@@ -27838,7 +27900,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.59...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.60...HEAD
+[2.2.60]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.60
 [2.2.59]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.59
 [2.2.58]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.58
 [2.2.57]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.57

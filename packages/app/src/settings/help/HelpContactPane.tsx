@@ -20,7 +20,9 @@ export interface HelpContactProps {
 
 export function HelpContactPane({ host, mailboxes, onWrite, os, copyText, sheet }: HelpContactProps) {
   const t = useText("help");
-  const [copied, setCopied] = useState<"address" | "diag" | null>(null);
+  const [said, setSaid] = useState<{ copied?: "address" | "diag"; refused?: "address" | "diag" }>({});
+  const copied = said.copied ?? null;
+  const refused = said.refused ?? null;
   const { seed, canSend, href, facts } = supportContact(host, mailboxes, os, t("subject"), {
     title: t("diag"),
     app: t("dApp"),
@@ -31,25 +33,22 @@ export function HelpContactPane({ host, mailboxes, onWrite, os, copyText, sheet 
     lastSync: t("dLastSync"),
     none: t("dNone"),
   });
-  // A late answer from an earlier press must not undo the confirmation of the latest one.
+  // A late answer from an earlier press must not undo the word of the latest one.
   const press = useRef(0);
   const copy = (what: "address" | "diag") => {
     const turn = ++press.current;
-    const keep = (value: "address" | "diag" | null) => {
-      if (turn === press.current) setCopied(value);
+    const keep = (written: boolean) => {
+      if (turn === press.current) setSaid(written ? { copied: what } : { refused: what });
     };
     try {
       const pending = copyText(what === "diag" ? seed.diag : seed.to);
       if (pending === undefined) {
-        keep(null);
+        keep(false);
         return;
       }
-      void pending.then(
-        (written) => keep(written ? what : null),
-        () => keep(null),
-      );
+      void pending.then(keep, () => keep(false));
     } catch {
-      keep(null);
+      keep(false);
     }
   };
   const write: HelpWrite =
@@ -57,6 +56,6 @@ export function HelpContactPane({ host, mailboxes, onWrite, os, copyText, sheet 
       ? { kind: "compose", write: () => onWrite(seed) }
       : host.mailtoLeaves !== false
         ? { kind: "mailto", href }
-        : { kind: "copy", copied, copy };
-  return <HelpPane model={{ write, facts, clipboard: { copied, copy } }} sheet={sheet} />;
+        : { kind: "copy", copied, refused, copy };
+  return <HelpPane model={{ write, facts, clipboard: { copied, refused, copy } }} sheet={sheet} />;
 }

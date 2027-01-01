@@ -79,6 +79,12 @@ export function HeldUnsubscribe({
       const code = (err as { code?: unknown } | null)?.code;
       if (code === "unsubscribe_list_refused") {
         setResult({ text: t("unsubListRefused"), again: false, site: refusalSite(err) });
+      } else if (code === "unsubscribe_mailbox_disconnected") {
+        /* ohmail sends nothing for a mailbox its person stopped: a second press gets the same answer. */
+        setResult({ text: t("unsubDisconnected"), again: false });
+      } else if (code === "unsubscribe_author_failed_authentication") {
+        /* The verdict stands with the letter: whose list it names is not known, now or at a second press. */
+        setResult({ text: t("unsubSenderUnconfirmed"), again: false });
       } else
         setResult({
           text: code === "unsubscribe_list_failed" ? t("unsubListFailed") : t("place.unsubFailed"),

@@ -162,6 +162,31 @@ describe.skipIf(!PG_UP)("tags — the concurrency PGlite cannot see", () => {
       .rejects.toMatchObject({ code: "conflict" });
   });
 
+  it("a name typed or made while its tag is being renamed elsewhere is its own tag again", async () => {
+    const w = await newWorld();
+    const old = (await svc.create(ctx(w.accountId), { name: "Invoices" })).dto;
+    const waiting = async () => (await client<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)[0]!.n;
+
+    let typed: Promise<{ tagId: string }> | undefined;
+    await client.begin(async (tx) => {
+      await tx`update tags set name = 'Bills' where id = ${old.id}`;
+      typed = svc.assign(ctx(w.accountId), w.messageId, randomUUID(), true, "Invoices");
+      for (let i = 0; i < 40 && (await waiting()) === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    });
+    const { tagId } = await typed!;
+    expect(tagId, "the letter wears the tag that is called Bills now").not.toBe(old.id);
+    expect(await labelsOf(w)).toEqual([tagId]);
+
+    let made: Promise<{ dto: { name: string } }> | undefined;
+    await client.begin(async (tx) => {
+      await tx`update tags set name = 'Paid' where id = ${tagId}`;
+      made = svc.create(ctx(w.accountId), { name: "Invoices" });
+      for (let i = 0; i < 40 && (await waiting()) === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    });
+    expect((await made!).dto.name).toBe("Invoices");
+  });
+
   /**
    * THE GUARD THAT CLOSES "BUILT, TESTED, UNREACHABLE".
    *

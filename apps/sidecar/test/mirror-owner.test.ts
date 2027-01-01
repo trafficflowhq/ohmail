@@ -1,4 +1,4 @@
-import fs, { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -108,6 +108,18 @@ describe("enforceMirrorOwner", () => {
     // The marker now names the account actually being served.
     expect(readMirrorOwner(dir)).toBe("different@account.example");
     expect(events).toContain("cloud_mirror_reset_on_owner_change");
+  });
+
+  it.each([
+    ["another account", "other@example.com"],
+    ["the same account", "me@example.com"],
+  ])("a write an earlier launch never finished is gone for %s", (_who, next) => {
+    const dir = tempDir();
+    seedMirror(dir, "me@example.com", HOSTED);
+    for (const name of ["cloud-cursor.json", "cloud-tokens.seal", MIRROR_OWNER_FILE, "config.json"]) writeFileSync(join(dir, `${name}.4711.tmp`), "a letter's words");
+    enforceMirrorOwner(dir, next, HOSTED);
+    expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual(["config.json.4711.tmp"]);
+    expect(mirrorExists(dir)).toBe(next === "me@example.com");
   });
 
   it("does not wipe on a cosmetic difference — owner is compared case- and space-insensitively", () => {
