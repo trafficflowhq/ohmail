@@ -219,6 +219,9 @@ function busy(retryAfter: number): ServiceError {
   );
 }
 
+export const MAILBOX_NOT_SIGNED_IN_SENTENCE =
+  "this mailbox is not signed in here, so nothing was fetched or sent — sign in again in Settings";
+
 /**
  * THE MAILBOX'S STORED SIGN-IN, OR THE REFUSAL THAT SAYS THERE IS NONE — one reader for the byte
  * door and the send door. No `imap` row is a mailbox signed out here (a sign-out keeps the mailbox
@@ -232,7 +235,7 @@ export async function requireImapCredential(deps: ApiDeps, mailboxId: string) {
   if (!imap) {
     throw new ServiceError(
       "mailbox_not_signed_in", 424,
-      "this mailbox is not signed in here, so nothing was fetched or sent — sign in again in Settings",
+      MAILBOX_NOT_SIGNED_IN_SENTENCE,
       undefined, false,
     );
   }

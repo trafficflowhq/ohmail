@@ -31,6 +31,9 @@ interface CredMeta extends CredMetaAuth {
  */
 export const sendConnections = new SendConnections();
 
+export const SMTP_NOT_SETTLED_SENTENCE =
+  "Sending is not set up for this mailbox: its outgoing (SMTP) server has not been settled. Receiving works. Set the outgoing server in Settings → Mailboxes.";
+
 /** `mailboxes.sent_folder` (mail 0132), or null when no attach has decided one yet. */
 async function storedSentFolder(deps: ApiDeps, mailboxId: string): Promise<string | null> {
   const [row] = await deps.db.select({ sentFolder: mailboxes.sentFolder })
@@ -115,11 +118,7 @@ export async function makeSendAdapter(
          * which is why it stays; `MailboxSideRefusal` keeps it out of the fault rows.
          */
         if (imapMeta.smtpUnsettled) {
-          throw new MailboxSideRefusal(
-            "smtp_not_settled", 502,
-            "Sending is not set up for this mailbox: its outgoing (SMTP) server has not been "
-              + "settled. Receiving works. Set the outgoing server in Settings → Mailboxes.",
-          );
+          throw new MailboxSideRefusal("smtp_not_settled", 502, SMTP_NOT_SETTLED_SENTENCE);
         }
         smtpMeta = { host: imapMeta.host, port: 587, secure: false, user: imapMeta.user };
         smtpPass = imapSecret;

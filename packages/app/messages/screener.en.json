@@ -402,6 +402,8 @@
     "unsubUnfinished": "We tried before and it did not go through. Try again.",
     "unsubListRefused": "The list did not accept the unsubscribe request.",
     "unsubListFailed": "The list could not take the request right now. Try again.",
+    "unsubDisconnected": "This mailbox is disconnected, so ohmail can't unsubscribe from here.",
+    "unsubSenderUnconfirmed": "Your mail provider could not confirm who sent this, so ohmail does not send an unsubscribe request.",
     "unsubDone": "Done.",
     "unsubExternal": "Unsubscribe on the sender’s site",
     "back": "Screener",

@@ -51,10 +51,11 @@ export {
 export { apiAlertSinkSummary, runApiAlertPass, resetApiLastResortForTests } from "./routes/internal.js";
 
 // On-demand attachment adapter factory (decrypt mailbox creds → connected ImapAdapter).
-export { makeOpenAdapter, closeKeptImap } from "./attachments-adapter.js";
+export { makeOpenAdapter, closeKeptImap, MAILBOX_NOT_SIGNED_IN_SENTENCE } from "./attachments-adapter.js";
 
 // Send adapter factory — decrypt BOTH imap+smtp creds → connected ImapAdapter.
-export { makeSendAdapter } from "./send-adapter.js";
+export { makeSendAdapter, SMTP_NOT_SETTLED_SENTENCE } from "./send-adapter.js";
+export { HOST_REFUSED_SENTENCES, PLAINTEXT_REFUSED_SENTENCES } from "./dial-host-guard.js";
 export { sendConnections } from "./send-adapter.js";
 
 // The add-time IMAP/SMTP probe's SSRF/port gate. The hosted deployment wires the enforcing policy

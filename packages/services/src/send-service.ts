@@ -1477,6 +1477,8 @@ export const SEND_UPLOAD_DROPPED_SENTENCE =
 /** The server answered MAIL, RCPT or DATA with a permanent refusal: nothing was accepted. */
 export const SEND_REFUSED_BY_SERVER_SENTENCE =
   "This was not sent — your mail server refused it. Check the addresses and attachments.";
+export const SEND_MAILBOX_DISABLED_SENTENCE =
+  "This mailbox is disconnected and cannot send. Reconnect it, or pick another sender.";
 
 /** An upload that ended before its end-of-data mark: 424 `send_upload_dropped`, final for its key. */
 export class SendUploadDropped extends ServiceError {
@@ -3471,7 +3473,7 @@ export class SendService {
       if (mb?.status === "disabled") {
         throw new ServiceError(
           "mailbox_disabled", 409,
-          "This mailbox is disconnected and cannot send. Reconnect it, or pick another sender.",
+          SEND_MAILBOX_DISABLED_SENTENCE,
         );
       }
 
