@@ -679,6 +679,12 @@ export const STORED_KEYS = [
     words: false, erased: "sign-out", mark: "kept",
   },
   {
+    key: "ohmail.notices.letter.", family: true, store: "localStorage", owner: "phone",
+    at: ["apps/mobile/web/src/notice-letter.ts"],
+    holds: "the letters behind the phone's last few new-mail notices, per account: a random handle and the letter's identifier each, and no word of a letter. Native learns only the handle; the page reads the letter when a notice is tapped. On the phone it goes with the web view's data when a pairing is forgotten",
+    words: false, erased: "sign-out", mark: "kept",
+  },
+  {
     key: "ohmail.notifications.subscription", family: true, store: "localStorage", owner: "web",
     at: ["apps/webapp/app/shell/notification-settings.ts"],
     holds: "this browser's push registration: the row's id, its endpoint and the account it was made for",
@@ -1537,8 +1543,9 @@ export const STORED_KEYS = [
   },
   {
     key: "ohmail-preview", store: "identifier", owner: "phone",
-    at: ["apps/mobile/modules/ohmail-calendar/android/src/main/java/app/ohmail/calendar/MailWidgets.kt"],
-    holds: "the mobile preview scheme used when opening the app from a widget",
+    at: ["apps/mobile/modules/ohmail-calendar/android/src/main/java/app/ohmail/calendar/MailWidgets.kt",
+      "apps/mobile/modules/ohmail-notices/android/src/main/java/app/ohmail/notices/NoticePoster.kt"],
+    holds: "the mobile preview scheme used when opening the app from a widget or from a mail notice's tap",
     words: false, erased: "never", mark: "kept",
   },
   {

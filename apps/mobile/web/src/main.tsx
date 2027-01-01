@@ -48,6 +48,7 @@ import { phoneFrameSupplies, systemAppearance } from "./frame-supplies";
 import { phoneHost } from "./host";
 import type { KeptStorage } from "./kept-storage";
 import { phoneNoticeEmitter } from "./notice-emitter";
+import { noticeLetters, openNoticeLetter } from "./notice-letter";
 import { storedNoticeChoices } from "./notices";
 import { takeOldCopy } from "./old-copy";
 import { ownStorage } from "./owner";
@@ -157,6 +158,11 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   );
   bridge.on((event) => {
     if (calendarOnly || event.type !== "mailWidget") return;
+    // A notice tap: no ask to native. The generation is the page's own handle for the kept letter.
+    if (event.action === "notice") {
+      openNoticeLetter(config.scope, event.generation, (fragment) => frame.address.write(fragment, "push"));
+      return;
+    }
     void openMailWidget(event.generation, event.action);
   });
   const signals = phoneSignals(bridge, config.facts, () => unsentDraftsOf(engine.read()).length, frame.address);
@@ -303,7 +309,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
         return null;
       },
       // Native draws; the page hands it the gate's answers, for the kinds native says it draws on this phone.
-      emitter: phoneNoticeEmitter(bridge, config.notices),
+      emitter: phoneNoticeEmitter(bridge, config.notices, noticeLetters(config.scope)),
     },
     signals,
   });

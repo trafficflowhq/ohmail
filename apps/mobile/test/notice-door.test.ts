@@ -20,15 +20,15 @@ describe("a mail notice the page asks the phone to draw", () => {
     await expect(post(bridge, { kind: "pairing", change: "paired", device: "phone" })).resolves.toEqual({ notice: "posted" });
     await expect(post(bridge, { kind: "pairing", change: "revoked", device: null })).resolves.toEqual({ notice: "posted" });
     expect(p.posts).toEqual([
-      [A, "ohbox", 3, null, null],
-      [A, "screener", 1, null, null],
-      [A, "pairing", 0, "paired", "phone"],
-      [A, "pairing", 0, "revoked", null],
+      [A, "ohbox", 3, null, null, null],
+      [A, "screener", 1, null, null, null],
+      [A, "pairing", 0, "paired", "phone", null],
+      [A, "pairing", 0, "revoked", null, null],
     ]);
     // Every argument is the pairing, a listed word, a whole number or nothing: no place for a sentence.
     const WORDS = new Set<unknown>([A, ...BRIDGE_NOTICE_KINDS, "paired", "revoked", "desktop", "phone", "browser", null]);
     for (const args of p.posts) {
-      expect(args).toHaveLength(5);
+      expect(args).toHaveLength(6);
       for (const arg of args) expect(typeof arg === "number" ? Number.isInteger(arg) : WORDS.has(arg), String(arg)).toBe(true);
     }
   });
@@ -79,7 +79,7 @@ describe("a mail notice the page asks the phone to draw", () => {
     // Signed out, or switched to another pairing: the page of the one left may still be asking.
     standing = false;
     await expect(post(bridge, { kind: "ohbox", count: 2 })).resolves.toEqual({ notice: "denied" });
-    expect(p.posts).toEqual([[A, "ohbox", 1, null, null]]);
+    expect(p.posts).toEqual([[A, "ohbox", 1, null, null, null]]);
 
     for (const instance of ["", "default", "0b9f2c1e-7d4a-4c1b-9e3f-5a6b7c8d9e0f", `${A}\n`]) {
       const q = phone({ instance });

@@ -115,6 +115,7 @@ vi.mock("../src/shell/shell-native", () => {
   return { shellNative: () => native, shellView: () => WebView };
 });
 
+import { captureWidgetLink } from "../src/calendar/opened";
 import { BearerManagerRN } from "../src/net/bearer";
 import Shell from "../app/shell";
 import { IDENTITY_PROBE_DEADLINE_MS } from "../src/engine/boot";
@@ -430,6 +431,48 @@ it("uses a fresh open verdict for launch and paints immediately on reconnect wit
     await act(async () => { await fixture.connection!.switchTo("one"); });
     expect(paths.filter((path) => path === "/account/access")).toHaveLength(1);
     expect(view.el.querySelector('[aria-label="Ohbox"]')).not.toBeNull();
+  } finally { view.unmount(); }
+});
+
+it("hands the page a mail notice's tap while the server is away, and keeps a widget's until the account is known", async () => {
+  vi.useFakeTimers();
+  recordVerdict("one", "open");
+  const mark = "0b9f2c1e-7d4a-4c1b-9e3f-5a6b7c8d9e0f";
+  const taps = () => fixture.posted.filter((message) => message.type === "mailWidget");
+  fixture.session = await managedPairing(() => { throw new TypeError("Network request failed"); });
+  expect(captureWidgetLink(`ohmail://mail-widget/${mark}/notice`)).toBe(true);
+  const view = await launch();
+  try {
+    await advance(50);
+    expect(taps()).toEqual([expect.objectContaining({ generation: mark, action: "notice" })]);
+    await act(async () => { captureWidgetLink(`ohmail://mail-widget/${mark}/reads`); });
+    await advance(60_000);
+    expect(taps()).toHaveLength(1);
+  } finally { view.unmount(); }
+});
+
+it("keeps a mail notice's tap for the next page while the account is being changed", async () => {
+  recordVerdict("one", "open");
+  recordVerdict("two", "open");
+  const mark = "1c8f2c1e-7d4a-4c1b-9e3f-5a6b7c8d9e0f";
+  const ended: number[] = [];
+  const taps = () => fixture.posted.filter((message) => message.type === "mailWidget");
+  const answer = (id: string) => (path: string) =>
+    path === "/account/access" ? Response.json(openAccess) : identityFor(id);
+  fixture.posted.length = 0;
+  const left = fixture.session = await managedPairing(answer("one"));
+  const view = await launch();
+  try {
+    fixture.session = await managedPairing(answer("two"), "two");
+    // The moment the old session ends: its page still stands until the next one takes the screen.
+    left.lifetime.addEventListener("abort", () => {
+      expect(view.el.querySelector('[aria-label="Ohbox"]')).not.toBeNull();
+      captureWidgetLink(`ohmail://mail-widget/${mark}/notice`);
+      ended.push(taps().length);
+    });
+    await act(async () => { await fixture.connection!.switchTo("two"); });
+    expect(ended).toEqual([0]);
+    await vi.waitFor(() => expect(taps()).toHaveLength(1));
   } finally { view.unmount(); }
 });
 
