@@ -524,6 +524,26 @@ export interface AttachmentStagingStorage {
   list?(cursor: string | null, limit: number): Promise<StagedObjectPage>;
 }
 
+/**
+ * How long a store may take over one whole exchange, its last byte included. A store that takes the connection and then
+ * says nothing is given up by `fetch` after five minutes only, and each of them is a press that stays busy or the
+ * worker's one queue standing still. A removal that is cut short is asked again at the next sweep.
+ */
+export const STORAGE_LIMITS: StorageLimits = { askMs: 30_000, bytesMs: 120_000 };
+export interface StorageLimits {
+  /** Signing, listing, removing. */
+  askMs: number;
+  /** A file's own bytes, either way. */
+  bytesMs: number;
+}
+
+/** `fetch` with the two limits. */
+function storageDoor(fetchImpl: typeof fetch, limits: StorageLimits) {
+  const within = (ms: number) => (input: string | Request, init?: RequestInit) =>
+    fetchImpl(input, { ...init, signal: AbortSignal.timeout(ms) });
+  return { ask: within(limits.askMs), bytes: within(limits.bytesMs) };
+}
+
 const STORAGE_PREFIX = "/storage/v1";
 
 /**
@@ -553,7 +573,9 @@ function stagedInstant(v: unknown): Date | null {
 export function makeSupabaseStagingStorage(
   cfg: AttachmentStagingStorageConfig,
   fetchImpl: typeof fetch = fetch,
+  limits: StorageLimits = STORAGE_LIMITS,
 ): AttachmentStagingStorage {
+  const door = storageDoor(fetchImpl, limits);
   const base = `${cfg.url.replace(/\/+$/, "")}${STORAGE_PREFIX}`;
   const auth = {
     authorization: `Bearer ${cfg.serviceKey}`,
@@ -564,7 +586,7 @@ export function makeSupabaseStagingStorage(
   return {
     async signUpload(objectPath, contentType, opts) {
       const upsert = { "x-upsert": opts?.again === true ? "true" : "false" };
-      const res = await fetchImpl(
+      const res = await door.ask(
         `${base}/object/upload/sign/${encodeURIComponent(cfg.bucket)}/${enc(objectPath)}`,
         { method: "POST", headers: { ...auth, "content-type": "application/json", ...upsert }, body: "{}" },
       );
@@ -583,7 +605,7 @@ export function makeSupabaseStagingStorage(
     },
 
     async download(objectPath, opts) {
-      const res = await fetchImpl(
+      const res = await door.bytes(
         `${base}/object/${encodeURIComponent(cfg.bucket)}/${enc(objectPath)}`,
         { method: "GET", headers: auth },
       );
@@ -596,7 +618,7 @@ export function makeSupabaseStagingStorage(
     },
 
     async put(objectPath, bytes) {
-      const res = await fetchImpl(`${base}/object/${encodeURIComponent(cfg.bucket)}/${enc(objectPath)}`, {
+      const res = await door.bytes(`${base}/object/${encodeURIComponent(cfg.bucket)}/${enc(objectPath)}`, {
         method: "POST",
         headers: { ...auth, "content-type": "application/octet-stream", "x-upsert": "true" },
         body: bytes as unknown as BodyInit,
@@ -624,7 +646,7 @@ export function makeSupabaseStagingStorage(
         name?: unknown; id?: unknown; updated_at?: unknown; created_at?: unknown;
         metadata?: { size?: unknown } | null;
       }>> => {
-        const res = await fetchImpl(`${base}/object/list/${encodeURIComponent(cfg.bucket)}`, {
+        const res = await door.ask(`${base}/object/list/${encodeURIComponent(cfg.bucket)}`, {
           method: "POST",
           headers: { ...auth, "content-type": "application/json" },
           body: JSON.stringify({
@@ -666,7 +688,7 @@ export function makeSupabaseStagingStorage(
 
     async remove(objectPaths) {
       if (objectPaths.length === 0) return;
-      const res = await fetchImpl(`${base}/object/${encodeURIComponent(cfg.bucket)}`, {
+      const res = await door.ask(`${base}/object/${encodeURIComponent(cfg.bucket)}`, {
         method: "DELETE",
         headers: { ...auth, "content-type": "application/json" },
         body: JSON.stringify({ prefixes: [...objectPaths] }),
@@ -761,7 +783,9 @@ export function s3StagingObjectUrl(
 export function makeS3StagingStorage(
   cfg: S3StagingStorageConfig,
   fetchImpl: typeof fetch = fetch,
+  limits: StorageLimits = STORAGE_LIMITS,
 ): AttachmentStagingStorage {
+  const door = storageDoor(fetchImpl, limits);
   const client = new AwsClient({
     accessKeyId: cfg.accessKeyId,
     secretAccessKey: cfg.secretAccessKey,
@@ -799,7 +823,7 @@ export function makeS3StagingStorage(
 
     async download(objectPath, opts) {
       const req = await client.sign(urlFor(objectPath), { method: "GET" });
-      const res = await fetchImpl(req);
+      const res = await door.bytes(req);
       if (!res.ok) {
         throw new AttachmentStagingStorageError("download", res.status, await res.text().catch(() => ""));
       }
@@ -812,7 +836,7 @@ export function makeS3StagingStorage(
       const req = await client.sign(urlFor(objectPath), {
         method: "PUT", headers: { "content-type": "application/octet-stream" }, body: bytes as unknown as BodyInit,
       });
-      const res = await fetchImpl(req);
+      const res = await door.bytes(req);
       if (!res.ok) {
         throw new AttachmentStagingStorageError("put", res.status, await res.text().catch(() => ""));
       }
@@ -831,7 +855,7 @@ export function makeS3StagingStorage(
       u.searchParams.set("max-keys", String(limit));
       if (cursor) u.searchParams.set("continuation-token", cursor);
       const req = await client.sign(u.toString(), { method: "GET" });
-      const res = await fetchImpl(req);
+      const res = await door.ask(req);
       if (!res.ok) {
         throw new AttachmentStagingStorageError("list", res.status, await res.text().catch(() => ""));
       }
@@ -857,7 +881,7 @@ export function makeS3StagingStorage(
       for (let i = 0; i < objectPaths.length; i += DELETE_BATCH) {
         await Promise.all(objectPaths.slice(i, i + DELETE_BATCH).map(async (p) => {
           const req = await client.sign(urlFor(p), { method: "DELETE" });
-          const res = await fetchImpl(req);
+          const res = await door.ask(req);
           // 204 is S3's answer for present AND absent keys; 404 is some compatibles' answer for
           // absent ones. Both mean what the sweep needs: these bytes are gone.
           if (!res.ok && res.status !== 404) {
