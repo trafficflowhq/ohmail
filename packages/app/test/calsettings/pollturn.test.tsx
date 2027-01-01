@@ -1,10 +1,14 @@
 /** @vitest-environment jsdom */
-/** A check that becomes due while the accounts pane stays open: the row's wake turns it Overdue on its own. */
-import { act, cleanup } from "@testing-library/react";
+/**
+ * A check that becomes due while the accounts pane stays open: the row's wake turns it Overdue on its own, and not
+ * before this device had an answer from after it fell due.
+ */
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarSettingsWire } from "@ohmail/app-logic/calendar";
 import type { CalendarConnectionRecord } from "@ohmail/wire";
 import type { ComponentType } from "react";
+import words from "../../messages/calsettings.en.json" with { type: "json" };
 import { calendarAccountsPane } from "../../src/calsettings/index.js";
 import type { CalendarPlaceId, PaneProps, PlaceEntry } from "../../src/frame/contract.js";
 import type { None } from "../../src/host/index.js";
@@ -31,6 +35,7 @@ const MORNING = "2026-11-20T09:30:00.000Z";
 const DUE_AT_NINE = "2026-11-20T09:00:00.000Z";
 const DUE_AT_NINE_ONE = "2026-11-20T09:01:00.000Z";
 const LAST_SYNC = "2026-11-20T08:59:00.000Z";
+const OVERDUE = words.calsettings.accounts.overdueDetail;
 
 /** A pane's body standing as the calendar's settings place, in the frame. */
 function paneAt(Body: ComponentType<PaneBodyProps>): PlaceEntry {
@@ -58,12 +63,16 @@ const PLACES: Record<CalendarPlaceId, PlaceEntry | None> = {
 const stateWord = (row: string) =>
   document.querySelector(`[data-calendar-account="${row}"] .oh-tag`)?.textContent;
 
-/** The accounts pane mounted with the given accounts, at the morning of the day the checks are due. */
-async function mounted(rows: Record<string, Partial<CalendarConnectionRecord>>) {
+/**
+ * The accounts pane mounted with the given accounts, at the morning of the day the checks are due; `heardAt` is when
+ * the device last had a complete answer, just now unless it is named.
+ */
+async function mounted(rows: Record<string, Partial<CalendarConnectionRecord>>, heardAt?: string) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(MORNING));
   const w = mirror(SAID);
   for (const [id, over] of Object.entries(rows)) w.put("calendar_connection", id, connectionRecord(over));
+  if (heardAt) w.heard(heardAt);
   mountFrame(
     "#/cal/calendars",
     w,
@@ -73,6 +82,7 @@ async function mounted(rows: Record<string, Partial<CalendarConnectionRecord>>) 
     },
   );
   await act(async () => undefined);
+  return w;
 }
 
 describe("The overdue check while the pane stays open", () => {
@@ -93,5 +103,20 @@ describe("The overdue check while the pane stays open", () => {
     expect(stateWord("conn-2")).toBe("In step");
     act(() => vi.advanceTimersByTime(60_000));
     expect(stateWord("conn-2")).toBe("Overdue");
+  });
+
+  it("stays In step, row and detail, until the device has an answer from after the check", async () => {
+    const w = await mounted(
+      { "conn-1": { lastSyncedAt: LAST_SYNC, nextPollAt: DUE_AT_NINE, errorCode: null } },
+      LAST_SYNC,
+    );
+    fireEvent.click(document.querySelector('[data-calendar-account="conn-1"] .oh-accountrow-head button')!);
+    await act(async () => undefined);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(stateWord("conn-1")).toBe("In step");
+    expect(screen.queryByText(OVERDUE)).toBeNull();
+    act(() => w.heard(new Date(Date.now()).toISOString()));
+    expect(stateWord("conn-1")).toBe("Overdue");
+    expect(screen.getByText(OVERDUE)).toBeTruthy();
   });
 });

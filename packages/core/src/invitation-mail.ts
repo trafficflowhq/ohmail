@@ -218,8 +218,9 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
       case "RECURRENCE-ID": event.recurrenceId ??= line; break;
       case "SEQUENCE": event.sequence ??= line; break;
       case "DTSTART":
-        event.start ??= startOf(line);
-        if (event.start === undefined && /[tz]/.test(line.value)) fallback ??= startOf({ ...line, value: spellingOf(line) });
+        // Kept in the standard's spelling, and only where no line written that way says otherwise.
+        if (/[tz]/.test(line.value)) fallback ??= startOf({ ...line, value: spellingOf(line) });
+        else event.start ??= startOf(line);
         break;
       case "DTEND": event.end ??= line; break;
       case "DURATION":
@@ -238,9 +239,7 @@ function walk(lines: readonly string[]): { method: string | null; event: EventLi
         break;
     }
   }
-  if (event !== null && (method === "COUNTER" || method === "DECLINECOUNTER") && event.start === undefined) {
-    if (fallback !== undefined) event.start = fallback;
-  }
+  if (event !== null && fallback !== undefined) event.start ??= fallback;
   return { method: methodDoubt ? null : method, event };
 }
 

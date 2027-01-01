@@ -14,7 +14,7 @@ import {
 import { useReport } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
 import type { CalendarTones } from "../../calendar/tones.js";
-import { calendarCheckDeadline, canBeChecked, connectionName } from "../../calendar/connection-notice.js";
+import { canBeChecked, connectionName, useOverdueChecks } from "../../calendar/connection-notice.js";
 import { CalendarLine } from "../../calsetup/index.js";
 import { checkNeedsWord } from "../../calendar/check.js";
 import { setupFaultKeyOf } from "../../calsetup/setup-fault.js";
@@ -120,7 +120,7 @@ export function AccountLines({
   const removeAnchor = useRef<HTMLButtonElement>(null);
   const { connection } = account;
   const renew = account.state === "signedOut" && connection.provider === "caldav";
-  const overdue = calendarCheckDeadline(connection) <= Date.now();
+  const overdue = useOverdueChecks([connection])(connection);
   const { setCalendar, check, remove } = port;
   const said = (done: Promise<unknown>, failed: string) => done.catch(() => report(t(failed)));
   const opened = open === null ? null : (account.calendars.find((k) => k.id === open.id) ?? null);

@@ -20,7 +20,7 @@ import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calWrites, changeLog, messageInvitations, messages } from "@trafficflow/db/mail";
-import { fenceErased, fencedAccountOf, recordCalendarChanges, invitationCalendarId, invitationStanding, readOwnAddresses, sameAddress, storedAuthScreens, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
+import { fenceErased, fencedAccountOf, recordCalendarChanges, invitationCalendarId, invitationStanding, readOwnAddresses, sameAddress, storedAuthScreens, storeRefusalOf, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
 import {
   CALENDAR_WRITE_LIMITS, CONTINUED_FIELDS, CalendarConnectionGone, asCalendarWriteFault, calendarActFingerprint, changedDaysOf, exceptionBaseOf, holdCalendarConnection, isWriteKey, isWriteUuid, oauthIdentityAmbiguous, ownOrganizerAddresses,
   calendarOriginalOf, parseCalendarAct, parseWritePayload, isAttendeeCopy, sharedCalDavCalendar, sharedCopyNeedsProtection, verifiedOrganizer, writeActRefusal, writePayloadOf, writeRowOf, type CalendarWriteException, type CalendarWritePayload, type ContinuedField,
@@ -548,16 +548,6 @@ async function insertWanted(
   }
 }
 
-const PARENT_GONE = "23503";
-const TAKEN = "23505";
-function storeCode(err: unknown): string | null {
-  for (let e: unknown = err, depth = 0; e !== null && typeof e === "object" && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
-    const code = (e as { code?: unknown }).code;
-    if (typeof code === "string" && code !== "") return code;
-  }
-  return null;
-}
-
 /**
  * Record one act under one key, inside the caller's transaction, which holds the account's fence:
  * the account is the one that transaction is fenced for, never a field of the input. The key made
@@ -595,9 +585,9 @@ export async function enqueueCalendarWrite(
       throw new ServiceError("calendar_writes_full", 409, "too many calendar writes need recovery");
     return { ...result, changes };
   } catch (err) {
-    const code = storeCode(err);
-    if (code === PARENT_GONE) throw notFound();
-    if (code === TAKEN) throw invalid("the new event's id is taken");
+    const why = storeRefusalOf(err)?.why;
+    if (why === "parent_gone") throw notFound();
+    if (why === "taken") throw invalid("the new event's id is taken");
     throw err;
   }
 }

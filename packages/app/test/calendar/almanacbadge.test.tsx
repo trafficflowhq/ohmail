@@ -10,7 +10,11 @@ const calendars = (teamName: string) => [
 ];
 vi.mock("../../src/frame/commands.js", async (load) => {
   const real = await load<typeof import("../../src/frame/commands.js")>();
-  const frame = () => ({ host: { wires: { calendar: {} } }, commands: { go: vi.fn(), event: vi.fn() } });
+  const { heardNow } = await import("../support/heard-now.js");
+  const frame = () => ({
+    host: { ...heardNow(), wires: { calendar: {} } },
+    commands: { go: vi.fn(), event: vi.fn() },
+  });
   return { ...real, useFrame: frame as unknown as typeof real.useFrame };
 });
 vi.mock("../../src/frame/SyncActivity.js", () => ({

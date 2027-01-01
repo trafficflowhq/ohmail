@@ -495,7 +495,10 @@
   :root[data-device="phone"]
     :is(.oh-sheet-back > .oh-button, .oh-sheet-top > .oh-button[data-kind="two"]:first-child)
     > :not(.oh-icon) {
+    min-width: 0;
     overflow: hidden;
+    /* The tight line ends above the foot of a "g": cut sideways only. */
+    overflow: clip visible;
     text-overflow: ellipsis;
   }
 

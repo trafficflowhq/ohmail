@@ -1,4 +1,4 @@
-import { signalMailWorker } from "@trafficflow/db";
+import { signalMailWorker, storeRefusalOf } from "@trafficflow/db";
 import { retireFolderPreferences } from "@trafficflow/core/adapters/drizzle-repo";
 import type { FirstReadProjection, FirstReadWindow, MailboxDTO, MailboxFolderSummary } from "@ohmail/wire";
 import { createHash } from "node:crypto";
@@ -1051,21 +1051,16 @@ export interface MailboxServiceDeps {
  * The partial unique index from mail migration 0021, as a refusal the UI can show. `POST
  * /mailboxes` accepted the same address twice in a live deployment and left two rows — two
  * allowance slots, two worker runtimes on one physical mailbox. The index makes that impossible;
- * this turns the driver's 23505 into the sentence the second attempt deserves instead of a 500.
+ * this turns the store's refusal into the sentence the second attempt deserves instead of a 500.
  * Caught AROUND the transaction, never inside it: by the time Postgres raises 23505 the
  * transaction is aborted, so a `catch` within the callback could not commit anything and would
- * only mask the error. Same shape as `auth-service.ts`'s `isUniqueViolation`.
+ * only mask the error.
  */
 const ACTIVE_ADDRESS_UQ = "mailboxes_active_address_uq";
 
 function isActiveAddressConflict(e: unknown): boolean {
-  if (typeof e !== "object" || e === null) return false;
-  const err = e as { code?: unknown; constraint?: unknown; constraint_name?: unknown };
-  if (err.code !== "23505") return false;
-  // Postgres reports the INDEX name for a unique-index violation.
-  const name = typeof err.constraint === "string" ? err.constraint
-    : typeof err.constraint_name === "string" ? err.constraint_name : "";
-  return name === ACTIVE_ADDRESS_UQ;
+  const refusal = storeRefusalOf(e);
+  return refusal?.why === "taken" && refusal.index === ACTIVE_ADDRESS_UQ;
 }
 
 const addressTaken = (): ServiceError => new ServiceError(

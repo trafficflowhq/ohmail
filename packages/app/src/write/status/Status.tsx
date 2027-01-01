@@ -34,10 +34,12 @@ const NO_RETRY = new Set([
   "validation_failed",
   "from_mailbox_unconfirmed",
   "bcc_unsupported",
+  // It may have gone already: a second try is how a letter goes twice.
+  "schedule_unconfirmed",
 ]);
 
 function compactSendState(send: SendState, t: Text, beside: Pick<WriteBeside, "online">): ReactNode {
-  if (send.phase === "unverified") return null;
+  if (send.phase === "unverified" || send.code === "schedule_unconfirmed") return null;
   if (send.phase === "failed") {
     return (
       <span className="oh-recipients-sendstate">

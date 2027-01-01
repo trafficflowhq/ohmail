@@ -2,7 +2,7 @@ import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   assertOrganizerRole, assertAccountOrganizes, readIdempotencyKey, tags, messages, messageTags, recordChange,
-  decisionInstant, tagAssignedAfter, type Tx,
+  decisionInstant, storeRefusalOf, tagAssignedAfter, type Tx,
 } from "@trafficflow/db";
 import { bridgeTx, claimOrLose, withAccountTx, type IdempotencyClaim, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
@@ -190,7 +190,7 @@ export class TagsService {
         .where(and(eq(tags.id, id), eq(tags.accountId, ctx.accountId)))
         .returning()
         .catch((e: unknown) => {
-          if (isUniqueViolation(e)) throw new ServiceError("conflict", 409, "a tag with that name already exists");
+          if (storeRefusalOf(e)?.why === "taken") throw new ServiceError("conflict", 409, "a tag with that name already exists");
           throw e;
         });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "tag not found");
@@ -378,15 +378,6 @@ export class TagsService {
     const tg = await tx.delete(tags).where(eq(tags.accountId, accountId)).returning({ id: tags.id });
     return { messageTags: mt.length, tags: tg.length };
   }
-}
-
-/**
- * A unique-constraint violation, across both drivers. postgres-js surfaces `code` on the error;
- * PGlite nests it. Matched on SQLSTATE 23505 and not on the message text, which is localized.
- */
-function isUniqueViolation(e: unknown): boolean {
-  const code = (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
-  return code === "23505";
 }
 
 export const tagsService = new TagsService();
