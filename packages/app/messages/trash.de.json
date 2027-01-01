@@ -30,6 +30,9 @@
     "liveOlderLoading": "Es wird weiter zurückgeschaut…",
     "liveBodyLoading": "Die Nachricht wird von deinem Mailserver gelesen…",
     "liveBodyFailed": "Die Nachricht ließ sich nicht von deinem Mailserver lesen.",
+    "liveBodyGone": "Diese Mail liegt nicht mehr im Papierkorb deines Mailservers.",
+    "liveBodyLarge": "Diese Mail ist zu groß, um sie hier zu zeigen. Auf deinem Mailserver liegt sie vollständig.",
+    "liveReload": "Liste neu laden",
     "title": "Papierkorb"
   }
 }

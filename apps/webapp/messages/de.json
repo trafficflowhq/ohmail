@@ -1523,6 +1523,9 @@
     "liveOlderLoading": "Es wird weiter zurückgeschaut…",
     "liveBodyLoading": "Die Nachricht wird von deinem Mailserver gelesen…",
     "liveBodyFailed": "Die Nachricht ließ sich nicht von deinem Mailserver lesen.",
+    "liveBodyGone": "Diese Mail liegt nicht mehr im Papierkorb deines Mailservers.",
+    "liveBodyLarge": "Diese Mail ist zu groß, um sie hier zu zeigen. Auf deinem Mailserver liegt sie vollständig.",
+    "liveReload": "Liste neu laden",
     "title": "Papierkorb"
   },
   "tag": {
@@ -1809,6 +1812,7 @@
     "statusBusy": "Nicht gesendet. Dein Mailserver ist gerade ausgelastet. Sende den Entwurf später erneut.",
     "statusNotSecured": "Nicht gesendet. Dein Entwurf bleibt erhalten. Prüfe die Serververbindung.",
     "statusLoginRefused": "Nicht gesendet. Dein Entwurf bleibt erhalten. Melde das Postfach erneut an.",
+    "statusNoOutgoing": "Nicht gesendet. Dein Entwurf bleibt erhalten. Prüf den Ausgangsserver unter Postfächer.",
     "statusRefusedByServer": "Nicht gesendet. Vom Mailserver abgelehnt. Prüfe Adressen und Anhänge.",
     "statusRefusedRecipient": "Nicht gesendet. Ein Empfänger wurde abgelehnt. Prüfe die Adressen.",
     "statusRefusedSender": "Nicht gesendet. Absender nicht erlaubt. Wähle einen anderen.",
@@ -4737,6 +4741,7 @@
     "statusBusy": "Nicht gesendet. Dein Mailserver ist gerade ausgelastet. Sende den Entwurf später erneut.",
     "statusNotSecured": "Nicht gesendet. Dein Entwurf bleibt erhalten. Prüfe die Serververbindung.",
     "statusLoginRefused": "Nicht gesendet. Dein Entwurf bleibt erhalten. Melde das Postfach erneut an.",
+    "statusNoOutgoing": "Nicht gesendet. Dein Entwurf bleibt erhalten. Prüf den Ausgangsserver unter Postfächer.",
     "statusRefusedByServer": "Nicht gesendet. Vom Mailserver abgelehnt. Prüfe Adressen und Anhänge.",
     "statusRefusedRecipient": "Nicht gesendet. Ein Empfänger wurde abgelehnt. Prüfe die Adressen.",
     "statusRefusedSender": "Nicht gesendet. Absender nicht erlaubt. Wähle einen anderen.",
@@ -8007,6 +8012,7 @@
       "busy": "Nicht gesendet. Dein Mailserver ist gerade ausgelastet. Sende den Entwurf später erneut.",
       "notSecured": "Nicht gesendet. Dein Entwurf bleibt erhalten. Prüfe die Serververbindung.",
       "loginRefused": "Nicht gesendet. Dein Entwurf bleibt erhalten. Melde das Postfach erneut an.",
+      "noOutgoing": "Nicht gesendet. Dein Entwurf bleibt erhalten. Prüf den Ausgangsserver unter Postfächer.",
       "refusedByServer": "Nicht gesendet. Vom Mailserver abgelehnt. Prüfe Adressen und Anhänge.",
       "refusedRecipient": "Nicht gesendet. Ein Empfänger wurde abgelehnt. Prüfe die Adressen.",
       "refusedSender": "Nicht gesendet. Absender nicht erlaubt. Wähle einen anderen.",

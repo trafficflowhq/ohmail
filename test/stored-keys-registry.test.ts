@@ -69,6 +69,7 @@ const NOT_STORED: Readonly<Record<string, string>> = {
   "ohmail.screener.press.": "a tab's lock while its Screener presses can still be undone; nothing is stored under it",
   "ohmail.screener.earlier.": "the lock under which one tab takes over the Screener's earlier records",
   "ohmail.screener.locks.": "the channel that stands in for the browser's locks between tabs",
+  "ohmail:held-files": "the channel on which a desktop window says that it holds picked files",
   "ohmail-scheduled-failed": "the tag of a browser notice about a letter that came back; the browser forgets it with the notice",
   "ohmail-engine.mjs": "the engine bundle's file name inside the app, part of the build",
   "ohmail.app.tar.gz": "a release asset's name",

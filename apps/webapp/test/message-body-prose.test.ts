@@ -519,6 +519,62 @@ describe("native rich text — structure renders, every attribute is ours", () =
     expect(el.querySelector("p.msg-p br"), "the sender's line break was lost").not.toBeNull();
   });
 
+  it("words crossed out, raised and lowered keep their mark, by tag or by style", async () => {
+    const el = await render({
+      text: "fallback",
+      html: `<div><p>We meet at <s>three</s> <strike>four</strike> <del>five</del> <ins>six</ins>.</p>` +
+        `<p><span style="color: #1f1f1f; text-decoration: line-through solid">Ana</span>, <span style="text-decoration:none">Ben</span></p>` +
+        `<p style="text-decoration-line: line-through">The old plan</p>` +
+        `<p>10<sup>6</sup>, H<sub>2</sub>O, CHF 49<span style="font-size:0.6em;vertical-align:super">90</span></p>` +
+        `<p>Raised and out: <sup><s>1</s></sup><sup><br></sup></p>` +
+        `<ul><li style="text-decoration:line-through">Milk</li><li>Bread</li></ul>` +
+        `<table><tr style="text-decoration:line-through"><td>Mon</td><td>9:00</td></tr><tr><td>Tue</td><td>10:00</td></tr></table>` +
+        `<p><del style="text-decoration:none">kept</del> <ins style="text-decoration: none">plain</ins> ` +
+        `<s style="text-decoration:line-through;text-decoration:none">also</s></p></div>`,
+    });
+    expect([...el.querySelectorAll("s")].map((n) => n.textContent))
+      .toEqual(["three", "four", "five", "Ana", "The old plan", "1", "Milk", "Mon", "9:00"]);
+    expect([...el.querySelectorAll("u")].map((n) => n.textContent)).toEqual(["six"]);
+    expect([...el.querySelectorAll("sup")].map((n) => n.textContent)).toEqual(["6", "90", "1"]);
+    expect([...el.querySelectorAll("sub")].map((n) => n.textContent)).toEqual(["2"]);
+    expect(el.querySelector("[style]"), "a sender's style reached the app document").toBeNull();
+  });
+
+  it("a list counted in letters or Roman numbers keeps them", async () => {
+    const list = (attrs: string, item = "") => `<ol ${attrs}><li ${item}>Bern</li><li ${item}>Chur</li></ol>`;
+    const el = await render({
+      text: "fallback",
+      html: `<div><p>See b below.</p>${list('type="a"')}${list('type="I" start="3"')}${list('style="list-style-type: lower-roman"')}` +
+        `${list("", 'style="list-style-type:upper-alpha;margin:0"')}${list('type="a"', 'style="list-style-type:decimal"')}${list('type="x1"')}${list("")}</div>`,
+    });
+    const lists = [...el.querySelectorAll<HTMLOListElement>("ol.msg-list")];
+    expect(lists.map((n) => n.getAttribute("type"))).toEqual(["a", "I", "i", "A", null, null, null]);
+    expect(lists[1]!.start).toBe(3);
+  });
+
+  it("an answer written in its own colour keeps it, in a list of either level", async () => {
+    const el = await render({
+      text: "fallback",
+      html: `<ol><li>When?</li><ol type="a"><li class="MsoNormal" style="color:red;mso-list:l0">On Monday</li></ol>` +
+        `<li style="color:red">In Bern</li><li>Where?</li></ol>`,
+    });
+    const inked = [...el.querySelectorAll("li")].filter((li) => li.querySelector(".msg-ink") && !li.querySelector("li")).map((li) => li.textContent);
+    expect(inked).toEqual(["On Monday", "In Bern"]);
+  });
+
+  it("a second level written straight into the first keeps its letters and stands under the item above it", async () => {
+    const el = await render({
+      text: "fallback",
+      html: `<div><ol><li>One</li><ol type="a"><li>Bern</li><li>Chur</li></ol><li>Two, see b</li></ol>` +
+        `<ul><ul><li>Alone</li></ul><li>Milk</li><ul><li>Oat</li></ul></ul></div>`,
+    });
+    const [outer, inner] = [...el.querySelectorAll<HTMLOListElement>("ol.msg-list")];
+    expect([...outer!.children].map((li) => li.firstElementChild!.textContent)).toEqual(["One", "Two, see b"]);
+    expect([inner!.type, inner!.parentElement, [...inner!.children].map((li) => li.textContent)])
+      .toEqual(["a", outer!.children[0], ["Bern", "Chur"]]);
+    expect([...el.querySelectorAll("ul.msg-list")].map((ul) => ul.children.length)).toEqual([1, 1, 1]);
+  });
+
   /**
    * THE VIEWER'S TYPE IS THE POINT: no sender presentation attribute exists anywhere in the
    * native tree — not the table's `width`/`cellpadding`, not a `style`, not a `class`. The

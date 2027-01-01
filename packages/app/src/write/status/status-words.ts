@@ -31,6 +31,8 @@ export function statusWords(t: Text, key: string, beside: Pick<WriteBeside, "sen
       return t("status.notSecured");
     case "statusLoginRefused":
       return t("status.loginRefused");
+    case "statusNoOutgoing":
+      return t("status.noOutgoing");
     case "statusRefusedByServer":
       return t("status.refusedByServer");
     case "statusRefusedRecipient":

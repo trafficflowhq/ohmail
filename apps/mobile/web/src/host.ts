@@ -8,7 +8,7 @@
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
 import { suggestVia } from "@ohmail/app-logic/screener";
 import {
-  autoFiledVia, CANNOT, draftReplyVia, folderSummaryVia, gapLettersVia, imagePipeVia, junkVia, NONE,
+  autoFiledVia, CANNOT, draftReplyVia, folderSummaryVia, gapLettersVia, pictureWireVia, junkVia, NONE,
   organizerNoticeVia, screeningVia, seedReviewVia, trashVia,
   type DeviceNotifications, type FrameSupplies, type HostContract, type HostSignals,
 } from "@ohmail/app/host";
@@ -136,7 +136,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       liveBody: mailFetch ? liveBodyVia(mailFetch) : NONE,
       away: accountFetch ? phoneAwayWire(accountFetch) : NONE, profileImport: NONE,
       consent: mailFetch ? { ...consentVia(mailFetch), reportView: () => window } : NONE,
-      images: pictures ? imagePipeVia(mailFetch) : NONE,
+      images: pictures ? pictureWireVia(mailFetch) : NONE,
       olderBody: mailFetch ? olderBodyVia(mailFetch) : NONE,
       junk: mailFetch ? junkVia(mailFetch) : NONE,
       trash: mailFetch ? trashVia(mailFetch) : NONE,

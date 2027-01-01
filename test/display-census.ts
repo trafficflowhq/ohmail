@@ -137,6 +137,7 @@ const classified: Record<string, number> = {
   [app + "calendar/new-event-draft.ts"]: 3,
   [logic + "press/delete-intents.ts"]: 1,
   [logic + "press/routing-undo.ts"]: 1,
+  [logic + "screener/kept-rescues.ts"]: 4,
   [logic + "screener/press-journal.ts"]: 1,
   [logic + "screener/screener-presses.ts"]: 4,
   [logic + "session/boot-cache.ts"]: 1,

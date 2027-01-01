@@ -16,13 +16,13 @@ type StyleHost = { _N_E_STYLE_LOAD?: (href: string) => Promise<void> };
 
 const loads = new Map<string, Promise<void>>();
 
-/** While it carries `data-again`, a sheet that fails is asked for once more: the page is not told that it failed. */
+/** While it carries an empty `data-again`, a sheet that fails is asked for once more: the page is not told that it failed. */
 function askForSheet(href: string, seat: (link: HTMLLinkElement) => void, done: () => void, asked = 0): void {
   const wait = ASK_AGAIN_MS[asked];
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.dataset.precedence = "next";
-  if (wait !== undefined) link.dataset.again = "";
+  link.dataset.again = wait === undefined ? "last" : "";
   link.onload = done;
   link.onerror = () => {
     if (wait === undefined) done();

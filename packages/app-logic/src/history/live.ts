@@ -108,6 +108,36 @@ function useHistoryKeeps(filtering: boolean, local: readonly EngineMessage[]) {
   );
 }
 
+/* Every folder by its mailbox and name, to tell a folder of the mailbox from a place of ohmail. */
+function useFolderPaths(): ReadonlySet<string> {
+  const engine = useEngine();
+  const derived = useDerivedVersion();
+  return useMemo(
+    () =>
+      new Set(
+        atStamp(derived, engine.read().list<FolderEntity>("folder")).map((folder) =>
+          JSON.stringify([folder.mailboxId, folder.name]),
+        ),
+      ),
+    [engine, derived],
+  );
+}
+
+/* Mark all read means the whole list, and the list draws a part of it: every letter the device holds counts, and the
+   older ones of the server's list as far as they are drawn. A letter drawn under its conversation's latest counts too. */
+function useUnreadIds(
+  onDevice: readonly EngineMessage[],
+  drawn: readonly EngineMessage[],
+  held: ReadonlySet<string>,
+): readonly string[] {
+  return useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of [...onDevice, ...drawn])
+      if (row.unread && !row.local && !held.has(row.id)) ids.add(row.id);
+    return [...ids];
+  }, [onDevice, drawn, held]);
+}
+
 export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): HistoryModel {
   const engine = useEngine();
   const derived = useDerivedVersion();
@@ -185,19 +215,12 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
         : slots.filter((row): row is EngineMessage => row !== null && row !== "gone" && row !== "folded"),
     [slots, filtering, local, held, conversations],
   );
+  const unreadIds = useUnreadIds(filtering ? local : mirrorRows, messages, held);
   const feed = usePlaceListFeed(args, own, messages);
   /* Where the store does not answer, the mirror's facts say whether the list may be called empty; else the store's. */
   const mirrorOnly = filtering || tl.state === "unavailable";
   const { placeLabel, shownIn } = own;
-  const folderPaths = useMemo(
-    () =>
-      new Set(
-        atStamp(derived, engine.read().list<FolderEntity>("folder")).map((folder) =>
-          JSON.stringify([folder.mailboxId, folder.name]),
-        ),
-      ),
-    [engine, derived],
-  );
+  const folderPaths = useFolderPaths();
   const archiveMonths = !filtering && tl.state === "ready" ? tl.segments : null;
   const months = useMemo(() => archiveMonths ?? monthsOf(local, own.zone), [archiveMonths, local, own.zone]);
   const model = useHistoryList({
@@ -207,6 +230,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     walk: { ...feed.list.walk, replacePreview: (id) => args.commands.open(id, "replace") },
     messages,
     conversationMarks: conversations.marks,
+    unreadIds,
     openMessage:
       args.route.open && conversations.folded.has(args.route.open)
         ? engine.read().get<EngineMessage>("message", args.route.open)

@@ -7,6 +7,7 @@
  */
 import { imageProxyUrl } from "./image-proxy-url.js";
 export { imageProxyUrl } from "./image-proxy-url.js";
+import { pictureShelf, type PictureShelf } from "./picture-shelf.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   INLINE_IMAGE_MAX_BYTES,
@@ -130,10 +131,10 @@ export interface ImagePipe {
 }
 
 /**
- * AN ORIGIN DOOR'S PICTURES: a host whose own origin serves the proxy (a browser). `address` names one picture
- * of one letter there (`GET /img?mid=…&u=…`), absolute and on the page's own origin, which is what the frame's
- * `img-src` is derived from: the renderer asks for it itself, and nothing is fetched or held here. `record` stores
- * a Show images press and rejects with the sentence to show.
+ * AN ADDRESSED PICTURE: `address` names one picture of one letter. Without `load` it stands on the page's own origin
+ * (`GET /img?mid=…&u=…`), the frame's `img-src` is derived from it and the renderer asks for it itself. With `load`
+ * it is a name only and the bytes come through here: how a window with no origin to name (the desktop, the phone)
+ * shows its pictures. `record` stores a Show images press and rejects with the sentence to show.
  */
 type PictureProxy = ((url: string) => string) & {
   resolveImage?: (address: string) => Promise<string | null>;
@@ -220,6 +221,7 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
    * source, at its first render once the gate holds again.
    */
   const proxies = useRef(new Map<string, PictureProxy>());
+  const shelf = useRef<PictureShelf | null>(null);
   const proxyFor = useCallback((messageId: string) => {
     const key = mayNowRef.current() ? messageId : `\u0000${messageId}`;
     const hit = proxies.current.get(key);
@@ -247,7 +249,8 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
       proxy.resolveImage = async (address) => {
         const url = new URLSearchParams(new URL(address).hash.slice(1)).get("u");
         if (!url || wireRef.current !== origin || proxy(url) !== address) return null;
-        const image = await origin.load!(messageId, url);
+        const load = () => origin.load!(messageId, url);
+        const image = await (shelf.current ??= pictureShelf()).take(messageId, address, load);
         return wireRef.current === origin && mayNowRef.current() ? image : null;
       };
     }

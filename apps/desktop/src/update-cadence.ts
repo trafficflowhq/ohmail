@@ -286,7 +286,9 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   const mayStand = (line: UpdateOffer, report: UpdateReport): boolean => {
     const key = line.key ?? line.kind;
     if (line.kind === "downloading") return true;
-    if (line.kind === "available") return !putAwayThisRun(key);
+    // Where nothing goes in without a press, Later holds for a day: this window may stay open for weeks.
+    if (line.kind === "available" || (line.kind === "ready" && report.autoInstall === true && report.autoInstallsAt === "restart"))
+      return !putAwayThisRun(key) || askDue(readAskMemory(), key, now());
     if (line.kind === "ready" && report.autoInstall === true) return !putAwayThisRun(key);
     const memory = readAskMemory();
     if (!askDue(memory, key, now())) return false;
@@ -324,7 +326,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
     if (standing?.kind === "tooOld" && line.kind === "available") return;
 
     const key = line.key;
-    if (key && (line.kind === "ready" || line.kind === "failed")) {
+    if (key && (line.kind === "available" || line.kind === "ready" || line.kind === "failed")) {
       line.onDismiss = () => writeAskMemory(rememberAsk(readAskMemory(), key, now()));
     }
     if (standing !== null && standing.key === line.key) {

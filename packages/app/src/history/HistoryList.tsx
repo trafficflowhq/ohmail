@@ -62,10 +62,11 @@ export function HistoryList({ plan, route }: PaneProps) {
   );
   const pick = useMonthPicker(scroller, model, at, setAt);
   const years = yearsOf(months);
+  const unread = model.unreadIds ?? unreadIdsOf(model.list.rows);
   const head = (
     <ListHead
       title={t("title")}
-      hot={model.list.rows.some((m) => m.unread)}
+      hot={unread.length > 0}
       lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
       /* Where the store does not answer, the device's mail stands and is not every letter owned: no count. */
       count={
@@ -73,7 +74,7 @@ export function HistoryList({ plan, route }: PaneProps) {
           ? t("metaCount", { count: model.count })
           : undefined
       }
-      aside={<ListMenu label={t("list.menu")} mail unread={unreadIdsOf(model.list.rows)} />}
+      aside={<ListMenu label={t("list.menu")} mail unread={unread} />}
       below={
         <>
           {find.field}

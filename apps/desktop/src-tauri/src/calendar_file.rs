@@ -77,6 +77,9 @@ pub(crate) fn announce_path<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &
 }
 
 pub(crate) fn announce_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: &[PathBuf]) {
+    if crate::reopen::REOPEN.keep(paths.iter().map(|path| path.display())) {
+        return;
+    }
     for path in paths {
         if let Some(text) = text_of(path) {
             announce_text(app, text);

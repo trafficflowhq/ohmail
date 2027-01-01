@@ -11,6 +11,7 @@ export {
   trashLiveKeyOf,
   trashLiveState,
   useTrashWindow,
+  type TrashLiveBodyPhase,
   type TrashLiveState,
   type TrashLiveWire,
   type TrashWindowControl,

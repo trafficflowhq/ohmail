@@ -44,11 +44,11 @@ export function autoReplyByUsWhere(d: Dialect, row: {
  * The header arms of `isMachineSent` in SQL; `hasMachineSentHeaders` (services `consent-seed.ts`)
  * is the TS half, and `auto-reply-by-us-parity.test.ts` asserts they agree row by row. Three
  * arms: `auto-submitted` with any value other than `no`; `precedence` in
- * bulk/autoreply/auto_reply/junk/list; `x-auto-response-suppress` present at all. Two traps:
+ * bulk/autoreply/auto_reply/auto-reply/junk/list; `x-auto-response-suppress` present at all. Two traps:
  * non-string members (the TS filters to strings — hence the seam's `isString`) and the trim
  * ({@link SQL_TRIM_BLANK} is the set `String.prototype.trim` strips). Residual: `trim()` also
  * strips Unicode whitespace, this set does not — pinned in the parity test. No regex (`~*` has no
- * device-store equivalent); `auto_?reply` is its two literals, `_` being a LIKE wildcard.
+ * device-store equivalent); `auto[-_]?reply` is its three literals, `_` being a LIKE wildcard.
  */
 function machineSentHeadersWhere(d: Dialect, headers: SQL): SQL {
   /* The array at one header name, or the empty array — the seam's element relation over it, so
@@ -73,7 +73,7 @@ function machineSentHeadersWhere(d: Dialect, headers: SQL): SQL {
     or exists (select 1 from ${precedence.from}
                 where ${precedence.isString}
                   and (${sql.join(
-    ["bulk", "autoreply", "auto_reply", "junk", "list"].map((n) => holds(folded(precedence.text), n)),
+    ["bulk", "autoreply", "auto_reply", "auto-reply", "junk", "list"].map((n) => holds(folded(precedence.text), n)),
     sql` or `,
   )}))
     or exists (select 1 from ${suppress.from} where ${suppress.isString})
