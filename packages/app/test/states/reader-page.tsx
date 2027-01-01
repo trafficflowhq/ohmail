@@ -11,7 +11,7 @@ import { useSearchList } from "@ohmail/app-logic/search";
 import type { LocalSearchResult } from "@ohmail/client-engine";
 import { ConsentContext, type ConsentRow } from "@ohmail/app-logic/consent";
 import type { EngineMessage } from "@ohmail/wire";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "@ohmail/ui/theme";
 import { GroupHeading, ListHead, Row, Rows } from "@ohmail/ui/mail";
@@ -27,7 +27,12 @@ import type { PaneProps, PlaceEntry, RailModel } from "../../src/frame/contract.
 import { NONE } from "../../src/host/index.js";
 import { SearchAbove, SearchList } from "../../src/search/index.js";
 import { blankOf as searchBlank } from "../../src/search/blank.js";
-import { readerEntryFrom, type ReaderFile, type ReaderFiles } from "../../src/reader/index.js";
+import {
+  readerEntryFrom,
+  type ReaderFile,
+  type ReaderFiles,
+  type ReaderReply,
+} from "../../src/reader/index.js";
 import { letterBody } from "./reader-body-part.mjs";
 import { fillOver, TextProvider, useText, type Messages } from "../../src/text/index.js";
 import { fakeMail } from "../reader/support/fake-mail.js";
@@ -97,9 +102,14 @@ if (q.has("manyRecipients")) {
    one long, so the two after it stand below the fold. */
 const squareStates = q.get("read") === "squares";
 if (q.get("read") === "1" || squareStates) {
-  const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of the plan for the open studio.`).join(
-    "\n\n",
-  );
+  // `wordy`: lines long enough to wrap twice and more on a phone, and once on a wide window.
+  const more = q.has("wordy")
+    ? " Everybody brings a chair, a cup and one thing they made this autumn, and the kiln is opened at noon."
+    : "";
+  const LONG = Array.from(
+    { length: 80 },
+    (_, i) => `Line ${i + 1} of the plan for the open studio.${more}`,
+  ).join("\n\n");
   const threadIds = q.has("history") ? ["rd-a", "rd-b", "rd-c", "rd-d", "rd-e"] : ["rd-a", "rd-b", "rd-c"];
   for (const [i, id] of threadIds.entries())
     letters.push({
@@ -119,8 +129,12 @@ if (q.get("read") === "1" || squareStates) {
         subject: "Open studio: the plan",
         at: new Date(Date.UTC(2026, 10, 7 + i, 9)).toISOString().slice(0, 16),
         text:
-          i === 0
-            ? LONG
+          i === (q.has("quoted") && !q.has("solo") ? threadIds.length - 1 : 0)
+            ? q.has("quoted")
+              ? `${q.get("quoted") === "long" ? LONG.split("\n\n").slice(0, 30).join("\n\n") : "Agreed, see you there."}\n\n-----Original Message-----\nFrom: Nadja Lehner <nadja@erdton-atelier.example>\nSent: Tuesday, 3 November 2026 09:00\nTo: Jonas Halter <jonas@lichtgrat.example>\nSubject: Open studio: the plan\n\n${LONG}`
+              : q.has("short")
+                ? LONG.split("\n\n").slice(0, 10).join("\n\n")
+                : LONG
             : i === 2 && q.has("history")
               ? LONG.replaceAll("the plan for the open studio", "the middle letter")
               : "Agreed, see you there.",
@@ -129,6 +143,16 @@ if (q.get("read") === "1" || squareStates) {
       ...(squareStates && i === 1 ? { folder: "Sent" } : {}),
       unread: !squareStates || i !== 0,
     } as (typeof letters)[number]);
+  if (q.has("framed")) {
+    // The same letter with a layout of its own: it stands in a frame, whose height follows its text.
+    const message = letters.find((letter) => letter.id === "rd-a")! as EngineMessage &
+      Record<string, unknown>;
+    const lines = LONG.split("\n\n").map((line) => `<p>${line}</p>`);
+    message.body = undefined;
+    (message as { wideHtml?: string }).wideHtml =
+      `<table width="100%" bgcolor="#f4f4f4"><tr><td><table width="100%" style="background:#fff">` +
+      `<tr><td style="padding:20px">${lines.join("")}</td></tr></table></td></tr></table>`;
+  }
   if (q.get("wide") === "1") {
     const wideMarkup = (id: string) =>
       `<table width="1800"><tr><td><p>${id} wide notification</p>` +
@@ -284,6 +308,14 @@ if (threadGrowth) {
   });
 }
 const mail = fakeMail(letters, ["lt-gone"], bodies, TAGS);
+if (q.has("joins"))
+  Object.assign(window, {
+    letterJoins: () => {
+      const date = new Date(Date.UTC(2026, 10, 9, 10)).toISOString();
+      const letter = { ...letters.find(({ id }) => id === "rd-a")!, body: "Agreed, see you there.", date };
+      mail.add({ ...letter, id: "rd-new", arrivedAt: date });
+    },
+  });
 if (threadGrowth) {
   Object.assign(window, {
     addThreadReply: (sent: boolean) => {
@@ -533,6 +565,32 @@ const pictures: PictureSeam | "none" =
         needRemote: () => undefined,
       }
     : "none";
+/** `replying`: a reply to the opened letter stands at the column's foot; `window.replyStands(false)` closes it. */
+let replyStands = true;
+const replyWatchers = new Set<() => void>();
+const useReplyStands = () =>
+  useSyncExternalStore(
+    (told) => (replyWatchers.add(told), () => replyWatchers.delete(told)),
+    () => replyStands,
+  );
+if (q.has("replying"))
+  Object.assign(window, {
+    replyStands: (stands: boolean) => {
+      replyStands = stands;
+      for (const told of replyWatchers) told();
+    },
+  });
+const replying: ReaderReply = {
+  Sheet: () =>
+    useReplyStands() ? (
+      <div className="oh-composer" style={{ height: 160 }}>
+        A reply being written.
+      </div>
+    ) : null,
+  useOpen: () => () => undefined,
+  useTarget: () => (useReplyStands() ? open : null),
+  useVerbs: () => null,
+};
 const reader = readerEntryFrom(function useReaderParts() {
   const [, refresh] = useState(0);
   refreshPictures = () => refresh((n) => n + 1);
@@ -542,7 +600,7 @@ const reader = readerEntryFrom(function useReaderParts() {
     pictures,
     look: () => undefined,
     sentCopy: "none",
-    reply: "none",
+    reply: q.has("replying") ? replying : "none",
     invitation: q.has("invitation") ? () => <button type="button">Show in calendar</button> : "none",
   };
 });

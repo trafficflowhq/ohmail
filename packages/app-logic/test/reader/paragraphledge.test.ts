@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { readingLanding, useThreadPosition } from "../../src/reader/thread-landing.js";
+import { readingLanding, useThreadPosition } from "../../src/reader/reading-place.js";
 
 /**
  * A gap before the text inside a frame: the probe at the frame's top finds no caret, and must walk
@@ -18,6 +18,7 @@ function world() {
   const scroller = document.createElement("div");
   scroller.getBoundingClientRect = () => box(0, 800, 500);
   scroller.scrollTop = 200;
+  Object.defineProperty(scroller, "scrollHeight", { value: 3000 });
   const article = document.createElement("article");
   const frame = document.createElement("iframe");
   frame.className = "mb-frame";
@@ -47,12 +48,13 @@ it("holds the first visible paragraph when the frame's top is an empty gap", () 
 
   const { result } = renderHook(() => useThreadPosition(scroller, true, () => undefined, { current: null }));
   const at = letters(article);
-  result.current.layout.current = { at, line: 14, view: 500, farEdge: 250 };
+  const layout = { at, line: 14, view: 500, farEdge: 250 };
+  result.current.layout.current = layout;
 
   result.current.rememberReadingAnchor();
   // The picture below loads and the paragraph moves down; the hold must follow it.
   textTop = 140;
-  const landing = readingLanding(scroller, at, result.current.readingAnchor.current, true);
+  const landing = readingLanding(scroller, layout, result.current.readingAnchor.current!);
   expect(landing?.top! - landing?.offset!).toBe(300);
 
   document.body.innerHTML = "";
@@ -65,11 +67,12 @@ it("keeps the letter's own top and the probe limit when no caret is ever found",
 
   const { result } = renderHook(() => useThreadPosition(scroller, true, () => undefined, { current: null }));
   const at = letters(article);
-  result.current.layout.current = { at, line: 14, view: 500, farEdge: 250 };
+  const layout = { at, line: 14, view: 500, farEdge: 250 };
+  result.current.layout.current = layout;
 
   result.current.rememberReadingAnchor();
   expect(caret.mock.calls.length).toBeLessThanOrEqual(12);
-  const landing = readingLanding(scroller, at, result.current.readingAnchor.current, true);
+  const landing = readingLanding(scroller, layout, result.current.readingAnchor.current!);
   expect(landing?.top! - landing?.offset!).toBe(200);
 
   document.body.innerHTML = "";

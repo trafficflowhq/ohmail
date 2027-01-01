@@ -13,15 +13,9 @@ import { nextFrame, type ThreadDomNames } from "../reading/reader-seen.js";
 import type { ThreadWalkChannel } from "../reading/thread-walk-channel.js";
 import { scrollProgrammatically, stampLive } from "../session/programmatic-scroll.js";
 import { useAnchorRelease } from "./opening-release.js";
-import {
-  LANDING_ROOM,
-  measureLanding,
-  readingLanding,
-  threadLayout,
-  threadOpeningAt,
-  useThreadPosition,
-  useReturnGeometry,
-} from "./thread-landing.js";
+import { landReading, useThreadPosition } from "./reading-place.js";
+import { useReturnGeometry } from "./return-geometry.js";
+import { LANDING_ROOM, measureLanding, threadLayout, threadOpeningAt } from "./thread-landing.js";
 
 export { END_FAR_PX, OPEN_GAP_PX } from "./thread-landing.js";
 
@@ -96,18 +90,19 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
   const ceiling = keepLanding ? ANCHOR_CEILING_MS : 15_000; // a proxied picture's slot never runs longer
   const landingTop = useRef<number | null>(null);
   const releaseOpening = useOpeningRelease(scroller, keepLanding, anchored, landingTop);
-  const manual = keepLanding && ids.length > 1;
-  const position = useThreadPosition(scroller, keepLanding, releaseOpening, pin, list);
-  const { layout, walk, readingAnchor, anchorPending, rememberReadingAnchor, beforeLayout } = position;
+  const position = useThreadPosition(scroller, keepLanding, releaseOpening, pin, list, input.names);
+  const { layout, walk, readingAnchor, anchorPending, beforeLayout } = position;
+  const { rememberReadingAnchor, rememberUnheld } = position;
 
   const geography = { scroller, newestFirst, channel, openedId };
   const { here, latestFar, look } = useWalkLook(geography, list, pin, layout, walk);
   const measure = useCallback(
     (bodyChanged = false): void => {
-      if (!scroller || !scope) return;
-      if (manual && !anchored.current) beforeLayout();
-      const geometry = (layout.current = threadLayout(scroller, scope, latest.current));
-      const { line, at, view } = geometry;
+      // Turning, WebKit can lay the column out once with no width at all: nothing stands anywhere then.
+      if (!scroller || !scope || (readingAnchor.current?.width && !scroller.clientWidth)) return;
+      if (keepLanding && !anchored.current) beforeLayout();
+      const layoutNow = () => (layout.current = threadLayout(scroller, scope, latest.current));
+      const geometry = layoutNow();
       const holdsEnd = latest.current.holdsEnd?.() === true;
       if (holdsEnd || latest.current.standsDown?.() === true) releaseOpening();
       const opening = { anchored: anchored.current, resume, newestFirst };
@@ -118,30 +113,32 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
         landingTop,
         opening,
       );
-      const reading = !landing && !holdsEnd && !anchorPending.current ? readingAnchor.current : null;
-      const target = readingLanding(scroller, at, reading, manual);
-      const held = restoredOffset ?? target?.offset ?? landingTop.current;
-      const position = measureLanding(scroller, landing ?? target, held, {
-        keepLanding,
-        // The top landing belongs to the newest letter; an older hit lands on the reading line instead.
-        newestFirst: newestFirst && pinned === 0,
-        bodyChanged,
-        line,
-        last:
-          landing !== undefined &&
-          restoredOffset === undefined &&
-          !newestFirst &&
-          pinned === list.current.length - 1,
-      });
+      const kept = !landing && !holdsEnd && !anchorPending.current ? readingAnchor.current : null;
+      const { names } = latest.current;
+      const read = kept && landReading(scroller, geometry, kept, { bodyChanged, names, layoutNow });
+      const position =
+        read ??
+        measureLanding(scroller, landing, restoredOffset ?? landingTop.current, {
+          keepLanding,
+          // The top landing belongs to the newest letter; an older hit lands on the reading line instead.
+          newestFirst: newestFirst && pinned === 0,
+          bodyChanged,
+          line: geometry.line,
+          last:
+            landing !== undefined &&
+            restoredOffset === undefined &&
+            !newestFirst &&
+            pinned === list.current.length - 1,
+        });
       landingTop.current = landing ? position.top : null;
       if (holdsEnd) {
         // The reply takes the column's end: no room is kept under it, so nothing resizes while the person scrolls.
         // What they read is still taken down, to be held once the end is let go.
         scroller.style.removeProperty(LANDING_ROOM);
-        rememberReadingAnchor();
+        rememberUnheld();
       } else
-        rememberReadingAnchor(landing ? (pin.current ?? undefined) : reading?.id, target ? reading : null);
-      walk.current = walkAt(list.current, geometry, position.max, pinned);
+        rememberReadingAnchor(landing ? (pin.current ?? undefined) : kept?.id, read ? read.reading : null);
+      walk.current = walkAt(list.current, read?.geometry ?? geometry, position.max, pinned);
       look();
     },
     [
@@ -150,12 +147,12 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
       look,
       newestFirst,
       keepLanding,
-      manual,
       layout,
       readingAnchor,
       anchorPending,
       releaseOpening,
       rememberReadingAnchor,
+      rememberUnheld,
       beforeLayout,
       resume,
       walk,
@@ -299,7 +296,7 @@ function useLayoutWatch(
     const onScroll = (): void => {
       const hand = !stampLive(scroller);
       // The browser can clamp scrollTop before ResizeObserver reports a shorter conversation.
-      if (hand && wasClamped()) measure();
+      if (wasClamped()) measure();
       else if (moved(hand) && scroller.style.getPropertyValue(LANDING_ROOM) !== "") measureAfterScroll = true;
       if (looking === null)
         looking = nextFrame(win, () => {
@@ -318,8 +315,15 @@ function useLayoutWatch(
     scroller.addEventListener("scroll", onScroll, { passive: true });
     win.addEventListener("resize", soon);
     // In the reader, compensate for movement above the landing before the changed layout paints.
+    let width = scroller.clientWidth;
+    const resized = (): void => {
+      check();
+      // The heading settles for the new width after this: where it ends is asked once more.
+      if (width !== scroller.clientWidth) soon();
+      width = scroller.clientWidth;
+    };
     const ro =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scope === scroller ? check : soon);
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scope === scroller ? resized : soon);
     ro?.observe(scroller);
     /* The letters grow while their bodies land: the stack is watched too. */
     for (const child of scope.children) ro?.observe(child);

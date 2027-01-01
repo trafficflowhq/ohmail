@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { useThreadPosition } from "../../src/reader/thread-landing.js";
+import { useThreadPosition } from "../../src/reader/reading-place.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { LANDING_REST_MS, useReaderVisit } from "../../src/reading/reader-seen.js";
 

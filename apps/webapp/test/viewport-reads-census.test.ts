@@ -35,9 +35,9 @@ const ADMITTED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: "the page-scroll half: the ROOT scroller's scrollTop is viewport px under the zoom (measured)",
   },
-  "packages/app-logic/src/reader/thread-landing.ts": {
-    count: 3,
-    why: "the frame document's two caret range rectangles and one hit element rectangle use its own viewport, matching caret and hit-test coordinates without the shell zoom",
+  "packages/app-logic/src/reader/reading-text.ts": {
+    count: 4,
+    why: "the caret range rectangles, in a frame document and on the page, and one hit element rectangle use their own viewport, matching caret and hit-test coordinates without the shell zoom; a plain letter's are divided by the zoom beside the read",
   },
   "packages/ui/src/composites/StreamCard.tsx": {
     count: 1,
