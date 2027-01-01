@@ -473,7 +473,8 @@ it.each([1440, 390])("Enter picks the day under the keys and sends no search bef
     expect(await page.getByRole("grid").count()).toBe(0);
     expect(await hash(page)).not.toContain("since=");
     await page.getByRole("menuitem", { name: "Apply" }).press("Enter");
-    await page.getByRole("button", { name: "19 Nov – 21 Nov", pressed: true }).waitFor();
+    const year = thisYear === "2026" ? "" : " 2026";
+    await page.getByRole("button", { name: `19 Nov${year} – 21 Nov${year}`, pressed: true }).waitFor();
     expect(await hash(page)).toContain("since=2026-11-19&until=2026-11-21");
   }, "?date=1#/search", width));
 

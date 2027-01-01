@@ -223,6 +223,6 @@ export interface SearchListModel {
   afterAction(message: EngineMessage): boolean;
   /** The person typed: the text handed on; a pressed facet is let go, but for the place and the files where a person may be set. */
   type(q: string): void;
-  /** Enter: the question is asked at once. */
-  submit(): void;
+  /** Enter: the question is asked at once. True where its words were still on their way: no result of theirs stands. */
+  submit(): boolean;
 }

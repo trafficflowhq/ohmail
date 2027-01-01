@@ -12,11 +12,12 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerHeadingCases } from "./reader-heading-cases.js";
 import { readerLayoutCases } from "./reader-layout-cases.js";
+import { readerTurnCases } from "./reader-turn-cases.js";
 import { threadPictureCases } from "./thread-pictures-cases.js";
 import { threadSquaresEntryCases } from "./thread-squares-entry-cases.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 
 const ORIGIN = "http://reader.states.invalid";
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
@@ -646,6 +647,73 @@ it("keeps the first letters of the sender's name beside a long time in large tex
   }
 }, 20_000);
 
+/* In January nearly every letter is of another year, and its day is longer by that year. */
+it.each([
+  ["chromium", 360],
+  ["chromium", 390],
+  ["webkit", 360],
+  ["webkit", 390],
+] as const)(
+  "keeps the sender's whole name beside a day of another year, %s %i wide",
+  async (engine, width) => {
+    const own = engine === "webkit" ? await webkit.launch() : null;
+    const page = await (own ?? browser!).newPage({
+      viewport: { width, height: 780 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) =>
+        route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
+      );
+      for (const query of ["solo", "solo&lang=de"]) {
+        await page.goto(`${ORIGIN}/?read=1&open=rd-c&newyear&viewport&device=phone&${query}`);
+        const head = page.locator("[data-read-column] .oh-messagehead").first();
+        await head.waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const seen = await head.evaluate((el) => {
+          const name = el.querySelector<HTMLElement>(".oh-messagehead-name")!;
+          const when = el.querySelector<HTMLElement>(".oh-messagehead-when")!;
+          const words = document.createRange();
+          words.selectNodeContents(when);
+          const lines = new Set([...words.getClientRects()].map((box) => Math.round(box.top)));
+          const card = el.closest(".oh-message")!.getBoundingClientRect();
+          return {
+            name: name.textContent,
+            cut: name.scrollWidth > name.clientWidth,
+            when: when.textContent!,
+            lines: lines.size,
+            room: Math.round(card.right - when.getBoundingClientRect().right),
+            tall: Math.round(el.querySelector(".oh-messagehead-tools")!.getBoundingClientRect().height),
+          };
+        });
+        expect(seen).toMatchObject({ name: "Flurina Caduff", cut: false });
+        expect(seen.lines, "the day breaks once at most").toBeLessThanOrEqual(2);
+        expect(seen.when).toMatch(/ 9 Nov\.? 2026 \d\d:00$/);
+        expect(seen.room, "the letter's edge after the day").toBeGreaterThan(8);
+        expect(seen.tall, "the head is no taller for it").toBeLessThanOrEqual(44);
+      }
+      /* Without a name the address stands in its place: a long one gives way, not the day and the menu. */
+      await page.goto(`${ORIGIN}/?read=1&open=rd-c&newyear&viewport&device=phone&solo&nameless`);
+      const head = page.locator("[data-read-column] .oh-messagehead").first();
+      await head.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const ends = await head.evaluate((el) => {
+        const edge = el.closest(".oh-message")!.getBoundingClientRect().right;
+        const room = (part: string) =>
+          Math.round(edge - el.querySelector(part)!.getBoundingClientRect().right);
+        return { day: room(".oh-messagehead-when"), tools: room(".oh-messagehead-tools") };
+      });
+      expect(ends.day, "the letter's edge after the day").toBeGreaterThan(8);
+      expect(ends.tools, "the letter's edge after the menu").toBeGreaterThan(8);
+    } finally {
+      await page.close();
+      await own?.close();
+    }
+  },
+  40_000,
+);
+
 it("preserves the spaces after commas in folded recipients", async () => {
   const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
   try {
@@ -1218,7 +1286,8 @@ it.each([false, true])("keeps the contact open for a browser clipboard refusal (
       ),
     ).toBe("denied");
     const sender = page.getByRole("button", { name: /^Robin / });
-    await (phone ? sender.tap() : sender.click());
+    // On the name: a date with its year reaches the middle of the line on a phone.
+    await (phone ? sender.tap({ position: { x: 60, y: 24 } }) : sender.click());
     const card = page.getByRole("dialog", { name: "Options for Robin" });
     const copy = card.getByRole("button", { name: "Copy address" });
     await (phone ? copy.tap() : copy.click());
@@ -1305,3 +1374,12 @@ it("wraps a long sent-forward audience within the phone reader", async () => {
 });
 
 threadSquaresEntryCases(() => ({ browser: browser!, html }));
+readerTurnCases(
+  () => browser!,
+  async (page) => {
+    await page.route(`${ORIGIN}/**`, (route) =>
+      route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+    );
+    return ORIGIN;
+  },
+);

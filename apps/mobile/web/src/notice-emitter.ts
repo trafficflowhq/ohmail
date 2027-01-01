@@ -18,6 +18,7 @@ import type { HostNoticeEmitter } from "@ohmail/app-logic/notices/use-notices";
 import { BRIDGE_NOTICE_KINDS, type BridgeNotice, type BridgeNoticeKind } from "../../src/shell/bridge-kinds";
 import type { Bridge } from "./bridge";
 import type { MailNoticeDetails, Notice, NoticeTaken } from "./engine-package";
+import type { NoticeLetters } from "./notice-letter";
 
 /**
  * The notice as it crosses: exactly its own members, copied by name. Whatever else an object handed in carried
@@ -40,6 +41,7 @@ function crossing(notice: Notice): BridgeNotice | null {
 /** The page's emitter over the bridge, for the kinds native draws here; `none` where it draws none. */
 export function phoneNoticeEmitter(
   bridge: Pick<Bridge, "request">, draws: readonly BridgeNoticeKind[],
+  letters?: NoticeLetters,
 ): HostNoticeEmitter | "none" {
   // Only kinds the bridge itself carries, whatever the list names.
   const carries = BRIDGE_NOTICE_KINDS.filter((kind) => draws.includes(kind));
@@ -55,9 +57,17 @@ export function phoneNoticeEmitter(
         if (handed === null || !carries.includes(handed.kind) || current?.() === false) return false;
         /* Taken only where native says it posted: not in front, not denied, not on a phone that draws none.
            Native refused it, or the page is going away: not a reason to fail. */
-        const preview = handed.kind === "ohbox" && handed.count === 1 && letter && details ? { details } : {};
-        return bridge.request("act", { act: "notices.post", notice: handed, ...preview })
-          .then((answer) => answer.notice === "posted", () => false);
+        const single = handed.kind === "ohbox" && handed.count === 1 && letter ? letter : null;
+        const preview: { details?: MailNoticeDetails; open?: string } = single !== null && details ? { details } : {};
+        // Where the letter is known, native is handed the page's random handle for it, never the letter.
+        const open = single !== null ? letters?.keep(single) ?? null : null;
+        if (open !== null) preview.open = open;
+        return bridge.request("act", { act: "notices.post", notice: handed, ...preview }).then((answer) => {
+          const posted = answer.notice === "posted";
+          // A notice never drawn, as with the app in front, gives its place to one that stands.
+          if (!posted && open !== null) letters?.drop(open);
+          return posted;
+        }, () => false);
       } catch {
         /* A notice that could not be handed over takes nothing down. */
         return false;

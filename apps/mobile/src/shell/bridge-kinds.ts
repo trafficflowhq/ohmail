@@ -191,7 +191,7 @@ export type ShellAct =
   | { readonly act: "backup.read" }
   | { readonly act: "about.page"; readonly page: "privacy" | "subprocessors" | "imprint" | "support" | "deleteAccount" }
   /** Draw one mail notice. Native writes its words; what was done with it comes back as `notice`. */
-  | { readonly act: "notices.post"; readonly notice: BridgeNotice; readonly details?: MailNoticeDetails }
+  | { readonly act: "notices.post"; readonly notice: BridgeNotice; readonly details?: MailNoticeDetails; readonly open?: string }
   | { readonly act: "calendar.guests"; readonly to: readonly string[]; readonly subject: string }
   | { readonly act: "calendar.snapshot"; readonly snapshot: CalendarSnapshot; readonly publication?: string }
   | { readonly act: "calendar.clear"; readonly publication: string }
@@ -603,8 +603,8 @@ export function readNotice(raw: unknown): BridgeNotice | null {
 /** Every kind a notice crosses as, in the guard's own order. */
 export const BRIDGE_NOTICE_KINDS = Object.keys(NOTICE_MEMBERS) as readonly BridgeNoticeKind[];
 
-/** The keys the act `notices.post` crosses with: the envelope's three, the act and its notice. */
-const POST_KEYS: ReadonlySet<string> = new Set(["id", "epoch", "kind", "act", "notice", "details"]);
+/** The keys the act `notices.post` crosses with: the envelope's three, the act, its notice, and what a tap may carry. */
+const POST_KEYS: ReadonlySet<string> = new Set(["id", "epoch", "kind", "act", "notice", "details", "open"]);
 
 export function readMailNoticeDetails(raw: unknown): MailNoticeDetails | null {
   if (typeof raw !== "object" || raw === null || Reflect.ownKeys(raw).length !== 2
@@ -615,12 +615,14 @@ export function readMailNoticeDetails(raw: unknown): MailNoticeDetails | null {
   return cleanNoticeText(sender) === sender && cleanNoticeText(subject) === subject ? { sender, subject } : null;
 }
 
-/** The paired OS can draw opt-in text for only one identified message. */
+/** The paired OS can draw opt-in text for only one identified message; only one such message may say where a tap goes. */
 function isNoticePost(m: Record<string, unknown>): boolean {
   const notice = readNotice(m.notice);
   return notice !== null && Reflect.ownKeys(m).every((key) => typeof key === "string" && POST_KEYS.has(key))
     && (!Object.hasOwn(m, "details")
-      || (notice.kind === "ohbox" && notice.count === 1 && readMailNoticeDetails(m.details) !== null));
+      || (notice.kind === "ohbox" && notice.count === 1 && readMailNoticeDetails(m.details) !== null))
+    && (!Object.hasOwn(m, "open")
+      || (notice.kind === "ohbox" && notice.count === 1 && isWidgetGeneration(m.open)));
 }
 
 /** The keys the act `calendar.snapshot` crosses with: the envelope's three, the act and its record. */

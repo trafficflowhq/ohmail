@@ -14,7 +14,9 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import writeEn from "../../../packages/app/messages/write.en.json" with { type: "json" };
+import writeDe from "../../../packages/app/messages/write.de.json" with { type: "json" };
 import readerEn from "../../../packages/app/messages/reader.en.json" with { type: "json" };
+import readerDe from "../../../packages/app/messages/reader.de.json" with { type: "json" };
 
 const ROOT = process.cwd();
 const require_ = createRequire(resolve(ROOT, "package.json"));
@@ -64,7 +66,7 @@ afterAll(async () => {
 });
 
 /** A short window's page: dark, reduced motion, no touch — the compact dock of a desktop's short column. A phone's: touch. */
-async function shortWindow(viewport = { width: 720, height: 480 }, hasTouch = false): Promise<Page> {
+async function shortWindow(viewport = { width: 720, height: 480 }, hasTouch = false, lang = "en"): Promise<Page> {
   const context = await browser!.newContext({
     viewport,
     hasTouch,
@@ -73,10 +75,11 @@ async function shortWindow(viewport = { width: 720, height: 480 }, hasTouch = fa
     timezoneId: "Europe/Zurich",
   });
   const page = await context.newPage();
-  await page.goto(`${base}?lang=en&scheme=dark#/ohbox`);
+  await page.goto(`${base}?lang=${lang}&scheme=dark#/ohbox`);
   await page.waitForFunction(() => (window as unknown as { __sf?: { ready?: boolean } }).__sf?.ready === true);
   await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
-  await page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first().click();
+  const { reply } = (lang === "de" ? readerDe : readerEn).reader.verb;
+  await page.getByRole("button", { name: reply, exact: true }).first().click();
   return page;
 }
 
@@ -219,6 +222,37 @@ describe.each(["chromium", "webkit"] as const)("%s: Send stays within reach in a
       });
       expect(Math.min(...edges), "the reply's paper ends where the sheet does").toBeGreaterThanOrEqual(-1);
       expect(back.inView, `the From line stands back at the dock's top (its offset: ${back.above})`).toBe(true);
+    } finally {
+      await page.context().close();
+    }
+  }, 120_000);
+
+  it.each([
+    ["en", 360],
+    ["de", 412],
+  ] as const)("writing the first word moves nothing in a small reply, %s at %i", async (lang, width) => {
+    const page = await shortWindow({ width, height: 420 }, true, lang);
+    try {
+      const words = (lang === "de" ? writeDe : writeEn).write;
+      const foot = page.locator(".oh-sheet-dock .oh-composer-foot");
+      const draft = foot.getByRole("button", { name: words.draft.verb, exact: true });
+      await draft.waitFor();
+      await settled(page);
+      const at = () =>
+        page.evaluate(() =>
+          [".oh-composer-scroll", ".oh-composer-foot", ".oh-composer-send"].map((part) => {
+            const box = document.querySelector(`.oh-sheet-dock ${part}`)!.getBoundingClientRect();
+            return [Math.round(box.top), Math.round(box.bottom)];
+          }),
+        );
+      const empty = await at();
+      await page.locator('.oh-sheet-dock .oh-composer [contenteditable="true"][role="textbox"]').click();
+      await page.keyboard.type("T");
+      await settled(page);
+      expect(await at()).toEqual(empty);
+      // The press still says what it drafts from.
+      await draft.click();
+      await page.getByRole("menuitem", { name: words.draft.fromText, exact: true }).waitFor();
     } finally {
       await page.context().close();
     }
@@ -367,7 +401,7 @@ describe.each(["chromium", "webkit"] as const)("%s: Send stays within reach in a
     try {
       await wrapped(page);
       await page.locator('.oh-sheet-dock [data-line="subject"] input').focus();
-      await page.setViewportSize({ width: 360, height: 380 });
+      await page.setViewportSize({ width: 360, height: 300 });
       await page.locator(".oh-sheet[data-writing-keyboard]").waitFor();
       await settled(page);
       const inPaper = (part: string) =>
@@ -382,7 +416,7 @@ describe.each(["chromium", "webkit"] as const)("%s: Send stays within reach in a
       expect(await inPaper(send), "scrolled to Send").toBe(true);
       expect(await inPaper(subject), "and away from the subject").toBe(false);
       const at = await page.locator(".oh-sheet-dock .oh-composer").evaluate((el) => el.scrollTop);
-      await page.setViewportSize({ width: 360, height: 370 });
+      await page.setViewportSize({ width: 360, height: 290 });
       await settled(page);
       const now = await page.locator(".oh-sheet-dock .oh-composer").evaluate((el) => el.scrollTop);
       expect(Math.abs(now - at), "the reply did not scroll by itself").toBeLessThanOrEqual(1);
@@ -390,6 +424,49 @@ describe.each(["chromium", "webkit"] as const)("%s: Send stays within reach in a
       await page.context().close();
     }
   }, 120_000);
+
+  /* A phone without its keyboard, and with it: the empty lines under the cursor give way before Send does. */
+  it.each([
+    { height: 640, people: true },
+    { height: 568, people: true },
+    { height: 340, people: false },
+  ])(
+    "shows all of Send at once at $height px high, the recipients opened: $people",
+    async ({ height, people }) => {
+      const page = await shortWindow({ width: 360, height }, true);
+      try {
+        const text = page.locator(".oh-sheet-dock .oh-composer-scroll");
+        const line = await text.evaluate((el) =>
+          parseFloat(getComputedStyle(el.querySelector(".oh-composer-text")!).lineHeight),
+        );
+        const change = page.getByRole("button", { name: writeEn.write.reply.change, exact: true });
+        if (people) await change.click();
+        await settled(page);
+        const seen = await page.evaluate(() => {
+          const paper = document.querySelector(".oh-sheet-dock .oh-composer")!;
+          const send = paper.querySelector(".oh-composer-send button")!.getBoundingClientRect();
+          return { under: Math.round(send.bottom - paper.getBoundingClientRect().bottom), at: paper.scrollTop };
+        });
+        expect(seen.at, "nothing was scrolled for it").toBe(0);
+        expect(seen.under, "Send stands on the reply's paper").toBeLessThanOrEqual(0);
+        const lines = (await text.evaluate((el) => el.clientHeight)) / line;
+        expect(lines, "two lines to write on at least").toBeGreaterThan(1.9);
+        expect(Math.abs(lines - Math.round(lines)), "whole lines").toBeLessThan(0.1);
+        // The text still grows with what is written.
+        await page.locator('.oh-sheet-dock [contenteditable="true"][role="textbox"]').focus();
+        for (let n = 1; n <= 9; n++) {
+          await page.keyboard.type(`Line ${n}`);
+          await page.keyboard.press("Enter");
+        }
+        await settled(page);
+        const written = (await text.evaluate((el) => el.clientHeight)) / line;
+        expect(written, "the written lines take their room").toBeGreaterThanOrEqual(Math.max(lines, 4) - 0.1);
+      } finally {
+        await page.context().close();
+      }
+    },
+    120_000,
+  );
 
   it.each([360, 320])("keeps the subject in view above the keyboard with a file attached, %i wide", async (width) => {
     const page = await shortWindow({ width, height: 640 }, true);

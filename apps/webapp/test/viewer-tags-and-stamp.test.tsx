@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { Row } from "@ohmail/ui/mail";
 import { Tag } from "@ohmail/ui/base";
@@ -28,13 +28,16 @@ import { letter, letterOf, mountLetters } from "./_reader-1-letters.js";
  * in its head and Tag is a verb of its panel (`packages/app/test/reader/letters.test.tsx`).
  */
 
-/* The reader stamps in the platform's zone: the file pins it, so the assertions are not about the machine running it. */
+/* The reader stamps in the platform's zone, and a day of another year names that year in its short form too: the file pins
+   both, so the assertions are not about the machine running it. */
 const ZONE = process.env.TZ;
 beforeAll(() => {
   process.env.TZ = "UTC";
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-05T10:00:00.000Z") });
 });
 afterAll(() => {
   process.env.TZ = ZONE;
+  vi.useRealTimers();
 });
 afterEach(cleanup);
 

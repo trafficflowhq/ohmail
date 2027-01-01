@@ -122,3 +122,47 @@ it("keeps the title beside its actions at a full desktop width", async () => {
     await page.close();
   }
 }, 90_000);
+
+/* Beside the card's buttons a phone has room for eight letters or so: a long word was cut there, in the one place that
+   shows the whole event. */
+it.each([
+  { device: "phone", width: 360, height: 640 },
+  { device: "phone", width: 412, height: 800 },
+  { device: "desktop", width: 1280, height: 800 },
+])(
+  "says every word of the open event's title ($device, $width wide)",
+  async ({ device, width, height }) => {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      hasTouch: device === "phone",
+      reducedMotion: "reduce",
+    });
+    try {
+      const stands = async (state: string, open: string, title: string, where: "beside" | "under") => {
+        await openCalRestPage(
+          page,
+          `screen=day&day=2026-11-10&state=${state}&open=${open}&viewport&device=${device}`,
+        );
+        const card = page.getByRole("dialog", { name: title });
+        await browserExpect(card).toBeVisible();
+        const words = card.locator(".oh-ecard-title-words");
+        await expect.poll(async () => (await words.textContent())!.replace(/\s+/gu, " ")).toBe(title);
+        // Read in one go: the card is still being placed while the page opens.
+        const read = () =>
+          card.evaluate((el) => {
+            const box = (part: Element) => part.getBoundingClientRect();
+            const head = box(el.querySelector("h3.oh-ecard-title")!);
+            const acts = box(el.querySelector(".oh-ecard-head-actions")!);
+            if (head.right > box(el).right) return "outside";
+            return head.right <= acts.left ? "beside" : head.top >= acts.bottom ? "under" : "over";
+          });
+        await expect.poll(read).toBe(where);
+      };
+      await stands("long-words", "long-word", "Werkstattvorbereitung im Gartenraum", "under");
+      await stands("garden-guests", "garden-workshop", "Garden workshop", "beside");
+    } finally {
+      await page.close();
+    }
+  },
+  240_000,
+);

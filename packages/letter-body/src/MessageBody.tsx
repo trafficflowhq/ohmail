@@ -5271,7 +5271,7 @@ export function MessageBody({
   const reportLayout = useRef(onBodyLayout);
   reportLayout.current = onBodyLayout;
 
-  const measure = useCallback(() => {
+  const probe = useCallback(() => {
     const frame = frameRef.current;
     const doc = frame?.contentDocument;
     if (!frame || !doc?.documentElement || dragFrame.current) return;
@@ -5308,6 +5308,10 @@ export function MessageBody({
        function of the content, and a root that is not a scroll container is a root laid out
        under different rules than the one the previous pass measured. */
     root.removeAttribute("data-ohmail-fitclip");
+    /* The room it gives up is held beside it: the column above keeps its length, so no scroll is cut and put back.
+       WebKit scrolls in steps, and a write in the middle of them ends the person's scroll. */
+    const givenUp = frame.offsetHeight - PROBE_PX;
+    if (givenUp > 0) frame.style.marginBottom = `${givenUp}px`;
     frame.style.height = `${PROBE_PX}px`;
 
     const column = frame.clientWidth;
@@ -5363,6 +5367,7 @@ export function MessageBody({
     }
     // The next frame element carries this height while its document loads.
     frame.style.height = heightRef.current = h > 0 ? `${Math.min(h + bar, MAX_FRAME_PX)}px` : restore;
+    frame.style.removeProperty("margin-bottom");
 
     if (!clampedByCeiling && h > 0) {
       settleFrame(frame, doc);
@@ -5383,6 +5388,14 @@ export function MessageBody({
     if (store && frame.style.height) store.cache.setFit(store.key, { width: frame.clientWidth, height: frame.style.height });
     reportLayout.current?.();
   }, [fitDesign]);
+  const measure = useCallback(() => {
+    try {
+      probe();
+    } finally {
+      // A probe that broke off holds no room: the frame's own change of height then asks for the next measure.
+      frameRef.current?.style.removeProperty("margin-bottom");
+    }
+  }, [probe]);
 
   // Keyed on the DOCUMENT, not the `mail` object: a re-sanitize that yields the same bytes (a new
   // map of the same pictures, a host's new closure) is the same frame and must not probe it again.

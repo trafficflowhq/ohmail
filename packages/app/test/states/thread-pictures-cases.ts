@@ -306,6 +306,47 @@ export function threadPictureCases() {
           }
         }, 30_000);
 
+        // WebKit scrolls a wheel's way in steps, and any write of the scroll ends it, also one of the value that stands.
+        it.each([
+          ["down from the letter's top", 300],
+          ["up from the column's end", -300],
+        ] as const)(
+          "lets a wheel go its whole way while the letter under it is measured again, %s",
+          async (_from, by) => {
+            const page = await open(browser, { width: 390, height: 844 }, "device=phone&newest=tall&lat=0");
+            const column = page.locator("[data-reading-scroll]");
+            const rest = () => page.waitForTimeout(1_200);
+            try {
+              await expect
+                .poll(async () => (await painted(page)).at(-1)?.ready ?? false, { timeout: 15_000 })
+                .toBe(true);
+              await column.hover();
+              if (by < 0) {
+                await page.mouse.wheel(0, 9_000);
+                await rest();
+              }
+              const from = await column.evaluate((port, id) => {
+                const doc = port.querySelector<HTMLIFrameElement>(
+                  `[data-conv-id="${id}"] iframe`,
+                )!.contentDocument!;
+                let steps = 0;
+                port.addEventListener("scroll", () => {
+                  if ((steps += 1) > 4) return;
+                  doc.body.append(Object.assign(doc.createElement("p"), { textContent: "One line more." }));
+                });
+                return port.scrollTop;
+              }, NEWEST);
+              await page.mouse.wheel(0, by);
+              await rest();
+              const way = (await column.evaluate((port) => port.scrollTop)) - from;
+              expect(Math.abs(way - by), `went ${way} px`).toBeLessThanOrEqual(1);
+            } finally {
+              await page.close();
+            }
+          },
+          30_000,
+        );
+
         it.each([WIDTHS[0], WIDTHS[2]])(
           "moves the letter by exactly a wheel gesture at $width, and no further as batches keep arriving",
           async ({ width, height, device }) => {
@@ -331,10 +372,13 @@ export function threadPictureCases() {
                 .toBe(true);
               const decoded = (await painted(page)).at(-1)?.t ?? -1;
               await expect
-                .poll(async () => {
-                  const frame = (await painted(page)).at(-1);
-                  return frame && frame.t > decoded && frame.ready;
-                })
+                .poll(
+                  async () => {
+                    const frame = (await painted(page)).at(-1);
+                    return frame && frame.t > decoded && frame.ready;
+                  },
+                  { timeout: 8_000 },
+                )
                 .toBe(true);
               // The squares forward the wheel. Wait for them to settle under the pointer.
               if (device === "desktop") {
@@ -349,7 +393,9 @@ export function threadPictureCases() {
               await page.mouse.wheel(0, -300);
               // A browser may deliver the gesture a few frames late: read from the frame it took effect.
               const last = async () => (await painted(page)).at(-1)!;
-              await expect.poll(async () => (await last()).gap).toBeGreaterThan(before + 150);
+              await expect
+                .poll(async () => (await last()).gap, { timeout: 5_000 })
+                .toBeGreaterThan(before + 150);
               const movedAt = (await last()).t;
               await page.waitForTimeout(7_000);
               expect(

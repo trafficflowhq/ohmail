@@ -25,7 +25,8 @@ export function calendarWidgetSelection(value: unknown): value is string {
 
 export function mailWidgetSelection(selector: unknown, action: unknown): boolean {
   if (typeof selector !== "string" || typeof action !== "string") return false;
-  if (isWidgetGeneration(selector)) return isMailWidgetAction(action);
+  // A notice tap opens the letter the handle stands for: only a generation carries it, never a tag.
+  if (isWidgetGeneration(selector)) return action === "notice" || isMailWidgetAction(action);
   if (!TAG.test(selector)) return false;
   if (action.startsWith("a:") || action.startsWith("r:")) return EVENT.test(action.slice(2));
   return isMailWidgetAction(action) && !/^[ra][0-4]$/.test(action);

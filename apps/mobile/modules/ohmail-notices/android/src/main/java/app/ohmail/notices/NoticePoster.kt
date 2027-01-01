@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -14,9 +15,10 @@ import androidx.core.app.NotificationManagerCompat
  * this module's own string resources, in the phone's language.
  *
  * It is handed closed values, as the page's port names them: the pairing, a kind's word, one whole number, and a
- * pairing's two words of closed lists. It has no parameter for a title, a sentence, a sender, a subject, an address,
- * an account, a server, the name a device gave itself, a link, a tag or a channel: what it is handed only CHOOSES
- * among its own sentences, and anything it does not know draws nothing. A notice is read on a locked screen by
+ * pairing's two words of closed lists. It has no parameter for an address, an account, a server, the name a device
+ * gave itself, a tag or a channel: what it is handed only CHOOSES among its own sentences, and anything it does not
+ * know draws nothing. Two things come beside that, for one new mail alone: its sender and subject, where the person
+ * asked for them, and the random handle under which the page kept the mail. A notice is read on a locked screen by
  * whoever stands there, so the screen shows the title alone where the person asked the phone to hide what notices
  * say, and the system's own setting decides.
  *
@@ -35,13 +37,16 @@ internal object NoticePoster {
   /** The largest count a notice says: the bridge's own bound. */
   private const val COUNT_MOST = 9999
 
+  /** A tap's handle: the page's own random identifier, the same shape as a widget's generation. */
+  private val HANDLE = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
   /** One notice's words and where it is drawn, every word a resource of this module. */
   private class Words(val channel: String, val channelName: Int, val id: Int, val title: String, val body: String)
 
-  /** Draw one notice; true once the system was handed it. */
+  /** Draw one notice; true once the system was handed it. `open` is the page's random handle where a tap may go somewhere. */
   fun post(
     context: Context, instance: String, kind: String, count: Int, change: String?, device: String?,
-    sender: String? = null, subject: String? = null,
+    sender: String? = null, subject: String? = null, open: String? = null,
   ): Boolean {
     if (!LiveInstanceGate.mayDraw(LiveInstanceStore.kept(context), instance)) return false
     return try {
@@ -64,12 +69,22 @@ internal object NoticePoster {
         .setAutoCancel(true)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(hidden.build())
-      // A tap opens the app by its own launch intent, as the wake renderer's does; nothing of a tap comes from data.
+      // A tap opens the app by its own launch intent, as the wake renderer's does. Where the page kept the letter, the tap
+      // opens that letter through the widget's link, which carries the page's random handle and nothing of the letter.
       val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
       if (launch != null) {
-        launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val tap = if (open != null && HANDLE.matches(open)) {
+          val scheme = if (context.packageName.endsWith(".preview")) "ohmail-preview" else "ohmail"
+          val uri = Uri.Builder().scheme(scheme).authority("mail-widget")
+            .appendPath(open).appendPath("notice").build()
+          Intent(Intent.ACTION_VIEW, uri).setComponent(launch.component)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        } else {
+          launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+          launch
+        }
         builder.setContentIntent(
-          PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+          PendingIntent.getActivity(context, 0, tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
         )
       }
       manager.notify(instance, words.id, builder.build())

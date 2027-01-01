@@ -41,16 +41,16 @@ class OhmailNoticesModule : Module() {
       ok
     }
 
-    AsyncFunction("postDetails") { instance: String, sender: String, subject: String ->
+    AsyncFunction("postDetails") { instance: String, sender: String, subject: String, open: String? ->
       val ctx = context ?: return@AsyncFunction false
       if (sender.length !in 1..160 || subject.length !in 1..160 ||
         sender.any { it.isISOControl() } || subject.any { it.isISOControl() }) return@AsyncFunction false
-      NoticePoster.post(ctx, instance, "ohbox", 1, null, null, sender, subject)
+      NoticePoster.post(ctx, instance, "ohbox", 1, null, null, sender = sender, subject = subject, open = open)
     }
 
-    AsyncFunction("post") { instance: String, kind: String, count: Int, change: String?, device: String? ->
+    AsyncFunction("post") { instance: String, kind: String, count: Int, change: String?, device: String?, open: String? ->
       val ctx = context ?: return@AsyncFunction false
-      NoticePoster.post(ctx, instance, kind, count, change, device)
+      NoticePoster.post(ctx, instance, kind, count, change, device, open = open)
     }
   }
 }

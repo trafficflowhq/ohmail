@@ -301,7 +301,7 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
           case "chrome":
             return {};
           case "notices.post":
-            return door.post(a.notice, a.details);
+            return door.post(a.notice, a.details, a.open);
           case "calendar.guests": {
             if (!await bound() || !live()) return { refused: "notReady" };
             const recipients = a.to.map((address) => encodeURIComponent(address)).join(",");
@@ -402,7 +402,9 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
   }), [host]);
 
   useEffect(() => APP.app === "ohmail" ? watchMailWidgetLinks((link) => {
-    if (!drawnRef.current || !calendarAdmits(session.profile.id) || accessLock() !== null) return false;
+    if (session.lifetime.aborted || !drawnRef.current || accessLock() !== null) return false;
+    // A widget's place is read from native's record, which waits for the account. The page knows a notice's letter itself.
+    if (link.action !== "notice" && !calendarAdmits(session.profile.id)) return false;
     host.send({ type: "mailWidget", ...link });
   }) : undefined, [host, session]);
 

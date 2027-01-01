@@ -95,6 +95,8 @@ export function useConversationColumn(
   const replyVerbs = useReplyVerbs();
   const replyTarget = useReplyLandingTarget(reply);
   const outgoing = useHasOutgoingReply(messages.map((message) => message.id));
+  // What is written or on its way under the letters has the column's end.
+  const endTaken = composeLanding || outgoing || ordered.some((m) => m.id === replyTarget);
   const run = useReplyRunState();
   const sent = useSentInView(openId, messages, replyVerbs !== null, outgoing, columnEl);
   const walk = useThreadWalk({
@@ -114,7 +116,7 @@ export function useConversationColumn(
     heights: entry.heights,
     scale: phone && entry.returning?.square ? arrivalScale : undefined,
     resume: saved,
-    holdsEnd: () => composeLanding || outgoing || ordered.some((m) => m.id === replyTarget) || sent.moving(),
+    holdsEnd: () => endTaken || sent.moving(),
     standsDown: sent.claims,
   });
   const active = ordered[walk.here];
@@ -166,6 +168,7 @@ export function useConversationColumn(
     columnRoot,
     scroller,
     under,
+    endTaken,
   };
 }
 
