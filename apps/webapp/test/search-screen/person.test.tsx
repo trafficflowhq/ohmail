@@ -438,9 +438,10 @@ describe("the filters beside the words", () => {
     await press("Date");
     const menu = screen.getByRole("dialog", { name: "Date" });
     const date = within(menu);
+    const thisYear = String(new Date().getFullYear());
     for (const [field, day] of [["Since", "2026-11-10"], ["Until", "2026-11-01"]] as const) {
       await press(field);
-      pickDay(menu, day, { thisYear: String(new Date().getFullYear()) });
+      pickDay(menu, day, { thisYear });
     }
     expect(pages(world.asked).at(-1)?.opts.filters).toBeUndefined();
     await act(async () => fireEvent.click(date.getByRole("menuitem", { name: /^Apply/ })));
@@ -448,7 +449,8 @@ describe("the filters beside the words", () => {
     const filters = pages(world.asked).at(-1)?.opts.filters as { dateFrom: string; dateTo: string };
     expect(filters.dateFrom).toBe(new Date(2026, 10, 1).toISOString());
     expect(filters.dateTo).toBe(new Date(new Date(2026, 10, 11).getTime() - 1).toISOString());
-    expect(screen.getByRole("button", { name: "1 Nov – 10 Nov" })).toBeTruthy();
+    const year = thisYear === "2026" ? "" : " 2026";
+    expect(screen.getByRole("button", { name: `1 Nov${year} – 10 Nov${year}` })).toBeTruthy();
   });
 
 });

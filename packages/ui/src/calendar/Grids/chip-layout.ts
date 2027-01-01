@@ -40,15 +40,21 @@ const WORDLESS = 8;
 /* A column's own margins: 2 px before its events and 6 after. */
 const SPAN = "(100% - 8px)";
 
+/** How much taller than its size says a title's line is drawn: a phone's larger text makes it so. A hair is none. */
+export function lineGrowth(line: number, small: boolean): number {
+  const grow = line / (small ? LINE_SMALL : LINE);
+  return grow > 1.02 ? grow : 1;
+}
+
 /** What a block of this place looks like: its box, its type size and how many lines its words get. */
 export function blockLayout(
   place: BlockPlace,
-  o: { dense?: boolean; shortest?: number; hasSecond: boolean },
+  o: { dense?: boolean; shortest?: number; hasSecond: boolean; grow?: number },
 ): BlockLayout {
   const { column = 0, columns = 1, lap = false, room, bay = 0 } = place;
   const height = Math.max(place.height, o.shortest ?? SHORTEST) - 2;
   const small = Boolean(o.dense) || (columns > 1 && !lap) || height < 18 || (room !== undefined && room < 25);
-  const line = small ? LINE_SMALL : LINE;
+  const line = (small ? LINE_SMALL : LINE) * (o.grow ?? 1);
   const lines = Math.floor(((room === undefined ? height : Math.min(height, room)) - WORDLESS) / line);
   const one = lines < 2 && height < line + 14;
   const second = o.hasSecond && lines >= 2 && !one;

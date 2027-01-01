@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { blockLayout, CalendarSquare, EventChip } from "@ohmail/ui/calendar";
+import { lineGrowth } from "../../src/calendar/Grids/chip-layout.js";
 
 afterEach(cleanup);
 
@@ -196,6 +197,18 @@ describe("where a block stands", () => {
     expect(blockLayout({ top: 0, height: 60 }, { hasSecond: true }).second).toBe(true);
     expect(blockLayout({ top: 0, height: 30 }, { hasSecond: true }).second).toBe(false);
     expect(blockLayout({ top: 0, height: 30 }, { hasSecond: true }).one).toBe(true);
+  });
+
+  it("counts its lines as they are drawn: larger text leaves room for fewer", () => {
+    const at = (line: number) =>
+      blockLayout({ top: 0, height: 60 }, { hasSecond: true, grow: lineGrowth(line, false) });
+    expect([at(20).lines, at(20).second]).toEqual([2, true]);
+    expect([at(20.01).lines, at(20.01).second], "a hair is no larger text").toEqual([2, true]);
+    const low = (line: number) =>
+      blockLayout({ top: 0, height: 50 }, { hasSecond: true, grow: lineGrowth(line, false) }).lines;
+    expect([low(20), low(21)], "the smallest step of larger text counts").toEqual([2, 1]);
+    expect([at(25).lines, at(25).second]).toEqual([2, true]);
+    expect([at(30).lines, at(30).second]).toEqual([1, false]);
   });
 });
 

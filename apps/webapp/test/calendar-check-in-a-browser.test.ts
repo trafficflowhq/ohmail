@@ -39,7 +39,11 @@ async function checkInvitation({
     write: false,
     format: "esm",
     loader: { ".css": "empty", ".svg": "dataurl" },
-    define: { "process.env.NODE_ENV": '"production"' },
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "process.env.NEXT_PUBLIC_BUILD": '"test"',
+      "process.env.NEXT_PUBLIC_APP_VERSION": '"0.0.0"',
+    },
     conditions: ["ohmail-source"],
     logLevel: "error",
   });
