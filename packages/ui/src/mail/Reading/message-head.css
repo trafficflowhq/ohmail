@@ -550,6 +550,27 @@
       grid-template-columns: var(--av) minmax(var(--oh-messagehead-kept), 1fr) auto auto;
     }
 
+    /* A day of another year is longer by its year: the name has its room first, and the year stands under the day. */
+    &[data-other-year] {
+      grid-template-columns: var(--av) minmax(var(--oh-messagehead-kept), max-content) 1fr;
+    }
+
+    &[data-other-year][data-noted] {
+      grid-template-columns: var(--av) minmax(var(--oh-messagehead-kept), max-content) auto 1fr;
+    }
+
+    &[data-other-year] > .oh-messagehead-tools {
+      justify-content: flex-end;
+    }
+
+    &[data-other-year][data-noted] .oh-messagehead-stamp {
+      justify-self: end;
+    }
+
+    .oh-messagehead-piece {
+      white-space: nowrap;
+    }
+
     .oh-messagehead-when {
       text-align: end;
       white-space: normal;

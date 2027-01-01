@@ -2,7 +2,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type Reac
 import { Avatar, Button, mailContextTrigger, type Point } from "../../base/index.js";
 import { useReplacementFocus } from "../../base/use-replacement-focus.js";
 import { Icon } from "../../icons/Icon.js";
-import { HeadStamp } from "./MessageHeadStamp.js";
+import { headMarks, HeadStamp } from "./MessageHeadStamp.js";
 import { MessageHeadPerson, type HeadPerson } from "./MessageHeadPerson.js";
 import { recipientDisclosuresOverflow, recipientFit } from "./recipient-fit.js";
 import { disclosureFor, fieldPlace } from "./recipient-focus.js";
@@ -196,8 +196,7 @@ export function MessageHead({
       className="oh-messagehead"
       {...mailContextTrigger(menu?.onContext)}
       {...pickClickProps(selection?.control)}
-      data-noted={note ? "" : undefined}
-      data-preview={preview ? "" : undefined}
+      {...headMarks({ note, preview, stamp })}
     >
       <Sender sender={sender} unread={unread} staticMetadata={staticMetadata} selection={selection} />
       {marked ? null : deliveryChip}

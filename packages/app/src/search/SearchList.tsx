@@ -146,16 +146,15 @@ function fieldActions(model: SearchListModel, beside: SearchBeside, people: bool
     model.boxRef.current?.focus();
   };
   /* Enter with a `from:` or `to:` being typed takes the first person it names (as the people over the messages list
-     them); else it asks the question at once. True only after a person was picked, so the field can swallow the key
-     and the registry never also runs its own Enter binding on the same press. */
+     them); else it asks the question at once. True after a person was picked or words still on their way were asked, so
+     the field can swallow the key and the registry never also opens a result on the same press. */
   const enter = (): boolean => {
     const first = side !== null ? sideMatches()[0] : undefined;
     if (side !== null && first !== undefined) {
       pickPerson(first, side);
       return true;
     }
-    model.submit();
-    return false;
+    return model.submit();
   };
   return { typed, pickPerson, enter, typing, sideMatches };
 }
