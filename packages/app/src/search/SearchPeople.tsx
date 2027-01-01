@@ -46,7 +46,7 @@ export function SearchPeople({
     ? model.restingPeople
     : (side !== null && sideMatches !== undefined
         ? sideMatches()
-        : peopleFor(side !== null ? open!.value : words, beside.people())
+        : peopleFor(side !== null ? open!.value : words, beside.people(), side !== null)
       ).map((person) => {
         const counted = overview.get(person.address);
         return { person, from: counted?.from ?? 0, to: counted?.to ?? 0 };

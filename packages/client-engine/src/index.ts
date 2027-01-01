@@ -584,6 +584,8 @@ export {
 export { substringOpen } from "@trafficflow/core/search-rank";
 export {
   searchSpelling,
+  addressSearchSpelling,
+  splitAddressDomains,
   addressMatchKey,
   SearchIndex,
   type AddressCounts,

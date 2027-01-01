@@ -6,6 +6,7 @@
  */
 
 import type { SpamRow } from "../screener/spam-row.js";
+import { addressMatchKey, addressSearchSpelling } from "@ohmail/client-engine";
 import { displayAddress } from "../text/idn.js";
 import { nameSearchKey } from "../text/name-search-key.js";
 
@@ -31,19 +32,29 @@ export function spamTextMatches(
   subjects: readonly { subject: string }[],
   query: string,
 ): boolean {
-  // One spelling on both sides: the search key drops the invisible characters a pasted name or
-  // subject can hide between letters, and folds case, ß and the final sigma.
   const trimmed = query.trim();
   if (trimmed.length === 0) return true;
+  const addressQuery = addressMatchKey(trimmed);
+  const typedAddress = addressQuery.includes("@") && !/\s/.test(addressQuery);
+  const domainQuery = typedAddress ? addressSearchSpelling(addressQuery) : addressQuery.normalize("NFC");
+  const matchesAddress = (value: string) => {
+    const address = addressMatchKey(value);
+    if (address.includes(addressQuery)) return true;
+    const domain = address.slice(address.lastIndexOf("@") + 1);
+    return typedAddress
+      ? addressSearchSpelling(address).includes(domainQuery)
+      : domain.normalize("NFC").includes(domainQuery);
+  };
   const q = nameSearchKey(trimmed);
-  if (q.length === 0) return false;
+  if (q === "") return false;
+  const matchesText = typedAddress
+    ? (text: string) => addressSearchSpelling(addressMatchKey(text)).includes(domainQuery)
+    : (text: string) => nameSearchKey(text).includes(q);
   const shown = displayAddress(from.address);
-  return (
-    nameSearchKey(from.address).includes(q)
-    || (shown !== from.address && nameSearchKey(shown).includes(q))
-    || (from.name ? nameSearchKey(from.name).includes(q) : false)
-    || subjects.some((m) => nameSearchKey(m.subject).includes(q))
-  );
+  return matchesAddress(from.address)
+    || (shown !== from.address && matchesAddress(shown))
+    || (from.name ? matchesText(from.name) : false)
+    || subjects.some((m) => matchesText(m.subject));
 }
 
 /** The same rule over a Screener sender of any section: name, address, held subjects. */

@@ -54,6 +54,20 @@ const { book } = vi.hoisted(() => ({
       lastAt: 1,
       evidence: "we_wrote" as const,
     },
+    {
+      address: "i\u0307kbal@example.invalid",
+      name: "İkbal Yılmaz",
+      count: 1,
+      lastAt: 1,
+      evidence: "we_wrote" as const,
+    },
+    {
+      address: "ikbal@example.invalid",
+      name: "Ikbal West",
+      count: 1,
+      lastAt: 1,
+      evidence: "we_wrote" as const,
+    },
   ],
 }));
 
@@ -90,4 +104,9 @@ describe("quick guest rank", () => {
       "Annie Day",
     ]);
   });
+});
+
+it("keeps the two guest addresses distinct in the picker", () => {
+  expect(names("ikbal@example.invalid")).toEqual(["Ikbal West"]);
+  expect(names("i\u0307kbal@example.invalid")).toEqual(["İkbal Yılmaz"]);
 });

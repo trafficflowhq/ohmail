@@ -27,11 +27,13 @@ function suggest(people: ReturnType<typeof addressBook>, typed: string, mode: "p
     // Quick add needs the person the typed word names exactly, however the
     // partial matches rank; a blank or unmatched word offers nobody.
     if (!query) return [];
-    // The spelling as typed first (an accent may be stored as a mark of its own), then the search's own folding.
-    const as = (key: (word: string) => string) =>
-      people.find(({ name }) => key(name).split(/\s+/)[0] === key(query));
-    const match = as((word) => displayNameKey(word).toLowerCase()) ?? as(nameSearchKey);
-    return match ? [match] : [];
+    const exact = (word: string) => displayNameKey(word).toLowerCase();
+    const first = people.find(({ name }) => exact(name).split(/\s+/)[0] === exact(query));
+    if (first) return [first];
+
+    const folded = nameSearchKey(query);
+    const matches = people.filter(({ name }) => nameSearchKey(name).split(/\s+/)[0] === folded);
+    return matches.length === 1 ? matches : [];
   }
   if (!query) return people.slice(0, 6);
   // Phrase mode: "lena e" must reach "Lena Eichspan", which per-word matching cannot.
