@@ -33,7 +33,11 @@ export async function retentionPrunePass(
     }
     let pruned = 0;
     let accounts = 0;
+    let visited = 0;
+    // The position is kept per account, so a tick that runs out of time goes on at the next one.
+    const deadline = Date.now() + SIGN_IN_RETENTION_DEADLINE_MS;
     for (const id of ids) {
+      if (opts && Date.now() >= deadline) break;
       try {
         const r = await pruneChangeLogForAccount(opts?.forAccount(id) ?? db, id, now, { hosted: opts !== undefined });
         pruned += r.deleted;
@@ -42,8 +46,10 @@ export async function retentionPrunePass(
         log.warn("retention_prune_account_failed", { err });
       }
       if (opts) await writeDrainCursor(db, cursorKey, { at: now, messageId: id }, now);
+      visited += 1;
     }
-    if (pruned > 0) log.info("retention_prune_change_log", { accounts, pruned });
+    const cut = visited < ids.length;
+    if (pruned > 0 || cut) log.info("retention_prune_change_log", { accounts, pruned, ...(cut ? { stoppedBy: "deadline", left: ids.length - visited } : {}) });
   } catch (err) {
     log.warn("retention_prune_failed", { err });
   }

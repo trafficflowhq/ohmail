@@ -72,11 +72,11 @@ export function cycleTailSection(scope: WorkerScope): void {
       name: TailSectionName;
       /** Asked once when the walk reaches the section; false skips it whole. */
       gate?: () => boolean;
-      /** One shard-wide slice instead of one per account. */
+      /** Shard-wide slices instead of one per account: one, or as many as `run` has steps. */
       shard?: true;
       /** Once on entry: the accounts this section walks (default: the snapshot). */
       enter?: (accounts: readonly string[]) => Promise<readonly string[]>;
-      run: (accountId: string, walk: TailWalk) => Promise<void>;
+      run: ((accountId: string, walk: TailWalk) => Promise<void>) | readonly (() => Promise<void>)[];
     }
     const tailTurn = resolveTailTurn(scope.config.tailTurn);
     scope.tailWalk = null as TailWalk | null;
@@ -1013,31 +1013,42 @@ export function cycleTailSection(scope: WorkerScope): void {
         // is the other half — the rows actually going away. It belongs here rather than in a
         // platform cron because the worker is already the single elected writer, so exactly one
         // process runs it, and a failure is a logged warning, never a cycle abort.
+        //
+        // EACH STEP IS A SLICE. Run in a row as one slice they held the queue for the sum of their own
+        // limits, over six minutes where object storage is slow, and every mailbox's visit waited.
         shard: true,
         gate: scope.maintenanceDue,
-        run: async () => {
-          await scope.runTailStage("cycle.pruneIdempotencyKeys", "database", async () => {
-            const pruned = await pruneIdempotencyKeys(scope.roster as unknown as Tx, new Date());
-            if (pruned > 0) scope.log.info("idempotency_pruned", { pruned });
-          }, (err) => { scope.log.error("idempotency_prune_failed", { err }); });
+        run: [
+          async () => {
+            await scope.runTailStage("cycle.pruneIdempotencyKeys", "database", async () => {
+              const pruned = await pruneIdempotencyKeys(scope.roster as unknown as Tx, new Date());
+              if (pruned > 0) scope.log.info("idempotency_pruned", { pruned });
+            }, (err) => { scope.log.error("idempotency_prune_failed", { err }); });
+          },
           // An erased account's token hashes (cloud 0043) answer nothing past their own expiry;
           // the erasure writes them and nothing else ever revisits them, so they go here.
-          await scope.runTailStage("cycle.pruneErasedBearers", "database", async () => {
-            const pruned = await pruneErasedBearers(scope.roster as unknown as Tx, new Date());
-            if (pruned > 0) scope.log.info("erased_bearers_pruned", { pruned });
-          }, (err) => { scope.log.error("erased_bearers_prune_failed", { err }); });
+          async () => {
+            await scope.runTailStage("cycle.pruneErasedBearers", "database", async () => {
+              const pruned = await pruneErasedBearers(scope.roster as unknown as Tx, new Date());
+              if (pruned > 0) scope.log.info("erased_bearers_pruned", { pruned });
+            }, (err) => { scope.log.error("erased_bearers_prune_failed", { err }); });
+          },
           // An erased account's notice rows (cloud 0052): the warning a retention erasure keeps goes
           // ten years after the erasure, the billing record's period; nothing else deletes it.
-          await scope.runTailStage("cycle.pruneErasedNotices", "database", async () => {
-            const pruned = await pruneErasedNotices(scope.roster as unknown as Tx, new Date());
-            if (pruned > 0) scope.log.info("erased_notices_pruned", { pruned });
-          }, (err) => { scope.log.error("erased_notices_prune_failed", { err }); });
+          async () => {
+            await scope.runTailStage("cycle.pruneErasedNotices", "database", async () => {
+              const pruned = await pruneErasedNotices(scope.roster as unknown as Tx, new Date());
+              if (pruned > 0) scope.log.info("erased_notices_pruned", { pruned });
+            }, (err) => { scope.log.error("erased_notices_prune_failed", { err }); });
+          },
           // Sign-in throttle rows past retention (48 h; a known client 90 d). The API writes them and
           // only an erasure deleted them, so every typed address and client hash stayed for ever.
-          await scope.runTailStage("cycle.pruneAuthThrottle", "database", async () => {
-            const pruned = await pruneAuthThrottle(scope.roster as unknown as Tx, new Date());
-            if (pruned > 0) scope.log.info("auth_throttle_pruned", { pruned });
-          }, (err) => { scope.log.error("auth_throttle_prune_failed", { err }); });
+          async () => {
+            await scope.runTailStage("cycle.pruneAuthThrottle", "database", async () => {
+              const pruned = await pruneAuthThrottle(scope.roster as unknown as Tx, new Date());
+              if (pruned > 0) scope.log.info("auth_throttle_pruned", { pruned });
+            }, (err) => { scope.log.error("auth_throttle_prune_failed", { err }); });
+          },
           // ── WHAT WE OWE PEOPLE WHOSE SPEND BOUGHT NOTHING ─────────────────────────────────
           // The obligation rows cloud 0036 holds, turned back into credits. On the maintenance
           // cadence rather than per account: a debt belongs to an ACCOUNT, and the claim statement
@@ -1045,9 +1056,11 @@ export function cycleTailSection(scope: WorkerScope): void {
           // account to find, almost always, nothing. Leader-only; the row's own lease makes that a
           // performance property rather than a correctness one. NEVER THROWS by contract — the
           // pass states why where it is implemented.
-          await refundObligationDrainPass(scope.roster as unknown as Tx, {
-            ...(scope.spend ? { credits: scope.spend } : {}), log: scope.log, forAccount: maintenanceAccount,
-          });
+          async () => {
+            await refundObligationDrainPass(scope.roster as unknown as Tx, {
+              ...(scope.spend ? { credits: scope.spend } : {}), log: scope.log, forAccount: maintenanceAccount,
+            });
+          },
           // ── SPENT SEND-CONTENT CLAIMS ──────────────────────────────────────────────────
           //
           // HYGIENE, and it is worth saying plainly because the neighbouring sweep above is not:
@@ -1056,13 +1069,15 @@ export function cycleTailSection(scope: WorkerScope): void {
           // deletes had already stopped refusing anything. That is deliberate — a standalone
           // install runs the same send path and has no maintenance pass at all, so an expiry that
           // depended on pruning would be unbounded on every desktop.
-          await scope.runTailStage("cycle.pruneSendFingerprints", "database", async () => {
-            const fps = await pruneWorkerSendFingerprints(scope.roster as unknown as Tx, new Date(), {
-              forAccount: maintenanceAccount, shardKey: maintenanceShardKey,
-              shard: accountShardFilter(scope.selection, outboundSendFingerprints.accountId),
-            });
-            if (fps > 0) scope.log.info("send_fingerprints_pruned", { pruned: fps });
-          }, (err) => { scope.log.error("send_fingerprint_prune_failed", { err }); });
+          async () => {
+            await scope.runTailStage("cycle.pruneSendFingerprints", "database", async () => {
+              const fps = await pruneWorkerSendFingerprints(scope.roster as unknown as Tx, new Date(), {
+                forAccount: maintenanceAccount, shardKey: maintenanceShardKey,
+                shard: accountShardFilter(scope.selection, outboundSendFingerprints.accountId),
+              });
+              if (fps > 0) scope.log.info("send_fingerprints_pruned", { pruned: fps });
+            }, (err) => { scope.log.error("send_fingerprint_prune_failed", { err }); });
+          },
           // Expired staged attachment bytes: the object, then the row. A hosted send puts attachment
           // bytes in a private bucket and references them; the row carries a 24-hour `expires_at` and
           // this is the half that makes that a fact. Same slot as the prune above (the worker is the
@@ -1073,8 +1088,15 @@ export function cycleTailSection(scope: WorkerScope): void {
           // outran, starving cleanup for everyone; `sweepExpiredStagingFor` now pages until empty under a
           // row ceiling and wall-clock budget. `drained: false` is a WARNING even though nothing threw —
           // a clean-looking number over a growing bucket is exactly what went wrong before.
-          if (stagingStorage) {
-            // MIXED and untagged: object storage and our database inside one `packages/db` call.
+          // MIXED and untagged: object storage and our database inside one `packages/db` call.
+          async () => {
+            if (!stagingStorage) {
+              scope.log.info("attachment_staging_sweep_skipped", {
+                reason: "no staging bucket is configured on this worker; if the API stages, its " +
+                  "bucket is not being swept",
+              });
+              return;
+            }
             await scope.runTailStage("cycle.sweepExpiredStaging", "mixed", async () => {
               const sweep = await sweepExpiredStagingFor(scope.roster as unknown as Tx, stagingStorage, new Date());
               if (sweep.deleted > 0 || sweep.pages > 0) {
@@ -1103,8 +1125,11 @@ export function cycleTailSection(scope: WorkerScope): void {
                   "before their rows, so nothing is orphaned by a failure here",
               });
             });
-            // The files of drafts past their date (mail 0257): their bytes, then their rows. It runs whether or not
-            // the feature is on, so that switching it off leaves nothing behind.
+          },
+          // The files of drafts past their date (mail 0257): their bytes, then their rows. It runs whether or not
+          // the feature is on, so that switching it off leaves nothing behind.
+          async () => {
+            if (!stagingStorage) return;
             await scope.runTailStage("cycle.sweepDraftFiles", "mixed", async () => {
               const sweep = await sweepDraftFiles(scope.roster as unknown as Tx, stagingStorage, new Date(), {
                 onError: (err) => { scope.log.warn("draft_files_sweep_row_failed", { err }); },
@@ -1116,16 +1141,19 @@ export function cycleTailSection(scope: WorkerScope): void {
                 err, reason: "the rows stay, and the next maintenance pass takes them with their bytes",
               });
             });
-            /* AND THE OBJECTS NO TICKET NAMES — the half the sweep above cannot reach.
-             *
-             * That one works from tickets, so the one thing it can never see is an object whose
-             * ticket is gone: a signed upload grant outlives the erasure that expired its ticket
-             * and the sweep that removed its object, and the bytes it writes afterwards sit in the
-             * bucket with nothing anywhere pointing at them. This walks the bucket instead and
-             * deletes what no ticket names, bounded by age so it cannot race a live mint. Same
-             * slot, after the expiry sweep: an object the sweep just removed is not a candidate,
-             * and one whose row the sweep just deleted is younger than the age bound anyway.
-             * COUNTS ONLY in the log — an object path names an account and a ticket. */
+          },
+          /* AND THE OBJECTS NO TICKET NAMES — the half the sweep above cannot reach.
+           *
+           * That one works from tickets, so the one thing it can never see is an object whose
+           * ticket is gone: a signed upload grant outlives the erasure that expired its ticket
+           * and the sweep that removed its object, and the bytes it writes afterwards sit in the
+           * bucket with nothing anywhere pointing at them. This walks the bucket instead and
+           * deletes what no ticket names, bounded by age so it cannot race a live mint. Same
+           * slot, after the expiry sweep: an object the sweep just removed is not a candidate,
+           * and one whose row the sweep just deleted is younger than the age bound anyway.
+           * COUNTS ONLY in the log — an object path names an account and a ticket. */
+          async () => {
+            if (!stagingStorage) return;
             await scope.runTailStage("cycle.reconcileStagingOrphans", "mixed", async () => {
               const rec = await reconcileStagingOrphansFor(
                 scope.roster as unknown as Tx, stagingStorage, new Date());
@@ -1157,28 +1185,26 @@ export function cycleTailSection(scope: WorkerScope): void {
                 });
               }
             });
-          } else {
-            scope.log.info("attachment_staging_sweep_skipped", {
-              reason: "no staging bucket is configured on this worker; if the API stages, its " +
-                "bucket is not being swept",
-            });
-          }
-
+          },
           // ── RETENTION — change_log compaction plus the audit_log / auth_events fixed-age
           // prunes. Same slot as its neighbours (the worker is the single elected writer, and a
           // failure is a logged warning, never a cycle abort — the pass states that itself). The
           // horizons live in ONE place, `@trafficflow/db/cloud`'s `retention.ts`.
-          await retentionPrunePass(scope.roster as unknown as Tx, new Date(), scope.log, {
-            forAccount: maintenanceAccount, shard: accountShardFilter(scope.selection, accounts.id),
-            shardKey: maintenanceShardKey,
-          });
+          async () => {
+            await retentionPrunePass(scope.roster as unknown as Tx, new Date(), scope.log, {
+              forAccount: maintenanceAccount, shard: accountShardFilter(scope.selection, accounts.id),
+              shardKey: maintenanceShardKey,
+            });
+          },
           // Sign-in records, sessions and the ceremony tables, 30 days past their end; its own
           // deadline, never a throw (`retention-prune.ts`).
-          await signInRetentionPass(scope.roster as unknown as Tx, new Date(), scope.log, {
-            forAccount: maintenanceAccount, shard: (column) => accountShardFilter(scope.selection, column),
-            shardKey: maintenanceShardKey,
-          });
-        },
+          async () => {
+            await signInRetentionPass(scope.roster as unknown as Tx, new Date(), scope.log, {
+              forAccount: maintenanceAccount, shard: (column) => accountShardFilter(scope.selection, column),
+              shardKey: maintenanceShardKey,
+            });
+          },
+        ],
       },
     } satisfies { readonly [K in TailSectionName]: Omit<TailSection, "name"> };
     // END TAIL_IMPL
@@ -1243,7 +1269,7 @@ export function cycleTailSection(scope: WorkerScope): void {
           if (walk.list === null) {
             if (s.gate && !s.gate()) continue;
             const at = Date.now();
-            walk.list = s.shard ? [""] : s.enter ? await byReason(`tail.${s.name}`, () => s.enter!(walk.accounts)) : walk.accounts;
+            walk.list = typeof s.run !== "function" ? s.run.map(() => "") : s.shard ? [""] : s.enter ? await byReason(`tail.${s.name}`, () => s.enter!(walk.accounts)) : walk.accounts;
             walk.index = 0;
             clockIn(at);
           }
@@ -1278,7 +1304,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             const position = skip ? scope.quietAudit.position("tail", quietMode) : "run";
             if (skip) meter()?.discrepancy("tail_would_skip",sectionReason);
             if (position === "skip") continue;
-            const run = () => scope.runTailStage(`cycle.tail.${s.name}`, "mixed", () => byReason(`tail.${s.name}`, () => s.run(walk.list![walk.index]!, walk)), (err) => {
+            const run = () => scope.runTailStage(`cycle.tail.${s.name}`, "mixed", () => byReason(`tail.${s.name}`, () => typeof s.run === "function" ? s.run(walk.list![walk.index]!, walk) : s.run[walk.index]!()), (err) => {
               quiet?.owe(account,s.name);
               scope.log.error("cycle_tail_section_failed", {
                 section: s.name, err,
@@ -1301,7 +1327,9 @@ export function cycleTailSection(scope: WorkerScope): void {
       scope.log.info("cycle_phases", {
         rotationMs: walk.rotationMs, dueRevisits: walk.dueRevisits, tailMs: walk.workMs, tailWallMs: Date.now() - walk.startedAt,
         turns: walk.turns,
-        sections: TAIL_SECTIONS.map((s, i) => ({ section: s.name, ms: walk.sectionMs[i]! })),
+        // The logger cuts a list after nineteen entries: the slowest ones first, or the last sections are never named.
+        sections: TAIL_SECTIONS.map((s, i) => ({ section: s.name, ms: walk.sectionMs[i]! })).filter((s) => s.ms > 0)
+          .sort((a, b) => b.ms - a.ms).slice(0, 12),
       });
     }
 
