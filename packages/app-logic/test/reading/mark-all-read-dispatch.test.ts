@@ -31,4 +31,19 @@ describe("dispatchMarkAllRead — chunked at the route's cap", () => {
     const ids = Array.from({ length: MARK_SEEN_CHUNK }, (_, i) => `id-${i}`);
     expect(markAllReads(ids)).toHaveLength(1);
   });
+
+  it("marks the selection unread instead when asked, still within the cap", () => {
+    const ids = Array.from({ length: MARK_SEEN_CHUNK + 1 }, (_, i) => `id-${i}`);
+    const seen = markAllReads(ids, true);
+    expect(seen).toHaveLength(2);
+    for (const m of seen) {
+      expect(m.kind).toBe("mark_seen");
+      const mm = m as Extract<EngineMutation, { kind: "mark_seen" }>;
+      expect(mm.unread).toBe(true);
+      expect(mm.messageIds.length).toBeLessThanOrEqual(MARK_SEEN_CHUNK);
+    }
+    expect(seen.flatMap((m) => (m as Extract<EngineMutation, { kind: "mark_seen" }>).messageIds)).toEqual(
+      ids,
+    );
+  });
 });
