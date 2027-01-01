@@ -69,13 +69,13 @@ export function useSlotDraft(
 }
 
 /**
- * A touch ends in three steps: pointerup, touchend and a click, and the click goes to whatever stands under the finger
- * by then, a control of the form its pointerup has opened. Once a touch has opened something its own end is taken back,
- * so no click follows; the next touch is its own. Returns the wrapper for what this press may open.
+ * A finger or a pen ends its press in three steps: pointerup, touchend and a click, and the click goes to whatever
+ * stands under it by then, a control of the form its pointerup has opened. Once a press has opened something its own end
+ * is taken back, so no click follows; the next press is its own. Returns the wrapper for what this press may open.
  */
 function clickEndsWithTouch(press: PointerEvent) {
   let opened = false;
-  if (press.pointerType === "touch") {
+  if (press.pointerType !== "mouse") {
     const over = new AbortController();
     const end = (event: Event) => {
       if (opened && event.cancelable) event.preventDefault();
@@ -83,6 +83,9 @@ function clickEndsWithTouch(press: PointerEvent) {
     };
     press.target?.addEventListener("touchend", end, { passive: false, signal: over.signal });
     press.target?.addEventListener("touchcancel", () => over.abort(), { signal: over.signal });
+    // Some pens end without a touchend: the next press is not theirs.
+    const next = (event: PointerEvent) => event.isPrimary && over.abort();
+    press.view?.document.addEventListener("pointerdown", next, { capture: true, signal: over.signal });
   }
   return <Args extends unknown[]>(open: (...args: Args) => void) =>
     (...args: Args) => {
