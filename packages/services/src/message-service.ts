@@ -1,7 +1,7 @@
 import { undoWithdrawnThreadAdmissions } from "@trafficflow/core/adapters/drizzle-repo";
 import { accountOfMessage } from "@trafficflow/db";
 import { BODY_PRELOAD_IDS_MAX } from "@trafficflow/core/drain-policy";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, max, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, max, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
   assertOrganizerRole,
@@ -29,7 +29,7 @@ import {
   materializeMessage, materializeMessages, materializeMessagesInOrder,
 } from "./dto/materialize.js";
 import {
-  clampLimit, clampPageLimit, decodeKeysetCursor, decodeListCursor, decodeNullableKeysetCursor,
+  belowClockCursor, clampLimit, clampPageLimit, decodeListCursor, decodeNullableKeysetCursor, encodeClockCursor,
   encodeListCursor, encodeNullableKeysetCursor,
 } from "./pagination.js";
 import { requireUuid } from "./ids.js";
@@ -553,10 +553,10 @@ export function ownedMessages(accountId: string, from: "messages" | "n" | "m" = 
 export const TRASH_FIND_WALK = 1_200;
 
 /** One row of Trash's walk: the letter, when it was deleted, where from, and its mailbox. */
-interface TrashWalkRow { id: string; trashedAt: Date; trashedFrom: string | null; mailboxId: string }
+interface TrashWalkRow { id: string; trashedAt: Date; micros: number; trashedFrom: string | null; mailboxId: string }
 
 /** Where a Trash page ends: the walk goes on strictly below this row. */
-const trashCursorOf = (r: TrashWalkRow): string => encodeListCursor(`${r.trashedAt.getTime()}:${r.id}`);
+const trashCursorOf = (r: TrashWalkRow): string => encodeClockCursor(r.trashedAt, r.id, r.micros);
 
 /** Read at most this many folder members before choosing the account's arrival walk. */
 const FOLDER_CANDIDATE_LIMIT = 512;
@@ -715,7 +715,7 @@ export class MessageService {
       const walkedId = sql`${sql.identifier("w")}.${sql.identifier("id")}`;
       const rows = await (db as Db)
         .select({
-          id: w.id, trashedAt: w.trashedAt, trashedFrom: w.trashedFrom, mailboxId: w.mailboxId,
+          id: w.id, trashedAt: w.trashedAt, micros: w.micros, trashedFrom: w.trashedFrom, mailboxId: w.mailboxId,
           hit: sql<unknown>`${found(walkedId)}`,
         })
         .from(w)
@@ -746,20 +746,18 @@ export class MessageService {
       // 422 up front and nothing was ever filed.
       sql`${folderState.desiredFolder} = ${mailboxes.trashFolder}`,
     ];
-    if (cursor) {
-      const { millis, id } = decodeKeysetCursor(cursor);
-      filters.push(or(
-        lt(folderState.updatedAt, new Date(millis)),
-        and(eq(folderState.updatedAt, new Date(millis)), lt(messages.id, id)),
-      )!);
-    }
+    const d = dialect(db);
+    if (cursor) filters.push(belowClockCursor(d, cursor, accountId, folderState, folderState.updatedAt, folderState.messageId));
     return db
-      .select({ id: messages.id, trashedAt: folderState.updatedAt, trashedFrom: folderState.trashedFrom, mailboxId: messages.mailboxId })
+      .select({
+        id: messages.id, trashedAt: folderState.updatedAt, micros: d.subMillis(folderState.updatedAt).as("micros"),
+        trashedFrom: folderState.trashedFrom, mailboxId: messages.mailboxId,
+      })
       .from(messages)
       .innerJoin(folderState, eq(folderState.messageId, messages.id))
       .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
       .where(and(...filters))
-      .orderBy(desc(folderState.updatedAt), desc(messages.id))
+      .orderBy(desc(folderState.updatedAt), desc(folderState.messageId))
       .limit(limit);
   }
 

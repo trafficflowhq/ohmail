@@ -688,8 +688,10 @@ export interface Dialect {
   /** The current instant, as the schema's timestamp columns store it. */
   now(): SQL;
 
-  /** A JavaScript instant, as a literal the timestamp columns compare against. */
-  ts(at: Date): SQL;
+  /** A JavaScript instant plus the microseconds a database clock can store beyond it. */
+  ts(at: Date, micros?: number): SQL;
+  /** The part of a timestamp lost when reading it as a Date, from 0 to 999. */
+  subMillis(at: SQL | unknown): SQL<number>;
 
   /**
    * The SAME literal where the value may be absent — a compare-and-set on a nullable stamp.

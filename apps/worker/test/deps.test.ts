@@ -642,6 +642,9 @@ describe("worker dependency boundary", () => {
       // A message over the download ceiling is listed, found and opened through the services that
       // serve them, and moved and deleted by their own doors: a re-typed query would test a copy.
       "too-large-message-is-listed.e2e.test.ts",
+      // The worker's completeFiling stamps a batch in one transaction. The services delete the
+      // messages and page through Trash and search to check that every message is still listed.
+      "trash-pages.pg.test.ts",
       "trash-restore.e2e.test.ts",
       // Two devices press through `MessageService` itself while another mail program moves the same
       // letters: hand-written rows would prove a copy of the doors. The import boundary still holds.

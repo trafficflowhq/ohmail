@@ -621,6 +621,7 @@ export function sqliteDialect(): Dialect {
 
     now: () => NOW_MS,
     ts: (at: Date) => sql`${at.getTime()}`,
+    subMillis: () => sql<number>`0`,
     tsOrNull: (at: Date | null) => (at === null ? sql`null` : sql`${at.getTime()}`),
 
     castInt: (v) => sql`CAST(${v} AS INTEGER)`,

@@ -301,7 +301,12 @@ export function pgDialect(): Dialect {
     name: "pg",
 
     now: () => sql`now()`,
-    ts: (at: Date) => sql`${at.toISOString()}::timestamptz`,
+    ts: (at: Date, micros = 0) => {
+      const iso = at.toISOString();
+      const stamp = micros === 0 ? iso : iso.slice(0, -1) + String(micros).padStart(3, "0") + "Z";
+      return sql`${stamp}::timestamptz`;
+    },
+    subMillis: (at) => sql<number>`(extract(microseconds from ${at})::int % 1000)`,
     tsOrNull: (at: Date | null) => (at === null ? sql`null` : sql`${at.toISOString()}::timestamptz`),
 
     castInt: (v) => sql`(${v})::int`,
