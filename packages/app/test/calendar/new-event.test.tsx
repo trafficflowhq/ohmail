@@ -942,6 +942,31 @@ it("takes the hour that is pressed, with the words of an event left unfinished a
   expect(plain.said()).toEqual({ title: "Lunch", from: "10:00", to: "11:00" });
 });
 
+it("a day pressed over an all-day event left unfinished ends on that day once it shows times", async () => {
+  const w = world();
+  const open = async (address: string) => {
+    const frame = mountFrame(address, w, NONE);
+    return { frame, form: within(await screen.findByRole("dialog", { name: "New event" })) };
+  };
+  const ends = async (address: string): Promise<string> => {
+    const { frame, form } = await open(address);
+    fireEvent.click(form.getByRole("switch", { name: "All day" }));
+    const said = form.getByRole("button", { name: "End date" }).textContent ?? "";
+    frame.unmount();
+    return said;
+  };
+  const day = "#/cal/month/2026-11-16?panel=new&slot=date-2026-11-18";
+  const alone = await ends(day);
+  localStorage.clear();
+
+  // Up to midnight, then the whole day: the time it ended at is remembered with it.
+  const left = await open("#/cal/week/2026-11-16?panel=new&slot=1320-1440");
+  fireEvent.change(left.form.getByRole("textbox", { name: "New event" }), { target: { value: "Party" } });
+  fireEvent.click(left.form.getByRole("switch", { name: "All day" }));
+  left.frame.unmount();
+  expect(await ends(day)).toBe(alone);
+});
+
 it("shows the overnight end date, opens its picker and refuses equal times", async () => {
   const w = world();
   const press = vi.fn(async () => ({ key: "create" }));
