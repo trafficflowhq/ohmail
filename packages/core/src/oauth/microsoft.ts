@@ -12,6 +12,7 @@ import { mailboxCredentialAssociatedData, type MailboxCredentialBinding } from "
 import { createHash } from "node:crypto";
 import type { KeyProvider } from "../crypto.js";
 import type { AccessTokenFetcherFactory, OAuthTokenProvider } from "../adapters/imap-auth.js";
+import { askProvider, brokeOff } from "./ask.js";
 /* Re-exported so every consumer of the root barrel keeps its import. The port itself moved to
  * `adapters/imap-auth.js` — the auth-assembly seam every host compiles — so a host built from the
  * mail half alone can name its token source without reaching this module, which carries the
@@ -21,7 +22,7 @@ export type { OAuthTokenProvider } from "../adapters/imap-auth.js";
 /** `fetch`, narrowed to what this client uses, so a test can inject a fake token endpoint. */
 export type FetchLike = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body: string },
+  init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal },
 ) => Promise<{
   ok: boolean;
   status: number;
@@ -381,7 +382,7 @@ export async function exchangeAuthorizationCode(
   const startedAt = now();
   let res: Awaited<ReturnType<FetchLike>>;
   try {
-    res = await p.fetch(endpoint, {
+    res = await askProvider(p.fetch, endpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: form,
@@ -394,7 +395,9 @@ export async function exchangeAuthorizationCode(
 
   if (!res.ok) {
     let body: TokenError = {};
-    try { body = ((await res.json()) ?? {}) as TokenError; } catch { /* unparseable 4xx */ }
+    try { body = ((await res.json()) ?? {}) as TokenError; } catch (err) {
+      if (brokeOff(err)) throw new OAuthProviderUnavailableError(`token endpoint's answer broke off (${res.status})`);
+    }
     if (typeof body !== "object") body = {};
     const error = typeof body.error === "string" ? body.error : "unknown_error";
     // The DESCRIPTION is never propagated: Microsoft puts request ids, timestamps and occasionally
@@ -577,7 +580,7 @@ export async function refreshAccessToken(p: RefreshParams, now: () => number = D
   const startedAt = now();
   let res: Awaited<ReturnType<FetchLike>>;
   try {
-    res = await p.fetch(endpoint, {
+    res = await askProvider(p.fetch, endpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: form,
