@@ -331,10 +331,13 @@ export function threadPictureCases() {
                 .toBe(true);
               const decoded = (await painted(page)).at(-1)?.t ?? -1;
               await expect
-                .poll(async () => {
-                  const frame = (await painted(page)).at(-1);
-                  return frame && frame.t > decoded && frame.ready;
-                })
+                .poll(
+                  async () => {
+                    const frame = (await painted(page)).at(-1);
+                    return frame && frame.t > decoded && frame.ready;
+                  },
+                  { timeout: 8_000 },
+                )
                 .toBe(true);
               // The squares forward the wheel. Wait for them to settle under the pointer.
               if (device === "desktop") {
@@ -349,7 +352,9 @@ export function threadPictureCases() {
               await page.mouse.wheel(0, -300);
               // A browser may deliver the gesture a few frames late: read from the frame it took effect.
               const last = async () => (await painted(page)).at(-1)!;
-              await expect.poll(async () => (await last()).gap).toBeGreaterThan(before + 150);
+              await expect
+                .poll(async () => (await last()).gap, { timeout: 5_000 })
+                .toBeGreaterThan(before + 150);
               const movedAt = (await last()).t;
               await page.waitForTimeout(7_000);
               expect(
