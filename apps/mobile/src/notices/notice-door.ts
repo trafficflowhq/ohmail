@@ -15,6 +15,7 @@
 import {
   BRIDGE_NOTICE_KINDS, readMailNoticeDetails, readNotice, type BridgeNoticeKind, type NoticePermission, type NoticePosted, type ShellApp,
 } from "../shell/bridge-kinds";
+import { isWidgetGeneration } from "../calendar/opened";
 import { isInstance, posterArgs, type NoticesNative } from "./notices-port";
 
 export interface NoticeDoorDeps {
@@ -45,18 +46,25 @@ export function noticeKindsHere(d: Pick<NoticeDoorDeps, "platform" | "app" | "na
 
 export interface NoticeDoor {
   /** One notice as the page handed it. A notice that does not read closed is refused and nothing runs. */
-  post(raw: unknown, rawDetails?: unknown): Promise<{ readonly notice: NoticePosted } | { readonly refused: "malformed" }>;
+  post(
+    raw: unknown, rawDetails?: unknown, rawOpen?: unknown,
+  ): Promise<{ readonly notice: NoticePosted } | { readonly refused: "malformed" }>;
 }
 
 export function noticeDoor(deps: NoticeDoorDeps): NoticeDoor {
   return {
-    async post(raw, rawDetails) {
+    async post(raw, rawDetails, rawOpen) {
       const notice = readNotice(raw);
       if (notice === null) return { refused: "malformed" };
       const details = readMailNoticeDetails(rawDetails);
       if (rawDetails !== undefined && (details === null || notice.kind !== "ohbox" || notice.count !== 1)) {
         return { refused: "malformed" };
       }
+      // Where a tap goes: one identified arrival's, and only as the page's random handle.
+      if (rawOpen !== undefined && (notice.kind !== "ohbox" || notice.count !== 1 || !isWidgetGeneration(rawOpen))) {
+        return { refused: "malformed" };
+      }
+      const open = typeof rawOpen === "string" ? rawOpen : null;
       const native = deps.native;
       if (!draws(deps) || native === null) return { notice: "unsupported" };
       if (!deps.live() || !isInstance(deps.instance)) return { notice: "denied" };
@@ -64,8 +72,8 @@ export function noticeDoor(deps: NoticeDoorDeps): NoticeDoor {
       if (deps.inFront()) return { notice: "inFront" };
       try {
         const posted = details && native.postDetails
-          ? await native.postDetails(deps.instance, details.sender, details.subject)
-          : await native.post(deps.instance, ...posterArgs(notice));
+          ? await native.postDetails(deps.instance, details.sender, details.subject, open)
+          : await native.post(deps.instance, ...posterArgs(notice), open);
         return { notice: posted === true ? "posted" : "denied" };
       } catch {
         // A notice that could not be drawn takes nothing down.

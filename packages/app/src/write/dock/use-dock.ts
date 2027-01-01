@@ -4,9 +4,10 @@
  * never takes the conversation under 200 px; expanded it takes the column but for a 148 px strip. Where the column
  * is under 640 px high, and on a phone, it is compact: five lines once open, 112 px of conversation kept, a 64 px
  * strip when expanded, its own Send in its foot (the panel's row goes to the conversation), and a press in the
- * conversation puts it aside as one line.
+ * conversation puts it aside as one line. Where the whole reply does not fit, its empty lines give way first, down to
+ * two, so that Send stays in view.
  *
- * The column is measured, never guessed: the three values are written on the composer (`--oh-dock-min`,
+ * The column is measured, never guessed: the values are written on the composer (`--oh-dock-min`, `--oh-dock-least`,
  * `--oh-dock-cap`, `--oh-dock-wide`) and the form on the reading sheet (`data-dock`), where the kit lays them out.
  */
 import { useLayoutEffect, useState, type RefObject } from "react";
@@ -22,8 +23,12 @@ import {
 const FULL = { lines: 6, keep: 200, peek: 148 } as const;
 const COMPACT = { lines: 5, keep: 112, peek: 64 } as const;
 const LANDSCAPE = { lines: 3, keep: 230, peek: 96 } as const;
+/** What a compact reply's text keeps where the rest of it needs the room. */
+const LEAST_LINES = 2;
 const CAP_LINES = 8;
 const CAP_SHARE = 0.4;
+const HAIR = 2;
+const spill = (el: HTMLElement): number => Math.max(0, el.scrollHeight - el.clientHeight);
 /** A reading column lower than this is compact. */
 export const COMPACT_BELOW = 640;
 
@@ -41,6 +46,19 @@ export function dockRoom(
     cap: Math.round(Math.max(least, Math.min(grows, o.pane - o.chrome - m.keep))),
     wide: Math.round(Math.max(least, o.pane - o.chrome - m.peek)),
   };
+}
+
+/**
+ * The least height of a compact reply's text, in px: its `lines` as they are drawn, or as many whole ones as leave the
+ * rest of the reply in view. `fits`: how high the text may stand for that.
+ */
+export function dockLeast(o: {
+  readonly lines: number;
+  readonly drawn: number;
+  readonly fits: number;
+}): number {
+  const whole = Math.floor((o.fits + 1) / o.drawn);
+  return Math.max(LEAST_LINES, Math.min(whole, o.lines)) * o.drawn;
 }
 
 /**
@@ -93,10 +111,20 @@ export function useDock(
       const threadH = thread.clientHeight;
       const textH = text.clientHeight;
       const chrome = pane - (threadH - under) - textH;
+      /* What stands out of the reply's own paper, or what is still seen of the conversation over it. A hair of room is
+         none, or the last line would come and go. */
+      const envelope = el.querySelector<HTMLElement>(".oh-composer-envelope");
+      const out = spill(el) + (files && envelope ? spill(envelope) : 0);
+      const fits = textH - out + Math.max(0, threadH - under - HAIR);
+      const words = text.querySelector(".oh-composer-text");
+      const drawn = (words && parseFloat(win.getComputedStyle(words).lineHeight)) || line;
       const room = dockRoom({ pane, chrome, line }, small, small && landscape);
       /* The way to the latest letter stands over the dock, not over the reply's foot. */
       if (dock && foot) foot.style.setProperty("--oh-sheet-dock-h", `${dockH}px`);
       el.style.setProperty("--oh-dock-min", String(room.lines));
+      if (small)
+        el.style.setProperty("--oh-dock-least", `${dockLeast({ lines: room.lines, drawn, fits })}px`);
+      else el.style.removeProperty("--oh-dock-least");
       el.style.setProperty("--oh-dock-cap", `${room.cap}px`);
       el.style.setProperty("--oh-dock-wide", `${room.wide}px`);
       bringBack?.();
@@ -118,6 +146,8 @@ export function useDock(
     watch?.observe(el);
     const text = el.querySelector(".oh-composer-scroll");
     if (text) watch?.observe(text);
+    /* The recipients open and the foot takes a second row inside a paper that is already as high as it gets. */
+    for (const part of el.querySelectorAll(":scope > *, .oh-composer-envelope > *")) watch?.observe(part);
     return () => {
       if (frame) win.cancelAnimationFrame(frame);
       watch?.disconnect();

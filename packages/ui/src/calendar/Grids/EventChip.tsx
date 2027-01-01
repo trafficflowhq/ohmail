@@ -14,7 +14,7 @@ import { cx, toneOf, toneStyle, type CalendarTone } from "../tone.js";
 import { useEventTitle } from "../use-event-title.js";
 import { DescriptionWords, useDescriptionWords } from "../../base/DescriptionWords.js";
 import { CalendarSquare } from "./CalendarSquare.js";
-import { blockLayout, type BlockPlace } from "./chip-layout.js";
+import { blockLayout, lineGrowth, type BlockPlace } from "./chip-layout.js";
 import { ResizeEdge } from "./ResizeEdge.js";
 import "./event-chip.css";
 
@@ -160,8 +160,18 @@ function shared(p: EventChipProps, style: CSSProperties | undefined) {
   };
 }
 
-function ChipTitle({ title, lines, state }: { title: string; lines: number; state?: EventChipState }) {
-  const { ref, wording } = useEventTitle(title, lines, state);
+function ChipTitle({
+  title,
+  lines,
+  state,
+  onLine,
+}: {
+  title: string;
+  lines: number;
+  state?: EventChipState;
+  onLine?: (line: number) => void;
+}) {
+  const { ref, wording } = useEventTitle(title, lines, state, onLine);
   const shortened = wording.replace(/\s+/gu, " ") !== title.replace(/\s+/gu, " ");
   return (
     <>
@@ -177,7 +187,10 @@ function Block(p: EventBlockProps) {
   const slow = useSlowSave(p.saving === true);
   const showStatus = p.status && (!p.saving || slow);
   const hasSecond = !p.tiny && Boolean(p.second || p.was || showStatus);
-  const layout = blockLayout(p.place, { dense: p.dense, shortest: p.shortest, hasSecond });
+  const [grow, setGrow] = useState(1);
+  const layout = blockLayout(p.place, { dense: p.dense, shortest: p.shortest, hasSecond, grow });
+  const { small } = layout;
+  const onLine = useCallback((line: number) => setGrow(lineGrowth(line, small)), [small]);
   const handles = p.handles && !p.viewOnly;
   const detailId = useId();
   /* Speak the first detail the name does not already say: the shown status, then the second line. */
@@ -227,6 +240,7 @@ function Block(p: EventBlockProps) {
           title={p.title}
           state={p.state}
           lines={Math.max(1, layout.lines - Number(layout.second))}
+          onLine={onLine}
         />
         {tail(p)}
       </span>

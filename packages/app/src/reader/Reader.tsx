@@ -198,7 +198,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
         extendTop={!phone}
         flushFoot
         scrollLabel={threadName(threaded && !eachSubject, shownSubject, messages.length, text)}
-        manualScrollAnchor={threaded}
+        manualScrollAnchor={threaded || !view.endTaken}
         label={text("reader")("pane")}
         back={back}
         title={phone && !eachSubject && shownSubject ? shownSubject : undefined}

@@ -5,6 +5,7 @@ import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import type { EngineStatus } from "../src/bridge-fetch.js";
 import { clockOf } from "@ohmail/app-logic/text/format";
 import { FACTS_POLL_MS } from "@ohmail/app-logic/mail-state/mail-state-binding";
+import { SYNC_FAILURE_STREAK } from "@ohmail/app-logic/session/sync-scheduler";
 import { cleanInstallPane, mountInstallPane } from "./_install-pane.js";
 
 /**
@@ -94,7 +95,7 @@ describe("Settings → This computer, the Connection row on its own", () => {
     await waitFor(() => expect(connection(pane)).toContain(`Reachable · ${clockOf("2026-09-02T09:00:00.000Z")}`));
   });
 
-  it("a roster that can no longer be read says Unknown, and Reachable again once it answers", async () => {
+  it("one failed read keeps the word, the third says Unknown, and Reachable again once it answers", async () => {
     const polls = new Set<() => void>();
     const every = globalThis.setInterval;
     vi.spyOn(globalThis, "setInterval").mockImplementation(((run: () => void, ms?: number) => {
@@ -106,6 +107,11 @@ describe("Settings → This computer, the Connection row on its own", () => {
     const pane = await mount([row("mbx-1", HELD)], () => failing);
     await waitFor(() => expect(connection(pane)).toContain("Reachable"));
     failing = true;
+    for (let missed = 1; missed < SYNC_FAILURE_STREAK; missed += 1) {
+      await poll();
+      await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      expect(connection(pane), `${missed} missed`).toContain("Reachable");
+    }
     await poll();
     await waitFor(() => expect(connection(pane)).toContain("Unknown"));
     failing = false;

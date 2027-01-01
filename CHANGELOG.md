@@ -21,6 +21,52 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.58] — 2027-01-01
+
+### A date from last year no longer cuts the sender's name on a phone
+
+Since New Year an older letter names its year, and that left the sender's name too little room on a phone. The year now stands on the second line beside the time, and the name is shown in full where it fits.
+
+### A scroll goes on while pictures arrive
+
+In Safari, and in apps built on its engine, scrolling could stop short or not start at all while pictures were still arriving in the letter under it. It now goes its whole way.
+
+### A small reply stands still when you start to write
+
+On a narrow phone the first letter you typed in a reply changed Draft reply to a longer name. That took a line of its own and pushed the text up, and in a low window it pushed Send out of view. The button keeps its name now. Press it, and it says that it drafts from your text.
+
+### On Android a tap on a new mail's notification opens that mail
+
+While ohmail is running in the background, a notification about one new mail opens that mail. Before, the tap only opened the app. A notification about several new mails, and the plain "New mail" of a closed app, still open the app.
+
+### A tapped hour counts
+
+When the app was closed while a new event stood open, its words were kept, and the next tap on a free hour opened them at the old day and time. The words still come back, at the hour you tap.
+
+### An event in the calendar shows whole lines at a larger text size
+
+On a phone set to larger text, an event's box could show the upper half of a line that no longer fitted. It now shows as many whole lines as it has room for.
+
+### An open event says its whole title
+
+A long word in an event's title was cut where the card's buttons stand beside it, on phones already at about ten letters. Such a title now stands under the buttons and is shown whole.
+
+### No out-of-office reply to more kinds of automatic mail
+
+Your out-of-office reply no longer answers mailing lists that only name a way to subscribe or an archive, nor automatic replies that older systems mark in their own spelling.
+
+### A search starts while the app is busy, too
+
+While mail was arriving or letters were being filed, a word typed in Search could stand in the field with the whole mailbox still under it. The search starts now as soon as you stop typing, and at once when you press Enter. Enter no longer opens a result of the words you typed before.
+
+### Send stays in view when you reply on a small screen
+
+A reply always kept five empty lines to write on. On a small phone, with larger text, or with the recipients open, Send could end up below the edge until you scrolled. Now the empty lines give way first.
+
+### The line you are reading stays when a phone is turned
+
+Turning or unfolding a phone gives a letter another width and height. In a long letter, or at the end of a conversation, the text jumped away from the line you were reading; now it stays there, and turning back brings you to the same line. The same holds when a window is made wider or narrower on a computer.
+
 ## [2.2.57] — 2027-01-01
 
 ### A press with a pen in the calendar opens one thing
@@ -27726,7 +27772,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.57...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.58...HEAD
+[2.2.58]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.58
 [2.2.57]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.57
 [2.2.56]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.56
 [2.2.55]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.55

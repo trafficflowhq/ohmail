@@ -656,6 +656,15 @@ for (const engine of [chromium, webkit]) {
       const address = row.locator(".oh-row-address-words");
       await address.waitFor();
       await page.evaluate(() => document.fonts.ready);
+      // The place still comes in by a pixel or two: what is measured is the row at rest.
+      await slot.evaluate(async (el) => {
+        for (let same = 0, last = -1; same < 5; ) {
+          await new Promise((done) => requestAnimationFrame(done));
+          const { y } = el.getBoundingClientRect();
+          same = y === last ? same + 1 : 0;
+          last = y;
+        }
+      });
       const id = await row.getAttribute("data-id");
       expect(id).toBeTruthy();
       expect(await row.getAttribute("data-open")).toBeNull();

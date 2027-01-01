@@ -25,8 +25,8 @@ export function SearchField({
   onType: (q: string) => void;
   /** The person set, as their control names them (their address where another of the name is known); null for none. */
   named: string | null;
-  /** Enter: the question asked at once, or the person a `from:` or `to:` being typed names first. True only when a
-      person was picked, so the key is swallowed and the registry's Enter binding does not also run. */
+  /** Enter: the question asked at once, or the person a `from:` or `to:` being typed names first. True when the press
+      is done with that, so the key is swallowed and the registry's Enter binding does not also run. */
   onEnter: () => boolean;
 }) {
   const t = useText("search");
@@ -51,8 +51,8 @@ export function SearchField({
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     /* A held Enter asks once: its repeats are not new questions. */
     if (chordMatches("Enter", event.nativeEvent)) {
-      /* Only a picked person swallows the key: the registry skips prevented events, so its Enter
-         binding cannot also open the previous result in the same press. */
+      /* A picked person or words only now asked swallow the key: the registry skips prevented events, so its Enter
+         binding cannot also open a result of the question before in the same press. */
       if (!event.repeat && onEnter()) event.preventDefault();
     } else if (
       chordMatches("Backspace", event.nativeEvent) &&

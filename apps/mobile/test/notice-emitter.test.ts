@@ -155,14 +155,14 @@ describe("the page's emitter over the bridge", () => {
     devices = { made: 3, revoked: 0, live: 3 };
     caller.settle("scope-a", reader);
     await new Promise((done) => setTimeout(done, 0));
-    expect(p.posts).toEqual([[A, "pairing", 0, "paired", null]]);
+    expect(p.posts).toEqual([[A, "pairing", 0, "paired", null, null]]);
     expect(told.read("scope-a"), "native posted it: told").toEqual({ made: 3, revoked: 0 });
 
     standing = false;
     devices = { made: 4, revoked: 0, live: 4 };
     caller.settle("scope-a", reader);
     await new Promise((done) => setTimeout(done, 0));
-    expect(p.posts).toEqual([[A, "pairing", 0, "paired", null]]);
+    expect(p.posts).toEqual([[A, "pairing", 0, "paired", null, null]]);
     expect(told.read("scope-a"), "native drew nothing: not told, so it is told when it may be drawn").toEqual({ made: 3, revoked: 0 });
   });
 });

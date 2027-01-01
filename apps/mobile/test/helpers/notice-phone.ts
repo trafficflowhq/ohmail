@@ -16,12 +16,14 @@ export const B = "pzz9k2x9aq1z7";
 /** The native poster as a recorder: every call it was asked, and what it answers. */
 export function recordingNative(answer: () => boolean | Promise<boolean> = () => true) {
   const posts: unknown[][] = [];
+  const previews: unknown[][] = [];
   const lives: (string | null)[] = [];
   const native: NoticesNative = {
     post: async (...args) => { posts.push(args); return answer(); },
+    postDetails: async (...args) => { previews.push(args); return answer(); },
     setLive: async (instance) => { lives.push(instance); return answer(); },
   };
-  return { native, posts, lives };
+  return { native, posts, previews, lives };
 }
 
 /** The phone as a door sees it. Each case changes one thing of a phone that draws. */
@@ -49,7 +51,7 @@ export function pageOver(
     config: () => null,
     http: { request: async () => ({ refused: "notReady" as const }) } as never,
     act: async (a) => {
-      if (a.act === "notices.post") return door.post(a.notice);
+      if (a.act === "notices.post") return door.post(a.notice, a.details, a.open);
       if (a.act === "wake.want") wake(a.wanted);
       return {};
     },

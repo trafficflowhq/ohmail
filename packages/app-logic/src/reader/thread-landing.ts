@@ -1,8 +1,6 @@
-import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Walk } from "@ohmail/client-engine";
 import { cssRect } from "../geometry/index.js";
 import { THREAD_DOM, letterBodyIsReady, viewOf, type ThreadDomNames } from "../reading/reader-seen.js";
-import { scrollProgrammatically, stampLive } from "../session/programmatic-scroll.js";
+import { scrollProgrammatically } from "../session/programmatic-scroll.js";
 
 export const LANDING_ROOM = "--oh-thread-landing-room";
 /** How far under the column's top (under its head, where one stays there) an open puts the message's top. */
@@ -64,7 +62,7 @@ export function measureLanding(
   return { max, top: ready ? top - scroller.scrollTop : firstTop };
 }
 
-function scrollMax(scroller: HTMLElement): number {
+export function scrollMax(scroller: HTMLElement): number {
   return Math.max(0, scroller.scrollHeight - scroller.clientHeight);
 }
 
@@ -86,29 +84,6 @@ export function openingClearance(scroller: HTMLElement, names: ThreadDomNames, s
   return win.getComputedStyle(head).position === "sticky"
     ? Math.max(0, cssRect(head).bottom - scrollerTop) + OPEN_GAP_PX
     : OPEN_GAP_PX;
-}
-
-/** Reserve the previous letter boxes until the remounted bodies get their first measurement. */
-export function useReturnGeometry(port: HTMLElement | null, heights?: ReadonlyMap<string, number>) {
-  // Letter draws the body in a transition after its head. Release the boxes with that transition.
-  const [drawn, setDrawn] = useState(false);
-  useEffect(() => {
-    if (heights && port) startTransition(() => setDrawn(true));
-  }, [port, heights]);
-  useLayoutEffect(() => {
-    if (!port || !heights || drawn) return;
-    const held: HTMLElement[] = [];
-    for (const letter of port.querySelectorAll<HTMLElement>("[data-conv-id]")) {
-      const height = heights.get(letter.dataset.convId!);
-      if (height) {
-        letter.style.minHeight = `${height}px`;
-        held.push(letter);
-      }
-    }
-    return () => {
-      for (const letter of held) letter.style.removeProperty("min-height");
-    };
-  }, [port, heights, drawn]);
 }
 
 export function threadLayout(
@@ -174,227 +149,10 @@ function conversationTops(scope: HTMLElement, top0: number, scrollTop: number, s
   const position = (y: number) => scrollTop + (y - top0) / scale;
   for (const letter of scope.querySelectorAll<HTMLElement>("[data-conv-id]")) {
     const rect = cssRect(letter);
-    at.set(letter.dataset.convId ?? "", { top: position(rect.top), bottom: position(rect.bottom), letter });
+    const top = position(rect.top);
+    // Under the foot a sheet is drawn tilted, and a long one looks far shorter than it lies: the layout's height counts.
+    const bottom = Math.max(position(rect.bottom), top + letter.offsetHeight);
+    at.set(letter.dataset.convId ?? "", { top, bottom, letter });
   }
   return at;
-}
-
-export function useThreadPosition(
-  scroller: HTMLElement | null,
-  keepLanding: boolean,
-  releaseOpening: () => void,
-  pin: { current: string | null },
-  ids?: { current: readonly string[] },
-) {
-  const walk = useRef<Walk | null>(null);
-  const layout = useRef<ReturnType<typeof threadLayout> | null>(null);
-  const readingAnchor = useRef<ReadingAnchor | null>(null);
-  const anchorPending = useRef(false);
-  const rememberReadingAnchor = useCallback(
-    (preferred?: string, held?: ReadingAnchor | null) => {
-      anchorPending.current = false;
-      if (!keepLanding || !scroller || !layout.current) return;
-      const { at, line, view } = layout.current;
-      const next = readingAnchorAt(at, line, view, scroller, preferred);
-      // A letter just held keeps its place: re-read off a scroll WebKit rounded, it would creep at every change above.
-      readingAnchor.current =
-        held && next?.id === held.id ? { ...next, offset: held.offset, text: held.text ?? next.text } : next;
-    },
-    [scroller, keepLanding],
-  );
-  const rememberHandScroll = useCallback(() => {
-    if (!scroller || !walk.current) return;
-    pin.current = null;
-    rememberReadingAnchor(ids?.current[walk.current.current(scroller.scrollTop)]);
-  }, [scroller, ids, pin, rememberReadingAnchor]);
-  const captureMovedAnchor = useCallback(() => {
-    if (!anchorPending.current) return;
-    if (scroller && walk.current && !stampLive(scroller)) rememberHandScroll();
-    else rememberReadingAnchor();
-  }, [scroller, rememberReadingAnchor, rememberHandScroll]);
-  const wasClamped = useCallback((): boolean => {
-    const previous = readingAnchor.current?.scroll;
-    if (!keepLanding || !scroller || anchorPending.current || previous === undefined) return false;
-    const max = scrollMax(scroller);
-    return previous > max && Math.abs(scroller.scrollTop - max) <= 1;
-  }, [scroller, keepLanding]);
-  // A body can resize after the wheel moved the column but before its scroll event.
-  // Read the new position against the layout that still describes the letters on screen.
-  const beforeLayout = useCallback(() => {
-    const previous = readingAnchor.current?.scroll;
-    if (!scroller || previous === undefined || scroller.scrollTop === previous) return;
-    // A format switch can restore its paragraph before the scroll event. Let the
-    // next layout record that position instead of restoring the old letter offset.
-    if (stampLive(scroller)) anchorPending.current = true;
-    else if (!wasClamped()) rememberHandScroll();
-  }, [scroller, wasClamped, rememberHandScroll]);
-  const moved = useCallback(
-    (hand: boolean): boolean => {
-      if (!scroller) return false;
-      if (hand) {
-        releaseOpening();
-        pin.current = null;
-      }
-      if (!keepLanding || (!hand && readingAnchor.current?.scroll === scroller.scrollTop)) return false;
-      anchorPending.current = true;
-      return true;
-    },
-    [scroller, keepLanding, releaseOpening, pin],
-  );
-  return {
-    layout,
-    walk,
-    beforeLayout,
-    readingAnchor,
-    anchorPending,
-    rememberReadingAnchor,
-    captureMovedAnchor,
-    wasClamped,
-    moved,
-  };
-}
-
-interface ReadingAnchor {
-  readonly id: string;
-  readonly offset: number;
-  readonly scroll: number;
-  readonly text: { range: Range; offset: number } | null;
-  /** The letter before it (after the first), held should its own leave: an own copy gives way to the filed one. */
-  readonly beside: { readonly id: string; readonly offset: number } | null;
-}
-
-function caretRangeAt(doc: Document, x: number, y: number): Range | null {
-  if (doc.caretRangeFromPoint) return doc.caretRangeFromPoint(x, y);
-  const position = doc.caretPositionFromPoint?.(x, y);
-  if (!position || position.offsetNode.nodeType !== Node.TEXT_NODE) return null;
-  const range = doc.createRange();
-  range.setStart(position.offsetNode, position.offset);
-  range.collapse(true);
-  return range;
-}
-
-/** The text at the reading line, or the first visible line below a picture; none while a loading frame has no page. */
-function frameTextAt(
-  letter: HTMLElement,
-  scroller: HTMLElement,
-  line: number,
-  view: number,
-): ReadingAnchor["text"] {
-  const frame = letter.querySelector<HTMLIFrameElement>("iframe.mb-frame");
-  const doc = frame?.contentDocument;
-  const root = doc?.documentElement as HTMLElement | null | undefined;
-  if (!frame || !doc || !root || (!doc.caretRangeFromPoint && !doc.caretPositionFromPoint)) return null;
-  // The frame document has its own viewport. Convert the outer boxes to the CSS pixels
-  // used by the scroller and the frame document before finding the caret.
-  const bounds = cssRect(frame);
-  const offset = bounds.top - cssRect(scroller).top;
-  const start = Math.max(0, line - offset);
-  const x = Math.min(bounds.width, root.clientWidth) / 2;
-  const end = Math.min(bounds.height, view - offset);
-  let y = start;
-  for (let probes = 0; probes < 12 && y < end; probes++) {
-    const range = caretRangeAt(doc, x, y);
-    const element = doc.elementFromPoint(x, y);
-    if (range?.startContainer.nodeType === Node.TEXT_NODE) {
-      const rect = range.getBoundingClientRect();
-      // At the top edge of a cell, the caret can already find its text below the cell's padding.
-      const inElement = y < rect.top && rect.top < end && element?.contains(range.startContainer);
-      if (rect.height > 0 && y <= rect.bottom + 1 && (y >= rect.top - 1 || inElement)) {
-        return { range, offset: offset + rect.top };
-      }
-    }
-    const bottom = element?.getBoundingClientRect().bottom;
-    // Jump past the element only while the next probe still fits inside the visible interval.
-    y = bottom !== undefined && bottom > y && bottom + 1 < end ? bottom + 1 : y + 6;
-  }
-  return null;
-}
-
-export function readingLanding(
-  scroller: HTMLElement,
-  letters: ReturnType<typeof conversationTops>,
-  anchor: ReadingAnchor | null,
-  manual: boolean,
-) {
-  if (!anchor) return;
-  const visible = letters.get(anchor.id);
-  const beside = !visible && anchor.beside ? letters.get(anchor.beside.id) : undefined;
-  if (beside && manual) return { letter: beside.letter, top: beside.top, offset: anchor.beside!.offset };
-  if (!visible) return;
-  const text = textLanding(scroller, visible.letter, anchor);
-  if (text) return { letter: visible.letter, top: text.top, offset: text.offset };
-  if (manual) return { letter: visible.letter, top: visible.top, offset: anchor.offset };
-}
-
-function textLanding(scroller: HTMLElement, letter: HTMLElement, anchor: ReadingAnchor) {
-  const text = anchor.text;
-  if (!text) return null;
-  const frame = letter.querySelector<HTMLIFrameElement>("iframe.mb-frame");
-  const doc = frame?.contentDocument;
-  if (!frame || !doc) return null;
-  const range = rangeInDocument(text.range, doc);
-  if (!range) return null;
-  const rect = range.getBoundingClientRect();
-  if (rect.height === 0) return null;
-  return {
-    top: cssRect(frame).top + rect.top - cssRect(scroller).top + scroller.scrollTop,
-    offset: text.offset,
-  };
-}
-
-/** Embedded bytes can replace the frame document while the letter's text stays the same. */
-function rangeInDocument(range: Range, doc: Document): Range | null {
-  const source = range.startContainer;
-  if (source.ownerDocument === doc) return source.isConnected ? range : null;
-  const oldBody = source.ownerDocument?.body;
-  if (!oldBody?.contains(source) || !doc.body) return null;
-  const path: number[] = [];
-  for (let node = source; node !== oldBody; node = node.parentNode!) {
-    path.push(Array.from(node.parentNode!.childNodes).indexOf(node as ChildNode));
-  }
-  let node: Node | undefined = doc.body;
-  while (node && path.length) node = node.childNodes[path.pop()!];
-  if (node?.nodeType !== Node.TEXT_NODE || node.nodeValue !== source.nodeValue) return null;
-  const replacement = doc.createRange();
-  replacement.setStart(node, range.startOffset);
-  replacement.collapse(true);
-  return replacement;
-}
-
-/**
- * Keep the letter on the reading line, or the one just below it when the line falls between letters. A column at its
- * very top keeps its top, as a browser's own scroll anchoring does: what joins above its first letter is seen there.
- */
-function readingAnchorAt(
-  letters: ReturnType<typeof conversationTops>,
-  line: number,
-  view: number,
-  scroller: HTMLElement,
-  preferred?: string,
-): ReadingAnchor | null {
-  const scroll = scroller.scrollTop;
-  if (scroll <= 0) return null;
-  const inView = ({ top, bottom }: { top: number; bottom: number }) =>
-    bottom > scroll + line && top < scroll + view;
-  const ids = [...letters.keys()];
-  const besideOf = (at: number): ReadingAnchor["beside"] => {
-    const other = ids[at > 0 ? at - 1 : at + 1];
-    const box = other === undefined ? undefined : letters.get(other);
-    return box ? { id: other!, offset: box.top - scroll } : null;
-  };
-  const anchor = (id: string, { top, letter }: { top: number; letter: HTMLElement }): ReadingAnchor => ({
-    id,
-    offset: top - scroll,
-    scroll,
-    text: frameTextAt(letter, scroller, line, view),
-    beside: besideOf(ids.indexOf(id)),
-  });
-  if (preferred !== undefined) {
-    const letter = letters.get(preferred);
-    if (letter && inView(letter)) return anchor(preferred, letter);
-  }
-  for (const [id, letter] of letters) {
-    if (inView(letter)) return anchor(id, letter);
-  }
-  return null;
 }

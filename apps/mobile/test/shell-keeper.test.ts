@@ -34,7 +34,7 @@ const DEVICE_KEYS = [
   "ohmail.session-changed", "ohmail.session.pendingSignOut", "ohmail.session.scopeCleanup.",
   "ohmail.approve.decline.", "ohmail.revoke.owed.", "ohmail.session.mintedAt", "ohmail.session.refreshAttempt", "ohmail.session.lastAnswer", "ohmail.session.shownCleanupNotice",
   "ohmail.desktopCtaDismissed", "ohmail.updateAsked", "ohmail.notifications.channels", "ohmail.notices.calendar",
-  "ohmail.notices.devices.told.", "ohmail.notifications.subscription",
+  "ohmail.notices.devices.told.", "ohmail.notices.letter.", "ohmail.notifications.subscription",
   "ohmail.notices.invitations.", "ohmail.notices.invitationTimes.",
   "ohmail.mirror.", "ohmail.host.refreshToken",
   "ohmail.host.pairScope", "ohmail.host.refreshAttempt", "ohmail.host.refreshAttemptOwed", "ohmail.host.signOutsOwed",
