@@ -1374,8 +1374,8 @@ describe("proxied pictures are asked for a few at a time", () => {
     expect(sheet.textContent, "a parked sheet is fetched at parse").toBe(".a{background:none}");
     expect(sheet.getAttribute(DEFERRED_SHEET_ATTR)).toBe(`.a{background:url("${via(`https://${SENDER}/s.png`)}")}`);
     expect(JSON.parse(sheet.getAttribute(DEFERRED_URLS_ATTR)!)).toEqual([via(`https://${SENDER}/s.png`)]);
-    const flat = [...doc.querySelectorAll("img")].map((i) => i.hasAttribute(PARK_FLAT_ATTR));
-    expect(flat, "width only, height:auto, both declared").toEqual([true, true, false]);
+    const flat = [...doc.querySelectorAll("img")].map((i) => i.getAttribute(PARK_FLAT_ATTR));
+    expect(flat, "width only, height:auto, both declared").toEqual(["1", "1", "ratio"]);
   });
 
   it("a parked style or sheet is swapped in once every url of its own has ended, within the same budget; a refused url as none", () => {

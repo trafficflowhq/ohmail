@@ -122,7 +122,7 @@ export function mailHostOfUrl(url: string): string {
 
 /** A CSS/HTML length that is 1 or 0 — `"1"`, `"1px"`, `"0"`. `null` when it is not a number. */
 export function tinyDimension(v: string | null): boolean {
-  if (v == null) return false;
+  if (!v?.trim()) return false; // an empty size says nothing, and Number("") is 0
   const n = Number(v.trim().replace(/px$/i, ""));
   return Number.isFinite(n) && n <= 1;
 }

@@ -52,6 +52,8 @@ import type {
   JunkSearchWire, JunkSweepWire,
 } from "./junk-answers.js";
 import { durableSet } from "../storage/durable.js";
+import type { StorageScope } from "../storage/scope.js";
+import { useKeptRescues, type KeptRescue } from "./kept-rescues.js";
 import { useDerivedVersion, useEngine } from "../engine/context.js";
 
 /**
@@ -83,7 +85,7 @@ const freshRows = (held: readonly JunkItemWire[], incoming: readonly JunkItemWir
 export interface JunkWire {
   list(opts?: { cursor?: string }): Promise<JunkPageWire>;
   body(mailboxId: string, uid: number, uidValidity: string): Promise<{ subject: string; text: string }>;
-  rescue(mailboxId: string, uid: number, uidValidity: string, opts?: { allow?: { sender: string } }): Promise<JunkRescueWire>;
+  rescue(mailboxId: string, uid: number, uidValidity: string, opts?: { allow?: { sender: string; pressedMsAgo?: number } }): Promise<JunkRescueWire>;
   /** Clear a refused rescue command by its id; the message stays in Junk. */
   dismissRescue(rescueId: string): Promise<unknown>;
   search(q: string, cursor?: string): Promise<JunkSearchWire>;
@@ -271,9 +273,10 @@ export const JUNK_MOVE_SETTLE_BEATS = 12;
 /**
  * THE KEPT PAGE. `on`: the shell is up with the window readable (folders on, no demo); its rise
  * reads the page and the preview, so no Screener or Spam entry waits on a dial. `moved`: the
- * mirror's spam pile ({@link junkPileKeyOf}); a change reads both again after the settle.
+ * mirror's spam pile ({@link junkPileKeyOf}); a change reads both again after the settle. `scope`: whose presses are
+ * kept on disk while their Undo stands; without one a press lives in this window alone.
  */
-export interface JunkKeep { on: boolean; moved: number }
+export interface JunkKeep { on: boolean; moved: number; scope?: StorageScope }
 
 /**
  * The mirror letters in the spam pile as ONE NUMBER, their count and an order-free hash of their
@@ -645,18 +648,25 @@ export function useJunkWindow(
     });
   });
 
-  /** The command itself, asked once Undo is gone. */
-  const send = useStableCallback((item: JunkItemWire, allow: boolean) => {
-    const key = junkKeyOf(item);
+  /** The command itself, asked once Undo is gone. Its record goes with the answer: a page that ends before asks again. */
+  const send = useStableCallback((press: KeptRescue) => {
+    const key = junkKeyOf(press);
     leave(key, "sent");
     setBusy((cur) => new Set(cur).add(key));
-    void wire.rescue(item.mailboxId, item.uid, item.uidValidity, allow ? { allow: { sender: item.from.address } } : {}).then(
+    /* One that waited longer than its Undo says its age: what the person decided about the sender since stands over it. */
+    const age = Date.now() - press.at;
+    const late = age > UNDO_MS + COMMIT_GRACE_MS + 1_000 ? { pressedMsAgo: age } : {};
+    const allow = press.allow === null ? {} : { allow: { sender: press.allow, ...late } };
+    void wire.rescue(press.mailboxId, press.uid, press.uidValidity, allow).then(
       () => {
+        records.done(press);
         setBusy((cur) => { const n = new Set(cur); n.delete(key); return n; });
         markQueued(key);
         rereadAfterMove.current();
       },
-      () => {
+      (err: { status?: unknown } | null) => {
+        // Answered with a refusal it is over; without an answer the page's own end may have cut the request off.
+        records.done(press, !err?.status);
         setBusy((cur) => { const n = new Set(cur); n.delete(key); return n; });
         // The command was not recorded — nothing changed, on either half, and the row is back. ONE sentence,
         // because there is no partial outcome to describe: the allow and the command commit together or not at all.
@@ -666,40 +676,68 @@ export function useJunkWindow(
     );
   });
 
+  /* A press another page asked or took back. Where the letter stands now is read before its row comes back: a recorded
+     move, or a letter no longer in Junk, keeps it off the list. One this read does not name (it stands on a later page,
+     or the mailbox did not answer) was asked when its Undo was over by then, and taken back before. */
+  const settleElsewhere = useStableCallback((press: KeptRescue) => {
+    const key = junkKeyOf(press);
+    const asked = Date.now() - press.at >= UNDO_MS + COMMIT_GRACE_MS;
+    void wire.list().then((page) => page, () => null).then((page) => {
+      if (undoable.current.has(key) || busy.has(key)) return;
+      const now = page?.items.find((i) => junkKeyOf(i) === key);
+      const off = now === undefined ? asked || page?.nextCursor === null : now.rescue === "queued";
+      if (off) markQueued(key);
+      leave(key, off ? "sent" : null);
+      moved.current = true;
+    });
+  });
+  const records = useKeptRescues({
+    scope: keep?.scope, on: supported && keep?.on === true, undoMs: UNDO_MS + COMMIT_GRACE_MS,
+    onHeld: (press) => leave(junkKeyOf(press), "held"),
+    onAsk: send,
+    onGone: settleElsewhere,
+    onExpired: () => toast(t("junkRescueFailed")),
+  });
+  const claim = records.claim;
+
   /** Presses whose Undo still stands, by row: the timer that sends each, and what it sends. */
-  const undoable = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; item: JunkItemWire; allow: boolean }>());
+  const undoable = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; press: KeptRescue }>());
   /* A window that goes away sends what it holds: a press is never lost by leaving. */
   useEffect(() => () => {
     const waiting = [...undoable.current.values()];
     undoable.current.clear();
-    for (const press of waiting) {
-      clearTimeout(press.timer);
-      send(press.item, press.allow);
+    for (const { timer, press } of waiting) {
+      clearTimeout(timer);
+      if (claim(press)) send(press);
     }
-  }, [send]);
+  }, [send, claim]);
 
   const rescue = useStableCallback((item: JunkItemWire, opts: { allow?: boolean } = {}) => {
     const key = junkKeyOf(item);
-    const allow = opts.allow === true;
     if (undoable.current.has(key) || busy.has(key)) return;
     leave(key, "held");
+    const { mailboxId, uid, uidValidity } = item;
+    const press: KeptRescue = { v: "rescue", mailboxId, uid, uidValidity, allow: opts.allow === true ? item.from.address : null, at: Date.now() };
+    records.keep(press);
     const timer = setTimeout(() => {
       undoable.current.delete(key);
-      send(item, allow);
+      if (claim(press)) send(press);
+      else settleElsewhere(press);
     }, UNDO_MS + COMMIT_GRACE_MS);
-    undoable.current.set(key, { timer, item, allow });
+    undoable.current.set(key, { timer, press });
     /* A sender the person's own rule places is let in already: both presses say the place, which the server named. */
     const said = item.place === undefined
-      ? t(allow ? "junkRescueQueuedAllowed" : "junkRescueQueued")
+      ? t(press.allow === null ? "junkRescueQueued" : "junkRescueQueuedAllowed")
       : t("junkRescueQueuedPlace", { place: placeLabel(item.place) });
     toast(said, {
       action: t("toastUndo"),
       duration: UNDO_MS,
       onAction: () => {
-        const press = undoable.current.get(key);
-        if (press === undefined) return;
-        clearTimeout(press.timer);
+        if (undoable.current.get(key)?.press !== press) return;
+        clearTimeout(timer);
         undoable.current.delete(key);
+        if (!records.stands(press)) return settleElsewhere(press);
+        records.done(press);
         leave(key, null);
         toast(t("junkRescueDismissed"));
       },

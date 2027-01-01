@@ -1,6 +1,6 @@
 import { signalMailWorker } from "@trafficflow/db";
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   assertOrganizerRole, clearLegacyJunkSweepNotice, fenceErased, retireLegacyJunkSweep,
@@ -482,7 +482,7 @@ function normalizeAllowAddress(address: string): string {
  * statement.
  */
 async function allowSender(
-  tx: LedgerTx, accountId: string, address: string, nowAt: Date,
+  tx: LedgerTx, accountId: string, address: string, nowAt: Date, pressedAt?: Date,
 ): Promise<AllowSenderOutcome> {
   // `dialect(tx)` and not the caller's handle: the brand travels to a transaction object, and
   // reading it from the tx is what keeps this true on a device store as well as a server.
@@ -490,8 +490,27 @@ async function allowSender(
   const addr = normalizeAllowAddress(address);
   // The rule-key lock before the first `rules` statement, every rules writer's order.
   await lockAccountRuleKeys(tx as unknown as Tx, accountId);
+  /* A PRESS THAT WAITED (its page ended under the Undo, and a later one carried it here) is older than it looks: what the
+     person decided since about all of this sender's mail stands, switching their rule off too, and the letter alone
+     moves. A machine's filing since does not: pressed first, the allow would have kept it out. */
+  if (pressedAt !== undefined) {
+    const [later] = await tx.select({ id: rulesTbl.id }).from(rulesTbl).where(and(
+      eq(rulesTbl.accountId, accountId),
+      eq(rulesTbl.kind, "sender"),
+      sql`${ruleMatchKeySql(rulesTbl.match)} = ${addr}`,
+      isNull(rulesTbl.subjectContains),
+      isNull(rulesTbl.bodyContains),
+      or(isNotNull(rulesTbl.personDecidedAt), eq(rulesTbl.provenance, "manual")),
+      or(
+        gt(rulesTbl.routeUpdatedAt, pressedAt),
+        and(or(isNull(rulesTbl.routeUpdatedAt), eq(rulesTbl.enabled, false)), gt(rulesTbl.updatedAt, pressedAt)),
+      ),
+    )).limit(1);
+    if (later) return { disabledRuleIds: [], createdRuleId: null };
+  }
   // 1. The spam-promoting rules for THIS address, switched off. `.returning()` so the change
   //    rows describe exactly the rows that flipped — an already-disabled rule is not re-announced.
+  //    One for a subject or for words in the body that was made after a press that waited stays on.
   const disabled = await tx.update(rulesTbl)
     .set({ enabled: false, updatedAt: nowAt })
     .where(and(
@@ -500,6 +519,10 @@ async function allowSender(
       sql`${ruleMatchKeySql(rulesTbl.match)} = ${addr}`,
       eq(rulesTbl.destination, SPAM_RULE_DESTINATION),
       eq(rulesTbl.enabled, true),
+      pressedAt === undefined ? undefined : or(
+        and(isNull(rulesTbl.subjectContains), isNull(rulesTbl.bodyContains)),
+        isNull(rulesTbl.routeUpdatedAt), lte(rulesTbl.routeUpdatedAt, pressedAt),
+      ),
     ))
     .returning({ id: rulesTbl.id });
   await recordRuleDelta(tx, accountId, disabled.map((r) => r.id), "update");
@@ -561,7 +584,7 @@ export interface JunkRescueQueued {
  */
 export async function rescueJunk(
   deps: ApiDeps, ctx: ServiceContext,
-  args: { mailboxId: string; uid: number; uidValidity: string; allow?: { sender: string } },
+  args: { mailboxId: string; uid: number; uidValidity: string; allow?: { sender: string; pressedAt?: Date } },
 ): Promise<JunkRescueQueued> {
   const accountId = ctx.accountId;
   // BOTH protocol values, and BEFORE any write. `junkBody` got this guard and this seam did not —
@@ -577,7 +600,7 @@ export async function rescueJunk(
 /** {@link rescueJunk}, one try. */
 async function rescueOnce(
   deps: ApiDeps, ctx: ServiceContext,
-  args: { mailboxId: string; uid: number; uidValidity: string; allow?: { sender: string } },
+  args: { mailboxId: string; uid: number; uidValidity: string; allow?: { sender: string; pressedAt?: Date } },
 ): Promise<JunkRescueQueued> {
   const accountId = ctx.accountId;
   /* -- A READER RESCUES NOTHING FROM JUNK (mail 0083) --------------------------------------
@@ -607,7 +630,7 @@ async function rescueOnce(
     if (sender !== null) {
       await lockAccountRuleKeys(tx as unknown as Tx, accountId);
       await fenceErased(tx as unknown as Tx, d, { accountId, mailboxId: args.mailboxId, mailboxLock: "update" });
-      allowed = await allowSender(tx, accountId, sender, nowAt);
+      allowed = await allowSender(tx, accountId, sender, nowAt, args.allow?.pressedAt);
     } else {
       await fenceErased(tx as unknown as Tx, d, { accountId, mailboxId: args.mailboxId, mailboxLock: "update" });
     }

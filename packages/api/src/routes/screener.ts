@@ -475,13 +475,15 @@ export const screenerRoutes: Route[] = [
       if (!mailboxId || !Number.isInteger(uid) || uid <= 0 || !uidValidity) {
         throw new ServiceError("validation_failed", 400, "mailboxId, uid and uidValidity are required");
       }
-      let allow: { sender: string } | undefined;
+      let allow: { sender: string; pressedAt?: Date } | undefined;
       if (body.allow !== undefined) {
-        const sender = (body.allow as { sender?: unknown } | null)?.sender;
+        const { sender, pressedMsAgo } = (body.allow ?? {}) as { sender?: unknown; pressedMsAgo?: unknown };
         if (typeof sender !== "string" || sender.trim().length === 0) {
           throw new ServiceError("validation_failed", 400, "allow.sender must be the row's sender address");
         }
-        allow = { sender };
+        // How long a press waited on its device. Anything but a length of time counts as pressed now, as without it.
+        const waited = typeof pressedMsAgo === "number" && pressedMsAgo > 0 && pressedMsAgo < 1e10 ? pressedMsAgo : null;
+        allow = { sender, ...(waited === null ? {} : { pressedAt: new Date(ctx.now().getTime() - waited) }) };
       }
       // 202 AND NOT 200: the press is recorded, the move has not happened, and the surface's
       // sentence is "will be moved" rather than "moved" — the screener decision's own rule one

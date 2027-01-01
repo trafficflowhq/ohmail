@@ -203,7 +203,7 @@ export function useScreenerLive({
     press,
     junkWire,
     text.screener,
-    at,
+    { ...at, scope },
     !invented && consent.foldersEnabled,
     !demo && consent.foldersEnabled,
   );
@@ -250,12 +250,13 @@ function useJunkHere(
   press: ShellDispatch,
   wire: JunkWire | "none",
   t: Translator,
-  at: ScreenerLiveInput["at"],
+  at: ScreenerLiveInput["at"] & Pick<ScreenerLiveInput, "scope">,
   on: boolean,
   drawn: boolean,
 ): JunkWindowControl | null {
   const moved = useJunkPileKey(on);
-  const keep = useMemo(() => ({ on, moved }), [on, moved]);
+  const { scope } = at;
+  const keep = useMemo(() => ({ on, moved, scope }), [on, moved, scope]);
   const junk = useJunkWindow(on && at.third, press.undoToast, wire, t, on && at.screener, keep);
   return drawn && junk.supported ? junk : null;
 }

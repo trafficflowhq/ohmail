@@ -108,9 +108,13 @@ export interface ImagePipeWire {
   record: (messageId: string) => Promise<void>;
 }
 
-/** A letter's pictures on a shell's own origin: one picture's address there, and the press. The shell's `ImageOrigin`. */
+/**
+ * A letter's pictures by an address of their own, and the press. The shell's `ImageOrigin`. With `load` the address is
+ * a name only: the page brings the bytes and the letter's frame asks nobody.
+ */
 export interface ImageOriginWire {
   address: (messageId: string, url: string) => string;
+  load?: (messageId: string, url: string) => Promise<string | null>;
   record: (messageId: string) => Promise<void>;
 }
 
@@ -125,7 +129,7 @@ export interface JunkWire {
     mailboxId: string,
     uid: number,
     uidValidity: string,
-    opts?: { allow?: { sender: string } },
+    opts?: { allow?: { sender: string; pressedMsAgo?: number } },
   ): Promise<JunkRescued>;
   dismissRescue(rescueId: string): Promise<unknown>;
   search(q: string): Promise<JunkFound>;

@@ -6,12 +6,14 @@
 import { displayPictures, SCREEN_PICTURES } from "../../../../packages/letter-body/src/display-pictures";
 import { EngineContext, type EngineBinding } from "@ohmail/app-logic/engine";
 import { MessageBody, buildMailDocument, COPY, FRAME_SANDBOX, sanitizeMailHtml } from "../../../../packages/letter-body/src/MessageBody";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { LinkWarning } from "../../app/(product)/link-warning/warning";
 import en from "../../messages/en.json";
 import de from "../../messages/de.json";
 import { armAsks, askPage, linkWarningHref } from "../../../../packages/letter-body/src/link-ask";
+import { pictureWireVia } from "../../../../packages/app/src/host/image-pipe-wire";
+import { useRemoteImages } from "@ohmail/app-logic/reader/remote-images";
 
 const LETTER = `<p>A picture.</p><p><img src="cid:pic@rig" width="32" height="32" alt="pic"></p>`;
 
@@ -130,8 +132,38 @@ function mountPictures(png: number[], consent: boolean) {
   return { requested, objectUrl, data };
 }
 
+/** A letter in an app's window: its pictures come over the window's own bridge, which refuses `refuse` the first time. */
+function mountBrought(png: number[], html: string, refuse: string) {
+  const asked: string[] = [];
+  let now = 0;
+  let most = 0;
+  const wire = pictureWireVia(async (path) => {
+    const url = new URLSearchParams(path.split("?")[1]).get("u")!;
+    asked.push(url);
+    most = Math.max(most, ++now);
+    await new Promise((done) => setTimeout(done, 15));
+    now -= 1;
+    if (url === refuse && asked.filter((u) => u === url).length === 1) return new Response(null, { status: 502 });
+    return new Response(new Uint8Array(png), { headers: { "content-type": "image/png" } });
+  });
+  let show: (open: boolean) => void = () => undefined;
+  function Window() {
+    const [open, setOpen] = useState(true);
+    show = setOpen;
+    const pictures = useRemoteImages({ onFailed: () => undefined, mode: "auto", loadPixels: false, wire })!;
+    return open
+      ? createElement(MessageBody, {
+          owner: null, text: "", html, messageId: "shop", look: "reader", remoteLoaded: true,
+          imageProxy: pictures.proxyFor("shop"),
+        })
+      : null;
+  }
+  createRoot(document.body).render(createElement(Window));
+  return { asked, most: () => most, show: (open: boolean) => show(open) };
+}
+
 if (location.pathname === "/link-warning") {
   createRoot(document.body).render(createElement(LinkWarning, { copy: { en: en.mailBody, de: de.mailBody } }));
 } else {
-  (window as unknown as { rig: unknown }).rig = { mount, mountPictures, mountAsk, redPixels, FRAME_SANDBOX, displayPictures, SCREEN_PICTURES };
+  (window as unknown as { rig: unknown }).rig = { mount, mountPictures, mountBrought, mountAsk, redPixels, FRAME_SANDBOX, displayPictures, SCREEN_PICTURES };
 }

@@ -5,7 +5,7 @@
  * `frameCsp` has always admitted and does not move for. The fetch is the door's `GET /img`, the same
  * `PrivacyService.proxyImage` the hosted door runs; this module is transport and adds no policy of its own.
  */
-import type { ImagePipeWire } from "./wires.js";
+import type { ImageOriginWire, ImagePipeWire } from "./wires.js";
 
 type Request = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -84,12 +84,26 @@ async function loadRemoteVia(fetchImpl: Request, messageId: string): Promise<voi
 }
 
 /**
- * Both halves over one transport: the desktop window's pipe, the phone page's bridge. Each names the engine's own
- * `GET /img` and `POST /messages/:id/load-remote`; the door behind them holds the gate.
+ * Both halves over one transport. Each names the engine's own `GET /img` and `POST /messages/:id/load-remote`; the
+ * door behind them holds the gate.
  */
 export function imagePipeVia(fetchImpl: Request): ImagePipeWire {
   return {
     fetch: (messageId, url) => pictureVia(fetchImpl, messageId, url),
     record: (messageId) => loadRemoteVia(fetchImpl, messageId),
+  };
+}
+
+/**
+ * A letter's pictures for a window no picture has an address in: the desktop window over its pipe, the phone's page
+ * over its bridge. The letter's queue asks for them a few at a time, as in a browser. What stands in the letter's
+ * document meanwhile is a name in a scheme nothing can fetch.
+ */
+export function pictureWireVia(fetchImpl: Request): ImageOriginWire {
+  const pipe = imagePipeVia(fetchImpl);
+  return {
+    address: (messageId, url) => `picture:#${new URLSearchParams({ mid: messageId, u: url }).toString()}`,
+    load: pipe.fetch,
+    record: pipe.record,
   };
 }

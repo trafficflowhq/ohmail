@@ -14,6 +14,7 @@ import type { ApiDeps } from "../src/deps.js";
  * migrated row already is, and keeps its provenance.
  */
 const NOW = new Date("2026-10-05T09:00:00.000Z");
+const BEFORE = new Date(NOW.getTime() - 60_000);
 const ADDR = "lena@atelier.example";
 const NEWS = "ohmail/News";
 
@@ -73,6 +74,39 @@ describe("Not junk, always allow is the person's own rule", () => {
     }).returning({ id: rulesTbl.id });
     await rescueJunk(w.deps, w.ctx, { mailboxId: w.mailboxId, uid: 2, uidValidity: "7", allow: { sender: ADDR } });
     expect(await rowsOf(w)).toEqual([{ id: migrated!.id, destination: "INBOX", enabled: true, provenance: "migrated", stamped: true }]);
+  });
+
+  it("an allow that waited on its device leaves what was decided about the sender since, and moves the letter", async () => {
+    for (const [changed, rule] of [[NOW, "ohmail/Quarantine"], [BEFORE, "INBOX"]] as const) {
+      const w = await seed();
+      await w.db.insert(rulesTbl).values({
+        accountId: w.accountId, kind: "sender", match: ADDR, destination: "ohmail/Quarantine", priority: 0, enabled: true,
+        provenance: "manual", personDecidedAt: changed, routeUpdatedAt: changed, updatedAt: changed,
+      });
+      const pressedAt = new Date(NOW.getTime() - 30_000);
+      const done = await rescueJunk(w.deps, w.ctx, { mailboxId: w.mailboxId, uid: 2, uidValidity: "7", allow: { sender: ADDR, pressedAt } });
+      expect(done.status).toBe("queued");
+      expect((await rowsOf(w)).filter((r) => r.enabled).map((r) => r.destination)).toEqual([rule]);
+    }
+  });
+
+  it.each([
+    ["a machine filed the sender since", { provenance: "promoted", destination: "ohmail/Quarantine", routeUpdatedAt: NOW, updatedAt: NOW }, ["INBOX"]],
+    ["the person switched their rule off since", { provenance: "manual", enabled: false, routeUpdatedAt: BEFORE, updatedAt: NOW }, []],
+    ["the person's rule of before the stamp changed since", { provenance: "manual", destination: "ohmail/Screened", routeUpdatedAt: null, updatedAt: NOW }, ["ohmail/Screened"]],
+    ["the person screened the sender out since, over a learned rule", { provenance: "promoted", personDecidedAt: NOW, destination: "ohmail/Screened", routeUpdatedAt: NOW, updatedAt: NOW }, ["ohmail/Screened"]],
+    ["a rule for words in the body was made since", { provenance: "manual", bodyContains: "invoice", destination: NEWS, routeUpdatedAt: NOW, updatedAt: NOW }, ["INBOX", NEWS]],
+    ["a Spam rule for one subject was made since", { provenance: "manual", subjectContains: "invoice", destination: "ohmail/Quarantine", routeUpdatedAt: NOW, updatedAt: NOW }, ["INBOX", "ohmail/Quarantine"]],
+    ["a Spam rule for one subject stood before", { provenance: "manual", subjectContains: "invoice", destination: "ohmail/Quarantine", routeUpdatedAt: BEFORE, updatedAt: BEFORE }, ["INBOX"]],
+    ["a rule for one subject was made since", { provenance: "manual", subjectContains: "invoice", destination: NEWS, routeUpdatedAt: NOW, updatedAt: NOW }, ["INBOX", NEWS]],
+  ] as const)("an allow that waited: %s", async (_, rule, acting) => {
+    const w = await seed();
+    await w.db.insert(rulesTbl).values({
+      accountId: w.accountId, kind: "sender", match: ADDR, destination: "INBOX", priority: 0, enabled: true, ...rule,
+    });
+    const pressedAt = new Date(NOW.getTime() - 30_000);
+    await rescueJunk(w.deps, w.ctx, { mailboxId: w.mailboxId, uid: 2, uidValidity: "7", allow: { sender: ADDR, pressedAt } });
+    expect((await rowsOf(w)).filter((r) => r.enabled).map((r) => r.destination).sort()).toEqual([...acting]);
   });
 
   // The import owns a row only while it is migrated AND unstamped: a re-run or an undo of the HEY

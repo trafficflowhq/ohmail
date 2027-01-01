@@ -4069,7 +4069,7 @@ export const screener = {
    * minted in the SAME transaction as the command, so every later message from them skips the gate
    * and an interruption leaves neither half. Same route, never a parallel one.
    */
-  junkRescue: (mailboxId: string, uid: number, uidValidity: string, opts: { allow?: { sender: string } } = {}) =>
+  junkRescue: (mailboxId: string, uid: number, uidValidity: string, opts: { allow?: { sender: string; pressedMsAgo?: number } } = {}) =>
     api<JunkRescueWire>("/screener/junk/rescue", {
       method: "POST",
       body: { mailboxId, uid, uidValidity, ...(opts.allow ? { allow: opts.allow } : {}) },
