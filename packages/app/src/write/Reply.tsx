@@ -146,7 +146,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean, n
   useMarksBehindAa(dock.compact === true, marks.format);
   useReplyModalKeys(keysHere && gate.anchor === null, then, step !== null, sheet);
   useReplyVerbs(reply, gate, () => then("send"));
-  const drafted = useDraftOffer(reply.messageId, forward, keysHere);
+  const drafted = useDraftOffer(reply.messageId, forward, keysHere, dock.compact === true);
   const focusOnOpen = reply.focusOnOpen !== false;
   useForwardAsksWhom(forward && focusOnOpen, reply.messageId, sheet, t("to"));
   const emoji = useEmoji(handle, going || drafted?.drafting === true);

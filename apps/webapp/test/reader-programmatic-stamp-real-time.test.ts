@@ -12,7 +12,7 @@ import { scrollProgrammatically, stampLive } from "@ohmail/app-logic/session/pro
 const el = (): HTMLDivElement => {
   const d = document.createElement("div");
   let top = 0;
-  Object.defineProperty(d, "scrollTop", { get: () => top, set: (v: number) => { top = v; } });
+  Object.defineProperty(d, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = v; } });
   document.body.appendChild(d);
   return d;
 };
@@ -29,6 +29,16 @@ describe("the programmatic stamp is the frame's", () => {
     expect(stampLive(sc), "the scroll event's turn: still stamped").toBe(true);
     await frame(); await frame(); await frame();
     expect(stampLive(sc)).toBe(false);
+  });
+  it("writes nothing where the column stands there already, and stamps it all the same", () => {
+    const sc = el();
+    let written = 0;
+    Object.defineProperty(sc, "scrollTop", { get: () => 640, set: () => { written += 1; } });
+    scrollProgrammatically(sc, 640);
+    expect(written, "a write ends a scroll that is under way in WebKit").toBe(0);
+    expect(stampLive(sc)).toBe(true);
+    scrollProgrammatically(sc, 700);
+    expect(written).toBe(1);
   });
   it("a value off the stamped one is not stamped", () => {
     const sc = el();

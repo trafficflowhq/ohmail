@@ -21,9 +21,12 @@ function stamp(el: Element): void {
   else setTimeout(() => setTimeout(clear, 16), 16);
 }
 
-/** `el.scrollTop = top`, stamped with the value the browser settled on. */
+/**
+ * `el.scrollTop = top`, stamped with the value the browser settled on. Where it stands there already nothing is
+ * written: WebKit scrolls a wheel or a swing in steps, and any write ends it, also one of the value that stands.
+ */
 export function scrollProgrammatically(el: Element, top: number): void {
-  el.scrollTop = top;
+  if (el.scrollTop !== top) el.scrollTop = top;
   stamp(el);
 }
 
