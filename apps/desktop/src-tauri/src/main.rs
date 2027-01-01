@@ -135,6 +135,9 @@ mod open_routes;
 mod dropped_files;
 #[cfg(feature = "local-engine")]
 mod calendar_file;
+// A second start, a link or a file that comes while the app still closes.
+#[cfg(feature = "local-engine")]
+mod reopen;
 
 // What WebKitGTK keeps for a window that shows one document. Always compiled: the published
 // preview opens the same window and asks for the same budget.
@@ -386,7 +389,7 @@ fn main() {
             // Windows and Linux — not a dead branch. The event cannot fire off macOS (no dock),
             // so the guard removes nothing those platforms ever had.
             #[cfg(target_os = "macos")]
-            if matches!(&_event, tauri::RunEvent::Reopen { .. }) {
+            if matches!(&_event, tauri::RunEvent::Reopen { .. }) && !reopen::REOPEN.keep::<String>([]) {
                 host::show_main_window(_app);
             }
             if let tauri::RunEvent::WindowEvent {

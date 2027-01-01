@@ -2000,6 +2000,7 @@ fn stand_up_tray<R: tauri::Runtime>(app: &tauri::AppHandle<R>, runtime: &Arc<Hos
             .show_menu_on_left_click(true)
             .tooltip("ohmail")
             .on_menu_event(|app, event| match event.id().as_ref() {
+                TRAY_OPEN_ID if crate::reopen::REOPEN.keep::<String>([]) => {}
                 TRAY_OPEN_ID => show_main_window(app),
                 // The tray's Quit is the app's quit: the window saves first, then the exit event
                 // stops the engine, once an install still writing returns.
