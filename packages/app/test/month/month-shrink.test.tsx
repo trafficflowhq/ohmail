@@ -77,3 +77,44 @@ it("a deliberate scroll away stays where the reader put it", () => {
   shrink();
   expect(view.result.current!.visibleFirst).toBe(weekBefore);
 });
+
+/* A long name takes a second line in a phone's head with larger text, and the weeks below give up that room. */
+it("the month on screen keeps its name when the name itself makes the weeks lower", () => {
+  const { view, el } = mount();
+  const from = el.scrollTop;
+  const names = new Set<string>();
+  for (let moved = 0; moved <= SEVEN_ROWS; moved += 6) {
+    act(() => {
+      el.scrollTop = from + moved;
+      view.result.current?.onScroll({ currentTarget: el } as unknown as UIEvent<HTMLDivElement>);
+    });
+    const { month } = view.result.current!;
+    names.add(month);
+    for (const room of [FULL_HEIGHT - 57, FULL_HEIGHT]) {
+      height = room;
+      act(() => resize?.());
+      expect(view.result.current!.month, `${moved} px on, ${room} px high`).toBe(month);
+    }
+  }
+  expect([...names]).toEqual(["2026-11", "2026-12", "2027-01"]);
+});
+
+it("a turned phone names the month most of the days left on screen belong to", () => {
+  const { view, el } = mount();
+  const from = el.scrollTop;
+  act(() => {
+    el.scrollTop = from + 7.6 * 118;
+    view.result.current?.onScroll({ currentTarget: el } as unknown as UIEvent<HTMLDivElement>);
+  });
+  const upright = view.result.current!;
+  expect(upright.visibleFirst).toBe("2026-12-14");
+  expect(upright.month).toBe("2027-01");
+  for (const [room, month] of [
+    [2.2 * 118, "2026-12"],
+    [FULL_HEIGHT, "2027-01"],
+  ] as const) {
+    height = room;
+    act(() => resize?.());
+    expect(view.result.current!.month, `${room} px high`).toBe(month);
+  }
+});
