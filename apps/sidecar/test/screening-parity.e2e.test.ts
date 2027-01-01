@@ -61,13 +61,12 @@ import { readScreening, saveOhboxBar } from "../../desktop/src/local-screening.j
  *  · **Redaction happens while assembling the provider payload.** The credential value is
  *    absent from the request and the subject matter reaches the model. Storage keeps the original.
  *
- * ── THE MODEL ANSWERS THE QUESTION IT WAS ASKED, WHICH IS WHY A FALLBACK IS VISIBLE ──────────
+ * ── THE MODEL ANSWERS THE QUESTION IT WAS ASKED ──────────────────────────────────────────────
  *
  * The stand-in reads the prefix off the request and replies as the real one measurably did: a real
- * pile for the screening question, and `ohmail/Screener` — the tautology — for the routing one. So
- * an install that fell back to `classify` produces `hold` and this file goes red on the ANSWER as
- * well as on the request. That is deliberate: it is the user-visible half of the defect, and a test
- * that only inspected the prompt would pass on a build that had stopped calling `screen`.
+ * pile for the screening question, and `ohmail/Screener` — the tautology — for the routing one. A
+ * stranger's ordinary letter is asked about too, so an install that fell back to `classify` goes
+ * red on the ANSWER as well as on the request: a letter with a code is held whatever the model says.
  */
 
 const IMAP_HOST = process.env.IMAP_HOST ?? "127.0.0.1";
@@ -426,7 +425,7 @@ function theCompletion(calls: Call[]): Call {
 }
 
 describe("a standalone install asks the SCREENING question, under a key its owner supplies", () => {
-  it("gives a credential sender a real answer, in the shared words, with the original preview", async () => {
+  it("asks about a credential sender in the shared words, and leaves the decision to the person", async () => {
     const cfg = greenmail();
     const m = model();
     const l = await launch(cfg, m.fetchImpl);
@@ -449,17 +448,12 @@ describe("a standalone install asks the SCREENING question, under a key its owne
     expect(out.refusal, JSON.stringify(out.refusal)).toBeNull();
     expect(out.done, "the sender was skipped rather than answered for").toBe(1);
 
-    /* ── 1 · A REAL ANSWER, not a non-answer, in the row the window actually paints ───────────
-       `screener` is the row's own word for "there is nothing to act on here", and it is what the
-       routing question produces for a first-contact sender BY CONSTRUCTION — so it is what this
-       install painted on every one of these senders before it learned the second question. */
+    /* ── 1 · A SIGN-IN CODE STAYS FOR THE PERSON, and the row says why ─────────────────────────
+       Whatever the model answers, such a letter is never filed by advice. The row names the code as
+       its reason, which a row without an answer does not have. */
     expect(landed, JSON.stringify(landed)).toHaveLength(1);
     expect(landed[0]!.address).toBe(CREDENTIAL_SENDER);
-    expect(
-      landed[0]!.suggestion.dest,
-      "the model was asked the routing question and answered the gate's own name",
-    ).not.toBe("screener");
-    expect(landed[0]!.suggestion.dest).toBe("ohbox");
+    expect(landed[0]!.suggestion).toMatchObject({ dest: "screener", holdReason: "protected", holdDetail: "code" });
     expect(landed[0]!.suggestion.noAnswer, "the row was painted as a non-answer").toBeUndefined();
 
     const call = theCompletion(m.calls);
@@ -497,6 +491,24 @@ describe("a standalone install asks the SCREENING question, under a key its owne
       "the redaction took the subject matter with the value",
     ).toContain("sign-in code");
   }, 120_000);
+
+  it("shows the model's own answer for a stranger's ordinary letter", async () => {
+    const cfg = greenmail();
+    const l = await launch(cfg, model().fetchImpl);
+    shellAround(l.sidecar);
+    await l.client.fetch("/local/ai", {
+      method: "PUT", headers: auth(l),
+      body: JSON.stringify({ provider: "anthropic", anthropic: { apiKey: KEY } }),
+    });
+    await l.sidecar.start();
+    await deliver(cfg, { from: KNOWN_SENDER, subject: "Dinner on Friday", body: "Are you free in the evening?" });
+    await l.sidecar.syncUntilQuiet();
+
+    const landed: SuggestionRow[] = [];
+    const out = await runSuggest({ senders: [KNOWN_SENDER], absorb: (rows) => landed.push(...rows) });
+    expect(out.refusal, JSON.stringify(out.refusal)).toBeNull();
+    expect(landed.map((row) => row.suggestion.dest), "the routing question answers with the gate's own name").toEqual(["ohbox"]);
+  }, 120_000);
 });
 
 describe("a standalone install asks the SAME question of a model on its own machine", () => {
@@ -528,13 +540,12 @@ describe("a standalone install asks the SAME question of a model on its own mach
     const text = await res.text();
     expect(res.status, text).toBe(200);
     const body = JSON.parse(text) as {
-      suggestions: Array<{ sender: string; decision: string; destination?: string }>;
+      suggestions: Array<{ sender: string; decision: string; destination?: string; holdDetail?: string }>;
       skipped: Array<{ sender: string; reason: string }>;
     };
     expect(body.skipped, JSON.stringify(body.skipped)).toHaveLength(0);
     expect(body.suggestions).toHaveLength(1);
-    expect(body.suggestions[0]!.decision, "the local model was asked the routing question").not.toBe("hold");
-    expect(body.suggestions[0]!.destination).toBe("INBOX");
+    expect(body.suggestions[0]).toMatchObject({ decision: "hold", destination: "ohmail/Screener", holdDetail: "code" });
 
     const call = theCompletion(m.calls);
     expect(call.url).toBe("http://127.0.0.1:11434/api/chat");

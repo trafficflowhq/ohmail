@@ -3,14 +3,14 @@
     "name": "ohmail",
     "slug": "ohmail",
     "scheme": "ohmail",
-    "version": "2.2.60",
+    "version": "2.2.61",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "app.ohmail",
-      "buildNumber": "240",
+      "buildNumber": "241",
       "icon": "./assets/icon-ios.png",
       "supportsTablet": true,
       "infoPlist": {
@@ -123,7 +123,7 @@
     },
     "android": {
       "package": "app.ohmail",
-      "versionCode": 240,
+      "versionCode": 241,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS"
       ],

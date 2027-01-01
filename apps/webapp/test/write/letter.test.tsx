@@ -953,6 +953,19 @@ const letterText = (): string => richText().getText();
 const control = (label: string): HTMLButtonElement => screen.getByRole("button", { name: label }) as HTMLButtonElement;
 
 describe("draft from your text, on a new letter", () => {
+  it("a reply opened as a letter keeps its deleted quote deleted under a draft", async () => {
+    // Its original is not on this device, so the saved reply opens in the letter's own window.
+    const row = { ...letter("d-off", "Re: Topic", "noon ok"), inReplyToMessageId: "off",
+      html: '<p>noon ok</p><blockquote data-quoted-history="edited"></blockquote>' };
+    const w = await mountWriting({ view: true, draftWire: drafter().wire, metered: true, messages: [message("m2")], drafts: [row] });
+    await act(async () => w.now().openDraft(row as never));
+    await rounds(8);
+    await act(async () => { fireEvent.click(control(W.draft.fromText)); });
+    await rounds(8);
+    expect(w.now().compose.body).toBe("first draft");
+    expect(w.now().compose.html).toBe('<p>first draft</p><blockquote data-quoted-history="edited"></blockquote>');
+  });
+
   it("stands quiet until words are written: a press with none says so and asks nothing", async () => {
     const d = drafter();
     await mountWriting({ view: true, draftWire: d.wire, metered: true });

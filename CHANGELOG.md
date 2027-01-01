@@ -21,6 +21,28 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.61] — 2027-01-01
+
+### A quote you deleted from a reply stays deleted
+
+If you had changed the quoted letter in a reply, left the reply and later came back to delete the quote, the reply was sent with the whole letter below it all the same. And "Show quoted text" brought back a quote you had just deleted. The quote stays out now, until you press "Reset".
+
+### A new draft leaves a deleted quote deleted
+
+If you had deleted the quoted letter from a reply and then asked for a draft, or went from "Draft" to "Your text" and back, the quote went along after all. It stays out now, until you press "Reset".
+
+### No older mail offered where there is none
+
+A mailbox with a letter from the first or the last hours of a month could offer older mail at the end of the Ohbox although this device already held all of it. Which hours depends on your time zone: in Zurich the first two of a summer month.
+
+### A pairing that could not be saved leaves no entry on the other computer
+
+Where the disk was full at the moment the desktop app was paired with another computer, the pairing failed here, but the other computer went on listing this one under Devices, and a sign-out here took five seconds. The session is ended there at once now, if that computer can be reached.
+
+### A new event typed as "9 to 5" ends the same day
+
+In the calendar, "Meeting at 9-5" became an event of twenty hours that ended at five the next morning; it ends at 17:00 now. Times with a word or a spaced dash between them count as well: "Meeting from 9 to 5", "Call 2pm until 3pm", "Kurs von 9 bis 17 Uhr", "Call 9:00 - 10:30". Before, the second time was left in the title, or the event started at it. In "Kurs 9-12 am Montag" the "am" belongs to the Monday.
+
 ## [2.2.60] — 2027-01-01
 
 ### Calendar check overdue only when it is
@@ -27900,7 +27922,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.60...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.61...HEAD
+[2.2.61]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.61
 [2.2.60]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.60
 [2.2.59]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.59
 [2.2.58]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.58

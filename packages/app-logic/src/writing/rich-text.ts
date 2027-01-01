@@ -11,7 +11,7 @@
  * legacy read, so it would be a second thing to keep true in exchange for nothing.
  */
 
-import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
+import { hasEditedQuotedHistory, QUOTED_HISTORY_ATTRIBUTE } from "@trafficflow/core/outbound-text";
 import { withSupportBlock, withoutSupportBlock } from "@trafficflow/core/diagnostics/light";
 
 /** What the editor holds: the markup, and the plain text it renders as. */
@@ -112,6 +112,27 @@ export function escapeAsParagraphs(text: string): string {
  */
 export function richToHtml(v: RichValue): string {
   return v.html || (v.text ? escapeAsParagraphs(v.text) : "");
+}
+
+/** An edited quote with no words left in it: the person deleted it, and the server adds no other below this mark. */
+function quoteDeleted(html: string): boolean {
+  const mark = `<blockquote ${QUOTED_HISTORY_ATTRIBUTE}="edited">`;
+  const at = html.indexOf(mark);
+  if (at < 0) return false;
+  const start = at + mark.length;
+  const tags = /<(\/?)blockquote\b[^>]*>/g;
+  tags.lastIndex = start;
+  for (let depth = 1, tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth === 0) return html.slice(start, tag.index).replace(/<[^>]*>|&nbsp;|\s/g, "") === "";
+  }
+  return false;
+}
+
+/** `next` in place of `before`: a quote deleted from the text it replaces stays deleted. */
+export function keepDeletedQuote(before: RichValue | undefined, next: RichValue): RichValue {
+  if (!before || !quoteDeleted(before.html) || hasEditedQuotedHistory(next.html)) return next;
+  return { ...next, html: `${richToHtml(next)}<blockquote ${QUOTED_HISTORY_ATTRIBUTE}="edited"></blockquote>` };
 }
 
 /**

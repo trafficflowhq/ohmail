@@ -64,3 +64,42 @@ describe("the month walk across a mixed set", () => {
     });
   });
 });
+
+describe("months counted in the reader's zone", () => {
+  // Half past midnight on the first of September in Zurich is still August in UTC.
+  const midnight = { sortAt: "2026-08-31T22:30:00.000Z" };
+  const later = { sortAt: "2026-09-10T10:00:00.000Z" };
+  const august = { sortAt: "2026-08-20T10:00:00.000Z" };
+  const read = (september: number, newest: string): StoreTimeline => ({
+    total: september + 1,
+    months: [
+      { month: "2026-09", count: september, first: { date: newest, id: "sep" } },
+      { month: "2026-08", count: 1, first: { date: august.sortAt, id: "aug" } },
+    ],
+    undated: 0,
+  });
+
+  it("a letter of the first hours of a month counts in the month the store counts it in", () => {
+    expect(mirrorCoverage(read(1, midnight.sortAt), [midnight, august])).toEqual({ whole: true });
+    expect(mirrorCoverage(read(2, later.sortAt), [august, midnight, later])).toEqual({ whole: true });
+  });
+
+  it("a letter the mirror lacks is still missing, in either month", () => {
+    expect(mirrorCoverage(read(2, later.sortAt), [midnight, august]))
+      .toEqual({ whole: false, below: { date: later.sortAt, id: uuidSuccessor("sep") } });
+    expect(mirrorCoverage(read(2, later.sortAt), [midnight, later]))
+      .toEqual({ whole: false, below: { date: august.sortAt, id: uuidSuccessor("aug") } });
+  });
+
+  it("a letter that came after the answer does not stand in for a missing one", () => {
+    expect(mirrorCoverage(read(2, later.sortAt), [{ sortAt: "2026-09-12T10:00:00.000Z" }, midnight, august]))
+      .toEqual({ whole: false, below: { date: later.sortAt, id: uuidSuccessor("sep") } });
+  });
+
+  it("a month's newest letter counts in it, also where the device kept a later instant for it", () => {
+    const kept = { id: "aug", sortAt: "2026-08-20T10:00:03.000Z" };
+    expect(mirrorCoverage(read(2, later.sortAt), [later, midnight, kept])).toEqual({ whole: true });
+    expect(mirrorCoverage(read(2, later.sortAt), [midnight, kept]))
+      .toEqual({ whole: false, below: { date: later.sortAt, id: uuidSuccessor("sep") } });
+  });
+});

@@ -19,12 +19,15 @@ export function HistoryEditorContent({
   quotedHistory,
   editable,
   original,
+  deleted,
   historyVisible,
 }: {
   readonly editor: Editor | null;
   readonly quotedHistory: QuotedHistoryControl | undefined;
   readonly editable: boolean;
   readonly original: RefObject<ProseMirrorNode | null>;
+  /** The quote was deleted whole: shown again it is empty, as it goes out; Reset brings the letter's back. */
+  readonly deleted: () => boolean;
   readonly historyVisible: RefObject<boolean>;
 }) {
   useVisibleCaret(editor);
@@ -73,7 +76,7 @@ export function HistoryEditorContent({
     }
     if (historyIn(editor.state.doc) === undefined) {
       const started = owner.current;
-      const node = await loadOriginal();
+      const node = deleted() ? originalHistory(editor.schema, []) : await loadOriginal();
       if (owner.current !== started || node === null || editor.isDestroyed || !editor.isEditable) return;
       appendHistory(editor, node);
     }

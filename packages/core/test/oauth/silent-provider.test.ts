@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   exchangeAuthorizationCode,
   exchangeGoogleMailCode,
+  OAuthExchangeFailedError,
   OAuthProviderUnavailableError,
   pollDeviceCodeOnce,
   refreshAccessToken,
@@ -69,6 +70,14 @@ describe("a provider that never answers", () => {
       await expect(ask(half)).rejects.toBeInstanceOf(OAuthProviderUnavailableError);
     });
   });
+
+  it.each(questions.filter(([name]) => /code$/.test(name) && !name.includes("device")))(
+    "a refusal that came whole is a refusal, though its words are no JSON: %s",
+    async (_name, ask) => {
+      const page = await provider((_req, res) => res.writeHead(400, { "content-type": "text/html" }).end("<h1>Bad request</h1>"));
+      await expect(ask(page)).rejects.toBeInstanceOf(OAuthExchangeFailedError);
+    },
+  );
 
   it("Google's revoke says it failed, and the removal goes on", async () => {
     await expect(revokeGoogleToken({ token: "t", fetch: await provider(() => undefined) })).resolves.toBe("failed");
