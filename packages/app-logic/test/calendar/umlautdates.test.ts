@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { readDateQuery, readQuickEntry } from "../../src/calendar/quick-entry.js";
+import { readDateQuery } from "../../src/calendar/quick-date.js";
+import { readQuickEntry } from "../../src/calendar/quick-entry.js";
 
 const today = "2026-12-26";
 
@@ -13,8 +14,8 @@ describe("pasted German dates with combining umlauts", () => {
     expect(reading?.marks).toEqual([[6, 17]]);
   });
 
-  it("reads a decomposed month as a day of this year", () => {
-    expect(readDateQuery(`1 Ma\u0308rz`, today)).toBe("2026-03-01");
+  it("reads a decomposed month as the nearest such day", () => {
+    expect(readDateQuery(`1 Ma\u0308rz`, today)).toBe("2027-03-01");
   });
 
   it("still reads the precomposed day word with its own marks", () => {

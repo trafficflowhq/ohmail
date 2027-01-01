@@ -67,4 +67,48 @@ describe("laterPlan", () => {
     expect(laterPlan({ ...base, files: { kept: true, days: null } }).thisComputer).toBe(true);
     expect(laterPlan(base).thisComputer).toBe(false);
   });
+
+  it("refuses a typed time over a year ahead, and takes one just under it", () => {
+    const day = 24 * 3_600_000;
+    const over = laterPlan({
+      ...base,
+      custom: { at: new Date(OPENED + 366 * day).toISOString(), shifted: null },
+    });
+    expect(over.customRefused).toBe("overAYear");
+    expect(over.custom).toBeNull();
+    const under = laterPlan({
+      ...base,
+      custom: { at: new Date(OPENED + 365 * day - 60_000).toISOString(), shifted: null },
+    });
+    expect(under.customRefused).toBeNull();
+    expect(under.custom?.at).toBe(new Date(OPENED + 365 * day - 60_000).toISOString());
+    // Without files the year is the only limit, and it is the server's to the minute.
+    expect(laterPlan(base).latest).toBe(OPENED + 365 * day);
+  });
+
+  it("keeps the files' nearer limit ahead of the year's", () => {
+    const day = 24 * 3_600_000;
+    const files = { kept: true, days: 30 };
+    expect(
+      laterPlan({ ...base, hasFiles: true, files, custom: { at: at(31 * 24), shifted: null } }).customRefused,
+    ).toBe("tooFar");
+    expect(
+      laterPlan({ ...base, hasFiles: true, files, custom: { at: at(400 * 24), shifted: null } })
+        .customRefused,
+    ).toBe("tooFar");
+    expect(laterPlan({ ...base, hasFiles: true, files: { kept: true, days: 400 } }).latest).toBe(
+      OPENED + 365 * day,
+    );
+  });
+
+  it("refuses a time over a year even where this computer keeps the files", () => {
+    const p = laterPlan({
+      ...base,
+      hasFiles: true,
+      files: { kept: true, days: null },
+      custom: { at: new Date(OPENED + 366 * 24 * 3_600_000).toISOString(), shifted: null },
+    });
+    expect(p.customRefused).toBe("overAYear");
+    expect(p.thisComputer).toBe(true);
+  });
 });

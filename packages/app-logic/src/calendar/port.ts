@@ -78,7 +78,7 @@ export interface CalendarPort {
     recorded?: () => void,
   ): void;
   /** Release the local copy of a create that was refused before reaching the provider queue. */
-  forgetUnsentCreate?(eventId: string): void;
+  forgetUnsentCreate?(eventId: string): void | Promise<void>;
   /** Follow an edit's write on the record that holds its receipt, including a generated occurrence. */
   watchEdit?(
     eventId: string,

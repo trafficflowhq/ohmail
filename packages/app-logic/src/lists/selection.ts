@@ -1,7 +1,8 @@
 /**
  * SEVERAL ROWS PICKED IN ONE LIST: the one selection every list has, by pointer and by key. It lives as long as its
- * list and is kept nowhere. What is picked is what the list still shows: a row that leaves, by a filter or a verb,
- * leaves the pick for good, and nothing that arrives joins it.
+ * list and is kept nowhere. What is picked is what the list still holds: a member that leaves, by a filter or a verb,
+ * leaves the pick for good, and nothing that arrives joins it. A list that draws only a part of its rows tells which
+ * members it holds past the drawn part (`keeps`), and a pick of one of them stands.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyBinding } from "../keys/binding.js";
@@ -30,10 +31,12 @@ export interface SelectionInput<Member extends { readonly id: string }> {
   readonly scope?: string | null;
   /** What took the place of a member the list no longer shows, where something did. */
   readonly successor?: (gone: Member, rows: readonly SelectableRow<Member>[]) => string | undefined;
+  /** Whether the list still holds a member it does not draw: its pick is kept, counted and acted on. */
+  readonly keeps?: (id: string) => boolean;
 }
 
 export interface ListSelection {
-  /** The members picked and still shown. */
+  /** The members picked and still held: also the ones whose row is only out of a drawn part. */
   readonly picked: ReadonlySet<string>;
   /** The same in the list's order, each once: the order every verb acts in. */
   readonly pickedIds: string[];
@@ -71,9 +74,48 @@ function pickedOf(rows: readonly SelectableRow<{ readonly id: string }>[], picke
   return { live, ids: [...live], count };
 }
 
+/**
+ * What a rows change leaves of the picks: the ones the list still holds — drawn, or held past the
+ * drawn part — and the heir of each one that left. Null when nothing left: the pick stands as it is.
+ */
+function prunedPicks<Member extends { readonly id: string }>(
+  rows: readonly SelectableRow<Member>[],
+  previous: readonly SelectableRow<Member>[],
+  indices: ReadonlyMap<string, number>,
+  anchor: { current: string | null },
+  picked: ReadonlySet<string>,
+  drawn: ReadonlySet<string>,
+  keeps: SelectionInput<Member>["keeps"],
+  successor: SelectionInput<Member>["successor"],
+): Set<string> | null {
+  const previousAnchor = anchor.current;
+  if (previousAnchor !== null && !indices.has(previousAnchor) && !keeps?.(previousAnchor))
+    anchor.current = null;
+  if (drawn.size === picked.size) return null;
+  const gone = new Map<string, Member>();
+  if (successor)
+    for (const { members } of previous)
+      for (const member of members) {
+        const { id } = member;
+        if (!gone.has(id)) gone.set(id, member);
+      }
+  let lost = false;
+  const kept = [...picked].map((id) => {
+    if (drawn.has(id) || keeps?.(id)) return id;
+    lost = true;
+    const was = gone.get(id);
+    const heir = was && successor?.(was, rows);
+    /* The range keeps its start where the picked row's replacement stands. */
+    if (id === previousAnchor && heir !== undefined && indices.has(heir)) anchor.current = heir;
+    return heir;
+  });
+  if (!lost) return null;
+  return new Set(kept.filter((id) => id !== undefined));
+}
+
 export function useListSelection<Member extends { readonly id: string }>(
   rows: readonly SelectableRow<Member>[],
-  { cursorOf, scope, successor }: SelectionInput<Member> = {},
+  { cursorOf, scope, successor, keeps }: SelectionInput<Member> = {},
 ): ListSelection {
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
@@ -85,31 +127,27 @@ export function useListSelection<Member extends { readonly id: string }>(
     return at;
   }, [rows]);
   const { live, ids, count } = useMemo(() => pickedOf(rows, picked), [rows, picked]);
+  /* Picks whose row is only out of the drawn part: the list still holds the member, so the pick
+     stands, and the count and the verbs answer it too. */
+  const hidden = useMemo(
+    () =>
+      keeps === undefined || live.size === picked.size
+        ? []
+        : [...picked].filter((id) => !live.has(id) && keeps(id)),
+    [live, picked, keeps],
+  );
+  const standing = useMemo(
+    () => (hidden.length === 0 ? live : new Set([...live, ...hidden])),
+    [live, hidden],
+  );
 
   const before = useRef(rows);
   useLayoutEffect(() => {
     const previous = before.current;
     before.current = rows;
-    const previousAnchor = anchor.current;
-    if (anchor.current !== null && !indices.has(anchor.current)) anchor.current = null;
-    if (live.size === picked.size) return;
-    const gone = new Map<string, Member>();
-    if (successor)
-      for (const { members } of previous)
-        for (const member of members) {
-          const { id } = member;
-          if (!gone.has(id)) gone.set(id, member);
-        }
-    const kept = [...picked].map((id) => {
-      if (live.has(id)) return id;
-      const was = gone.get(id);
-      const heir = was && successor?.(was, rows);
-      /* The range keeps its start where the picked row's replacement stands. */
-      if (id === previousAnchor && heir !== undefined && indices.has(heir)) anchor.current = heir;
-      return heir;
-    });
-    setPicked(new Set(kept.filter((id) => id !== undefined)));
-  }, [rows, indices, picked, live, successor]);
+    const next = prunedPicks(rows, previous, indices, anchor, picked, live, keeps, successor);
+    if (next !== null) setPicked(next);
+  }, [rows, indices, picked, live, keeps, successor]);
 
   const clearPicked = useCallback(() => {
     setPicked((was) => (was.size > 0 ? new Set() : was));
@@ -144,7 +182,7 @@ export function useListSelection<Member extends { readonly id: string }>(
   };
   const extendPickTo = useStableCallback((id: string) => {
     /* With nothing picked the range starts where the person stands, never at a row picked before. */
-    if (live.size === 0) anchor.current = cursorOf?.() ?? null;
+    if (standing.size === 0) anchor.current = cursorOf?.() ?? null;
     const from = indexOf(anchor.current);
     const to = indexOf(id);
     if (from < 0 || to < 0) togglePick(id);
@@ -152,7 +190,7 @@ export function useListSelection<Member extends { readonly id: string }>(
   });
   const extendPick = useStableCallback((dir: 1 | -1, moveTo?: (id: string) => void) => {
     const stands = indexOf(cursorOf?.() ?? null);
-    const from = stands >= 0 ? stands : live.size > 0 ? indexOf(anchor.current) : -1;
+    const from = stands >= 0 ? stands : standing.size > 0 ? indexOf(anchor.current) : -1;
     const to = from >= 0 ? from + dir : dir === 1 ? 0 : rows.length - 1;
     const row = rows[to];
     if (!row) return;
@@ -163,15 +201,15 @@ export function useListSelection<Member extends { readonly id: string }>(
   });
   const chooseAll = useStableCallback(() => {
     const every = [...indices.keys()];
-    if (every.every((id) => live.has(id))) clearPicked();
-    else setPicked(new Set(every));
+    if (every.every((id) => standing.has(id))) clearPicked();
+    else setPicked(new Set(hidden.length > 0 ? [...every, ...hidden] : every));
   });
   const restorePicked = useCallback((saved: readonly string[]) => setPicked(new Set(saved)), []);
   return {
-    picked: live,
-    pickedIds: ids,
+    picked: standing,
+    pickedIds: hidden.length === 0 ? ids : [...ids, ...hidden],
     holds: (id) => indices.has(id),
-    pickedRowCount: count,
+    pickedRowCount: count + hidden.length,
     clearPicked,
     togglePick,
     extendPickTo,

@@ -482,6 +482,7 @@ export class DraftsService {
         attachmentNames: drafts.attachmentNames,
         sendAt: drafts.sendAt, mailboxId: drafts.mailboxId, status: drafts.status, sendKey: drafts.sendKey,
         subject: drafts.subject, body: drafts.body, html: drafts.html, to: drafts.to, cc: drafts.cc, bcc: drafts.bcc,
+        threadId: drafts.threadId, sendError: drafts.sendError, sendFiles: drafts.sendFiles, updatedAt: drafts.updatedAt,
       }).from(drafts)
         .where(and(eq(drafts.id, id), eq(drafts.accountId, ctx.accountId)))
         .limit(1));
@@ -573,6 +574,9 @@ export class DraftsService {
       if (content && draftContentRevision(content) !== draftContentRevision(locked)) {
         set.savedBy = opts.receiptKey !== undefined
           ? draftSavedAs(content, draftSavedBy(draftSaveReceipt(opts.receiptKey))) : null;
+      } else if (content && locked.sendError === null && content.threadId === locked.threadId && content.sendFiles === locked.sendFiles) {
+        // Nor is a save that changes nothing somebody's act on the draft: a plan made over it still stands (`ifUpdatedAt`).
+        set.updatedAt = locked.updatedAt;
       }
       const updated = await tx.update(drafts).set(set)
         .where(and(

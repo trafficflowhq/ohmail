@@ -9,6 +9,7 @@ import {
   type CalendarConnectionRecord,
   type CalendarPort,
   type CalendarRecord,
+  type CalendarVerdict,
 } from "@ohmail/app-logic/calendar";
 import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
 import { useSetupPort } from "../calsetup/index.js";
@@ -141,6 +142,16 @@ function draftHome({ place, sub, words }: Route) {
   return { place, sub, words: calendarViewWords(words) };
 }
 
+/** The words stay in the open editor, so the copy this device kept lets go and the event is not kept twice. */
+function refusedInEditor(
+  port: CalendarPort,
+  act: Extract<CalendarAct, { kind: "calendar_event_create" }>,
+  refusal: CalendarVerdict,
+): string | null {
+  port.forgetUnsentCreate?.(act.eventId);
+  return sentenceOf(act, refusal);
+}
+
 function useFinishCreatedEvent(
   port: CalendarPort,
   card: RefObject<HTMLDivElement | null>,
@@ -231,7 +242,7 @@ function useFinishCreatedEvent(
         .some(
           ({ record }) => record.id === act.eventId && record.writes.some(({ key: mark }) => mark === key),
         );
-    if (immediate?.kind === "refused" && !hasProviderDraft) return e(sentenceOf(act, immediate)!);
+    if (immediate?.kind === "refused" && !hasProviderDraft) return e(refusedInEditor(port, act, immediate)!);
     const view = card.current?.closest<HTMLElement>(".cal-body-view") ?? null;
     finish();
     let refused = false;

@@ -355,7 +355,7 @@ if the pubkey is missing or empty** — you cannot accidentally ship a build tha
 would trust an unsigned feed.
 
 **Installed at the next restart, by your own setting.** The app checks the feed
-shortly after launch, once a day while it stays open, and whenever the menu item is
+shortly after launch, every hour while it stays open, and whenever the menu item is
 picked. A newer signed release is fetched in the background — `Update::download`
 streams it and verifies the signature, and that is all it does. A line at the foot
 of the sidebar then says it is ready, with Restart beside it. With Settings →
@@ -431,7 +431,7 @@ verification; the cost was a second data directory for the same mailbox and an
 update path that could never hand over between them, which is a permanent fork in
 every path the app touches in exchange for a convenience while testing.
 
-The version is **`2.2.55`**, bare, in every place it is written: `tauri.conf.json`,
+The version is **`2.2.56`**, bare, in every place it is written: `tauri.conf.json`,
 `Cargo.toml`, `Cargo.lock`, `package.json`, and the macOS `Info.plist`. The
 `-preview` suffix earlier builds carried is retired — it marked "this build
 cannot update itself yet", and this build ships the auto-updater, so the claim is
@@ -454,7 +454,7 @@ identifier and updated through Sparkle, which compares a feed's version against
 the installed `CFBundleVersion` — so a bundle announcing `0.8.0` there would be
 read as a downgrade from a four-digit build number, and every installed copy
 would report itself up to date for ever. Nothing a person sees uses it:
-`CFBundleShortVersionString` is `2.2.55` and is what the app and every download
+`CFBundleShortVersionString` is `2.2.56` and is what the app and every download
 page show. The floor is asserted in `release-feeds.yml`, so a plist that loses
 the key fails the release instead of stranding the installs it protects.
 

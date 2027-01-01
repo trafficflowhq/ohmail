@@ -33,11 +33,79 @@ it("a view's stylesheet is loaded beside React, after Next's own, and the view w
   expect(nexts).not.toHaveBeenCalled();
 });
 
-it("a stylesheet that does not come lets the view through", async () => {
+it("a stylesheet that keeps failing is asked for four times in its place and then lets the view through", async () => {
   await import("../app/(product)/chunk-styles");
-  const gone = load("/_next/static/css/gone.css");
-  sheets().at(-1)!.dispatchEvent(new Event("error"));
-  await expect(gone).resolves.toBeUndefined();
+  vi.useFakeTimers();
+  try {
+    document.head.innerHTML = '<style id="before"></style>';
+    const there = vi.fn();
+    void load("/_next/static/css/gone.css").then(there);
+    document.head.append(document.createElement("title"));
+    for (const wait of [300, 1000, 3000]) {
+      sheets()[0]!.dispatchEvent(new Event("error"));
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(sheets()).toHaveLength(1);
+      expect(sheets()[0]!.previousElementSibling?.id).toBe("before");
+      expect(there).not.toHaveBeenCalled();
+    }
+    sheets()[0]!.dispatchEvent(new Event("error"));
+    await vi.runAllTimersAsync();
+    expect(there).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("a stylesheet that broke off with the connection is asked for once the connection is back", async () => {
+  await import("../app/(product)/chunk-styles");
+  vi.useFakeTimers();
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    void load("/_next/static/css/away.css");
+    const first = sheets()[0]!;
+    first.dispatchEvent(new Event("error"));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sheets()).toEqual([first]);
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sheets()).toHaveLength(1);
+    expect(sheets()[0]).not.toBe(first);
+  } finally {
+    online.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ["comes at the second time", 1, true],
+  ["keeps failing", 4, false],
+])("the app's own stylesheet that %s: the opening ends with it", async (_how, failures, ends) => {
+  vi.resetModules();
+  await import("../app/(product)/chunk-styles");
+  const { productStylesReady } = await import("../app/(product)/product-styles-ready");
+  vi.useFakeTimers();
+  try {
+    const said = vi.fn();
+    void productStylesReady().then(said);
+    void load("/_next/static/css/product.css");
+    for (let failed = 0; failed < failures; failed++) {
+      expect(said).not.toHaveBeenCalled();
+      sheets()[0]!.dispatchEvent(new Event("error"));
+      await vi.advanceTimersByTimeAsync(3000);
+    }
+    if (ends) {
+      Object.defineProperty(sheets()[0], "sheet", { value: {} });
+      for (const [name, value] of [["--mailbox-layout-loaded", "1"], ["--font-ui", "x"], ["box-sizing", "border-box"]])
+        document.body.style.setProperty(name!, value!);
+      sheets()[0]!.dispatchEvent(new Event("load"));
+      await vi.runAllTimersAsync();
+    }
+    expect(said.mock.calls).toEqual([[ends]]);
+  } finally {
+    document.body.removeAttribute("style");
+    vi.useRealTimers();
+  }
 });
 
 it("a stylesheet the page already has is not linked again, with the deployment's name in its address", async () => {

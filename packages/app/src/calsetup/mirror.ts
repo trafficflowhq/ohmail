@@ -37,7 +37,9 @@ export function readMirror(engine: Engine, port: CalendarPort): CalendarMirror {
     calendars,
     tones: calendarTones(calendars),
     eventsOn: (ids) =>
-      (events ??= port.events()).filter((e) => !e.record.heldBack && ids.has(e.record.calendarId)).length,
+      (events ??= port.events()).filter(
+        (e) => !e.neverSent && !e.record.heldBack && ids.has(e.record.calendarId),
+      ).length,
   };
 }
 

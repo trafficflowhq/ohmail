@@ -27,6 +27,7 @@
 import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { fillOver } from "../../../packages/app/src/text/fill.ts";
+import { refuseReadOtherwise, unusedParts } from "./unused-parts.mjs";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -245,8 +246,9 @@ async function page({ out, name, entry, template, define, plugins, splitting = f
     sourcemap: false,
     metafile: true,
     logLevel: "warning",
-    plugins: [oneEntityTable, ...plugins],
+    plugins: [oneEntityTable, ...plugins, unusedParts],
   });
+  refuseReadOtherwise(result.metafile);
   const styled = Object.keys(result.metafile.outputs).some((f) => f.endsWith(`${name}.css`));
   const html = template.markup.replace("<!--styles-->", styled ? `<link rel="stylesheet" href="./${name}.css">` : "");
   refuseInlineScript(html);

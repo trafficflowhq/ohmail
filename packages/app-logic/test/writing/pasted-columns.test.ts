@@ -30,6 +30,13 @@ describe("a pasted list of name and address cells", () => {
     ]);
   });
 
+  it("keeps a backslash in a name that is quoted", () => {
+    const { chips } = pastedRecipients("Lume, Tavi \\\ttavi@lume.example");
+    expect(parseRecipients(chips.join(", ")).addresses).toEqual([
+      { name: "Lume, Tavi \\", address: "tavi@lume.example" },
+    ]);
+  });
+
   it("pairs the cells across empty ones and a trailing cell", () => {
     const { chips, tail } = pastedRecipients(
       "Tavi Lume\t\ttavi@lume.example\nNeri Lume\t\tneri@lume.example\t",

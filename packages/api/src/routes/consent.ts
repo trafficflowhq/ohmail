@@ -97,22 +97,13 @@ function seedReviewedAt(body: SeedConfirmBody): Date | undefined {
 }
 
 /**
- * The confirmation's address list, validated here because the service takes `readonly string[]`.
- * An absent or non-array body is refused rather than treated as "confirm nothing": the wrong
- * shape would otherwise get a cheerful 200 saying zero rules were created and every candidate
- * declined, and `confirmSeed` records that decline count in `account_settings` — silence must not
- * be recorded as a decision. An empty array is accepted, and that is the difference: unchecking
- * everybody is a real answer a person can give on the review screen.
- */
-/**
  * `PATCH /consent/settings` — the account-settings write surface; the body carries whichever
  * knobs the caller means to change: `autoSuggest` (boolean — arm/disarm the metered Screener
  * suggestions), `dormancyDays` (number | null — the cutline dial, 1–365, `null` for the default),
  * `blockRemoteImages` (boolean — per-message "Show images" flow, default true),
  * `blockTrackingPixels` (boolean — refuse beacons at the proxy, default true; mail 0072),
- * `locale` ('en' | 'de' | null — `null` for the default, which is also what `'en'` stores; see
- * {@link setLocale}), `themeFace` ('paper' | 'mono' | null — unlike locale, 'paper' is
- * stored; see {@link setThemeFace}), `subjectHeading` ('head' | 'each' — where a conversation's subject
+ * `locale` ('en' | 'de' | null — `null` for the default; English chosen is stored, see
+ * {@link setLocale}), `themeFace` ('paper' | 'mono' | null — see {@link setThemeFace}), `subjectHeading` ('head' | 'each' — where a conversation's subject
  * stands in the reader; see {@link setSubjectHeading}).
  */
 interface ConsentSettingsBody {
@@ -714,6 +705,14 @@ async function applyConsentSettings(
   return out;
 }
 
+/**
+ * The confirmation's address list, validated here because the service takes `readonly string[]`.
+ * An absent or non-array body is refused rather than treated as "confirm nothing": the wrong
+ * shape would otherwise get a cheerful 200 saying zero rules were created and every candidate
+ * declined, and `confirmSeed` records that decline count in `account_settings` — silence must not
+ * be recorded as a decision. An empty array is accepted, and that is the difference: unchecking
+ * everybody is a real answer a person can give on the review screen.
+ */
 function seedAddresses(body: SeedConfirmBody): string[] {
   if (!Array.isArray(body.addresses)) {
     throw new ServiceError("validation_failed", 400, "addresses must be an array of strings");

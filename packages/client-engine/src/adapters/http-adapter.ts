@@ -1361,9 +1361,36 @@ export class HttpAdapter implements EngineAdapter {
           at: typeof row.updatedAt === "string" ? row.updatedAt : null,
           ...(typeof row.savedBy === "string" ? { by: row.savedBy } : {}),
           ...(typeof row.sendAt === "string" ? { sendAt: row.sendAt } : {}),
+          ...(typeof row.sendFiles === "number" ? { sendFiles: row.sendFiles } : {}),
         };
       });
     } catch { return undefined; }
+  }
+
+  /**
+   * PLANNED OR SENT ELSEWHERE WITH THE SAME WORDS, a new letter has gone its way: offered here once more it would go
+   * twice. Planned, it stands as it was left there, its files too: what was done last holds. It is said to be planned
+   * only where it stands for the time of this press and carries no file, whose name says nothing about what is in it.
+   * Sent with other files or ended unclear, nobody can tell: that is said, and the letter stays.
+   */
+  private wentElsewhere(
+    m: Extract<EngineMutation, { kind: "mail_send" }>, own: { id: string; revision?: string | null }, now: DraftStanding | null | undefined,
+  ): MutationOutcome | null {
+    if (!m.sendAt || m.inReplyTo || !now || now.status === "draft" || !own.revision || now.revision !== own.revision) return null;
+    // On its way this minute: it may still come back as a draft, so the press waits for the end of it.
+    if (now.status === "sending") {
+      throw new MutationRejectedError("This message is being sent from another window or device.", { status: 409, code: "send_in_flight", retryable: true });
+    }
+    const files = m.attachments?.length ?? 0;
+    if (now.status === "unverified" || (now.status !== "scheduled" && files !== (now.sendFiles ?? 0))) {
+      throw new MutationRejectedError(
+        "This message was scheduled or sent from another window or device. Look in Sent and under Scheduled first.",
+        { code: "schedule_unconfirmed", retryable: false, entityId: own.id },
+      );
+    }
+    const asPressed = files === 0 && !now.sendFiles && now.status === "scheduled"
+      && now.sendAt !== undefined && Date.parse(now.sendAt) === Date.parse(m.sendAt);
+    return { changes: [], seq: null, entityId: own.id, ...(asPressed ? {} : { planEnded: true as const }) };
   }
 
   /** `GET /drafts/:id`'s `status`, or `null` when the server did not answer it readably. */
@@ -3166,12 +3193,12 @@ export class HttpAdapter implements EngineAdapter {
       if (recorded) {
         /* The receipt says this press was taken once. Whether its appointment still stands is the draft's to say:
            cancelled, moved or deleted elsewhere since, nobody is told that it is planned. */
-        const now = m.inReplyTo ? await this.draftStands(scheduledRow) : null;
+        const now = await this.draftStands(scheduledRow);
         if (now === undefined) {
           throw new MutationRejectedError("Could not check the appointment.", { code: "network", retryable: true });
         }
-        const elsewhere = Boolean(m.inReplyTo) && (now === null || now.status === "draft" || now.status === "sent"
-          || (now.status === "scheduled" && now.sendAt !== undefined && Date.parse(now.sendAt) !== Date.parse(at)));
+        const elsewhere = now === null || now.status === "draft" || now.status === "sent"
+          || (now.status === "scheduled" && now.sendAt !== undefined && Date.parse(now.sendAt) !== Date.parse(at));
         this.forgetSendKey(idempotencyKey);
         return { changes: [], seq: null, entityId: scheduledRow, ...(elsewhere ? { planEnded: true as const } : {}) };
       }
@@ -3194,14 +3221,19 @@ export class HttpAdapter implements EngineAdapter {
           { code: "schedule_unconfirmed", retryable: false, entityId: scheduledRow },
         );
       }
-      /* A REPLY WHOSE DRAFT WAS SAVED BEFORE THE LINE WENT is scheduled only over that very save. Changed,
+      /* A LETTER WHOSE DRAFT WAS SAVED BEFORE THE LINE WENT is scheduled only over that very save. Changed,
          planned or planned and cancelled elsewhere since, the newer act stands; deleted, there is none. */
-      if (m.inReplyTo && createdRow) {
+      if (createdRow) {
         const now = await this.draftStands(createdRow.id);
         if (now === undefined) {
           throw new MutationRejectedError("Could not read the draft before scheduling it.", { code: "network", retryable: true });
         }
         const moved = (was: string | null | undefined, is: string | null) => Boolean(was && is && was !== is);
+        const went = this.wentElsewhere(m, createdRow, now);
+        if (went) {
+          this.forgetSendKey(idempotencyKey);
+          return went;
+        }
         if (now === null || now.status !== "draft" || moved(createdRow.revision, now.revision) || moved(createdRow.at, now.at)) {
           this.forgetSendKey(idempotencyKey);
           throw now === null
@@ -3407,7 +3439,7 @@ export class HttpAdapter implements EngineAdapter {
               ...(stated ? { ifContentRevision: stated } : {}),
             },
             // A plan whose answer is lost asks again, and must hear when its own save left the draft.
-            ...(m.sendAt && m.inReplyTo && stated ? { idempotencyKey } : {}),
+            ...(m.sendAt && stated ? { idempotencyKey } : {}),
             echoLater: this.sendEchoLater,
           });
           if (put.ok) {
@@ -3461,8 +3493,8 @@ export class HttpAdapter implements EngineAdapter {
        */
       if (rewrite && ended === "unanswered") {
         const r = refusal as MutationRejectedError | null;
-        // A reply for later whose draft was deleted, planned or is being sent elsewhere: no repeat gets it back.
-        if (m.sendAt && m.inReplyTo && r !== null
+        // A letter for later whose draft was deleted, planned or is being sent elsewhere: no repeat gets it back.
+        if (m.sendAt && r !== null
             && (r.message === "draft not found" || (r.status === 409 && r.code === "conflict"))) throw r;
         throw new MutationRejectedError(
           "The changed message could not be saved before sending. ohmail will try again under the same send.",
@@ -3789,9 +3821,11 @@ export class HttpAdapter implements EngineAdapter {
         sendAt: m.sendAt, ...(seen ? { ifContentRevision: seen } : {}),
         // The name on screen: the appointment is refused under another, and the letter leaves under this one.
         ...(m.senderName !== undefined ? { ifSenderName: m.senderName } : {}),
+        // The reader's clock, for the date of the letter this one quotes, written when it leaves.
+        ...(m.forwardClock ? { forwardZone: m.forwardClock.zone, forwardLocale: m.forwardClock.locale } : {}),
         ...(schedulePress ? { schedulePress: schedulePress.id } : {}),
         // Asked again after the line went, it is refused over a draft somebody has touched since.
-        ...(m.inReplyTo && leftAt ? { ifUpdatedAt: leftAt } : {}),
+        ...(leftAt ? { ifUpdatedAt: leftAt } : {}),
       };
       /* THE ASK IS ON DISK BEFORE THE REQUEST: a lost answer replays knowing the request may have
          left, and a server that cannot tell is read instead of asked again. A row the disk refuses
@@ -3831,6 +3865,9 @@ export class HttpAdapter implements EngineAdapter {
       if (!res.ok) {
         this.forgetSendKey(idempotencyKey);
         const refusal = await this.rejectionOf(res);
+        const went = refusal.code !== "draft_changed" ? null
+          : this.wentElsewhere(m, { id: draftId, revision: vouched }, await this.draftStands(draftId));
+        if (went) return went;
         /* The row moved off the version this press wrote, or the files it holds are not the ones
            this press saw: the row is named either way, and neither is retried by itself. */
         if (refusal.code === "draft_changed" || refusal.code === "draft_files_changed"

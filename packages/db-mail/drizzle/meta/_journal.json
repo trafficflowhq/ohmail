@@ -1681,6 +1681,13 @@
       "when": 1798281862926,
       "tag": "0259_mailbox_sender_name_decided",
       "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1798702200000,
+      "tag": "0260_draft_send_clock",
+      "breakpoints": true
     }
   ]
 }

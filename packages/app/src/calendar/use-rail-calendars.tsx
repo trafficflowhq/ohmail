@@ -19,7 +19,7 @@ import { useCalendarSettings } from "../calsettings/settings-read.js";
 import { RemoveCalendarAccountQuestion } from "../calsettings/accounts/AccountLines.js";
 import { useCalendarCheck } from "./check.js";
 import { RailCalendarMenu } from "./RailCalendarMenu.js";
-import { connectionName, offersSignIn } from "./connection-notice.js";
+import { canBeChecked, connectionName, offersSignIn } from "./connection-notice.js";
 import { calendarOwners } from "./calendar-owners.js";
 
 type RailCalendar = CalendarRailProps["calendars"]["accounts"][number]["calendars"][number];
@@ -92,6 +92,7 @@ export function useRailCalendars() {
   const setCalendar = setup === NONE || setup.setCalendar === NONE ? undefined : setup.setCalendar;
   const check = useCalendarCheck();
   const calendar = mirror?.calendars.find((item) => item.id === opened?.id);
+  const own = mirror?.connections.find((item) => item.id === calendar?.connectionId);
   const remove = setup === NONE || setup.remove === NONE ? undefined : setup.remove;
   const openMenu = (id: string, opener: HTMLButtonElement, at?: Point | Element) => {
     setDisconnect(null);
@@ -151,7 +152,7 @@ export function useRailCalendars() {
         setCalendar={setCalendar}
         saveCalendar={saveCalendar}
         notSaved={notSaved}
-        check={setup === NONE ? NONE : setup.check}
+        check={setup === NONE || (own && !canBeChecked(own)) ? NONE : setup.check}
         remove={remove}
         subscription={subscriptionOf(mirror?.connections, calendar.connectionId)}
         newEventsHere={

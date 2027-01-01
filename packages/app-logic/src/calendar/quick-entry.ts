@@ -1,5 +1,5 @@
 import { dayOfIso } from "./grid/days.js";
-import { addDays, weekdayOfDay, weekStartOf } from "./spans/days.js";
+import { addDays, weekStartOf } from "./spans/days.js";
 import {
   civil,
   clockWord,
@@ -11,7 +11,6 @@ import {
   numericDate,
   PLACE,
   RANGE,
-  stripOrdinals,
   WEEKDAYS,
 } from "./quick-tokens.js";
 
@@ -139,7 +138,12 @@ function weekdayPart(words: Word[], at: number, today: string): Part<DatePart> |
   return found(prefixed ? 2 : 1, { day }, EVERY.has(word));
 }
 
-function dateAt(words: Word[], at: number, today: string, absoluteBase = today): Part<DatePart> | undefined {
+export function dateAt(
+  words: Word[],
+  at: number,
+  today: string,
+  absoluteBase = today,
+): Part<DatePart> | undefined {
   const word = keyAt(words, at);
   const relative = RELATIVE.get(word);
   if (relative !== undefined) return found(1, { day: addDays(today, relative) });
@@ -248,36 +252,13 @@ function minutesAt(words: Word[], at: number): Part<number> | undefined {
   return minutes !== undefined && minutes <= 7 * DAY ? found(3, minutes) : undefined;
 }
 
-function entryWords(line: string): Word[] {
+export function entryWords(line: string): Word[] {
   return [...line.matchAll(/\S+/gu)].map(({ 0: text, index }) => ({
     text,
     key: text.normalize("NFC").toLowerCase(),
     from: index,
     to: index + text.length,
   }));
-}
-
-/** A bare weekday includes today and doubles as a text search. */
-export function weekdayDateQuery(line: string, today: string): string | null {
-  const name = line.trim().toLowerCase().replace(/\.$/, "");
-  const day = name.length < 3 ? -1 : WEEKDAYS.findIndex((names) => names.includes(name));
-  return day < 0 ? null : addDays(today, (day - weekdayOfDay(today) + 7) % 7);
-}
-
-/** A complete date query, using this calendar year's dates when no year is typed. */
-export function readDateQuery(line: string, today: string): string | null {
-  // entryWords keeps the case, which is what tells "Mo." from "mo."; only the word "now" folds.
-  const text = line.trim();
-  if (text.toLowerCase() === "now") return today;
-  const weekday = weekdayDateQuery(text, today);
-  if (weekday) return weekday;
-  const startOfYear = today.slice(0, 4) + "-01-01";
-  const ordinal = stripOrdinals(completeDotted(text));
-  const words = entryWords(ordinal);
-  const reading = dateAt(words, 0, today, startOfYear);
-  return reading && reading.size === words.length && !reading.keep && !reading.value.endDay
-    ? reading.value.day
-    : null;
 }
 
 /** Reads dates, times and a few explicit fields. A proposed guest is a word until the form accepts it. */

@@ -78,6 +78,31 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.56" date="2027-01-01">
+      <description>
+        <ul>
+          <li>Send later says how far ahead it goes</li>
+          <li>"Add to calendar" is there at once on a new device</li>
+          <li>The app opens when your network changes while it loads</li>
+          <li>"Check now" is offered only where it works</li>
+          <li>Your mailbox opens with less to load</li>
+          <li>The first-day review has a Try again button</li>
+          <li>The guide says how often the desktop app looks for updates</li>
+          <li>Ticks in History stay while you scroll</li>
+          <li>A reply planned for later quotes the right hour</li>
+          <li>A moved series shows a changed day once</li>
+          <li>The phone app loads less when it opens</li>
+          <li>A letter planned while the line was gone respects what you did on another device</li>
+          <li>A new event that could not be saved is kept</li>
+          <li>A reminder is saved only when it will ring</li>
+          <li>A sender put back into the Screener stands in their place at once</li>
+          <li>Search no longer shows a half-finished number as the count</li>
+          <li>Calendar search finds the nearest day</li>
+          <li>Typing a new start time keeps a meeting's length</li>
+          <li>A reply brought back with Undo shows its file once</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.55" date="2026-12-31">
       <description>
         <ul>
@@ -199,20 +224,6 @@
           <li>Addresses with umlauts can be typed as they are read</li>
           <li>New mail shows at once, even while something else is being read</li>
           <li>Your line stays in view when a phone folds or turns</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.51" date="2026-12-30">
-      <description>
-        <ul>
-          <li>Small fixes in search and the calendar</li>
-          <li>A search stays, and Settings lets you go</li>
-          <li>A decision about a sender moves all of their letters</li>
-          <li>Undo answers at once after Later</li>
-          <li>The field above a list finds more of what you type</li>
-          <li>A reply is still open after a reload</li>
-          <li>The Screener says Spam when the AI says Spam</li>
-          <li>Files added one after the other all stay</li>
         </ul>
       </description>
     </release>

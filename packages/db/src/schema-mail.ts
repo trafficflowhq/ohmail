@@ -2231,6 +2231,9 @@ export const drafts = pgTable("drafts", {
   // mailbox (`sendNameFor`); NULL where none was stated. An older API or worker beside this one during a release sends
   // under the mailbox's name as it always did.
   sendName: text("send_name"),
+  // Mail 0260: the reader's zone and language at the press, behind the appointment's key (`sendClockFor`); NULL where none was
+  // stated. The date of the letter it quotes is written on them.
+  sendClock: text("send_clock"),
 }, (t) => ({
   ixIdAccount: uniqueIndex("drafts_id_account_uq").on(t.id, t.accountId),
   ixAccount: index("drafts_account_updated_idx").on(t.accountId, t.updatedAt),

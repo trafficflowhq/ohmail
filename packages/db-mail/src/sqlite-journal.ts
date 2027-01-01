@@ -1026,5 +1026,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
       "ALTER TABLE \"mailboxes\" ADD COLUMN \"sender_name_decided_at\" integer;",
       "ALTER TABLE \"drafts\" ADD COLUMN \"send_name\" text;"
     ]
+  },
+  {
+    "name": "0260_draft_send_clock.sql",
+    "statements": [
+      "ALTER TABLE \"drafts\" ADD COLUMN \"send_clock\" text;"
+    ]
   }
 ] as const;

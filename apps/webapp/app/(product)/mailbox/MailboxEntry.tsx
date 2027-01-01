@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button, Opening } from "@ohmail/ui/base";
 import { MailboxOpening } from "./MailboxOpening";
 import { productStylesReady, setupStylesReady } from "../product-styles-ready";
+import { loadAgain } from "../../load-again";
 
 // Let the document paint its opening frame while the mailbox and its styles download.
 const opening = () => <MailboxOpening serverFrame immediate />;
@@ -21,7 +22,10 @@ function MailboxLoadFailure() {
 
 export const ReturningMailbox = dynamic(async () => {
   try {
-    const [ready, { CloudShell }] = await Promise.all([productStylesReady(), import("./CloudShell")]);
+    const [ready, { CloudShell }] = await Promise.all([
+      productStylesReady(),
+      loadAgain(() => import("./CloudShell")),
+    ]);
     return ready ? CloudShell : MailboxLoadFailure;
   } catch {
     return MailboxLoadFailure;
@@ -29,7 +33,7 @@ export const ReturningMailbox = dynamic(async () => {
 }, { ssr: false, loading: opening });
 
 export const CloudMailbox = dynamic(async () => {
-  const { CloudShell } = await import("./CloudShell");
+  const { CloudShell } = await loadAgain(() => import("./CloudShell"));
 
   // The first-run fragment is visible only in the browser. Keep the shell's opening
   // frame during hydration until the setup overlay can cover the mailbox.
@@ -47,4 +51,6 @@ export const CloudMailbox = dynamic(async () => {
   };
 });
 
-export const WakeMailbox = dynamic(() => import("./CloudShell").then((module) => module.WakeMailboxEntry));
+export const WakeMailbox = dynamic(
+  () => loadAgain(() => import("./CloudShell").then((module) => module.WakeMailboxEntry)),
+);

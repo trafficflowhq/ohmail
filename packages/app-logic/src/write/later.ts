@@ -64,16 +64,19 @@ export interface LaterPlan {
   /** The typed time, when it may be booked. */
   readonly custom: ComposedTime | null;
   /** Why the typed time may not be booked; null: it may, or nothing is typed. */
-  readonly customRefused: "past" | "tooFar" | null;
+  readonly customRefused: "past" | "tooFar" | "overAYear" | null;
   /** The files' horizon in days, said under the times; null: none. */
   readonly horizonDays: number | null;
   /** The appointment waits for this computer's app. */
   readonly thisComputer: boolean;
-  /** The latest instant a time may stand at; null: no horizon. */
-  readonly latest: number | null;
+  /** The latest instant a time may stand at: the earlier of the files' horizon and the year's. */
+  readonly latest: number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The server's own rule (SCHEDULE_MAX_AHEAD_MS), which it reads from the moment the letter arrives there. */
+const YEAR_AHEAD_MS = 365 * DAY_MS;
 
 export function laterPlan(input: LaterInput): LaterPlan {
   const { files, hasFiles } = input;
@@ -85,12 +88,24 @@ export function laterPlan(input: LaterInput): LaterPlan {
         ? { why: "attaching", name: input.attaching[0]!, count: input.attaching.length }
         : null;
   const horizonDays = hasFiles && files?.kept === true ? files.days : null;
-  const latest = horizonDays === null ? null : input.openedAt + horizonDays * DAY_MS;
-  const within = (at: string): boolean => latest === null || Date.parse(at) <= latest;
+  const filesLatest = horizonDays === null ? null : input.openedAt + horizonDays * DAY_MS;
+  const yearLatest = input.openedAt + YEAR_AHEAD_MS;
+  const latest = filesLatest === null ? yearLatest : Math.min(filesLatest, yearLatest);
+  const withinFiles = (at: string): boolean => filesLatest === null || Date.parse(at) <= filesLatest;
+  const withinYear = (at: string): boolean => Date.parse(at) <= yearLatest;
+  const within = (at: string): boolean => withinFiles(at) && withinYear(at);
   const ahead = (at: string): boolean => Date.parse(at) >= input.floor;
   const custom = input.custom;
   const customRefused =
-    custom === null ? null : !ahead(custom.at) ? "past" : !within(custom.at) ? "tooFar" : null;
+    custom === null
+      ? null
+      : !ahead(custom.at)
+        ? "past"
+        : !withinFiles(custom.at)
+          ? "tooFar"
+          : !withinYear(custom.at)
+            ? "overAYear"
+            : null;
   return {
     refusal,
     presets: refusal === null ? input.presets.filter((p) => within(p.at) && ahead(p.at)) : [],

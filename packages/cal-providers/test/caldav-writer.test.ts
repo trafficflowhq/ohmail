@@ -1458,6 +1458,56 @@ describe("CalDAV's writer", () => {
     expect(word(after)).toBe("ok");
   });
 
+  it("takes a change against the version only where the member's reminder rings, and leaves a mail reminder member as it is", async () => {
+    const b = await bench();
+    const reader = makeReader({
+      http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
+      clock: { now: () => NOW },
+      zones: ZONES,
+    });
+    const page = { limit: 50, cursor: null, window: null };
+    const planted = (action: string) =>
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//x//EN",
+        "BEGIN:VEVENT",
+        "UID:kiln@x.test",
+        "DTSTAMP:20261101T000000Z",
+        "DTSTART:20261118T090000Z",
+        "DTEND:20261118T100000Z",
+        "SUMMARY:Before",
+        "BEGIN:VALARM",
+        `ACTION:${action}`,
+        "TRIGGER:-PT15M",
+        "END:VALARM",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n");
+    const askAgainstAnOldTag = async (action: string) => {
+      const ics = planted(action);
+      b.dav.put("studio", "kiln.ics", ics);
+      return b.writer.change(
+        b.connection,
+        b.cal,
+        { id: b.member("kiln.ics"), version: '"studio-kiln.ics-0"', text: ics, occurrence: null },
+        { alarms: [15] },
+        never,
+      );
+    };
+    // Another program put a reminder by mail at the same fifteen minutes: it does not ring on the
+    // screen, so the change is not held, and the member stays as it is.
+    expect(word(await askAgainstAnOldTag("EMAIL"))).toBe("version_stale");
+    const readBack = await reader.readChanges(b.connection, b.cal, null, page, never);
+    if (!readBack.ok) throw new Error(readBack.reason);
+    const held = readBack.value.items[0];
+    expect(held?.kind === "upsert" && held.event.summary).toBe("Before");
+    expect(held?.kind === "upsert" ? held.event.alarms.map((a) => a.action) : []).toEqual(["EMAIL"]);
+    // The same reminder as a screen one: the member holds the change, so the answer is a success.
+    expect(word(await askAgainstAnOldTag("DISPLAY"))).toBe("ok");
+  });
+
   it("removes against the tag; a member already gone is removed; one changed since is not", async () => {
     const b = await bench();
     b.dav.put(

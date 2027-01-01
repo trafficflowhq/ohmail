@@ -105,6 +105,8 @@ export interface DraftStanding {
   at: string | null;
   by?: string;
   sendAt?: string;
+  /** How many files its appointment carries, the originals it forwards among them. */
+  sendFiles?: number;
 }
 
 /** What the worker doorbell (`POST /sync/pull`) answers. */

@@ -666,13 +666,12 @@ function hostIndexName(): Plugin {
  *
  *  2. `./adapters/fixtures-adapter.js` → `src/no-fixtures-adapter.ts`, IN BOTH ARTIFACTS.
  *     The shared shell keeps a demo arm because the landing page's demo is built
- *     from it; `engine-config.ts` therefore names `FixturesAdapter` in a branch a
- *     desktop build can never take — and a branch never taken still puts its
- *     import in the bundle, which here is the whole fixtures corpus: invented
- *     people and sample mail inside an app whose rule is that it opens EMPTY.
- *     So the module is replaced rather than merely unreached, and
- *     `scan-artifact.mjs` greps the output for the sample world in both
- *     directions.
+ *     from it; only the web's demo page hands that arm the invented mail
+ *     (`demo-world.ts`), so nothing here imports it. An import that came back
+ *     would put the whole fixtures corpus, invented people and sample mail, into
+ *     an app whose rule is that it opens EMPTY. So the module is replaced as
+ *     well, and `scan-artifact.mjs` greps the output for the sample world in
+ *     both directions.
  *
  *     (A sibling alias used to sit here the OTHER way round: the retired
  *     "interface preview" aliased the real `http-adapter` to a throwing stub.
@@ -895,8 +894,8 @@ export default defineConfig({
       { find: "@ohmail/tokens/design", replacement: r("../../packages/tokens/src/design/tokens.ts") },
       { find: "@ohmail/tokens/pull-mark", replacement: r("../../packages/tokens/src/pull-mark.ts") },
       { find: "@ohmail/tokens", replacement: r("../../packages/tokens/src/index.ts") },
-      /* The sample adapter's entry, which the shared shell's demo arm imports. It resolves to
-         the real entry file, and that file's one statement re-exports from
+      /* The sample adapter's entry, should the shared shell ever import it again. It resolves
+         to the real entry file, and that file's one statement re-exports from
          `./adapters/fixtures-adapter.js`: the stub alias above. */
       { find: "@ohmail/testing/adapter", replacement: r("../../packages/testing/src/adapter.ts") },
       /* `@ohmail/testing` needs no entry: its one importer was the real fixtures adapter, which

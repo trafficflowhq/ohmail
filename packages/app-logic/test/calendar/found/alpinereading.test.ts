@@ -78,5 +78,8 @@ describe("opening one offer from mail", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.fields).toEqual(fieldsOf(talk, intlZones()));
     expect(rows[0]!.alreadyOn).toEqual({ event: "e", occurrence: null, day: "2027-01-02" });
+    // Refused and never saved, it stands in no calendar: the letter still offers to add it.
+    const never: EventWithWrites = { ...held, refusal: "calendar_read_only", neverSent: true };
+    expect(rowsOf([talk], [never], [calendarOf()])[0]!.alreadyOn).toBeNull();
   });
 });

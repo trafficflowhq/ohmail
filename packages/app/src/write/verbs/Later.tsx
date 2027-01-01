@@ -229,7 +229,9 @@ function LaterFields({
         : t("later.earliest", { when: earliest })
       : plan.customRefused === "tooFar"
         ? t("later.filesTooFar", { days: plan.horizonDays ?? 0 })
-        : null;
+        : plan.customRefused === "overAYear"
+          ? t("later.overAYear")
+          : null;
   const hint = shifted ? t("later.skipped", { booked: shifted.booked, asked: shifted.asked }) : null;
   return (
     <div role="group" aria-label={t("later.pick")} className="write-later">
@@ -239,7 +241,7 @@ function LaterFields({
         standing={!narrow}
         today={dayOf(Date.now())}
         min={dayOf(floor)}
-        max={plan.latest === null ? undefined : dayOf(plan.latest)}
+        max={dayOf(plan.latest)}
         value={day}
         onPick={onDay}
         onRest={onDay}

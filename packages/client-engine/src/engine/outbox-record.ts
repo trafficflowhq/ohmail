@@ -545,9 +545,9 @@ export const PRESS_AGE_KINDS: ReadonlySet<string> = new Set([
   "move", "message_delete", "triage_set", "tag_assign", "mark_seen", "feed_mark_seen",
 ]);
 
-/** Whether this verb is a reply planned for later: its draft can be acted on elsewhere before the server has heard of it. */
-function replyPlan(m: EngineMutation): m is Extract<EngineMutation, { kind: "mail_send" }> {
-  return m.kind === "mail_send" && !!m.sendAt && !!m.inReplyTo;
+/** Whether this verb is a letter planned for later: its draft can be acted on elsewhere before the server has heard of it. */
+function plansLetter(m: EngineMutation): m is Extract<EngineMutation, { kind: "mail_send" }> {
+  return m.kind === "mail_send" && !!m.sendAt;
 }
 
 /** The press age of an entry at dispatch: the engine clock minus the persisted press instant, never negative. */
@@ -680,6 +680,6 @@ export interface AbandonedMutation {
 
 export {
   andDoneOf, byAtN, explicitRead, filingMutation, firstAskOf, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED, OUTBOX_EXPIRED_MESSAGE,
-  neverLifted, outboxEntryOf, pastCreateDedupe, type PersistedOutboxEntry, persistedWired, pressAgeOf, readLeftBy, replyPlan,
+  neverLifted, outboxEntryOf, pastCreateDedupe, type PersistedOutboxEntry, persistedWired, pressAgeOf, readLeftBy, plansLetter,
   retiresAbandoned, supersedeKey, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 };

@@ -77,7 +77,6 @@ const BARE_NEW_EXEMPT: Record<string, string> = {
    not messages, so neither the waterline nor unread applies; "neu" is what the senders are. */
 const BARE_NEW_EXEMPT_DE: Record<string, string> = {
   "ohbox.doorbellAria": "A count of first-time SENDERS waiting in the Screener (\"# neue Absender warten\"), not of messages.",
-  "ohbox.emptyScreenerHint": "A count of first-time SENDERS waiting in the Screener, not of messages.",
   "screener.metaWaiting": "A count of first-time SENDERS waiting in the Screener, not of messages.",
   "screener.metaWaitingOnDevice": "A count of first-time SENDERS waiting in the Screener, not of messages.",
 };

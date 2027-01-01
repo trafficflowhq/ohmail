@@ -10,6 +10,7 @@ import { SeedReview } from "../../../src/mailboxes/first-run/SeedReview.js";
 import { sayOf } from "../../../src/mailboxes/first-run/words.js";
 import { TextProvider, useTextLookup } from "../../../src/text/index.js";
 import screener from "../../../messages/screener.en.json" with { type: "json" };
+import mailboxesEn from "../../../messages/mailboxes.en.json" with { type: "json" };
 
 /**
  * THE SENT-MAIL REVIEW as the stage draws it, over a wire double: everyone starts ticked but whoever is decided, a
@@ -17,6 +18,8 @@ import screener from "../../../messages/screener.en.json" with { type: "json" };
  * the scope it was handed and no other.
  */
 const S = screener.seed;
+/** The failed review's page asks in the mailboxes place's words: "Try again". */
+const WORDS = { ...screener, mailboxes: mailboxesEn.mailboxes } as never;
 const settle = (): Promise<void> => act(async () => {});
 const REVIEW = {
   candidates: [
@@ -170,6 +173,98 @@ describe("the review", () => {
     await settle();
     const sentence = S.nothingToDecide.replace(/\.$/, "");
     expect(reopened.container.textContent?.split(sentence)).toHaveLength(2);
+  });
+});
+
+/**
+ * THE FAILED READ CAN BE ASKED AGAIN: the page shows the review's people by a press, "Try again", beside "Not now".
+ * The press re-reads the same wire; an answer of an earlier read is dropped as always.
+ */
+describe("the first-day review whose read failed", () => {
+  /** These cases draw in the mailboxes place's words too: the page asks "Try again" there. */
+  const drawAsking = (wire: SeedReviewWireLike, o: SeedOffer) =>
+    render(
+      <TextProvider locale="en" messages={WORDS} timeZone="UTC">
+        <Review wire={wire} offer={o} />
+      </TextProvider>,
+    );
+
+  it("asks again, and the answer shows the list with everyone ticked but whoever is decided", async () => {
+    const read = vi.fn().mockRejectedValueOnce({ status: 0 }).mockResolvedValueOnce(REVIEW);
+    drawAsking({ read, confirm: vi.fn() }, offer());
+    await settle();
+    expect(screen.getByText(S.errorConnection)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(ticks()).toEqual([true, false, true]);
+  });
+
+  it("a second failure shows the page again with both presses, and a third press reads again", async () => {
+    const read = vi.fn().mockRejectedValue({ status: 0 });
+    drawAsking({ read, confirm: vi.fn() }, offer());
+    await settle();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(S.errorConnection)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await settle();
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(screen.getByText(S.errorConnection)).toBeTruthy();
+  });
+
+  it("a second press while one ask is already made reads nothing more", async () => {
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 0 })
+      .mockImplementation(() => new Promise<unknown>(() => {}));
+    const wire: SeedReviewWireLike = { read, confirm: vi.fn() };
+    const o = offer();
+    const { result } = renderHook(() => useSeedReview({ wire, onDone: o.done, asOf: null }));
+    await settle();
+    expect(result.current.phase.at).toBe("unavailable");
+    act(() => result.current.again());
+    // The page stands while it asks, so it can still be left.
+    expect(result.current.phase).toMatchObject({ at: "unavailable", asking: true });
+    act(() => result.current.again());
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("the page can be left while it asks again, and the people who come get none of its keys", async () => {
+    let answer: (review: unknown) => void = () => {};
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 0 })
+      .mockImplementationOnce(() => new Promise<unknown>((resolve) => (answer = resolve)));
+    const confirm = vi.fn();
+    const o = offer();
+    drawAsking({ read, confirm }, o);
+    await settle();
+    const again = screen.getByRole("button", { name: "Try again" });
+    again.focus();
+    fireEvent.click(again);
+    await settle();
+    expect(document.activeElement).toBe(again);
+    fireEvent.keyDown(again, { key: "Escape" });
+    expect(o.later).toHaveBeenCalledTimes(1);
+    answer(REVIEW);
+    await settle();
+    expect(ticks()).toEqual([true, false, true]);
+    expect(again.isConnected).toBe(false);
+    expect(document.activeElement?.closest("button")).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("Not now on that page is the offer's, as it is today", async () => {
+    const o = offer();
+    drawAsking({ read: vi.fn().mockRejectedValue({ status: 0 }), confirm: vi.fn() }, o);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(o.later).toHaveBeenCalledTimes(1);
   });
 });
 

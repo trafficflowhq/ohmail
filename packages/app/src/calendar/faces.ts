@@ -214,14 +214,16 @@ export function faceOf(
       notes: null,
     };
   }
-  const connection = connections.get(o.calendar.connectionId);
-  const viewOnly = viewOnlyOf(o.calendar, connection);
-  const viewOnlyReason = reasonOf(o.calendar, connection);
-  // A view-only face with no other reason and a connection whose sign-in waits to be renewed: the card says so.
-  const signInNeeded = viewOnly && viewOnlyReason === undefined && connection?.status === "reconnect";
   const rejected = words.statusOf && o.writes.refusals?.find((r) => r.key === words.selected);
   const local = words.statusOf && (rejected ?? o.writes.refusals?.at(-1));
   const refusal = rejected?.word ?? o.writes.refusal;
+  const connection = connections.get(o.calendar.connectionId);
+  // A new event our server refused is on this device alone: the calendar's access says nothing of it.
+  const keptAlone = o.writes.neverSent === true && refusal !== null;
+  const viewOnly = keptAlone ? false : viewOnlyOf(o.calendar, connection);
+  const viewOnlyReason = keptAlone ? undefined : reasonOf(o.calendar, connection);
+  // A view-only face with no other reason and a connection whose sign-in waits to be renewed: the card says so.
+  const signInNeeded = viewOnly && viewOnlyReason === undefined && connection?.status === "reconnect";
   const refusedWriteId = rejected ? rejected.writeId : o.writes.refusedWriteId;
   const conflict = refusal === "version_stale" || refusal === "answer_changed";
   const review =
@@ -253,7 +255,7 @@ export function faceOf(
   const pendingShape =
     connection?.provider === "caldav" && (!o.record.uid || o.record.uid.startsWith("pending:"));
   const pendingCreate = pendingShape && refusal === null;
-  const failedCreate = pendingShape && refusal !== null ? refusal : null;
+  const failedCreate = keptAlone || (pendingShape && refusal !== null) ? refusal : null;
   const letter = words.later?.(o);
   const status = statusOf(o, words, id, !!refusal, replyUnconfirmed || checkingReply || replyUnverified);
   const { people, searchAddresses } = guestsOf(o, guests);

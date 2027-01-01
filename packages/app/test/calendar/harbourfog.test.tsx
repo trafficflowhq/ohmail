@@ -22,7 +22,7 @@ vi.mock("@ohmail/app-logic/session/browser-online", async (importOriginal) => {
   return { ...actual, useBrowserOnline: () => world.online };
 });
 vi.mock("../../src/frame/commands.js", () => ({
-  useFrame: () => ({ host: { engine: { store: { entries: () => [] } } } }),
+  useFrame: () => ({ host: { engine: { store: { entries: () => [], getCursor: () => "1" } } } }),
   useCalendarInvitation: () => ({ current: null }),
   useReport: () => () => undefined,
 }));

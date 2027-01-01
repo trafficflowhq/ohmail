@@ -156,7 +156,7 @@ export function draftTimes(draft: EventDraft, zone: string): DraftTimes {
   const [start] = starts;
   if (start === undefined) return { times: null, issue: "gap" };
   const length = draft.moveLength;
-  const ends = length === undefined ? draftInstants(times.end, zone) : [];
+  const ends = draftInstants(times.end, zone);
   const laterEnd = draft.laterEnd && (length !== undefined || ends.length > 1);
   const end = length === undefined ? (laterEnd ? ends.at(-1) : ends[0]) : start + length * 60_000;
   if (end === undefined) return { times: null, issue: "gap" };

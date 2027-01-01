@@ -21,6 +21,85 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.56] — 2027-01-01
+
+### Send later says how far ahead it goes
+
+A time more than a year ahead is no longer taken and then refused by the server: the card says that a message can be scheduled up to a year ahead, and its calendar ends there.
+
+### "Add to calendar" is there at once on a new device
+
+- On a device you open ohmail on for the first time, a letter's menu offers "Add to calendar" within seconds, no longer only after all your mail has loaded.
+
+### The app opens when your network changes while it loads
+
+A file or stylesheet of the app that breaks off on its way, as when a laptop changes its network, is asked for again. Until now the page ended with an error and had to be reloaded by hand.
+
+### "Check now" is offered only where it works
+
+Accounts whose sign-in ended or that are being removed keep their last-checked line but no longer offer a check the server would refuse.
+
+### Your mailbox opens with less to load
+
+The invented mail of the demo was part of the first file every mailbox in the browser loads. It now comes only with the demo itself.
+
+### The first-day review has a Try again button
+
+When the review of the people you wrote to cannot be read, the page offers Try again beside Not now, so you need not reload.
+
+### The guide says how often the desktop app looks for updates
+
+The app checks for updates at launch and every hour while it is open. The
+install guide still said once a day.
+
+### Ticks in History stay while you scroll
+
+A letter you tick keeps its tick when you scroll it out of sight, and the bar and its verbs count every ticked letter.
+
+### A reply planned for later quotes the right hour
+
+A reply planned for later named the quoted letter's time in UTC, two hours off in a Swiss summer. It now names the hour you read, as a letter sent at once does.
+
+### A moved series shows a changed day once
+
+A series moved to another calendar takes its changed days along at once. Until the server had answered, such a day stood in both calendars and could ring twice.
+
+### The phone app loads less when it opens
+
+The app on the phone no longer carries parts of the calendar's screens it never shows. Nothing looks or works differently.
+
+### A letter planned while the line was gone respects what you did on another device
+
+Plan a letter, lose the connection, then change, cancel or plan it anew on another device: the first device no longer plans it over that when it is back.
+
+### A new event that could not be saved is kept
+
+A new event written without a connection was lost without a word when the calendar refused it after the app had been opened again. It now stands in the calendar as "Not saved", with the reason, "Reopen draft" and "Discard changes", for a week. It is never sent again by itself.
+
+### A reminder is saved only when it will ring
+
+When another calendar program had just put a reminder by mail at the same minutes, your own reminder was called saved although this device would never ring. Now you are told that the event changed.
+
+### A sender put back into the Screener stands in their place at once
+
+When you put a letter back into the Screener, its sender takes the place the list keeps, so the rows no longer change places a few seconds later while you point at one of them.
+
+### Search no longer shows a half-finished number as the count
+
+While your whole mailbox is still being searched, the number beside Results reads "13+" instead of "13". It becomes the final count as soon as the search is done.
+
+### Calendar search finds the nearest day
+
+A day typed without its year, such as "3.1.", now means the nearest one. On New Year's Eve it was the day a year ago, although a new event with the same words was put in the coming January.
+
+### Typing a new start time keeps a meeting's length
+
+Typing a start time with the keyboard now moves the end along, so the meeting keeps its length.
+
+### A reply brought back with Undo shows its file once
+
+A discarded reply with a file, brought back with Undo while another reply to the same message was open, showed that file twice when it was opened from Drafts. A file that could not be removed also comes back once.
+
 ## [2.2.55] — 2026-12-31
 
 ### A tap on a reminder opens the meeting
@@ -27500,7 +27579,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.55...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.56...HEAD
+[2.2.56]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.56
 [2.2.55]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.55
 [2.2.54]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.54
 [2.2.53]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.53

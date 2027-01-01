@@ -43,7 +43,6 @@
     "textSizeAria": "Textgröße",
     "textSizeValue": "{n} %",
     "afterVerb": "Nach einer Aktion",
-    "afterVerbHint": "Was die Leseansicht zeigt, wenn eine Aktion die geöffnete Nachricht verschiebt: die nächste Nachricht, die leere Ansicht oder zurück zur Liste.",
     "afterVerbAria": "Nach einer Aktion",
     "afterVerbChoice": {
       "advance": "Nächste Nachricht",

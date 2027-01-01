@@ -1661,10 +1661,8 @@ export function themeFaceOf(stored: string | null | undefined): string | null {
 }
 
 /**
- * Set the account-wide appearance face — `locale`'s twin with ONE deliberate inversion: the
- * default IS stored. `setLocale` maps a request for English back to NULL because "asked for the
- * default" and "never chose" resolve identically on every device. The face keeps an account-wide
- * choice distinguishable from NULL for wire compatibility. `null` remains
+ * Set the account-wide appearance face — `locale`'s twin: the default IS stored, as English is, so
+ * an account-wide choice stays distinguishable from NULL. `null` remains
  * sendable: "drop the account-wide choice, let each device resolve its own default". It
  * authorises nothing. Column-scoped upsert in the same lock order; returns the STORED value.
  */

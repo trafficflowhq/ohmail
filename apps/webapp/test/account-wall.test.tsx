@@ -574,7 +574,7 @@ describe("the first paint after sign-in waits for the verdict", async () => {
   /* RE-POINTED TO THE NEW SHELL (RULING-NEW-SHELL-FIRST D (1)): the mail stands when the frame's root is drawn
      (`.fr-root`, `packages/app/src/frame/FrameRoot.tsx`, as sign-out-every-tab finds it), where today's shell drew
      `.today`. */
-  const ohbox = [en.ohbox.emptyPlain, en.ohbox.emptyScreenerTitle, en.ohbox.emptyFiledTitle];
+  const ohbox = [en.ohbox.emptyPlain, en.ohbox.empty.nothing, en.ohbox.empty.nothingYet];
   const wallTitle = "Your trial ended on";
   /** The wall stands: its sentence names the closure. */
   const wallStands = (): boolean => [...document.body.querySelectorAll("main p")].some((p) => p.textContent?.startsWith(wallTitle));

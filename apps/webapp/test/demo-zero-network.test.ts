@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpAdapter } from "@ohmail/client-engine";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { createEngine, EngineUnarmedError } from "../app/shell/engine-config.js";
+import "./_demo-world.js";
 import { transportOf } from "@ohmail/app-logic/session/sync-scheduler";
 
 /**

@@ -1384,6 +1384,12 @@
       "node": "./dist/session/day-clock.js",
       "default": "./src/session/day-clock.ts"
     },
+    "./session/demo-world": {
+      "types": "./src/session/demo-world.ts",
+      "ohmail-source": "./src/session/demo-world.ts",
+      "node": "./dist/session/demo-world.js",
+      "default": "./src/session/demo-world.ts"
+    },
     "./session/document-hidden": {
       "types": "./src/session/document-hidden.ts",
       "ohmail-source": "./src/session/document-hidden.ts",
