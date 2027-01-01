@@ -887,6 +887,59 @@ export function defineCorrespondentSuite(
       expect(asked).toEqual(["assistant@else.invalid"]);
     });
 
+    it("Back to Waiting keeps a correspondent out of the hourly release and its page", async () => {
+      const w = await newWorld();
+      const back = "back@corr.invalid";
+      const friend = "friend@corr.invalid";
+      await sentCopy(w, { to: [back, friend], at: WROTE, messageId: "note@own.invalid" });
+      const waiting = await held(w, back);
+      const ordinary = await held(w, friend);
+      const later = new Date(WROTE.getTime() + 60_000);
+      await db.update(folderState).set({ decidedAt: later }).where(eq(folderState.messageId, waiting));
+      await db.insert(rules).values({
+        accountId: w.accountId,
+        kind: "sender",
+        match: back,
+        destination: SCREENER,
+        provenance: "manual",
+        createdAt: later,
+        updatedAt: later,
+      });
+
+      const run = () =>
+        screenerCorrespondentRetroPass(db, { accountId: w.accountId, senders: 1, returnKnown: false });
+      expect(await run()).toMatchObject({ examined: 1, released: 1 });
+      expect(await desiredOf(waiting)).toBe(SCREENER);
+      expect(await desiredOf(ordinary)).toBe("INBOX");
+      expect(await run()).toMatchObject({ examined: 0, released: 0 });
+    });
+
+    it("a domain can keep correspondents waiting unless an address rule wins", async () => {
+      const w = await newWorld();
+      const waiting = "back@corr.invalid";
+      const allowed = "friend@corr.invalid";
+      await sentCopy(w, { to: [waiting, allowed], at: WROTE, messageId: "domain@own.invalid" });
+      const heldBack = await held(w, waiting);
+      const letIn = await held(w, allowed);
+      const { accountId } = w;
+      await db.insert(rules).values([
+        { accountId, kind: "domain", match: "corr.invalid", destination: SCREENER },
+        { accountId, kind: "sender", match: allowed, destination: "INBOX" },
+      ]);
+
+      const run = () => screenerCorrespondentRetroPass(db, { accountId, senders: 1 });
+      expect(await run()).toMatchObject({ examined: 1, released: 1 });
+      expect(await desiredOf(heldBack)).toBe(SCREENER);
+      expect(await desiredOf(letIn)).toBe("INBOX");
+      const another = await held(w, allowed);
+      await db
+        .update(rules)
+        .set({ priority: 1 })
+        .where(and(eq(rules.accountId, accountId), eq(rules.kind, "domain")));
+      expect(await run()).toMatchObject({ examined: 0, released: 0 });
+      expect(await desiredOf(another)).toBe(SCREENER);
+    });
+
     it("ACCEPTANCE: the retro releases a held correspondent once, teaches contacts, and leaves a stranger", async () => {
       const w = await newWorld();
       await sentCopy(w, { to: "friend@corr.invalid", at: WROTE, messageId: "s-7@own.invalid" });
