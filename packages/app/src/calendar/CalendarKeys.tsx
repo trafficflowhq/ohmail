@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useKeyBindings, type KeyBinding } from "@ohmail/app-logic/keys";
 import {
   addDays,
@@ -110,13 +111,13 @@ export function CalendarKeys({ zone }: { zone?: string } = {}) {
         }
         const shown = route.place === "month" && monthRun !== null && zone !== undefined ? monthRun : null;
         const now = shown !== null && zone !== undefined ? nowIn(Date.now(), zone, readerZones()) : null;
-        commands.go(
-          calendarSearchRoute(
-            shown !== null && now !== null && zone !== undefined
-              ? { ...route, sub: carriedFromGrid(shown.month, route.sub, isoOfDay(now.day)) }
-              : route,
-          ),
+        const search = calendarSearchRoute(
+          shown !== null && now !== null && zone !== undefined
+            ? { ...route, sub: carriedFromGrid(shown.month, route.sub, isoOfDay(now.day)) }
+            : route,
         );
+        // Commit the field before another key can go through the calendar shortcuts.
+        flushSync(() => commands.go(search));
       }),
       when: route.open === null ? undefined : fromCalendarReadCard,
     },

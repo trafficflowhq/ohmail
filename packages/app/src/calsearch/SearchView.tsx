@@ -11,7 +11,7 @@ import { spokenState } from "../calendar/chip-label.js";
 import { CalendarList, useMailPatterns } from "../calendar/patterns.js";
 import { useCalendarMenu } from "../calendar/event-menu-trigger.js";
 import { usePendingEvents } from "../calendar/CalendarFirstStep.js";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Empty, Icon, KeyHint, Tag } from "@ohmail/ui/base";
 import { GroupHeading } from "@ohmail/ui/mail";
 import { AgendaRow } from "@ohmail/ui/calendar";
@@ -19,8 +19,6 @@ import {
   clockTime,
   dayDate,
   dayShort,
-  readDateQuery,
-  weekdayDateQuery,
   yearOf,
   type DayId,
   type RangeActs,
@@ -30,7 +28,8 @@ import {
 } from "@ohmail/app-logic/calendar";
 import { revealInScroller } from "@ohmail/app-logic/lists/list-window";
 import { chordMatches } from "@ohmail/app-logic/keys";
-import { findCalendarEvents } from "./find.js";
+import { isModalOpen } from "@ohmail/app-logic/session/modal-gate";
+import { useFound } from "./search-found.js";
 import { useLocale, useText } from "../text/index.js";
 import "./calsearch.css";
 
@@ -39,23 +38,13 @@ export interface SearchViewProps {
   readonly acts: RangeActs;
   /** What is typed: the route's words. */
   readonly query: string;
+  readonly focusOnEntry?: boolean;
   readonly onQuery: (q: string) => void;
   /** The span this device holds, said under the results; null while it is not known. */
   readonly held: { readonly from: DayId; readonly to: DayId } | null;
 }
 
-function useFound(query: string, { events, today, zone, zones }: RangeInput) {
-  return useMemo(() => {
-    const weekday = weekdayDateQuery(query, today);
-    const date = weekday ?? readDateQuery(query, today);
-    return {
-      date,
-      ...findCalendarEvents(query, events, today, zone, zones, date ?? undefined, weekday !== null),
-    };
-  }, [query, events, today, zone, zones]);
-}
-
-export function SearchView({ input, acts, query, onQuery, held }: SearchViewProps) {
+export function SearchView({ input, acts, query, onQuery, held, focusOnEntry }: SearchViewProps) {
   const pending = usePendingEvents();
   const t = useText("calsearch");
   const locale = useLocale();
@@ -68,6 +57,16 @@ export function SearchView({ input, acts, query, onQuery, held }: SearchViewProp
     thisYear,
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  const entered = useRef(false);
+  useLayoutEffect(() => {
+    if (entered.current) return;
+    entered.current = true;
+    const field = inputRef.current;
+    if (!focusOnEntry || query !== "" || !field) return;
+    if (isModalOpen(field.ownerDocument)) return;
+    field.focus({ preventScroll: true });
+  }, [focusOnEntry, query]);
+
   const days = groupHits(found.hits);
   let n = firstHit - 1;
   const date = found.date;
@@ -347,6 +346,7 @@ function useSearchCursor(
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     // While an input method composes, its arrows belong to it, not to the cursor.
     if (calendarComposing(e.nativeEvent)) return;
+    if (e.repeat && chordMatches("/", e.nativeEvent)) return e.preventDefault();
     const down = chordMatches("ArrowDown", e.nativeEvent);
     if (down || chordMatches("ArrowUp", e.nativeEvent)) {
       e.preventDefault();
