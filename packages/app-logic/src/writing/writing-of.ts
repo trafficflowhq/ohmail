@@ -308,6 +308,18 @@ export function writeBesideOf(
   online: () => boolean,
   preferences?: import("../consent/preferences.js").PreferenceView | null,
 ) {
+  const [messageType, draftType] = ["message", "draft"] as const;
+  let kept: { reader: EntityReader; at: string; book: ReturnType<typeof addressBook> } | undefined;
+  const bookFor = () => {
+    const reader = engine.read();
+    if (typeof reader.stampOf !== "function") {
+      kept = undefined;
+      return addressBook(reader);
+    }
+    const at = `${reader.stampOf(messageType)}:${reader.stampOf(draftType)}:${Math.floor(Date.now() / 60_000)}`;
+    if (kept?.reader !== reader || kept.at !== at) kept = { reader, at, book: addressBook(reader) };
+    return kept.book;
+  };
   return {
     scope,
     metered,
@@ -322,8 +334,7 @@ export function writeBesideOf(
         moveRecipient({ ...rows }, { ...move }),
       refused: gatedInvalid,
     },
-    suggest: (typed: string, taken: readonly string[]) =>
-      suggestRecipients(addressBook(engine.read()), typed, taken),
+    suggest: (typed: string, taken: readonly string[]) => suggestRecipients(bookFor(), typed, taken),
     later: {
       options: (now: number) => {
         const base = new Date(now);

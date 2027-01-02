@@ -2,16 +2,6 @@ import { addressBook, matchAddresses, type EntityReader } from "@ohmail/client-e
 import { displayNameKey } from "../text/label-key.js";
 import { nameSearchKey } from "../text/name-search-key.js";
 
-/** Offer people from the same local address book as the mail composer. */
-export function calendarInviteeSuggestions(
-  reader: EntityReader,
-  typed: string,
-  exclude: readonly string[],
-  mode: "picker" | "quick" = "picker",
-) {
-  return calendarInviteeLookup(reader, exclude)(typed, mode);
-}
-
 /**
  * THE BOOK BUILT ONCE, THEN QUERIED: the open guest picker holds this across keystrokes, so each
  * key re-runs the match instead of walking every message again. Rebuild when the mirror moves.

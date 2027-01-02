@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EntityReader } from "@ohmail/client-engine";
-import { calendarInviteeSuggestions } from "../../src/calendar/invitee-suggestions.js";
+import { calendarInviteeLookup } from "../../src/calendar/invitee-suggestions.js";
 
 const { book } = vi.hoisted(() => ({
   book: [
@@ -27,29 +27,23 @@ vi.mock("@ohmail/client-engine", async (importOriginal) => ({
 }));
 
 const reader = {} as EntityReader;
-const suggest = calendarInviteeSuggestions as (
-  r: EntityReader,
-  t: string,
-  x: readonly string[],
-  m?: string,
-) => { name: string; address: string }[];
 
 describe("accent-keyed quick add", () => {
   it("matches a precomposed query against a combining-accent book entry", () => {
-    const result = suggest(reader, "Léonie", [], "quick");
+    const result = calendarInviteeLookup(reader, [])("Léonie", "quick");
     expect(result).toHaveLength(1);
     expect(result[0].name).toBe("Le\u0301onie Weber");
     expect(result[0].address).toBe("leone.weber@example.test");
   });
 
   it("matches a precomposed query against an umlaut combining-accent entry", () => {
-    const result = suggest(reader, "Björn", [], "quick");
+    const result = calendarInviteeLookup(reader, [])("Björn", "quick");
     expect(result).toHaveLength(1);
     expect(result[0].name).toBe("Bjo\u0308rn Frei");
     expect(result[0].address).toBe("bjoern.frei@example.test");
   });
 
   it("still returns nothing for a partial query", () => {
-    expect(suggest(reader, "Léo", [], "quick")).toEqual([]);
+    expect(calendarInviteeLookup(reader, [])("Léo", "quick")).toEqual([]);
   });
 });

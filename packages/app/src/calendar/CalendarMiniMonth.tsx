@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   addDays,
   dayLong,
@@ -19,6 +20,9 @@ import { useCalendarDevice } from "../calsettings/device.js";
 import { miniDay, useBrowsedMonth, useMonthHead } from "./MonthPicker.js";
 import { miniDayActivity } from "../agenda/AgendaView.js";
 import { useFaces, useSources } from "./where.js";
+import type { CalendarEventFace } from "./faces.js";
+
+const NO_MARKS: readonly CalendarEventFace[] = [];
 
 /** The calendar's month: the shared month with what the calendar holds on its days, its weeks and the ways to them. */
 
@@ -57,21 +61,26 @@ export function CalendarMiniMonth({
   const first = strip ? start : weekStartOf(firstOfMonth(month), weekStart);
   const span = { first, last: addDays(first, count * 7 - 1) };
   const port = host.wires.calendar;
-  const marked = useCalendarMarks(port, span, today, zone);
-  const grid = monthWeeks({
-    month,
-    weekStart,
-    today,
-    picked: anchor,
-    zone,
-    zones: readerZones(),
-    weekNumbers: weekNumbers ?? false,
-    items: marked,
-    keyOf: (event) => event.id,
-    top: first,
-    count,
-    open: null,
-  });
+  const zones = readerZones();
+  const marked = useCalendarMarks(port, span, today, zone, zones);
+  const grid = useMemo(
+    () =>
+      monthWeeks({
+        month,
+        weekStart,
+        today,
+        picked: anchor,
+        zone,
+        zones,
+        weekNumbers: weekNumbers ?? false,
+        items: marked,
+        keyOf: (event) => event.id,
+        top: first,
+        count,
+        open: null,
+      }),
+    [month, weekStart, today, anchor, zone, zones, weekNumbers, marked, first, count],
+  );
   const weekends = useCalendarDevice()?.settings.weekends ?? true;
   const weekdayVisible = (index: number) => !strip || weekends || (index + weekStart) % 7 < 5;
   const bands = route.place === "week" && !strip;
@@ -142,7 +151,8 @@ function useCalendarMarks(
   span: { first: string; last: string },
   today: string,
   zone: string,
+  zones: ReturnType<typeof readerZones>,
 ) {
   const sources = useSources(port);
-  return useFaces(port, sources, port === NONE ? null : span, today, zone, readerZones())?.events ?? [];
+  return useFaces(port, sources, port === NONE ? null : span, today, zone, zones)?.events ?? NO_MARKS;
 }
