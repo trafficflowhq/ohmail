@@ -122,6 +122,7 @@ const entries: Array<[string, Control]> = [
   c("compose-subject", "textbox", "write.subject", { within: "content" }),
   // Write's letter names its text as the kit's Write draws it (`write.text`).
   c("compose-body", "textbox", "write.text", { within: "content" }),
+  c("compose-attachment", "button", "attachments.preview", { within: "content" }),
   c("compose-send", "button", "write.send", { within: "content" }),
   c("compose-undo-send", "button", "write.undo.word", { within: "reader" }),
   c("compose-outgoing", "group", "write.out.text", { within: "reader" }),

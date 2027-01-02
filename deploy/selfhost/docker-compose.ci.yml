@@ -100,9 +100,10 @@ services:
     image: greenmail/standalone:2.1.3@sha256:d6db42a4fc258fec0948b1ae7b579fd06947cc92087c162ec0597972a6c36850
     environment:
       # IMAP on 143: the api and the organizer dial IMAP only on 143 and 993 (MAIL_DIAL_PORTS),
-      # so GreenMail's test port 3143 is refused. SMTP keeps the test port; only the smoke dials it.
-      GREENMAIL_OPTS: "-Dgreenmail.setup.test.smtp -Dgreenmail.imap.port=143 -Dgreenmail.imap.hostname=0.0.0.0 -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled -Dgreenmail.users.login=email"
+      # so GreenMail's test port 3143 is refused. The API submits on 587.
+      GREENMAIL_OPTS: "-Dgreenmail.smtp.port=587 -Dgreenmail.imap.port=143 -Dgreenmail.imap.hostname=0.0.0.0 -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled -Dgreenmail.users.login=email"
     ports:
-      # SMTP published on loopback so the smoke can SEED mail from the host; IMAP stays
-      # internal — only the organizer dials it, by the in-network name `greenmail`.
-      - "127.0.0.1:3026:3025"
+      # The host seeds mail over SMTP and checks delivery over IMAP, both on loopback.
+      - "127.0.0.1:3026:587"
+      - target: 143
+        host_ip: 127.0.0.1

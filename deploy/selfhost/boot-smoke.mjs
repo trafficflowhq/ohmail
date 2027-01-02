@@ -399,7 +399,7 @@ async function main() {
       assert(typeof made.token === "string" && made.token.length > 0, "the invite's mint must answer its token");
       invites.push(made.token);
     }
-    const mail = { smtp: SMTP_HOSTPORT, domain: MAIL_DOMAIN, imapHost: MAIL_HOST, imapPort: MAIL_PORT };
+    const mail = { smtp: SMTP_HOSTPORT, domain: MAIL_DOMAIN, imapHost: MAIL_HOST, imapPort: MAIL_PORT, smtpPort: 587 };
     writeFileSync(HANDOVER, `${JSON.stringify({ origin: BASE, invites, mail })}\n`, { mode: 0o600, flag: "wx" });
     ok(`${invites.length} invites handed over`);
   }

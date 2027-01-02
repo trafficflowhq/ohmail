@@ -136,6 +136,7 @@ export interface PhoneMailbox {
    * older than the field answered, which the partition reads as an import finished.
    */
   initialImportCompletedAt?: string | null;
+  firstImportProgressUntil?: string;
   /** `MailboxDTO.createdAt`, the first-import floor's clock; absent where the wire named none. */
   createdAt?: string;
   /**
@@ -343,6 +344,7 @@ export async function readMailboxes(session: MailboxSession, counts = false): Pr
         junkFolder: typeof r.junkFolder === "string" && r.junkFolder !== "" ? r.junkFolder : null,
         // Untouched: the engine matches it exactly.
         sentFolder: typeof r.sentFolder === "string" && r.sentFolder !== "" ? r.sentFolder : null,
+        ...(typeof r.firstImportProgressUntil === "string" ? { firstImportProgressUntil: r.firstImportProgressUntil } : {}),
         ...(r.initialImportCompletedAt === null
           ? { initialImportCompletedAt: null }
           : typeof r.initialImportCompletedAt === "string" && r.initialImportCompletedAt !== ""

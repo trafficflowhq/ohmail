@@ -87,6 +87,8 @@
     }
   },
   "devDependencies": {
+    "imapflow": "1.7.8",
+    "mailparser": "3.9.32",
     "react": "19.2.3",
     "@ohmail/wire": "*",
     "esbuild": "0.24.0",

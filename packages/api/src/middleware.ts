@@ -4,6 +4,7 @@ import {
   ServiceError, IdempotencyRaceLost, resolveSession, sessionEmailVerifiedAt, sha256, isAllowedOrigin, PRESS_AGE_MAX_MS, pressIsAged,
 } from "@trafficflow/services/mail";
 import { silentLogger } from "@trafficflow/core/mail";
+import { MAILBOX_RECEIPT_HASH_PREFIX } from "@trafficflow/db";
 // The reader refusal, from the package that throws it — see the envelope arm below for why it
 // cannot live beside `ServiceError`.
 import { bindRequest, doorDb } from "./context.js";
@@ -11,7 +12,7 @@ import { sessionRefused } from "./session-end.js";
 import { clearSessionCookies, jarCookie } from "./cookies.js";
 import { csrfTokenFor } from "./csrf.js";
 import { errorResponse } from "./responses.js";
-import { lookupIdempotent, replayOf } from "./idempotency.js";
+import { lookupIdempotent, mailboxReceiptBody, replayOf } from "./idempotency.js";
 import type { ApiDeps, SessionVia } from "./deps.js";
 import { accessRefusedMayReach, accessRouteClassOf, unverifiedMayReach } from "./router.js";
 import { accessFor, browserCookies, parseCookies, json } from "./routes/shared.js";
@@ -781,6 +782,8 @@ export async function keyedResponse(
 
   const url = new URL(req.url);
   let body = await req.clone().text();
+  const mailboxCreate = route.method === "POST" && route.pattern === "/mailboxes";
+  if (mailboxCreate) body = mailboxReceiptBody(body);
   if (route.method === "POST" && route.pattern === "/screener/:id") {
     // Retrying a filing uses the same key after dropping the live unsubscribe grant.
     try {
@@ -791,7 +794,7 @@ export async function keyedResponse(
       }
     } catch { /* The handler validates the body. */ }
   }
-  const requestHash = sha256(
+  const requestHash = (mailboxCreate ? MAILBOX_RECEIPT_HASH_PREFIX : "") + sha256(
     `${req.method}\n${url.pathname}\n${canonicalQuery(url)}\n${body}`,
   ).toString("hex");
 

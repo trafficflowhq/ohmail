@@ -29,6 +29,7 @@ import { accountOrganizer, firstRunCounts, screenerForMailbox } from "../../door
 import { importOverOf } from "../../doors/onboarding.js";
 import { useEngine } from "../../engine/context.js";
 import type { PlaceLiveArgs } from "../../lists/place-live.js";
+import { isSignInError, mailboxErrorKey } from "../../mail-state/mailbox-error-key.js";
 import { FACTS_POLL_MS, useMailState, type MailStateBinding } from "../../mail-state/mail-state-binding.js";
 import {
   hasMailboxFailure,
@@ -85,6 +86,7 @@ function rowOf(
     organizerChecked: m.organizerChecked,
     unreachable: serverUnreachable(m),
     failed: hasMailboxFailure(m),
+    signInRefused: m.status === "error" && isSignInError(mailboxErrorKey(m.errorCode, m.errorDetail).key),
     organizeConsentedAt: m.organizeConsentedAt,
     initialImportCompletedAt: m.initialImportCompletedAt,
     importOver: stripOver,

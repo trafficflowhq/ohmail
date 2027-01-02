@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { Button, Counters, Page, Sentence, Tag, type Counter } from "@ohmail/ui/base";
 import "../../doors/stage/placement.css";
-import { useLocale } from "../../text/index.js";
+import { useFrame } from "../../frame/commands.js";
+import { mailboxNotice, mailboxPress, mailboxSettingsRoute } from "../../frame/mailbox-press.js";
+import { useLocale, useText } from "../../text/index.js";
 import { StepForm, stepTop, type StepProps } from "./parts.js";
 
 function durationWords(ms: number, locale: string): string {
@@ -21,7 +23,33 @@ function rateShown(rate: number): number {
 export function Pull({ run, say }: StepProps): ReactNode {
   const locale = useLocale();
   const number = new Intl.NumberFormat(locale);
-  const { pull, about } = run;
+  const { pull, about, mailbox } = run;
+  const t = useText("frame");
+  const tm = useText("mailboxes");
+  const { host, commands } = useFrame();
+  const signIn =
+    mailbox?.signInRefused === true
+      ? {
+          ...mailboxNotice(
+            "mailboxPassword",
+            { key: "mailboxError", mailboxId: mailbox.id, address: mailbox.address, reason: null },
+            t,
+          ),
+          press: mailboxPress(
+            false,
+            "mailboxPassword",
+            mailbox.id,
+            null,
+            {
+              mailboxes: () => commands.go(mailboxSettingsRoute(mailbox.id)),
+              follow: () => {},
+              signsIn: host.capabilities.mailboxes === "here",
+            },
+            t,
+            tm,
+          ),
+        }
+      : null;
   const counts: Counter[] = [
     { figure: number.format(about.pull.screened), words: say("onboarding.screened") },
     { figure: number.format(about.pull.history), words: say("onboarding.history") },
@@ -35,10 +63,14 @@ export function Pull({ run, say }: StepProps): ReactNode {
       <Page
         {...stepTop(run, say)}
         line={about.pull.whole ? undefined : [{ tag: say("onboarding.pullOnDevice") }]}
+        refusal={signIn === null ? undefined : [signIn.title]}
         acts={
-          <Button kind="two" type="submit">
-            {say("onboarding.pullLeave")}
-          </Button>
+          <>
+            {signIn?.press ? <Button onPress={signIn.press.onPress}>{signIn.press.label}</Button> : null}
+            <Button kind="two" type="submit">
+              {say("onboarding.pullLeave")}
+            </Button>
+          </>
         }
       >
         <Sentence level={1} size="xl" end="hot">
@@ -61,7 +93,7 @@ export function Pull({ run, say }: StepProps): ReactNode {
             />
           )}
           <div className="mbx-run-row" role="status">
-            {pull.reconnecting ? (
+            {signIn !== null ? null : pull.reconnecting ? (
               <Tag>{say("onboarding.pullReconnecting")}</Tag>
             ) : settling ? (
               <Tag>{say("onboarding.pullScreener")}</Tag>

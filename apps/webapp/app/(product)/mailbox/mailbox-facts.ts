@@ -126,6 +126,7 @@ export function toMailboxFacts(m: MailboxDTO, service?: MailboxFacts["service"])
     // field (`undefined`, degrade to growth-only), and that distinction only survives if the
     // absent field arrives absent.
     initialImportCompletedAt: m.initialImportCompletedAt,
+    ...("firstImportProgressUntil" in m ? { firstImportProgressUntil: m.firstImportProgressUntil } : {}),
     // How many of the user's own filings this mailbox has not applied yet. FORWARDED
     // UNTOUCHED, for the same reason the line above is: the field is optional, an older
     // server omits it, and the ladder gates on `typeof === "number"`. A `?? 0` here would

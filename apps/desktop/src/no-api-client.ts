@@ -301,6 +301,7 @@ export interface MailboxDTO {
     disabledReason?: string | null;
     createdAt?: string;
     initialImportCompletedAt?: string | null;
+    firstImportProgressUntil?: string;
     inboundQuietSince?: string | null;
     inboundQuietDismissedAt?: string | null;
     smtpMaxSizeBytes?: number | null;

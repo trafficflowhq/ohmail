@@ -1,4 +1,8 @@
-import { signalMailWorker, storeRefusalOf } from "@trafficflow/db";
+import {
+  signalMailWorker, storeRefusalOf, claimIdempotencyKey, releasePendingIdempotencyKey,
+  settleIdempotencyKey, IDEMPOTENCY_PENDING_STATUS, IDEMPOTENCY_PENDING_BODY,
+  retireMailboxCreateReceipt,
+} from "@trafficflow/db";
 import { retireFolderPreferences } from "@trafficflow/core/adapters/drizzle-repo";
 import type { FirstReadProjection, FirstReadWindow, MailboxDTO, MailboxFolderSummary } from "@ohmail/wire";
 import { createHash } from "node:crypto";
@@ -21,7 +25,7 @@ import * as mailSchema from "@trafficflow/db";
 import { holderIsLive } from "@trafficflow/core/reader-refusal";
 import { agreeRecordPayload } from "@trafficflow/core/adapters/drizzle-repo";
 import { bridgeDb, bridgeTx, withAccountTx, type Db, type ServiceContext } from "./context.js";
-import { ServiceError } from "./errors.js";
+import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { ACCOUNT_MAILBOXES_MAX_READ, accountMailboxesProbe, refuseOverAccountMailboxes } from "./read-bounds.js";
 import { fenceErasedAccount, fenceErasedMailboxOnly } from "./erasure-fence.js";
 import { fenceSignedOutMailbox, signedOutTransportMeta, type CredentialOrigin } from "./signed-out-fence.js";
@@ -35,6 +39,7 @@ import { defaultMailboxAllowance } from "./mailbox-allowance-registry.js";
  * gate: which policy a host installed decides whether the gate runs, and the lock order may not
  * depend on that. */
 import { lockAccountRow, lockAccountSettingsRow, lockMailboxRow } from "./account-lock.js";
+import { IMPORT_OPEN_MAX_MS } from "./search-coverage.js";
 import { readFirstReadCounts } from "./first-read-counts.js";
 import { recordSettingsChange } from "./consent-seed.js";
 import { ownedMessages } from "./message-service.js";
@@ -582,6 +587,7 @@ export type MailboxProbe = (input: MailboxProbeInput) => Promise<MailboxProbeVer
  */
 export interface CreateMailboxOptions {
   probe: MailboxProbe;
+  idempotency?: { key: string; requestHash: string };
   /**
    * OPTIONAL where `probe` is required, and the asymmetry is earned: an unprobed IMAP credential
    * strands a mailbox invisibly (the worker fails minutes later, on another screen), while an
@@ -1747,6 +1753,24 @@ export class MailboxService {
   async create(
     ctx: ServiceContext, body: CreateMailboxBody, opts: CreateMailboxOptions,
   ): Promise<MailboxDTO> {
+    if (!opts.idempotency) return this.createMailbox(ctx, body, opts);
+    const receipt = { accountId: ctx.accountId, ...opts.idempotency };
+    const claimed = await withAccountTx(ctx, (tx) => claimIdempotencyKey(tx, {
+      ...receipt, responseStatus: IDEMPOTENCY_PENDING_STATUS, responseJson: IDEMPOTENCY_PENDING_BODY,
+      seq: null, now: ctx.now(), ttlMs: 15 * 60_000,
+    }));
+    if (!claimed) throw new IdempotencyRaceLost(ctx.accountId, receipt.key);
+    try {
+      return await this.createMailbox(ctx, body, opts);
+    } catch (err) {
+      await withAccountTx(ctx, (tx) => releasePendingIdempotencyKey(tx, receipt)).catch(() => {});
+      throw err;
+    }
+  }
+
+  private async createMailbox(
+    ctx: ServiceContext, body: CreateMailboxBody, opts: CreateMailboxOptions,
+  ): Promise<MailboxDTO> {
     body = validatedDisplayName(body);
     // Connect a mailbox: insert the row, envelope-encrypt the password(s) per transport; `meta`
     // carries only non-secret params. The limit gate and the insert are ONE transaction, in this
@@ -1868,7 +1892,8 @@ export class MailboxService {
     // `lock: "update"` because `allowance` below takes `accounts FOR UPDATE`: the fence takes that
     // row first, so taking it SHARED here and upgrading there is how two concurrent creates
     // deadlock. Strong at the head, once.
-    const mb = await withAccountTx(ctx, async (tx) => {
+    if (opts.idempotency) await this.standingFor(ctx);
+    const made = await withAccountTx(ctx, async (tx) => {
       // The gate SECOND, behind the fence, which now holds the row it wanted.
       await this.allowance(tx as LedgerTx, ctx.accountId, ctx.now(), { access });
 
@@ -1942,13 +1967,21 @@ export class MailboxService {
       // Per-mailbox onboarding state, in the SAME transaction as the row: a create that fails
       // any later statement grants nothing, and a grant that fails aborts the create — the two
       // are one fact or neither is.
-      return row!;
+      if (!opts.idempotency) return { row: row! };
+      const now = ctx.now();
+      const facts = (await this.factsFor(ctx, now, [row!.id], bridgeDb(tx))).get(row!.id) ?? NO_FACTS;
+      const dto = await this.toDTO(ctx, row!, undefined, { now, facts });
+      const settled = await settleIdempotencyKey(tx, {
+        accountId: ctx.accountId, ...opts.idempotency, responseStatus: 201, responseJson: dto, seq: null, now,
+      });
+      if (!settled) throw new IdempotencyRaceLost(ctx.accountId, opts.idempotency.key);
+      return { row: row!, dto };
     }, { lock: "update" }).catch((err: unknown) => {
       if (isActiveAddressConflict(err)) throw addressTaken();
       throw err;
     });
 
-    return this.toDTO(ctx, mb);
+    return made.dto ?? this.toDTO(ctx, made.row);
   }
 
   async connectOAuth(
@@ -2495,6 +2528,7 @@ export class MailboxService {
       const left = await settlePressesLeavingMailbox(bridgeTx(tx), { accountId: ctx.accountId, mailboxId: id });
       const seqs = await recordChanges(tx, changes);
       // Draft creation allocates its sequence before claiming a response key.
+      await retireMailboxCreateReceipt(tx, ctx.accountId, id);
       for (const scope of responseScopes) await eraseIdempotentResponses(tx, ctx.accountId, now, scope);
       const seq = seqs.at(-1) ?? left.lastSeq;
       if (!erasing) return { seq };
@@ -3657,6 +3691,8 @@ export class MailboxService {
     const now = given?.now ?? ctx.now();
     const facts = given?.facts ?? (await this.factsFor(ctx, now, [m.id])).get(m.id) ?? NO_FACTS;
     const fRows = facts.folders;
+    const progressUntil = m.initialImportCompletedAt === null && m.status !== "disabled" && m.erasedAt === null
+      ? (m.syncProgressAt?.getTime() ?? -Infinity) + IMPORT_OPEN_MAX_MS : -Infinity;
     /* A mailbox with no credential reports `null` — the same answer as "settled", and the right
        one: nothing is unsettled about a mailbox that has not been given a password yet. */
     const imapMeta = facts.imapMeta as { smtpUnsettled?: unknown; host?: unknown } | null | undefined;
@@ -3757,6 +3793,7 @@ export class MailboxService {
       // the floor `mail-state.ts` holds under "still importing". Gating it on a status would hide
       // the partial-import case it exists to disclose.
       initialImportCompletedAt: m.initialImportCompletedAt ? m.initialImportCompletedAt.toISOString() : null,
+      ...(progressUntil > now.getTime() ? { firstImportProgressUntil: new Date(progressUntil).toISOString() } : {}),
       // THE FORWARDING-DETECTION pair (mail 0078). UNCONDITIONAL, the sync-block pair's rule:
       // every state these describe happens while `status` IS `connected` — a status gate would
       // be the incident's invisibility, restored one column over. The dismissal projects even

@@ -1122,7 +1122,7 @@ export {
 // The filing refusal classes every client words, and their narrowing. See `filing-reasons.ts`.
 export { FILING_REFUSAL_REASONS, filingRefusalReason } from "./filing-reasons.js";
 // The first-import floor's bounded window, read by the web strip and the phone Screener alike.
-export { IMPORT_FLOOR_MAX_MS, importFloorInWindow } from "./import-floor.js";
+export { IMPORT_FLOOR_MAX_MS, importFloorInWindow, workerImportOpen } from "./import-floor.js";
 // One row per conversation in the Screener: the fold over the waiting rows and what a row's decision moves.
 export { conversationKey, foldConversations, rowDecisions } from "./screener-conversations.js";
 

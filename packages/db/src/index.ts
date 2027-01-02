@@ -341,6 +341,7 @@ export {
 export {
   claimIdempotencyKey, readIdempotencyKey, pruneIdempotencyKeys, eraseIdempotentResponses,
   settleIdempotencyKey, releasePendingIdempotencyKey,
+  MAILBOX_RECEIPT_HASH_PREFIX, retireMailboxCreateReceipt,
   idempotencyExpiry, IDEMPOTENCY_TTL_MS, IDEMPOTENCY_PENDING_STATUS, IDEMPOTENCY_PENDING_BODY,
   type IdempotencyClaimInput,
 } from "./idempotency.js";

@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, within } from "@testing-library/react";
 import type { OnboardingAi, OnboardingFacts } from "@ohmail/app-logic/doors/onboarding";
 import type { FirstRunRow, FirstRunSender } from "@ohmail/app-logic/mailboxes/first-run/ground";
-import { O, id } from "../../../packages/app/test/mailboxes/connect/support.js";
+import { M, O, id } from "../../../packages/app/test/mailboxes/connect/support.js";
 import { mountStage } from "./_first-run-stage.js";
 
 /**
@@ -161,4 +161,29 @@ describe("the estimate line once everything the server counted is read", () => {
     const s = await mount({ facts, pull: { screened: 10, history: 5, pulled: 2_827 } });
     expect(eta(s.el)).toBe("");
   });
+});
+
+
+it("says which mailbox needs a sign-in on First read, and clears the notice on recovery", async () => {
+  const target = { ...rowOf(running(0)), id: id("second-mailbox"), address: "second@example.test" };
+  const sibling = { ...rowOf(running(0)), address: "first@example.test", signInRefused: true };
+  const refusal = { ...target, failed: true, signInRefused: true };
+  const stage = await mountStage({
+    rows: [sibling, { ...target, unreachable: true }],
+    at: "#/first-run?mailbox=second-mailbox",
+    mailboxes: "here",
+    verbs: { ai: "off" },
+  });
+  const page = within(stage.el);
+  expect(page.getByText(t.pullReconnecting)).toBeTruthy();
+  expect(page.queryByRole("button", { name: M.signInAgainAction })).toBeNull();
+  await stage.move([sibling, refusal]);
+  expect(page.queryByText(t.pullReconnecting)).toBeNull();
+  expect(page.getByText(/second@example\.test/)).toBeTruthy();
+  expect(page.getByRole("button", { name: M.signInAgainAction })).toBeTruthy();
+  await stage.move([sibling, target]);
+  expect(page.queryByRole("button", { name: M.signInAgainAction })).toBeNull();
+  await stage.move([sibling, refusal]);
+  await stage.press(M.signInAgainAction);
+  expect(stage.address()).toBe("#/settings/mailboxes?mailbox=second-mailbox");
 });

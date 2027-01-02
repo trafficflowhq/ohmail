@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
-import { LOOPBACK, type Registered } from "./seam.js";
+import { ImapFlow } from "imapflow";
+import { simpleParser } from "mailparser";
+import { LOOPBACK, type ReceivedLetter, type Registered } from "./seam.js";
 import { Authenticator } from "./totp.js";
 
 /**
@@ -16,7 +18,7 @@ import { Authenticator } from "./totp.js";
 export interface Handover {
   origin: string;
   invites: string[];
-  mail: { smtp: string; domain: string; imapHost: string; imapPort: number };
+  mail: { smtp: string; domain: string; imapHost: string; imapPort: number; smtpPort: number };
   compose: string[];
   envFile: string;
   commit: string;
@@ -118,7 +120,8 @@ export class FarEnd {
   async setUpMailbox(session: Session): Promise<string> {
     const address = `journeys-${randomUUID().slice(0, 8)}@${this.h.mail.domain}`;
     const imap = { host: this.h.mail.imapHost, port: this.h.mail.imapPort, secure: false, allowInsecure: true, user: address, pass: address };
-    const made = await this.must(await this.write("/api/mailboxes", { provider: "imap", address, imap }, session.cookies), 201, "the mailbox's connection");
+    const smtp = { ...imap, port: this.h.mail.smtpPort };
+    const made = await this.must(await this.write("/api/mailboxes", { provider: "imap", address, imap, smtp }, session.cookies), 201, "the mailbox's connection");
     const { id } = await made.json() as { id: string };
     await this.must(await this.write(`/api/mailboxes/${id}/organize`, { intent: "join" }, session.cookies), 202, "the mailbox's organize consent");
     await this.must(await this.write("/api/consent/settings", { onboardingCompleted: true }, session.cookies, "PATCH"), 200, "leaving first-run setup");
@@ -128,6 +131,34 @@ export class FarEnd {
   /** A letter from an invented sender to `to`, through the compose's mail server, as the outside world sends one. */
   async deliver(to: string, letter: Letter): Promise<void> {
     await smtpDeliver(this.h.mail.smtp, to, letter);
+  }
+
+  recipient(): string {
+    return `recipient-${randomUUID()}@${this.h.mail.domain}`;
+  }
+
+  async received(port: number, recipient: string, subject: string): Promise<ReceivedLetter[]> {
+    const client = new ImapFlow({
+      host: "127.0.0.1", port, secure: false, logger: false, disableAutoIdle: true,
+      auth: { user: recipient, pass: recipient },
+    });
+    try {
+      await client.connect();
+      await client.mailboxOpen("INBOX", { readOnly: true });
+      const ids = await client.search({ subject }, { uid: true });
+      if (!ids || ids.length === 0) return [];
+      const found: ReceivedLetter[] = [];
+      for await (const message of client.fetch(ids, { source: true, envelope: true }, { uid: true })) {
+        const envelope = message.envelope;
+        if (envelope?.subject !== subject || !envelope.to?.some(({ address }) => address === recipient)) continue;
+        if (!message.source) throw new Error("The recipient's message has no source");
+        const mail = await simpleParser(message.source);
+        found.push({ text: mail.text ?? "", attachments: mail.attachments });
+      }
+      return found;
+    } finally {
+      client.close();
+    }
   }
 
   /** Wait until the organizer has brought a letter of that subject in and /sync names it; its message ids. */

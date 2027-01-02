@@ -313,6 +313,14 @@ export class PlaywrightPerson implements Person {
     await ACTS[act].web(target, this.page, found.value);
   }
 
+  async attach(file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+    const size = "ATTACHMENT_SIZE";
+    const label = escapeRe(say("write.files.attach", { size }, this.lang)).replace(size, ".+");
+    const button = this.find("content").getByRole("button", { name: new RegExp(`^${label}$`) });
+    const [picker] = await Promise.all([this.page.waitForEvent("filechooser", { timeout: 5_000 }), button.click({ timeout: 5_000 })]);
+    await picker.setFiles(file);
+  }
+
   async usesNativeMenu(id: ControlId, found: Found = {}, selectText = false): Promise<boolean> {
     const target = await (await this.located(id, found)).elementHandle();
     if (!target) throw new Error(`the control ${id} was replaced before right-click`);

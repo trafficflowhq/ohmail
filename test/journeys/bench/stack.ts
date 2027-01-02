@@ -51,8 +51,16 @@ export async function startStack(recordAs: string, size: Size): Promise<Bench> {
   const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${ELSEWHERE} 127.0.0.1`] });
   const people: PlaywrightPerson[] = [];
   const sessions = new WeakMap<Account, Session>();
+  const accountBrowsers = new WeakMap<Account, PlaywrightPerson["context"]>();
   const mailboxes = new WeakMap<Account, string>();
   const lang = language();
+  let imapPort: Promise<number> | undefined;
+  async function loopbackImapPort(): Promise<number> {
+    const answer = await run([...h.compose, "port", "greenmail", String(h.mail.imapPort)]);
+    const port = /^127\.0\.0\.1:(\d+)$/.exec(answer.out.trim());
+    if (answer.code !== 0 || !port) throw new Error("The compose mail server has no loopback IMAP port");
+    return Number(port[1]);
+  }
   console.log(`journeys bench: W-i ${size} at ${origin} · the stack from images of ${h.commit} · ${far.used()} of ${h.invites.length} invites taken · ${lang} · ${recordAs}`);
 
   const jar = (a: Account): Session => {
@@ -73,7 +81,10 @@ export async function startStack(recordAs: string, size: Size): Promise<Bench> {
     async ask(a, method, path, o = {}) {
       if (o.session === "fresh") throw new Error("the stack signs in by its gate alone: a session made for one request is the web bench's");
       if (o.body !== undefined) throw new Error("a request body is only supported on the in-process web bench");
-      return far.ask(jar(a).cookies, method, path);
+      // Opening the app can rotate the cookies from the fixture's first sign-in.
+      const browser = accountBrowsers.get(a);
+      const cookies = browser ? await browser.cookies(origin) : jar(a).cookies;
+      return far.ask(cookies, method, path);
     },
     async account() {
       const session = await far.signIn(await far.register());
@@ -106,6 +117,7 @@ export async function startStack(recordAs: string, size: Size): Promise<Bench> {
           name: c.name, value: c.value, domain: host, path: c.path, httpOnly: c.httpOnly, sameSite: c.sameSite, expires,
           secure: c.secure,
         })));
+        if (o.host === undefined) accountBrowsers.set(o.account, person.context);
       }
       people.push(person);
       const want = o.lang ?? lang;
@@ -141,6 +153,10 @@ export async function startStack(recordAs: string, size: Size): Promise<Bench> {
       async deliver(account, letter) {
         await far.deliver(bench.stack!.mailbox(account), letter);
         return far.arrived(jar(account).cookies, letter.subject);
+      },
+      recipient: () => far.recipient(),
+      async received(recipient, subject) {
+        return far.received(await (imapPort ??= loopbackImapPort()), recipient, subject);
       },
       async inside({ host, path, account }) {
         const cookie = cookieHeader(jar(account).cookies);

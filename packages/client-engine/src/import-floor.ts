@@ -1,22 +1,25 @@
 /**
  * THE FIRST-IMPORT FLOOR'S WINDOW, shared by the web strip and the phone's Screener. The server
- * stamps `initialImportCompletedAt` only on a no-backlog cycle nothing guarantees, so an unwritten
- * stamp is trusted on its own for a bounded time after the mailbox was connected, never for good.
+ * records completion when the first import drains. Without that stamp, recent durable worker
+ * progress keeps the import open. Without a progress answer, the connection gets a bounded wait.
  */
 
 /** A day: an order of magnitude past any measured first import. */
 export const IMPORT_FLOOR_MAX_MS = 86_400_000;
 
-/**
- * Stamp unwritten AND connected less than {@link IMPORT_FLOOR_MAX_MS} ago. An absent stamp (a
- * server older than the field) and an unreadable `createdAt` both say no: past the window only a
- * client's own corroboration may keep an import open.
- */
-export function importFloorInWindow(
-  mailbox: { initialImportCompletedAt?: string | null; createdAt?: string | null },
-  now: number,
-): boolean {
+interface ImportClock {
+  initialImportCompletedAt?: string | null;
+  firstImportProgressUntil?: string;
+  createdAt?: string | null;
+}
+
+/** The worker's last progress is evidence only through the deadline the server sent. */
+export function workerImportOpen(mailbox: ImportClock, now: number): boolean {
+  return mailbox.initialImportCompletedAt === null && Date.parse(mailbox.firstImportProgressUntil ?? "") > now;
+}
+
+/** An unwritten stamp with recent worker progress or a connection younger than the fallback window. */
+export function importFloorInWindow(mailbox: ImportClock, now: number): boolean {
   if (mailbox.initialImportCompletedAt !== null) return false;
-  const connectedAt = new Date(mailbox.createdAt ?? "").getTime();
-  return Number.isFinite(connectedAt) && now - connectedAt < IMPORT_FLOOR_MAX_MS;
+  return workerImportOpen(mailbox, now) || Date.parse(mailbox.createdAt ?? "") > now - IMPORT_FLOOR_MAX_MS;
 }

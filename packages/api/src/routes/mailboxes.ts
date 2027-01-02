@@ -591,8 +591,7 @@ export const mailboxRoutes: Route[] = [
     // other end of the account pre-hijack chain `AuthService.verifyEmail`'s password binding
     // closes.
     cost: "work",
-    replay: "guarded",
-    options: { stepUp: true, mailboxSetupStepUp: true },
+    options: { stepUp: true, mailboxSetupStepUp: true, idempotent: true },
     handler: async (req, deps) => {
       const body = await readBody<CreateMailboxBody>(req);
       try {
@@ -604,6 +603,7 @@ export const mailboxRoutes: Route[] = [
         // is a create that can store an untried password.
         const dto = await mailbox(deps).create(serviceContext(deps, req), body, {
           probe: makeImapProbe(deps),
+          ...(deps.idempotency ? { idempotency: deps.idempotency } : {}),
           // The SMTP block is tried too — a submission host whose certificate cannot be verified
           // must refuse HERE, on the form, not at the user's first send. Same seam shape.
           smtpProbe: makeSmtpProbe(deps),
