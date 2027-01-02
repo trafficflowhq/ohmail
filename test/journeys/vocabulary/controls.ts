@@ -43,6 +43,7 @@ const entries: Array<[string, Control]> = [
   c("content", "main", null, { nameFrom: "none" }),
   // The rail is the frame's own, drawn from the places' registrations: its landmark is the frame's word.
   c("rail", "navigation", "frame.landmark.places"),
+  c("open-unsent", "button", "sendingLine.open"),
   c("rail-compose", "button", "frame.dock.write", { within: "rail" }),
   c("rail-ohbox", "button", "ohbox.title", { within: "rail", counted: true }),
   c("rail-action", "button", "action.title", { within: "rail", counted: true }),

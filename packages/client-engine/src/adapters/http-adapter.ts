@@ -1346,16 +1346,20 @@ export class HttpAdapter implements EngineAdapter {
     return narrowBody(await this.readAnswer<"GET /messages/:id/body">(res));
   }
 
-  async draftStands(draftId: string): Promise<DraftStanding | null | undefined> {
+  async draftStands(draftId: string, sendKey?: string): Promise<DraftStanding | null | undefined> {
     try {
       return await this.withDeadline(BODY_FETCH_TIMEOUT_MS, async (signal) => {
-        const res = await this.call("GET /drafts/:id", { params: { id: draftId }, signal });
+        // A second device can use a different key while the first question is on the wire.
+        const attempt = sendKey ? await this.sendAttempt(draftId, sendKey, { signal }) : undefined;
+        const res = await this.call("GET /drafts/:id", { params: { id: draftId }, signal, ...(sendKey ? { cache: "no-store" } : {}) });
+        if (attempt === "unreadable") return undefined;
         // A 404 without the server's own code may be a door in front of it.
         if (res.status === 404) return (await this.rejectionOf(res, "read")).code === "not_found" ? null : undefined;
         if (!res.ok) return undefined;
         const row = await this.readUntrusted<"GET /drafts/:id">(res);
         if (typeof row.status !== "string") return undefined;
         return {
+          ...(attempt ? { attempted: attempt === "yes" } : {}),
           status: row.status === "draft" && row.sendAt ? "sending" : row.status,
           revision: typeof row.contentRevision === "string" ? row.contentRevision : null,
           at: typeof row.updatedAt === "string" ? row.updatedAt : null,
@@ -4300,10 +4304,15 @@ export class HttpAdapter implements EngineAdapter {
   }
 
   /** Was this key presented for this draft? `unreadable` is no answer, which is never a no. A server without the question says 404. */
-  private async sendAttempt(draftId: string, sendKey: string): Promise<"yes" | "no" | "unreadable"> {
+  private async sendAttempt(
+    draftId: string, sendKey: string, recovery?: { signal: AbortSignal | undefined },
+  ): Promise<"yes" | "no" | "unreadable"> {
     try {
-      const res = await this.call("GET /drafts/:id/send-attempt", { params: { id: draftId }, idempotencyKey: sendKey });
-      if (res.status === 404) return "no";
+      const res = await this.call("GET /drafts/:id/send-attempt", {
+        params: { id: draftId }, idempotencyKey: sendKey, signal: recovery?.signal, cache: "no-store",
+      });
+      // Older servers can still stage a send, but cannot confirm that it never went.
+      if (res.status === 404 && !recovery) return "no";
       if (!res.ok) return "unreadable";
       const { found } = await this.readUntrusted<"GET /drafts/:id/send-attempt">(res);
       return found === true ? "yes" : found === false ? "no" : "unreadable";

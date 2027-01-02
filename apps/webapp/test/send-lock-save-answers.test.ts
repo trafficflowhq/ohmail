@@ -115,6 +115,31 @@ describe("the send lock answers for a write the jar refused", () => {
     expect(recordForEndedSend(first.key, OWNER)?.beforeOutbox).toBeUndefined();
   });
 
+  it.each(["oversize", "quota", "ordinary"])("keeps the right receipt for a %s press", (size) => {
+    const first = lockOf({ subject: "draft:held", draftId: "held" });
+    claimSendLock(first, NONE_OWED, OWNER);
+    const write = Storage.prototype.setItem;
+    const sizes: number[] = [];
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      sizes.push(value.length);
+      if (size === "quota" && value.includes("mutation")) throw new DOMException("", "QuotaExceededError");
+      write.call(this, key, value);
+    });
+    const press = { composer: "first-window", mutation: {
+      kind: "mail_send" as const, inReplyTo: null, body: "Private words",
+      attachments: [{ filename: "garden.bin", contentType: "application/octet-stream",
+        contentBase64: "a".repeat(size === "oversize" ? 7_000_000 : 4) }],
+    } };
+    writeBeforeOutbox(first.key, press, NONE_OWED, OWNER);
+    expect(Math.max(...sizes)).toBeLessThan(1024);
+    expect(sizes).toHaveLength(size === "quota" ? 2 : 1);
+    const stored = recordForEndedSend(first.key, OWNER);
+    expect(stored?.beforeOutbox).toEqual(size === "ordinary" ? press : { composer: press.composer, tooLarge: true });
+    expect(recordForEndedSend(first.key, "another-account")).toBeNull();
+    writeBeforeOutbox(first.key, undefined, NONE_OWED, OWNER);
+    expect(recordForEndedSend(first.key, OWNER)?.beforeOutbox).toBeUndefined();
+  });
+
   /** THE POSITIVE CONTROL: an ordinary jar stores the claim and says nothing. */
   it("a working jar stores the lane and raises no notice", () => {
     claimSendLock(lockOf(), NONE_OWED, OWNER);

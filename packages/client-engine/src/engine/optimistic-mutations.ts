@@ -1328,6 +1328,26 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return run.finally(() => { this.retrying.delete(id); });
   }
 
+  /** A press whose contents could not be kept. Only the server can say that it never went. */
+  async interruptedSend(key: string, draftId: string | null, createKey?: string):
+    Promise<EngineDraft | "taken" | "missing" | undefined> {
+    if (!draftId) {
+      const saved = await this.adapter.draftFromCreate?.(createKey ?? key);
+      if (!saved) return saved === null ? "missing" : undefined;
+      draftId = saved.id;
+    }
+    if (this.store.isTombstoned("draft", draftId) || this.draftDeliveryConfirmed(draftId)) return "taken";
+    const now = await this.adapter.draftStands?.(draftId, key);
+    if (now === undefined) return undefined;
+    if (now?.status !== "draft" || now.attempted) return "taken";
+    if (now.attempted === undefined) return undefined;
+    await this.syncFresh();
+    if (this.store.isTombstoned("draft", draftId) || this.draftDeliveryConfirmed(draftId)) return "taken";
+    const row = this.confirmedDraft(draftId);
+    if (row && (row.status !== "draft" || row.sendAt)) return "taken";
+    return row?.contentRevision === now.revision ? row : undefined;
+  }
+
   /** The draft as the server has it, asked directly; an adapter that cannot say is answered by a fresh sync. */
   private async draftStands(id: string): Promise<DraftStanding | null | undefined> {
     if (this.adapter.draftStands) return this.adapter.draftStands(id).catch(() => undefined);

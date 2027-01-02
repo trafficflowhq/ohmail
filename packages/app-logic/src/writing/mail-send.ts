@@ -33,7 +33,7 @@
  * lane's durable claim and clearing on the row's `sent` transition — ledgered, not smuggled in here.
  */
 import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
-import { windowLookedAt } from "../session/document-hidden.js";
+import { watchVisibleReturn, windowDocument, windowLookedAt } from "../session/document-hidden.js";
 import { afterUndoPaint, UNDO_PAINT_LIMIT_MS, UNDO_SEND_MS } from "./undo-window.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -4202,6 +4202,38 @@ export function useMailSend(
               record.key,
               owner.current,
             )?.beforeOutbox;
+            if (receipt?.tooLarge) {
+              if (!engine.outboxKnown()) return;
+              const { key, lane, draftId, fp } = record;
+              const owed = sendLockOwed(engine);
+              if (owed(key)) return writeBeforeOutbox(key, undefined, owed, owner.current);
+              if (!windowLookedAt()) return;
+              const result = await engine.interruptedSend(key, draftId, receipt.createKey);
+              const current = () =>
+                live &&
+                !sendLockOwed(engine)(key) &&
+                recordForEndedSend(key, owner.current)?.beforeOutbox?.tooLarge;
+              if (!current() || result === undefined) return;
+              const drop = () => releaseSendLock(lane, fp, sendLockOwed(engine), owner.current, key);
+              if (result === "taken") return void drop();
+              if (!windowLookedAt()) return;
+              if (result === "missing") toast(t("frame.notice.sendFailed"));
+              else {
+                const row = refusedDraft(result.id);
+                if (!row || row.sendAt || row.contentRevision !== result.contentRevision) return;
+                const left = { rowId: row.id, aboutThisCompose: false };
+                const held = { draftId: row.id, session: record.session ?? null };
+                const ended: SendState = { phase: "failed" };
+                // Only this window says it. The draft keeps the same ending through reloads.
+                keepRefusal(lane, ended, left, true, true, key);
+                noteEnding(lane, undefined, ended, left, held, true);
+                if (unstoredRefusals.current.has(row.id)) return;
+              }
+              // A close before the first paint leaves the press for the next window.
+              await new Promise<void>((done) => afterUndoPaint(windowDocument() ?? undefined, done));
+              if (current() && windowLookedAt()) drop();
+              return;
+            }
             const m = receipt?.mutation;
             const surface = record.lane === COMPOSE_SEND_KEY ? "compose" : "inline";
             if (
@@ -4240,6 +4272,7 @@ export function useMailSend(
       });
     };
     const off = engine.subscribe(scan);
+    const unwatch = watchVisibleReturn(scan);
     const stop = whenComposerReady(() => {
       composerReady = true;
       scan();
@@ -4247,9 +4280,10 @@ export function useMailSend(
     return () => {
       live = false;
       off();
+      unwatch();
       stop();
     };
-  }, [engine]);
+  }, [engine, keepRefusal, noteEnding, refusedDraft, t, toast]);
 
   /**
    * The latch: which message this compose was holding when the session began. Taken when a compose session first

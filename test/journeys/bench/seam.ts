@@ -52,7 +52,7 @@ export interface Heard { method: string; pattern: string; status: number }
  * What a door does with a request: answer as the route does, refuse it at the wire, or hold it,
  * asked and unanswered, until the bench lets go (`release`).
  */
-export type DoorFault = (method: string, pattern: string) => "refuse" | "hold" | "hold-answer" | null;
+export type DoorFault = (method: string, pattern: string) => "refuse" | "hold" | "hold-answer" | "delay-answer" | null;
 
 /** A person's session, as the sign-in ceremony leaves it. */
 export interface Account {
@@ -80,6 +80,8 @@ export interface Person {
   closeTab(): Promise<void>;
   /** Take this window offline after its current requests settle. */
   goOffline(): Promise<void>;
+  leaveBeforePaint(words: string): Promise<void>;
+  disconnectAtSendCheck(): Promise<void>;
   goOnline(): Promise<void>;
   /** Deliver a browser reconnection notification without interrupting its requests. */
   signalReconnect(): Promise<void>;
@@ -138,6 +140,8 @@ export interface Person {
    */
   kept(marks: RegExp): Promise<Record<string, string[]>>;
   storedWriting(words: string, draftSubject?: string): Promise<string[]>;
+  attachFile(name: string, bytes: number): Promise<void>;
+  withholdDraftBody(subject: string, slow?: boolean): Promise<{ reads: () => number; release: () => void }>;
   holdMirrorWrites(): Promise<void>;
   /**
    * An entry another tab of this browser left, as it left it (a closed tab's letter, under its own account's key):

@@ -2,7 +2,7 @@ import { expect } from "vitest";
 import { EVERY_WEB, WEB, journey, journeysOf, signedIn, type Guard } from "../bench/web.js";
 import type { Account, Bench, Person } from "../bench/seam.js";
 
-import { say } from "../vocabulary/catalogue.js";
+import { say, wordsWithDot } from "../vocabulary/catalogue.js";
 import { PEOPLE } from "../vocabulary/world.js";
 
 const OFFLINE: Guard[] = ["new letter", "reply"].map<Guard>((surface) => ({
@@ -44,6 +44,27 @@ const REPLY_BEFORE_OUTBOX: Guard = {
   title: "A reply sends once when its tab closes before the outbox commits",
   rows: [], surfaces: WEB, needs: [],
 };
+const LARGE_SEND = ["new letter", "reply", "planned letter"].map<Guard>((kind) => ({
+  title: `A large attachment offers Open for a ${kind} marked not sent when the tab closes before the outbox commits`,
+  rows: [], surfaces: WEB, needs: [],
+}));
+const RESTART = ["two windows", "an offline check", "a connection returning", "delivery elsewhere", "deletion", "another account",
+  "an outbox commit", "no first save", "a close before paint", "delivery during the check", "deletion during the check",
+  "a plan during the check", "an edit during the check", "delivery after the last read",
+  "writing during recovery", "a slow body read", "an unreadable body", "delivery after the notice", "a reload before Open"] as const;
+const LARGE_RESTART = RESTART.map<Guard>((when) => ({
+  title: `A large attachment and a restart with ${when}`,
+  rows: [], surfaces: WEB, needs: [],
+  ...(when === "an unreadable body" ? { tolerates: [
+    /^http response with a status of 503: GET$/,
+    /^console: Failed to load resource: the server responded with a status of 503 .*$/,
+  ] } : {}),
+  ...(when === "an offline check" ? { tolerates: OFFLINE[0]!.tolerates } : {}),
+  ...(when === "no first save" || when === "deletion during the check" ? { tolerates: [
+    /^http response with a status of 404: GET$/,
+    /^console: Failed to load resource: the server responded with a status of 404 \(Not Found\)$/,
+  ] } : {}),
+}));
 const ORDINARY_SEND: Guard[] = ["saved draft", "fresh letter"].map((kind) => ({
   title: `A ${kind} sends when its tab closes before the outbox commits`,
   rows: [], surfaces: WEB, needs: [],
@@ -175,6 +196,113 @@ async function finishUndoWindow(person: Person): Promise<void> {
 
 const addressLetter = (p: Person): Promise<void> => p.act("type", "compose-to", { value: "ben@lichtgrat.example" });
 
+async function changeFromAnotherDevice(b: Bench, account: Account, when: typeof RESTART[number] | undefined) {
+  const sender = await b.person({ account: await b.account(account), clock: "driven" });
+  await sender.arrive("drafts");
+  await expect.poll(() => inDrafts(sender)).toHaveLength(1);
+  await sender.act("press", "conversation", { named: (await inDrafts(sender))[0]! });
+  await sender.here("compose");
+  await addressLetter(sender);
+  if (when === "a plan during the check") {
+    await sender.act("press", "compose-later");
+    await sender.act("keyIn", "compose-later-menu", { value: "2" });
+    await expect.poll(() => draftStates(b, account)).toEqual(["scheduled"]);
+  } else if (when === "an edit during the check") {
+    await sender.act("keyIn", "compose-body", { value: "ControlOrMeta+A" });
+    await sender.act("write", "compose-body", { value: `${WORDS} ${CORRECTION}` });
+    await sender.later(3_000);
+    await expect.poll(async () => JSON.stringify(await draftChanges(b, account))).toContain(CORRECTION);
+  } else {
+    await sender.act("press", "compose-send");
+    await finishUndoWindow(sender);
+    await expect.poll(() => draftStates(b, account)).toEqual(["sent"]);
+  }
+}
+
+async function closeDuringLargeSend(b: Bench, index: number) {
+  const when = RESTART[index - LARGE_SEND.length];
+  const reply = index === 1;
+  const { account, person } = await (reply ? startReply(b) : startLetter(b));
+  if (when !== "no first save") {
+    await person.later(3_000);
+    await expect.poll(() => draftStates(b, account)).toEqual(["draft"]);
+  }
+  if (!reply) await addressLetter(person);
+  const other = await person.tab();
+  await person.attachFile("garden.bin", 5 * 1024 * 1024);
+  if (when !== "an outbox commit") await person.holdMirrorWrites();
+  if (index === 2) {
+    await person.act("press", "compose-later");
+    await person.act("keyIn", "compose-later-menu", { value: "2" });
+  } else await person.act("press", reply ? "reply-send" : "compose-send");
+  if (when === "an outbox commit") {
+    await person.see("compose-undo-send");
+    await expect.poll(() => person.storedWriting(WORDS)).toContain("outbox_entry:mail_send:");
+  }
+  await person.closeTab();
+  return { account, person, other, reply, when };
+}
+
+async function checkUnsentNotice(
+  b: Bench, index: number, from: number, start: Awaited<ReturnType<typeof closeDuringLargeSend>>,
+  body: Awaited<ReturnType<Person["withholdDraftBody"]>> | null,
+) {
+  const { account, other, reply, when } = start;
+  const failed = wordsWithDot(reply ? "reply.statusFailed" : "compose.statusFailed", other.lang);
+  const claims = async () => Object.values(await other.kept(/"tooLarge":true/)).flat();
+  await other.until(() => other.shows(failed), "the unsent notice", 10_000);
+  await expect.poll(claims).toEqual([]);
+  await other.see("open-unsent");
+  expect(b.heard.slice(from).filter((r) => r.pattern === "/drafts/:id/send")).toHaveLength(0);
+  if (when === "writing during recovery") {
+    expect(await other.holds("compose-subject")).toBe("A different letter");
+    await other.act("press", "open-unsent");
+    await other.readsWithDot("compose.notSentOpenBlocked");
+    expect(await other.text("compose-body")).toBe(CORRECTION);
+    return;
+  }
+  expect(await other.offered(reply ? "reply-body" : "compose-body")).toBe(false);
+  expect(await draftStates(b, account)).toEqual(["draft"]);
+  if (when === "delivery after the notice") {
+    await changeFromAnotherDevice(b, account, when);
+    await other.signalReconnect();
+    await other.until(async () => !await other.shows(failed), "the notice to leave after delivery");
+    expect(await other.offered("open-unsent")).toBe(false);
+    return;
+  }
+  if (when === "a reload before Open") {
+    await other.reload();
+    await other.here("ohbox");
+    expect(await other.shows(failed)).toBe(false);
+    await other.act("press", "rail-drafts");
+    await other.see("list-drafts");
+    await other.until(() => other.shows(failed), "the unsent line on the draft");
+    expect(await other.offered("open-unsent")).toBe(false);
+    return;
+  }
+  if (body) expect(body.reads()).toBe(0);
+  await other.act("press", "open-unsent");
+  if (body) {
+    await expect.poll(body.reads).toBeGreaterThan(0);
+    if (when === "an unreadable body") {
+      await other.readsWithDot("drafts.bodyUnavailable");
+      expect(await other.offered("compose-body")).toBe(false);
+      await other.arrive("drafts");
+      await other.until(() => other.shows(failed), "the refusal on the saved letter");
+      return;
+    }
+    await other.later(9_000);
+    body.release();
+  }
+  await other.see(reply ? "reply-body" : "compose-body");
+  expect(await other.text(reply ? "reply-body" : "compose-body")).toBe(when === "an edit during the check" ? `${WORDS} ${CORRECTION}` : WORDS);
+  if (index === 0) {
+    await other.reload();
+    await other.here("compose");
+    expect(await other.shows(failed)).toBe(false);
+  }
+}
+
 function holdDraftAnswer(b: Bench, path: "/drafts" | "/drafts/:id/send"): () => boolean {
   const from = b.heard.length;
   let held = false;
@@ -197,6 +325,8 @@ rows: [], surfaces: ["W-d"], needs: [],
   ...WHILE_LOADING,
   ...DELIVERY,
   ...RECOVERY,
+  ...LARGE_SEND,
+  ...LARGE_RESTART,
   ...ORDINARY_SEND,
   REPLY_BEFORE_OUTBOX,
   ...DISCARD_FROM_ANOTHER_TAB,
@@ -501,6 +631,112 @@ journeysOf("compose", () => {
     await person.act("press", "rail-compose");
     expect(await person.holds("compose-subject")).toBe("");
   });
+
+  [...LARGE_SEND, ...LARGE_RESTART].forEach((guard, index) => journey(guard, async (b) => {
+    const from = b.heard.length;
+    const start = await closeDuringLargeSend(b, index);
+    const { account, person, other, when } = start;
+    const failed = wordsWithDot("compose.statusFailed", other.lang);
+    if (when === "another account") {
+      const second = await b.account();
+      await second.planter.mailboxId();
+      await b.signedInElsewhere(person, second);
+      await other.arrive("ohbox");
+      expect(await other.shows(WORDS)).toBe(false);
+      expect(await other.shows(failed)).toBe(false);
+      return;
+    }
+    if (when === "a close before paint") {
+      const interrupted = await other.tab();
+      await interrupted.leaveBeforePaint(failed);
+    }
+    const body = when === "a slow body read" || when === "an unreadable body"
+      ? await other.withholdDraftBody(SUBJECT, when === "a slow body read") : null;
+    const claims = async () => Object.values(await other.kept(/"tooLarge":true/)).flat();
+    if (when === "delivery after the last read") {
+      b.faults.push((method, path) => method === "GET" && path === "/drafts/:id" ? "delay-answer" : null);
+      await other.front();
+      await other.until(() => Promise.resolve(b.held().includes("answer GET /drafts/:id")), "the last answer");
+      b.faults.pop();
+      await changeFromAnotherDevice(b, account, when);
+      b.release();
+      await expect.poll(claims).toEqual([]);
+      expect(await other.shows(failed)).toBe(false);
+      expect(await other.offered("compose-body")).toBe(false);
+      return;
+    }
+    const during = when?.endsWith("during the check");
+    if (during) {
+      b.faults.push((_, path) => path === "/drafts/:id/send-attempt" ? "hold" : null);
+      await other.front();
+      await other.until(() => Promise.resolve(b.held().includes("GET /drafts/:id/send-attempt")), "the send check");
+    }
+    if (when === "deletion" || when === "deletion during the check") {
+      const [row] = (await draftChanges(b, account)).creates;
+      expect((await b.ask(account, "DELETE", `/drafts/${row!.id}`, { session: "fresh" })).status).toBe(204);
+    } else if (when === "delivery elsewhere" || during) {
+      await changeFromAnotherDevice(b, account, when);
+    }
+    if (during) {
+      b.faults.pop();
+      b.release();
+    }
+    if (when === "two windows") {
+      const second = await other.tab();
+      await Promise.all([other.front(), second.front()]);
+      const reports = () => Promise.all([other.shows(failed), second.shows(failed)]);
+      await expect.poll(async () => (await reports()).filter(Boolean), { timeout: 10_000 }).toHaveLength(1);
+      await expect.poll(claims).toEqual([]);
+      expect((await reports()).filter(Boolean)).toHaveLength(1);
+      return;
+    }
+    if (when === "a connection returning" || when === "writing during recovery")
+      b.faults.push((_, path) => path === "/drafts/:id/send-attempt" ? "hold" : null);
+    if (when === "an offline check") await other.disconnectAtSendCheck();
+    else if (!during) await other.front();
+    if (when === "an outbox commit") {
+      await other.here("ohbox");
+      await other.later(10_000);
+      await expect.poll(() => draftStates(b, account), { timeout: 20_000 }).toEqual(["sent"]);
+      expect(await other.shows(failed)).toBe(false);
+      expect(b.heard.slice(from).filter((r) => r.pattern === "/drafts/:id/send")).toHaveLength(1);
+      return;
+    }
+    if (when === "deletion" || when === "delivery elsewhere" || (during && when !== "an edit during the check")) {
+      await other.here("ohbox");
+      await expect.poll(claims).toEqual([]);
+      expect(await other.shows(failed)).toBe(false);
+      expect(await other.offered("compose-body")).toBe(false);
+      return;
+    }
+    if (when === "an offline check") {
+      await other.later(3_000);
+      expect(await other.shows(failed)).toBe(false);
+      expect(await claims()).toHaveLength(1);
+      await other.goOnline();
+      await other.signalReconnect();
+    }
+    if (when === "a connection returning" || when === "writing during recovery") {
+      await other.until(() => Promise.resolve(b.held().includes("GET /drafts/:id/send-attempt")), "a check before opening");
+      expect(await other.shows(failed)).toBe(false);
+      expect(await claims()).toHaveLength(1);
+      if (when === "writing during recovery") {
+        await other.act("press", "rail-compose");
+        await other.act("type", "compose-subject", { value: "A different letter" });
+        await other.act("write", "compose-body", { value: CORRECTION });
+        await other.later(3_000);
+        await expect.poll(() => draftStates(b, account)).toEqual(["draft", "draft"]);
+      }
+      b.faults.pop();
+      b.release();
+    }
+    if (when === "no first save") {
+      await other.reads("frame.notice.sendFailed");
+      expect(await other.offered("compose-body")).toBe(false);
+      return;
+    }
+    await checkUnsentNotice(b, index, from, start, body);
+  }));
 
   journey(REPLY_BEFORE_OUTBOX, async (b) => {
     const { account, person } = await startReply(b);
