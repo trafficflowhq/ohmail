@@ -1408,11 +1408,16 @@ const IMAP_REFUSED_LETTERS_REMEMBERED = 256;
  * {@link NONEXISTENT_TEXT}. Any other code (`NOPERM`, `UNAVAILABLE`, …) or text is not that.
  */
 export function statesMailboxNonexistent(err: unknown): boolean {
-  const e = err as { code?: unknown; response?: { responseStatus?: unknown; response?: unknown } } | null;
-  if (e?.code !== "NotFound" || e.response?.responseStatus !== "NO") return false;
-  const parsed = e.response.response as { attributes?: Array<{ type?: unknown; value?: unknown; section?: Array<{ value?: unknown }> }> } | undefined;
+  const e = err as { code?: unknown; response?: unknown } | null;
+  return e?.code === "NotFound" && saysMailboxNonexistent(e.response);
+}
+
+function saysMailboxNonexistent(err: unknown): boolean {
+  const e = err as { responseStatus?: unknown; serverResponseCode?: unknown; response?: unknown } | null;
+  if (e?.responseStatus !== "NO") return false;
+  const parsed = e.response as { attributes?: Array<{ type?: unknown; value?: unknown; section?: Array<{ value?: unknown }> }> } | undefined;
   const attrs = Array.isArray(parsed?.attributes) ? parsed.attributes : [];
-  const code = attrs[0]?.section?.[0]?.value;
+  const code = attrs[0]?.section?.[0]?.value ?? e.serverResponseCode;
   if (typeof code === "string") return code.trim().toUpperCase() === "NONEXISTENT";
   const text = attrs.filter((a) => a.type === "TEXT" && typeof a.value === "string").map((a) => a.value).join(" ");
   return NONEXISTENT_TEXT.test(text);
@@ -3349,14 +3354,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * EXPUNGES, and never-expunge is the product rule. Null is "no reading" and the caller fails
    * closed on it; the caller holds the mailbox lock.
    */
-  private async folderFence(serverPath: string): Promise<FolderSweepFence | null> {
+  private async folderFence(serverPath: string, preserveFailure = false): Promise<FolderSweepFence | null> {
     let mb: MailboxObject | undefined;
     try {
       mb = await this.bounded(
         this.client.mailboxOpen(serverPath, { readOnly: true }), serverPath,
       ) as MailboxObject | undefined;
     } catch (err) {
-      if (err instanceof ImapBoundExceeded) throw err;
+      if (preserveFailure || err instanceof ImapBoundExceeded) throw err;
       return null;
     }
     if (!mb || typeof mb.exists !== "number") return null;
@@ -3386,20 +3391,17 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private async deleteFolderByPath(
     path: string, fence: FolderSweepFence | null, door: WriteDoor,
   ): Promise<FolderDeleteOutcome> {
-    const list = await this.listBounded();
-    if (!list.some((f) => f.path === path)) return "already";
-    if (fence === null) return "unverified";
     let lock: { release(): void };
     try {
       lock = await this.bounded(this.client.getMailboxLock(path, { readOnly: true }));
     } catch (err) {
-      // A ceiling breach is not "this folder will not open" — see `moveAll` for the argument.
-      if (err instanceof ImapBoundExceeded) throw err;
-      return "unverified";
+      return await this.confirmFolderGone(path, err) ? "already" : "unverified";
     }
     try {
-      const now = await this.folderFence(path);
+      const now = await this.readSelectedSweepFence(path);
+      if (now === "absent") return "already";
       if (now === null) return "unverified";
+      if (fence === null) return "unverified";
       if (now.exists > 0) return "not_empty";
       // Empty NOW is not enough. The sweep left it empty and unchanged, or something happened in
       // between that this delete was never authorized for.
@@ -3413,12 +3415,43 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
   }
 
+  // LIST may spell a selectable folder differently. Require an explicit refusal by name too.
+  private async confirmFolderGone(path: string, err?: unknown): Promise<boolean> {
+    if (err instanceof ImapBoundExceeded) throw err;
+    if ((await this.listBounded()).some((f) => f.path === path)) return false;
+    return saysMailboxNonexistent(err) || statesMailboxNonexistent(err) || await this.folderStatedGone(path);
+  }
+
+  private async readSelectedSweepFence(path: string): Promise<FolderSweepFence | "absent" | null> {
+    let refusal: unknown;
+    const reading = await this.folderFence(path, true).catch((err: unknown) => {
+      refusal = err;
+      return null;
+    });
+    return reading ?? (await this.confirmFolderGone(path, refusal) ? "absent" : null);
+  }
+
+  async readSweepFence(folder: string): Promise<FolderSweepFence | "absent" | null> {
+    const path = this.toServerPath(folder);
+    let lock: { release(): void };
+    try {
+      lock = await this.bounded(this.client.getMailboxLock(path, { readOnly: true }));
+    } catch (err) {
+      return await this.confirmFolderGone(path, err) ? "absent" : null;
+    }
+    try {
+      return await this.readSelectedSweepFence(path);
+    } finally {
+      lock.release();
+    }
+  }
+
   /**
    * Move EVERYTHING in one folder to another — the folder delete's sweep, at folder level rather
    * than per known message, because the mailbox may hold mail the mirror never ingested and every
    * one of them must reach Trash before the folder may go. One `MOVE 1:*` on the warm connection;
    * without MOVE, a UID COPY proved in the destination before the same UIDs are expunged. Returns
-   * how many messages it moved; a source that no longer exists, or a refused sweep, is 0. It also
+   * how many messages it moved; a missing source is 0 and a refused sweep is reported. It also
    * returns the FENCE: one EXAMINE inside the sweep's own lock, so what it reports is the folder as
    * the sweep left it, and {@link
    * deleteFolder} is authorized against that and nothing else.
@@ -3436,13 +3469,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     try {
       lock = await this.bounded(this.client.getMailboxLock(src));
     } catch (err) {
-      // A CEILING BREACH IS NOT "THIS FOLDER IS NOT THERE". The arm below turns any SELECT
-      // failure into an honest "no such folder / nothing to do" answer, which is right for a
-      // missing or unselectable mailbox and WRONG for a deadline: it would report a server that
-      // stopped answering as an empty result, which is the silent degrade this whole file exists
-      // to replace with a refusal. See `imap-bounds.ts`.
-      if (err instanceof ImapBoundExceeded) throw err;
-      return { moved: 0, fence: null, refused: false };
+      // A failed SELECT alone does not authorize cleanup of the mirror.
+      return { moved: 0, fence: null, refused: !await this.confirmFolderGone(src, err) };
     }
     try {
       const mb = this.client.mailbox as MailboxObject | false;
@@ -3453,9 +3481,17 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       if (count > 0) {
         const caps = await this.capabilities();
         if (caps.move) {
+          const next = mb && mb.uidNext;
           this.admitWrite(door, "folder_sweep");
           const res = await this.client.messageMove("1:*", dst);
-          if (!res || typeof res !== "object") return { moved: 0, fence: await this.folderFence(src), refused: true };
+          if (!res || typeof res !== "object") {
+            const fence = await this.folderFence(src);
+            // A delivery can replace a moved letter and leave the count unchanged.
+            const after = this.client.mailbox;
+            const unchanged = fence?.exists === count && mb && after && next && next === after.uidNext
+              && sameEpoch(epochOf(mb.uidValidity), epochOf(after.uidValidity));
+            return { moved: 0, fence, refused: true, uncertain: !unchanged };
+          }
           moved = count;
         } else {
           // No MOVE: never imapflow's imitation, which EXPUNGEs `1:*` after a refused COPY. The UIDs
@@ -3469,13 +3505,19 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             const landed = copy && typeof copy === "object" && (caps.uidplus
               ? uids.every((u) => copy.uidMap?.has(u) === true)
               : before !== null && ((await this.messagesAt(dst)) ?? -1) - before >= uids.length);
-            if (!landed) return { moved: 0, fence: await this.folderFence(src), refused: true };
-            this.admitWrite(door, "folder_sweep");
-            const gone = await this.client.messageDelete(uids, { uid: true });
-            const left = await this.searchBounded({ all: true }, { uid: true }, src);
-            const copied = new Set(uids);
-            if (gone === false || !Array.isArray(left) || left.some((u) => copied.has(u))) {
-              return { moved: 0, fence: await this.folderFence(src), refused: true };
+            if (!landed) {
+              const fence = await this.folderFence(src);
+              return { moved: 0, fence, refused: true, uncertain: !!copy || !fence };
+            }
+            const gone = await this.removeCopied(src, uids, door, "folder_sweep", async () => {
+              this.admitWrite(door, "folder_sweep");
+              if (await this.client.messageDelete(uids, { uid: true }) !== true) return false;
+              const left = await this.searchBounded({ all: true }, { uid: true }, src);
+              const copied = new Set(uids);
+              return Array.isArray(left) && !left.some((u) => copied.has(u));
+            });
+            if (!gone) {
+              return { moved: 0, fence: await this.folderFence(src), refused: true, uncertain: true };
             }
             moved = uids.length;
           }
@@ -3485,6 +3527,58 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     } finally {
       lock.release();
     }
+  }
+
+  /** Under the source lock. A plain EXPUNGE takes every deletion mark in the folder. */
+  private async removeCopied(
+    path: string, uids: number[], door: WriteDoor, write: "folder_sweep" | "expunge", expunge: () => Promise<boolean>,
+  ): Promise<boolean> {
+    const client = this.client;
+    const caps = client.capabilities;
+    // Match imapflow's UID EXPUNGE decision. DavMail has its own flag-only removal.
+    const targeted = caps.has("UIDPLUS") || client.enabled?.has("IMAP4REV2")
+      || (caps.has("IMAP4rev2") && !caps.has("IMAP4rev1"));
+    const byUid = { uid: true };
+    if (targeted || greetsAsDavMail(client)) return expunge();
+
+    const source = client.mailbox;
+    if (!source) return false;
+    const ours = new Set(uids);
+    const otherMarks = async () => {
+      const found = await this.searchBounded({ deleted: true }, byUid, path).catch((err: unknown) => {
+        if (err instanceof ImapBoundExceeded) throw err;
+        return false;
+      });
+      if (!Array.isArray(found) || found.some((u) => !Number.isSafeInteger(u) || u <= 0)) return null;
+      return found.filter((u) => !ours.has(u));
+    };
+    const marked = await otherMarks();
+    if (marked === null) return false;
+    if (!marked.length) return expunge();
+
+    // Verify STORE even on OK. Restore on refusal too, since STORE can succeed in part.
+    // Another client can still set a new mark between the final SEARCH and EXPUNGE.
+    try {
+      if (!await this.changeDeletionMarks(source, marked, false, door, write)) return false;
+      if ((await otherMarks())?.length !== 0) return false;
+      return await expunge();
+    } finally {
+      const restored = await this.changeDeletionMarks(source, marked, true, door, write).catch(() => false);
+      if (!restored) {
+        try { this.opts.log?.("imap_deletion_marks_restore_failed", {}); } catch { /* diagnostics are optional */ }
+      }
+    }
+  }
+
+  private async changeDeletionMarks(
+    source: MailboxObject, uids: number[], add: boolean, door: WriteDoor, write: "folder_sweep" | "expunge",
+  ): Promise<boolean> {
+    if (this.client.mailbox !== source) return false;
+    this.admitWrite(door, write);
+    const result = add
+      ? this.client.messageFlagsAdd(uids, ["\\Deleted"], { uid: true })
+      : this.client.messageFlagsRemove(uids, ["\\Deleted"], { uid: true });
+    return result.then((ok) => ok === true, () => false);
   }
 
   /** STATUS MESSAGES of a server path that is not the selected one; null when unanswered. */
@@ -5951,11 +6045,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * or a NO naming another cause keeps the folder's rows. A deadline is a breach and fails the
    * pass, which keeps them too.
    */
-  private async folderStatedGone(folder: string): Promise<boolean> {
+  private async folderStatedGone(path: string): Promise<boolean> {
     try {
-      // The legacy News name is asked as itself: through the resolver it is News, which exists.
-      const path = folder === LEGACY_NEWS_FOLDER ? this.toServerPathRaw(folder) : this.toServerPath(folder);
-      await this.bounded(this.client.status(path, { messages: true }), folder);
+      await this.bounded(this.client.status(path, { messages: true }), path);
       return false;
     } catch (err) {
       if (err instanceof ImapBoundExceeded) throw err;
@@ -7609,7 +7701,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         if (unread && (cursor.knownWindows !== undefined || prev.known.length > 0)) continue;
         const epoch = epochOf(prev.uidValidity);
         if (prev.known.length > 0 && !epoch.known) continue;
-        if (!(await this.folderStatedGone(name))) continue;
+        // Ask for the legacy News name itself. The resolver would point to News.
+        const path = name === LEGACY_NEWS_FOLDER ? this.toServerPathRaw(name) : this.toServerPath(name);
+        if (!(await this.folderStatedGone(path))) continue;
         foldersGone.push(name);
         if (epoch.known) {
           for (const k of prev.known) {
@@ -8321,11 +8415,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // the message twice. A refusal is a failure exactly as a rejection is (the rule
         // `makeLeaseIo#removeClaims` already applies), and a `true` is proved by CUSTODY: the uid
         // must be gone. One extra fetch, on this branch only — an atomic MOVE never reaches it.
-        if (!copiedHere) this.admitWrite(door, "expunge");
-        const expunged = await this.client.messageDelete([uid], { uid: true }); // \Deleted + EXPUNGE
-        if (expunged === false) throw new MoveIncompleteError(locator, toFolder, "refused");
-        const survivor = await this.client.fetchOne(String(uid), { uid: true }, { uid: true });
-        if (survivor) throw new MoveIncompleteError(locator, toFolder, "survived");
+        const expunged = await this.removeCopied(srcPath, [uid], door, "expunge", async () => {
+          if (!copiedHere) this.admitWrite(door, "expunge");
+          if (await this.client.messageDelete([uid], { uid: true }) !== true) return false;
+          const survivor = await this.client.fetchOne(String(uid), { uid: true }, { uid: true });
+          if (survivor) throw new MoveIncompleteError(locator, toFolder, "survived");
+          return survivor === false;
+        });
+        if (!expunged) throw new MoveIncompleteError(locator, toFolder, "refused");
       } finally {
         lock.release();
       }

@@ -1,5 +1,5 @@
 import type { FolderOpRow, WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
-import { WriteDeclinedError, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
+import { WriteDeclinedError, type FolderSweepFence, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import type { Logger } from "@trafficflow/core/mail";
 import { LeaseUnavailableError } from "@trafficflow/core/adapters/organizer-lease";
 import { MailboxErasedError } from "@trafficflow/db";
@@ -209,28 +209,43 @@ async function runDelete(
     }
   };
 
-  // Children before parents — no IMAP DELETE ever targets a folder with inferiors. The subject
-  // (the subtree's root) is therefore LAST, and removing its inventory row CASCADE-retires the
-  // command itself: the delete completes exactly when the last folder is gone. A cycle that
-  // exhausts its chunk budget mid-subtree PAUSES — the command stays pending with its attempts
-  // untouched (progress is not an error), the caller re-kicks, and the re-entry converges:
-  // swept folders sweep to nothing, tombstoned rows are excluded from the next pick, removed
-  // rows are gone from the subtree read.
+  // Keep the current children-first order, even when a scan added or retired a child.
   const subtree = await repo.listFolderSubtree(mailboxId, op.folder);
+  const started = new Set(op.sweep?.split(","));
+  const saveStarted = () => deps.write((r) => r.saveFolderSweep(op.id, [...started].join(",") || null));
   for (const f of subtree) {
-    // Phase 1 — the server sweep. Folder-level, not per known message: the mailbox may hold
-    // mail the mirror never ingested, and every message must reach Trash before DELETE. The
-    // sweep hands back the FENCE: the folder as it left it, which is the only state the DELETE
-    // is authorized against.
-    await assertMayWriteToMailbox(deps.writeAuthority, "folder_sweep");
-    const sweep = await adapter.moveAll!(f.folder, trash, writeDoorOf(deps.writeAuthority));
+    if (budget.chunks <= 0) return "paused";
+    let fence: FolderSweepFence | null;
+    if (started.has(f.id)) {
+      const reading = await adapter.readSweepFence!(f.folder);
+      if (reading === null) throw new Error("Folder emptiness unverified");
+      if (reading !== "absent" && reading.exists !== 0) {
+        await deps.write((r) => r.failFolderOp(op, "received_mail"));
+        return "failed";
+      }
+      fence = reading === "absent" ? null : reading;
+    } else {
+      await assertMayWriteToMailbox(deps.writeAuthority, "folder_sweep");
+      // A lost reply can mean the server moved some or all of the folder.
+      started.add(f.id);
+      await saveStarted();
+      const sweep = await adapter.moveAll!(f.folder, trash, writeDoorOf(deps.writeAuthority));
+      if (sweep.refused) {
+        if (!sweep.uncertain) {
+          started.delete(f.id);
+          await saveStarted();
+        }
+        throw new Error("Folder sweep refused");
+      }
+      fence = sweep.fence;
+    }
     // Phase 2 — the mirror consequences, chunked (one tx per chunk, idempotent re-entry).
     if (!(await tombstoneWithin(f.folder))) return "paused";
     // Phase 3 — the folder itself, re-read against the fence. `unverified` — no reading at all —
     // is a transient, not a verdict: deleting on an unverified count is the expunge this
     // ceremony exists to forbid.
     await assertMayWriteToMailbox(deps.writeAuthority, "folder_delete");
-    const res = await adapter.deleteFolder!(f.folder, sweep.fence, writeDoorOf(deps.writeAuthority));
+    const res = await adapter.deleteFolder!(f.folder, fence, writeDoorOf(deps.writeAuthority));
     if (res === "unverified") {
       throw new Error(`folder ${f.folder}: the server did not answer the re-reading — emptiness unverified, retrying`);
     }

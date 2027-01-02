@@ -51,6 +51,8 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "imap.ts:move:messageCopy#1": "door",
   "imap.ts:move:messageDelete#1": "door",
   "imap.ts:moveMany:messageMove#1": "door",
+  "imap.ts:changeDeletionMarks:messageFlagsAdd#1": "door",
+  "imap.ts:changeDeletionMarks:messageFlagsRemove#1": "door",
   "imap.ts:setFlags:messageFlagsAdd#1": "door",
   "imap.ts:setFlags:messageFlagsRemove#1": "door",
   "imap.ts:resolveSentFolder:mailboxCreate#1": "sender_by_design",
@@ -143,7 +145,7 @@ describe("the write-site census over the IMAP adapter", () => {
       .filter((s) => CENSUS[s.key] === "door" && s.verdict !== "asked")
       .map((s) => `${s.key} (line ${s.line}): ${s.verdict}`);
     expect(bad, "an IMAP write reachable without the lease asked at the write").toEqual([]);
-    expect(sites.filter((s) => CENSUS[s.key] === "door")).toHaveLength(15);
+    expect(sites.filter((s) => CENSUS[s.key] === "door")).toHaveLength(17);
   });
 
   it("the `_meta` medium's writes are counted by name, none of them silent", () => {
