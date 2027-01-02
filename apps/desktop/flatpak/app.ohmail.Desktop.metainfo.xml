@@ -78,6 +78,16 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.63" date="2027-01-02">
+      <description>
+        <ul>
+          <li>Deleting and filing on two devices</li>
+          <li>Calendar ranges, Junk search and mailbox setup</li>
+          <li>Search links and desktop fixes</li>
+          <li>Closing a tab just after Send</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.62" date="2027-01-02">
       <description>
         <ul>
@@ -140,23 +150,6 @@
           <li>Opening ohmail again right after closing it</li>
           <li>Search finds a person with an ß typed as ss</li>
           <li>Trash says why a letter on your mail server can't be shown</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.58" date="2027-01-01">
-      <description>
-        <ul>
-          <li>A date from last year no longer cuts the sender's name on a phone</li>
-          <li>A scroll goes on while pictures arrive</li>
-          <li>A small reply stands still when you start to write</li>
-          <li>On Android a tap on a new mail's notification opens that mail</li>
-          <li>A tapped hour counts</li>
-          <li>An event in the calendar shows whole lines at a larger text size</li>
-          <li>An open event says its whole title</li>
-          <li>No out-of-office reply to more kinds of automatic mail</li>
-          <li>A search starts while the app is busy, too</li>
-          <li>Send stays in view when you reply on a small screen</li>
-          <li>The line you are reading stays when a phone is turned</li>
         </ul>
       </description>
     </release>

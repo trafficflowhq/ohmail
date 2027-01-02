@@ -27,7 +27,7 @@ export interface SearchBeside {
   readonly selection?: { rows: readonly EngineMessage[]; verbs: ListVerbs };
   readonly words: SearchWords;
   /** What the empty answer says of the provider's Junk folder, which no pass searches; `none` says nothing. */
-  readonly junk: { readonly named: string } | "unnamed" | None;
+  readonly junk: { readonly named: string; readonly path?: string } | "unnamed" | None;
   /** This build can open that folder: the pointer to it is said. */
   readonly junkReadable: boolean;
   /** Key hints are shown on this device. */

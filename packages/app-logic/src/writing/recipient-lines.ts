@@ -4,9 +4,32 @@
  * with a recipient row reads these (the old chip field, the new letter's lines), and none of them draws anything.
  */
 
+import { matchAddresses, type AddressBookEntry } from "@ohmail/client-engine";
 import { recipientParts } from "@trafficflow/core/mailto";
 import { wireAddress } from "../text/idn.js";
 import { parseRecipients } from "./compose.js";
+
+/** Offer up to six recipients that have not already been chosen. */
+export function suggestRecipients(
+  book: readonly AddressBookEntry[],
+  typed: string,
+  taken: readonly string[],
+) {
+  const skip = new Set(taken.map((address) => address.toLowerCase()));
+  const query = typed.trim();
+  // Leave room for recipients already on a line, so they cannot crowd out another match.
+  const limit = 6 + skip.size;
+  const matches = matchAddresses(book, query, limit);
+  if (/\s/u.test(query) && matches.length < limit) {
+    // A full name can add matches without displacing an address already offered for these words.
+    const offered = new Set(matches);
+    matches.push(...matchAddresses(book, query, limit, true).filter((entry) => !offered.has(entry)));
+  }
+  return matches
+    .filter((entry) => !skip.has(entry.address))
+    .slice(0, 6)
+    .map((entry) => ({ name: entry.name, address: entry.address, they: entry.evidence === "they_wrote" }));
+}
 
 export function recipientAddressKey(entry: string): string | undefined {
   return parseRecipients(entry).addresses[0]?.address.toLowerCase();
@@ -185,13 +208,35 @@ export function gatedInvalid(raw: string, focused: boolean, invalid: string[]): 
  */
 export const ADDRESS_MAX = 34;
 
-/** Keep the head and tail of `s`, an ellipsis in the MIDDLE, to `keep` visible characters. */
+/** The pieces of `s` as whole graphemes, each with its unit offset; a combining mark stays with its letter. */
+function graphemes(s: string): { at: number; text: string }[] {
+  const parts =
+    typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)
+      : Array.from(s, (text) => ({ segment: text }));
+  const out: { at: number; text: string }[] = [];
+  let at = 0;
+  for (const { segment } of parts) {
+    out.push({ at, text: segment });
+    at += segment.length;
+  }
+  return out;
+}
+
+/** Keep the head and tail of `s`, an ellipsis in the MIDDLE, to `keep` visible characters. The cuts move inward to whole graphemes. */
 function middle(s: string, keep: number): string {
   if (s.length <= keep) return s;
   if (keep <= 1) return "…";
   const head = Math.ceil((keep - 1) / 2);
   const tail = keep - 1 - head;
-  return `${s.slice(0, head)}…${tail > 0 ? s.slice(s.length - tail) : ""}`;
+  if (/^[\x20-\x7e]*$/u.test(s)) return `${s.slice(0, head)}…${s.slice(s.length - tail)}`;
+  let headCut = head;
+  let tailCut = s.length - tail;
+  for (const { at, text } of graphemes(s)) {
+    if (at < head && head < at + text.length) headCut = at;
+    if (at < tailCut && tailCut < at + text.length) tailCut = at + text.length;
+  }
+  return `${s.slice(0, headCut)}…${tail > 0 ? s.slice(tailCut) : ""}`;
 }
 
 /**

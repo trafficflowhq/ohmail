@@ -75,6 +75,7 @@
     "saidBoundedFurther": "Suche fortsetzen",
     "saidJunk": "Die Suche erreicht den Spam-Ordner deines Mailservers nicht, weil ohmail keine Kopie davon behält.",
     "saidJunkNamed": "Die Suche erreicht den Ordner {folder} deines Mailservers nicht, weil ohmail keine Kopie davon behält.",
+    "spamElsewhere": "Spam liegt im Screener",
     "saidPart": "Ein Teil innerhalb eines Wortes wird in Betreff, Absendern, Empfängern und Dateinamen gesucht, nicht im Text der Nachricht.",
     "hitHistory": "Historie",
     "blankNone": "Nichts geöffnet",

@@ -59,6 +59,26 @@ it("sends the letters that come after the press, and once", () => {
   expect(sent).toHaveLength(1);
 });
 
+it("sends once before the page closes while a press waits for the last letters", () => {
+  key("a");
+  press();
+  key("b");
+  window.dispatchEvent(new Event("pagehide"));
+  expect(sent).toEqual(["ab"]);
+  vi.advanceTimersByTime(1_000);
+  expect(sent).toHaveLength(1);
+});
+
+it("keeps waiting for earlier keys when the page enters and leaves the back-forward cache", () => {
+  key("a");
+  press();
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  key("b");
+  vi.advanceTimersByTime(1_000);
+  expect(sent).toEqual(["ab"]);
+});
+
 it("waits for keys the app needs long for", () => {
   key("o");
   press();

@@ -40,6 +40,7 @@ import { arrivalKeyOf } from "./arrival-key.js";
 import {
   moveDestinationWord, routeMailboxWrite, writeReaderRequest, type PendingRequest,
 } from "./reader-request.js";
+import { canFileOnConflict, hasTrashOrigin } from "./filing-after-delete.js";
 import type {
   Folder,
   MessageBodyBatchItem,
@@ -1270,6 +1271,7 @@ export class MessageService {
     let withdrewConsent = false;
     const seq = await withAccountTx(ctx, async (tx) => {
       const [msg] = await tx.select({
+        deletedAt: messages.deletedAt, trash: mailboxes.trashFolder, desired: folderState.desiredFolder, trashedFrom: folderState.trashedFrom,
         id: messages.id, unread: messages.unread, nativeLocator: messages.nativeLocator,
         // Which mailbox this message is in, and the name BOTH installs have for the message —
         // the `folder` half below asks about the right row and, on a mailbox this install only
@@ -1277,6 +1279,8 @@ export class MessageService {
         // `delete`'s own selects for the same reason.
         mailboxId: messages.mailboxId, dedupKey: messages.dedupKey,
       }).from(messages)
+        .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
+        .leftJoin(folderState, eq(folderState.messageId, messages.id))
         .where(and(eq(messages.id, id), eq(messages.accountId, ctx.accountId))).limit(1);
       if (!msg) throw new ServiceError("not_found", 404, "message not found");
 
@@ -1287,7 +1291,7 @@ export class MessageService {
       let movedFrom: string | null = null;
       const staleRead = aged && body.unread !== undefined
         && (await readDecidedAfter(bridgeTx(tx), [id], floor!)).has(id);
-      let staleFolder = false;
+      let staleFolder = folder !== undefined && (msg.deletedAt !== null || hasTrashOrigin(msg.trash, msg));
 
       if (body.unread !== undefined && !staleRead) {
         // ONE instant for this decision, read once. The reading stamp, the row's `updated_at`
@@ -1315,7 +1319,7 @@ export class MessageService {
         seenOwed = msg.mailboxId;
       }
 
-      if (folder !== undefined) {
+      if (folder !== undefined && !staleFolder) {
         /**
          * This is the move door under another name, and it was not gated (mail 0094). `move` and
          * this branch write the SAME row the SAME way, and the reconciler turns either into a
@@ -1346,16 +1350,19 @@ export class MessageService {
           await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId, { requireOrganizerFolders: true });
           staleFolder = aged && await placementDecidedAfter(bridgeTx(tx), id, floor!);
         }
-        if (route.route !== "request" && !staleFolder) {
-          const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
-          withdrewConsent = (desired ?? observed) === "INBOX" && folder !== "INBOX";
-          // The mailbox that now owes a move, rung AFTER this transaction commits.
-          filed = msg.mailboxId;
-          // `null` — a filing is not a delete, and this write CLEARS any origin the row carried
-          // from an earlier delete. See `upsertDesired`'s own parameter block. The request branch
-          // above writes no `folder_state` row, so there is nothing there to clear.
-          await this.upsertDesired(tx, id, observed, folder, ctx.now(), null, decisionInstant(floor, ctx.now()));
-          movedFrom = desired ?? observed;
+        const at = route.route !== "request" && !staleFolder ? await this.placement(tx, id, msg.nativeLocator, true) : null;
+        if (at && hasTrashOrigin(msg.trash, at)) staleFolder = true;
+        if (at && !staleFolder) {
+          const { observed, desired } = at;
+          const written = await this.upsertDesired(
+            tx, id, observed, folder, ctx.now(), null, decisionInstant(floor, ctx.now()), msg.trash,
+          );
+          staleFolder = !written;
+          if (written) {
+            movedFrom = desired ?? observed;
+            withdrewConsent = movedFrom === "INBOX" && folder !== "INBOX";
+            filed = msg.mailboxId;
+          }
         }
       }
       // Every half this request asked for was decided after its press: nothing was written.
@@ -1597,6 +1604,7 @@ export class MessageService {
     // Fenced at the top, as every writer under a sender's key opens.
     const answer = await withAccountTx(ctx, async (tx) => {
       const [msg] = await tx.select({
+        deletedAt: messages.deletedAt, trash: mailboxes.trashFolder, desired: folderState.desiredFolder, trashedFrom: folderState.trashedFrom,
         id: messages.id, nativeLocator: messages.nativeLocator,
         // The sender the route keyed on, for the override below. Read HERE rather than in a
         // second statement: this select already loads the row the move is about.
@@ -1607,8 +1615,11 @@ export class MessageService {
         // stores with different primary keys, so the record names the message by its dedup key.
         dedupKey: messages.dedupKey,
       }).from(messages)
+        .innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
+        .leftJoin(folderState, eq(folderState.messageId, messages.id))
         .where(and(eq(messages.id, id), eq(messages.accountId, ctx.accountId))).limit(1);
       if (!msg) throw new ServiceError("not_found", 404, "message not found");
+      if (msg.deletedAt !== null || hasTrashOrigin(msg.trash, msg)) return this.stalePress(tx, ctx, id);
       /* A CONDITIONAL MOVE (a Screener card's, by id) applies only while the letter is still where
          the card counted it: a person's placement since then stands, here or in another mail app. */
       if (from !== null) {
@@ -1655,14 +1666,20 @@ export class MessageService {
       // Write DESIRED state only. observedFolder is the worker's truth — read
       // and PRESERVE it (never overwrite on conflict); the worker flips it when the
       // physical IMAP move lands. NO adapter, NO IMAP here.
-      const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
+      const at = await this.placement(tx, id, msg.nativeLocator, true);
+      // Delete may have committed while we waited for this row. Only Restore can take it out of Trash.
+      if (hasTrashOrigin(msg.trash, at)) return this.stalePress(tx, ctx, id);
+      const { observed, desired } = at;
       if (from !== null && (desired ?? observed) !== from) return this.stalePress(tx, ctx, id);
       withdrewConsent = (desired ?? observed) === "INBOX" && folder !== "INBOX";
       filed = msg.mailboxId;
       // `null` — see the `patch` arm above and `upsertDesired`'s parameter block: a move CLEARS
       // the delete origin, which is what makes a second delete from a new folder honest.
       // A rule press's own letter is filed the way the walk files the rest: no decision of its own.
-      await this.upsertDesired(tx, id, observed, folder, ctx.now(), null, body.pressRule === true ? "rule" : decisionInstant(floor, ctx.now()));
+      const written = await this.upsertDesired(
+        tx, id, observed, folder, ctx.now(), null, body.pressRule === true ? "rule" : decisionInstant(floor, ctx.now()), msg.trash,
+      );
+      if (!written) return this.stalePress(tx, ctx, id);
       // The auto-apply pass's sixth exclusion: a message put back is never filed automatically again.
       if (opts.putBackAutoFiling === true) {
         // scoped-by: the message row was read above under eq(messages.accountId, ctx.accountId)
@@ -2128,11 +2145,12 @@ export class MessageService {
      * writes none and keeps an existing row's, as the walk's own writer does (`null` would read as "clear").
      */
     decidedAt: Date | "rule",
-  ): Promise<void> {
+    protectTrash: string | null = null,
+  ): Promise<boolean> {
     const decided = decidedAt === "rule" ? {} : { decidedAt };
 
     // scoped-by: every caller passes an id it loaded by (id, accountId) in this transaction
-    await tx.insert(folderState).values({
+    const [written] = await tx.insert(folderState).values({
       messageId: id, accountId: accountOfMessage(id), desiredFolder: folder, observedFolder: observed,
       lastSetBy: "us", reconcileStatus: "pending", conflict: false, trashedFrom, ...decided,
     }).onConflictDoUpdate({
@@ -2145,7 +2163,9 @@ export class MessageService {
         desiredFolder: folder, lastSetBy: "us", reconcileStatus: "pending", conflict: false, updatedAt: now, trashedFrom, ...decided,
         autoFilingUndoneAt: notSpamStampSql(bridgeTx(tx), folder, now),
       },
-    });
+      setWhere: canFileOnConflict(protectTrash),
+    }).returning({ id: folderState.messageId });
+    return written !== undefined;
   }
 
   /**

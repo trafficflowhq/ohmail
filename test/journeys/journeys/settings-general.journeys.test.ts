@@ -6,7 +6,7 @@ const PANE = paneGuards("settings-general");
 export const GUARDS: Guard[] = [
   ...PANE,
   { title: "Choosing the dark theme leaves Dark as the pressed choice", rows: [], surfaces: EVERY_WEB, needs: [] },
-  { title: "The language row offers both languages, and one is the pressed one", rows: [], surfaces: EVERY_WEB, needs: [] },
+  { title: "The language row offers both languages, and one is checked", rows: [], surfaces: EVERY_WEB, needs: [] },
   { title: "A reader can change the theme from the rail and return to the saved choice", rows: [], surfaces: WEB, needs: [] },
   { title: "Two browsers share tags, conversation order and folders after reconnecting", rows: [], surfaces: ["W-s"], needs: [],
     tolerates: [/^console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED$/] },
@@ -22,9 +22,8 @@ journeysOf("settings-general", () => {
   });
   journey(GUARDS[PANE.length + 1]!, async (b) => {
     const { person } = await openPane(b, "settings-general", "language");
-    const pressed = [(await person.spoken("language-en")).pressed, (await person.spoken("language-de")).pressed];
-    expect(pressed.sort()).toEqual(["false", "true"]);
-    expect(pressed[person.lang === "en" ? 0 : 1]).toBeDefined();
+    expect((await person.spoken("language-en")).checked).toBe(String(person.lang === "en"));
+    expect((await person.spoken("language-de")).checked).toBe(String(person.lang === "de"));
   });
   journey(GUARDS[PANE.length + 2]!, async (b) => {
     const { person } = await signedIn(b);

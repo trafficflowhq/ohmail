@@ -1231,6 +1231,38 @@ describe("the cadence, running", () => {
     stop();
   });
 
+  it.each([
+    ["a release nothing fetches by itself", { state: "available", autoInstall: false }],
+    ["one that goes in only with a permission", { state: "ready", canInstall: true, autoInstall: true, autoInstallsAt: "restart" }],
+  ] as const)("A RELAUNCH THE SAME DAY keeps %s put away, and a different release still speaks", async (_, offer) => {
+    vi.useFakeTimers();
+    const clock = { at: START };
+    const standing = report({ offered: NEXT, canCheck: false, ...offer });
+    const s = shell(() => standing);
+    const first = startUpdateCadence({ ...s.options, now: () => clock.at });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(currentUpdateOffer()?.kind).toBe(offer.state);
+
+    putUpdateAway();
+    expect(currentUpdateOffer()).toBeNull();
+    first();
+    // The next launch: the jar keeps the dismissal stamp, the run keeps nothing.
+    resetUpdateStoreForTests();
+    clock.at += HOUR;
+    const second = startUpdateCadence({ ...s.options, now: () => clock.at });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(currentUpdateOffer(), "the day's Later survives the relaunch").toBeNull();
+
+    // A different release is a different key: it stands through the quiet day.
+    s.tell(report({ ...standing, offered: "0.15.2" }));
+    expect(currentUpdateOffer()?.version, "another release still speaks").toBe("0.15.2");
+
+    clock.at += UPDATE_PERIOD_MS - HOUR;
+    s.tell(standing);
+    expect(currentUpdateOffer()?.kind, "a day on the stamp").toBe(offer.state);
+    second();
+  });
+
   it("A STANDING LINE IS REFRESHED, NOT RE-ASKED: a send beginning greys it even after the day's ask", async () => {
     vi.useFakeTimers();
     const clock = { at: START };
