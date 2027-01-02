@@ -26,12 +26,12 @@ import {
   type SearchHit,
   type ThreadMark,
 } from "@ohmail/client-engine";
-import type { EngineMessage, SearchSender, TagDTO } from "@ohmail/wire";
+import type { EngineMessage, FolderEntity, SearchSender, TagDTO } from "@ohmail/wire";
 import { useConsent } from "../consent/consent-row.js";
 import { usePartition } from "../consent/partition.js";
 import { atStamp, useDemoMode, useDerivedVersion, useEngine } from "../engine/context.js";
 import { useZoneNav } from "../keys/zone-nav.js";
-import { junkFolderSaid } from "../lists/folders.js";
+import { junkFolderFacts } from "../lists/folders.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { useMailState } from "../mail-state/mail-state-binding.js";
 import { useStableCallback } from "../press/stable-callback.js";
@@ -130,7 +130,7 @@ export interface SearchLive {
   /** Where each letter is presented (`null`: History); absent where no partition stands (the demo). */
   readonly placeOf: ReadonlyMap<string, string | null> | null;
   /** What the empty answer says of the provider's Junk folder, which no pass reaches; null says nothing. */
-  readonly junk: { readonly named: string } | "unnamed" | null;
+  readonly junk: ReturnType<typeof junkFolderFacts>;
   readonly junkReadable: boolean;
   /** The address book for a person-first question, built when asked, once per mirror version. */
   readonly people: () => readonly AddressBookEntry[];
@@ -313,7 +313,16 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
       disabled: openId === null,
     },
   });
-  const junk = useMemo(() => junkFolderSaid(mailboxes ?? []), [mailboxes]);
+  const junkReadable = !demo && foldersEnabled && own.junkWire;
+  const version = useDerivedVersion();
+  const junk = useMemo(
+    () =>
+      junkFolderFacts(
+        mailboxes ?? [],
+        junkReadable ? atStamp(version, engine.read().list<FolderEntity>("folder")) : [],
+      ),
+    [engine, junkReadable, mailboxes, version],
+  );
   return {
     model,
     archiveHit: openResult,
@@ -321,7 +330,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     placeOf,
     junk,
     senders,
-    junkReadable: !demo && foldersEnabled && own.junkWire,
+    junkReadable,
     people,
     marksOf,
   };

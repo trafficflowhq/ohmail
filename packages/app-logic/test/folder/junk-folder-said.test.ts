@@ -5,7 +5,7 @@
  * because their first file mounts today's rail and Search, which leave with today's shell.
  */
 import { describe, expect, it } from "vitest";
-import { junkFolderSaid } from "../../src/lists/folders.js";
+import { junkFolderFacts, junkFolderSaid } from "../../src/lists/folders.js";
 
 describe("junkFolderSaid — which sentence the two surfaces are owed", () => {
   it("names the folder the roster resolved", () => {
@@ -25,6 +25,32 @@ describe("junkFolderSaid — which sentence the two surfaces are owed", () => {
         { status: "connected", junkFolder: "INBOX/Junk" },
       ]),
     ).toEqual({ named: "Junk" });
+  });
+
+  it("supplies a path only when the active mailboxes with Junk agree on it", () => {
+    const nested = { status: "connected", junkFolder: "INBOX/Junk" };
+    expect(junkFolderFacts([nested, { status: "disabled", junkFolder: "Junk" }])).toEqual({
+      named: "Junk",
+      path: "INBOX/Junk",
+    });
+    expect(junkFolderFacts([nested, { status: "connected", junkFolder: "Junk" }])).toEqual({
+      named: "Junk",
+    });
+  });
+
+  it("requires every active mailbox to name the same provider path", () => {
+    const junk = { id: "first", status: "connected", junkFolder: "Junk" };
+    expect(junkFolderFacts([junk, { id: "second", status: "connected" }])).toEqual({ named: "Junk" });
+    expect(junkFolderFacts([junk, { ...junk, id: "second" }])).toEqual({ named: "Junk", path: "Junk" });
+  });
+
+  it("keeps the ordinary notice when another mailbox has a regular folder on the same path", () => {
+    const junk = { id: "first", status: "connected", junkFolder: "Junk" };
+    expect(junkFolderFacts([junk], [{ mailboxId: "second", name: "Junk" }])).toEqual({ named: "Junk" });
+    expect(junkFolderFacts([junk], [{ mailboxId: "first", name: "Junk" }])).toEqual({
+      named: "Junk",
+      path: "Junk",
+    });
   });
 
   it("two mailboxes that call it different things get the sentence WITHOUT a name", () => {

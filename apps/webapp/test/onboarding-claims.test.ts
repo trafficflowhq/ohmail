@@ -135,21 +135,14 @@ describe("the consent sentence names every place mail can be put", () => {
   });
 });
 
-describe("History is described as a VIEW, because that is what it is", () => {
-  it("says older mail STAYS where it is until its sender is decided", () => {
-    // The mechanism: mail older than the window is not moved anywhere. It stays physically in the
-    // Inbox and is LISTED under History. A sentence implying a move would describe a filing this
-    // product deliberately does not do — and would make "widen the window later" sound like an
-    // undo of something rather than a change of what is asked about. A place chosen for a sender
-    // files all of that sender's mail, the older letters too: the sentence says so before consent.
-    const en = ob("en").consentHistory;
-    expect(en).toMatch(/stays in the Inbox/i);
-    expect(en).toMatch(/History is a view/i);
-    expect(en).toMatch(/moves only when you choose a place for its sender/i);
-    const de = ob("de").consentHistory;
-    expect(de).toMatch(/bleiben in der Inbox/i);
-    expect(de).toMatch(/Historie ist eine Ansicht/i);
-    expect(de).toMatch(/erst verschoben, wenn du für ihren Absender einen Ort wählst/i);
+describe("What setup says about older mail", () => {
+  it("describes the preview count and says older Inbox mail stays until its sender is decided", () => {
+    expect(ob("en").consentHistory).toBe(
+      "The count is a preview for the chosen period. Older Inbox mail stays there until you choose a place for its sender.",
+    );
+    expect(ob("de").consentHistory).toBe(
+      "Die Zahl ist eine Vorschau für den gewählten Zeitraum. Ältere Mails in der Inbox bleiben dort, bis du für ihren Absender einen Ort wählst.",
+    );
   });
 
   it("`windowLater` describes the real mechanism: senders become undecided, a decision moves mail", () => {

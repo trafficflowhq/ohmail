@@ -27,10 +27,26 @@ export function SearchEmpty({
   /* Zero percent is still progress: no settled title while either index reads. */
   const indexing = model.indexing || model.storeIndexing != null;
   const title = !indexing && (model.settledEmpty || model.nothingMatched) ? t("nothingMatched") : null;
-  const junk = beside.junk;
-  /* The pass that does not exist: nothing here ever searched the provider's Junk folder. */
+  const { junk, junkReadable } = beside;
+  const junkPath = junk === NONE || junk === "unnamed" ? undefined : junk.path;
+  const pickedJunk =
+    junkPath !== undefined &&
+    junkReadable &&
+    (model.facets ?? []).some(
+      (group) =>
+        group.group === "folder" &&
+        group.items.some(
+          (item) => item.pressed && item.pick.group === "folder" && item.pick.raw === junkPath,
+        ),
+    );
   const junkSaid =
-    junk === NONE ? null : junk === "unnamed" ? t("saidJunk") : t("saidJunkNamed", { folder: junk.named });
+    junk === NONE
+      ? null
+      : junk === "unnamed"
+        ? t("saidJunk")
+        : pickedJunk
+          ? t("spamElsewhere")
+          : t("saidJunkNamed", { folder: junk.named });
   const address = model.addressOnly ? displayAddress(model.text) : null;
   return (
     <>
