@@ -11,6 +11,9 @@ import { describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange as FakeKeyRange } from "fake-indexeddb";
 import { STORED_KEYS } from "../../../packages/client-engine/src/stored-keys";
 import { calendarEventDraftKey, legacyLetterEventDraftKey } from "@ohmail/app-logic/storage/persisted-ui";
+import { replyContentMarker } from "@ohmail/app-logic/writing/reply-autosave";
+import { pairedDrafts } from "../src/shell/paired-drafts";
+import { decodeComposeDraft, holdsSig } from "@ohmail/app-logic/writing/compose";
 import { OUTBOX_TYPE } from "@ohmail/client-engine";
 import { durabilityLost, resetDurabilityForTest } from "@ohmail/client-engine/durable";
 import { isCarriedLocalType as enginesOwn } from "../../../packages/client-engine/src/types";
@@ -263,6 +266,30 @@ describe("the words door", () => {
       },
     };
   }
+
+  it("counts kept edits, handoffs, replies and a sealed press, leaving a saved copy alone", async () => {
+    const scope = "p" + "a".repeat(32);
+    const native = keeper();
+    const storage = new FakeStorage();
+    const door = native.door(storage, scope);
+    const count = () => pairedDrafts({
+      keeperKeptWords: async (s) => native.reading(s)[0], keeperKeptRows: async () => [],
+    }, "https://mail.example.test", "account", async () => "a".repeat(64));
+    const key = `ohmail.ui.compose.${scope}.phone`;
+    const holds = { row: "saved", sig: holdsSig(decodeComposeDraft('{"body":"saved"}')) };
+    storage.setItem(`ohmail.ui.compose.p${"b".repeat(32)}.phone`, JSON.stringify({ body: "another account" }));
+    storage.setItem(key, JSON.stringify({ body: "saved", holds }));
+    expect(await count()).toBe(0);
+    storage.setItem(key, JSON.stringify({ body: "edited", holds }));
+    storage.setItem(`ohmail.ui.compose.${scope}:handoff:old`, JSON.stringify(["session", null, '{"subject":"unfinished"}']));
+    storage.setItem(`ohmail.ui.reply.${scope}:parent`, "half a reply");
+    storage.setItem(`ohmail.send.locks.${scope}`, JSON.stringify([
+      { key: "press", session: "session", beforeOutbox: { tooLarge: true } },
+      { key: "second", session: "other", beforeOutbox: { mutation: { kind: "mail_send" } } },
+    ]));
+    expect(await count()).toBe(4);
+    door.restore();
+  });
 
   it.each(["notReady", "deadline", "superseded", "exhausted"])("bounds a transient keeper failure (%s)", async (failure) => {
     resetDurabilityForTest();
@@ -887,6 +914,151 @@ describe("the queue, kept natively", () => {
     };
   }
 
+  const digest = async (text: string) => createHash("sha256").update(text).digest("hex");
+  const scan = (keeperKeptRows: () => Promise<KeptRow[] | null>, words: [string, string][] = []) =>
+    pairedDrafts({ keeperKeptRows, keeperKeptWords: async () => words }, "https://mail.example.test", "account", digest);
+
+  it("counts a refused send's files alone and once with the matching words", async () => {
+    const { keeper } = keeperDouble();
+    const store = new KeptIdbStore({ owner: "p0", factory: new IDBFactory() }, keeper);
+    await store.load();
+    const count = () => pairedDrafts({
+      keeperKeptWords: async () => [],
+      keeperKeptRows: async (_, type) => type ? [] : [...await keeper.rows()],
+    }, "https://mail.example.test", "account", digest);
+    await store.commitLocal([{ type: "compose_file", id: "refused:one", entity: {
+      attachments: [{ filename: "words.txt", contentBase64: "YWJj", contentType: "text/plain" }],
+    } }], []);
+    expect(await count()).toBe(1);
+    await store.commitLocal([
+      { type: "compose_letter", id: "one", entity: { id: "one", v: 1, body: "words" } },
+      { type: "compose_file", id: "second-file", entity: { letterId: "one", contentBase64: "AAAA" } },
+    ], []);
+    expect(await count()).toBe(1);
+    store.close();
+  });
+
+  it("checks a saved reply against its saved recipients even when the body is unchanged", async () => {
+    const scope = "p" + (await digest("https://mail.example.test::account")).slice(0, 32);
+    const envelope = { mailboxId: "box", subject: "Re", to: [{ address: "first@example.test" }], cc: [], bcc: [] };
+    // The saved revision names the original recipient even after the envelope on this phone changes.
+    const rev = await digest(JSON.stringify(["box", "parent", "Re", "words", null, [["first@example.test", null]], [], []]));
+    const row = { id: "one", at: "now", holds: replyContentMarker({ text: "words", html: "" }), rev };
+    const count = (envelopeText?: { to: string; cc: string; bcc: string }) => scan(async () => [], [
+      [`ohmail.ui.reply.${scope}:parent`, "words"],
+      [`ohmail.ui.replymeta.${scope}:parent`, JSON.stringify({ row, envelope, envelopeText })],
+    ]);
+    expect(await count()).toBe(0);
+    expect(await count({ to: "first@example.test", cc: "", bcc: "" })).toBe(0);
+    expect(await count({ to: "second@example.test", cc: "", bcc: "" })).toBe(1);
+    envelope.to = [{ address: "second@example.test" }];
+    expect(await count()).toBe(1);
+  });
+
+  const stored = (type: string, entity: unknown) => ({
+    type, id: "one", json: JSON.stringify({ type, id: "one", seq: 0, entity }),
+  });
+  const entry = { id: "one", v: 3, key: "press", at: 1, n: 1 };
+  it("leaves a saved forward alone and counts a newer choice of files", async () => {
+    const envelope = { mailboxId: "box", subject: "Fwd", to: [], cc: [], bcc: [] };
+    const rev = await digest(JSON.stringify([
+      "box", null, "Fwd", "words", null, [], [], [], ["forwardOf", "parent"], ["forwardParts", ["file"]],
+    ]));
+    const row = { id: "one", at: "now", holds: replyContentMarker({ text: "words", html: "" }), rev };
+    const count = (forwardParts: string[]) => scan(async () => [], [
+      ["ohmail.ui.reply:fwd:parent", "words"],
+      ["ohmail.ui.replymeta:fwd:parent", JSON.stringify({ row, envelope, forwardParts })],
+    ]);
+    expect(await count(["file"])).toBe(0);
+    expect(await count([])).toBe(1);
+  });
+
+  it("leaves a queued archive alone", async () => {
+    const move = stored("outbox_entry", {
+      ...entry, mutation: { kind: "move", messageId: "message", folder: "archive" },
+    });
+    const read = vi.fn().mockResolvedValueOnce([move]).mockResolvedValue([]);
+    expect(await scan(read)).toBe(0);
+  });
+
+  it.each([{ newerNote: "words" }, { subject: false }, { row: { id: "one" } }])(
+    "cannot count an unrecognized reply note (%j)", async (meta) => {
+      expect(await scan(async () => [], [["ohmail.ui.replymeta:parent", JSON.stringify(meta)]])).toBeNull();
+    },
+  );
+
+  const receipt = stored("routing_journal", { value: "kept" });
+  it.each([
+    ["unknown row", [stored("next", {})]],
+    ["unknown verb", [stored("outbox_entry", { ...entry, mutation: { kind: "next" } })]],
+    ["unknown version", [stored("outbox_entry", { ...entry, v: 100, mutation: { kind: "mark_seen" } })]],
+    ["broken mutation", [stored("outbox_entry", { ...entry, mutation: { kind: "mail_send" } })]],
+    ["broken file", [stored("compose_file", {})]],
+    ["broken letter", [stored("compose_letter", { id: "one", v: 1, body: 42 })]],
+    ["invalid read", [stored("outbox_entry", { ...entry, mutation: { kind: "mark_seen", messageIds: 42 } })]],
+    ["invalid send", [stored("outbox_entry", { ...entry, mutation: { kind: "mail_send", body: "words", inReplyTo: [] } })]],
+    ["missing row value", [{ type: "compose_letter", id: "one" }]],
+    ["non-list", {}],
+  ] as const)("cannot count a keeper with %s", async (_, page) => {
+    const read = vi.fn().mockResolvedValueOnce(page).mockResolvedValue([]);
+    expect(await scan(read)).toBeNull();
+  });
+
+  it("cannot count broken words or a rejected read", async () => {
+    expect(await scan(async () => [], [["ohmail.ui.compose.local.phone", '{"body":42}']])).toBeNull();
+    expect(await scan(async () => { throw new Error("disk"); })).toBeNull();
+  });
+
+  it("stops at a repeated cursor", async () => {
+    const read = vi.fn().mockResolvedValueOnce([receipt]).mockResolvedValueOnce([receipt]).mockResolvedValue([]);
+    expect(await scan(read)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for no further pages after two seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn().mockImplementationOnce(async () => {
+        vi.advanceTimersByTime(2_000);
+        return [receipt];
+      }).mockResolvedValue([]);
+      expect(await scan(read)).toBeNull();
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("counts offline sends, local schedules and unsaved drafts from the phone store after the page ends", async () => {
+    const view = webView();
+    try {
+      const page = await view.open(new IDBFactory());
+      await page.engine.mutate({ kind: "mark_seen", messageIds: ["m-1"], unread: false });
+      const count = () => pairedDrafts({
+        keeperKeptWords: async () => [],
+        keeperKeptRows: async (_scope, type, id) => {
+          const rows = [...view.rows.values()];
+          const start = type ? rows.findIndex((r) => r.type === type && r.id === id) + 1 : 0;
+          return rows.slice(start, start + 1);
+        },
+      }, "https://mail.example.test", "account", async () => "b".repeat(64));
+      expect(await count()).toBe(0);
+      const letter = {
+        kind: "mail_send" as const, inReplyTo: null, body: "one", mailboxId: "mailbox",
+        subject: "Letter", to: [{ name: null, address: "recipient@example.test" }],
+      };
+      expect((await page.engine.mutate(letter)).status).toBe("queued");
+      expect(await count()).toBe(1);
+      const planned = { ...letter, body: "two", sendAt: new Date(Date.now() + 3600000).toISOString() };
+      expect((await page.engine.mutate(planned)).status).toBe("queued");
+      expect(await count()).toBe(2);
+      const draft = { kind: "draft_save" as const, draftId: null, mailboxId: "mailbox", body: "three", subject: "", to: [], cc: [], bcc: [] };
+      expect((await page.engine.mutate(draft)).status).toBe("queued");
+      view.end(page);
+      expect(await count()).toBe(3);
+    } finally {
+      view.restore();
+    }
+  });
+
   it("delivers a queued verb once when only the keeper holds it, in a web view with Web Locks", async () => {
     const view = webView();
     try {
@@ -1034,4 +1206,15 @@ it("hands no kept text through Android's cursor, whose window refuses a row over
   const cursors = [...keeper.matchAll(/rawQuery\("SELECT ([^"]*?) FROM/g)].map(([, columns]) => columns!);
   expect(cursors).toContain("type, id");
   expect(cursors.filter((columns) => /\b(json|value)\b/.test(columns.replace(/sum\(length\(value\)\)/, "")))).toEqual([]);
+});
+
+it("uses strict native reads for removal while startup can still recover a damaged file", () => {
+  const source = (file: string) => readFileSync(new URL("../modules/ohmail-shell/" + file, import.meta.url), "utf8");
+  const ios = source("ios/ShellModule.swift");
+  const keeper = source("ios/Keeper.swift");
+  expect(ios).toContain("keptRows(scope, after: (type, id), strict: true)");
+  expect(ios).toContain("kept(scope, strict: true)");
+  expect(keeper).toContain("!strict && damaged(step)");
+  expect(keeper).toContain("!strict && damaged(sqlite3_errcode(h))");
+  expect(source("android/src/main/java/app/ohmail/shell/ShellModule.kt")).toContain("refused(scope, strict = true)");
 });

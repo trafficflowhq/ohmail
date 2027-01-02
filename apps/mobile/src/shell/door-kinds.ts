@@ -176,7 +176,7 @@ export interface DoorRequests {
       | { readonly ok: false; readonly code: string; readonly field: OpenField | null; readonly args: SaidRefusal["args"] };
   };
   readonly switch: { readonly ask: { readonly id: string }; readonly answer: Done };
-  /** What a removal of this row would drop: asked before this phone's own mailbox is removed. */
+  /** What a removal of this row would drop: asked before Forget or Stop and remove. */
   readonly "forget.ask": {
     readonly ask: { readonly id: string };
     readonly answer: { readonly drafts: number | null; readonly settings: OnlyHere };

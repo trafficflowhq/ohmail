@@ -158,7 +158,13 @@ public final class ShellModule: Module {
     }
 
     AsyncFunction("keeperKeptWords") { (scope: String, promise: Promise) in
-      Keeper.shared.run({ Keeper.shared.kept(scope)?.map { [$0.0, $0.1] } }) { promise.resolve($0) }
+      Keeper.shared.run({ Keeper.shared.kept(scope, strict: true)?.map { [$0.0, $0.1] } }) { promise.resolve($0) }
+    }
+
+    AsyncFunction("keeperKeptRows") { (scope: String, type: String, id: String, promise: Promise) in
+      Keeper.shared.run({
+        Keeper.shared.keptRows(scope, after: (type, id), strict: true)?.rows.map { ["type": $0.type, "id": $0.id, "json": $0.json] }
+      }) { promise.resolve($0) }
     }
 
     AsyncFunction("keeperKeepRows") { (scope: String, rows: [[String: String]], promise: Promise) in

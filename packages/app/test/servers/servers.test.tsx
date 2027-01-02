@@ -87,12 +87,86 @@ describe("the rows", () => {
     ]);
   });
 
-  it("forget a pairing on its press, that row and no other: the phone keeps the other", async () => {
-    const fake = fakeServersDoor({ state: live(), answers: { forget: () => ({ k: "gone", after: null }) } });
+  it("asks before forgetting an inactive pairing with a waiting letter", async () => {
+    const fake = fakeServersDoor({
+      state: live(),
+      answers: {
+        "forget.ask": () => ({ drafts: 1, settings: "none" }),
+        forget: () => ({ k: "gone", after: null }),
+      },
+    });
     draw(fake);
     press(S.forget, row(COMPUTER.address));
     await settle();
-    expect(fake.asked).toEqual([{ kind: "forget", ask: { id: COMPUTER.id, anyway: false } }]);
+    expect(fake.asked).toEqual([{ kind: "forget.ask", ask: { id: COMPUTER.id } }]);
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Removing this mailbox deletes the only copy of your draft.",
+    );
+    press(S.remove.keep, screen.getByRole("dialog"));
+    await settle();
+    expect(fake.kinds()).toEqual(["forget.ask"]);
+    press(S.forget, row(COMPUTER.address));
+    await settle();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).not.toContain(S.remove.title.replace(/\.$/, ""));
+    expect(dialog.textContent?.split(S.forget)).toHaveLength(3);
+    press(S.forget, dialog);
+    await settle();
+    expect(fake.asked.at(-1)).toEqual({ kind: "forget", ask: { id: COMPUTER.id, anyway: false } });
+  });
+
+  it("drops the question when erasure takes the row during the check", async () => {
+    let finish!: () => void;
+    const reading = new Promise<{ drafts: number; settings: "none" }>((resolve) => {
+      finish = () => resolve({ drafts: 1, settings: "none" });
+    });
+    const fake = fakeServersDoor({ state: live(), answers: { "forget.ask": () => reading } });
+    draw(fake);
+    press(S.forget, row(COMPUTER.address));
+    tell(fake, { paired: [HOSTED] });
+    await act(async () => finish());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fake.kinds()).toEqual(["forget.ask"]);
+  });
+
+  it("checks for two seconds before offering to keep the last pairing", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = fakeServersDoor({
+        state: { paired: [COMPUTER] },
+        answers: { "forget.ask": () => new Promise(() => {}) },
+      });
+      draw(fake);
+      press(S.forget, row(COMPUTER.address));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_999);
+      });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(screen.getByRole("dialog").textContent).toContain(S.remove.draftsUnknown);
+      expect(fake.kinds()).toEqual(["forget.ask"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("forget a pairing on its press, that row and no other: the phone keeps the other", async () => {
+    const fake = fakeServersDoor({
+      state: live(),
+      answers: {
+        "forget.ask": () => ({ drafts: 0, settings: "none" }),
+        forget: () => ({ k: "gone", after: null }),
+      },
+    });
+    draw(fake);
+    press(S.forget, row(COMPUTER.address));
+    await settle();
+    expect(fake.asked).toEqual([
+      { kind: "forget.ask", ask: { id: COMPUTER.id } },
+      { kind: "forget", ask: { id: COMPUTER.id, anyway: false } },
+    ]);
     tell(fake, { paired: [HOSTED] });
     expect(noRow(COMPUTER.address)).toBe(true);
     expect(row(S.ways.cloud.name)).toBeTruthy();
@@ -260,7 +334,10 @@ describe("what a forget left", () => {
   it("a refusal says its sentence and the rows stay as native tells them; what was left stands when its row is gone", async () => {
     const fake = fakeServersDoor({
       state: live(),
-      answers: { forget: () => ({ k: "kept", said: { code: "forgetStillPending", args: [] } }) },
+      answers: {
+        "forget.ask": () => ({ drafts: 0, settings: "none" }),
+        forget: () => ({ k: "kept", said: { code: "forgetStillPending", args: [] } }),
+      },
     });
     draw(fake);
     press(S.forget, row(COMPUTER.address));
@@ -272,7 +349,7 @@ describe("what a forget left", () => {
     tell(fake, { paired: [HOSTED], after: { code: "forgetServerUnreachable", args: [] } });
     expect(says(R.forgetServerUnreachable!)).toBe(true);
     expect(noRow(COMPUTER.address)).toBe(true);
-    expect(fake.kinds()).toEqual(["forget"]);
+    expect(fake.kinds()).toEqual(["forget.ask", "forget"]);
   });
 
   it("the last pairing forgotten clean goes to the first screen; one that left something stands on the list", async () => {
@@ -282,12 +359,12 @@ describe("what a forget left", () => {
     ];
     const fake = fakeServersDoor({
       state: { paired: [COMPUTER] },
-      answers: { forget: () => forgot.shift()! },
+      answers: { "forget.ask": () => ({ drafts: 0, settings: "none" }), forget: () => forgot.shift()! },
     });
     draw(fake);
     press(S.forget, row(COMPUTER.address));
     await settle();
-    expect(fake.kinds()).toEqual(["forget"]);
+    expect(fake.kinds()).toEqual(["forget.ask", "forget"]);
     press(S.forget, row(COMPUTER.address));
     await settle();
     expect(fake.asked.at(-1)).toEqual({ kind: "waysIn", ask: "welcome" });
@@ -298,12 +375,19 @@ describe("what a forget left", () => {
     const response = new Promise<{ k: "gone"; after: null }>((resolve) => {
       finish = () => resolve({ k: "gone", after: null });
     });
-    const fake = fakeServersDoor({ state: { paired: [COMPUTER] }, answers: { forget: () => response } });
+    const fake = fakeServersDoor({
+      state: { paired: [COMPUTER] },
+      answers: { "forget.ask": () => ({ drafts: 0, settings: "none" }), forget: () => response },
+    });
     draw(fake);
     press(S.forget, row(COMPUTER.address));
+    await settle();
     tell(fake, { paired: [HOSTED] });
     await act(async () => finish());
-    expect(fake.asked).toEqual([{ kind: "forget", ask: { id: COMPUTER.id, anyway: false } }]);
+    expect(fake.asked).toEqual([
+      { kind: "forget.ask", ask: { id: COMPUTER.id } },
+      { kind: "forget", ask: { id: COMPUTER.id, anyway: false } },
+    ]);
     expect(row(S.ways.cloud.name)).toBeTruthy();
   });
 });

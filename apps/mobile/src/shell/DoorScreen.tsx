@@ -29,7 +29,7 @@ import { foldReading, pageInsets, pageKeyboardHeight, watchFolds } from "./glass
 import { watchKeyboardHeight } from "../ui/keyboard-lift";
 import { useNotifyPermission } from "../ui/useNotifyPermission";
 import { APP } from "../variant-native";
-import { markCalendarCopiesPrepared } from "./shell-stores-native";
+import { markCalendarCopiesPrepared, sha256Hex } from "./shell-stores-native";
 import { DoorHost } from "./door-host";
 import type { DoorAt, Rect } from "./door-kinds";
 import { wakeShell } from "./doors";
@@ -67,6 +67,7 @@ export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: num
   const host = useMemo(() => new DoorHost({
     post: (epoch, text) => void view.current?.post(epoch, text),
     conn: () => now.current.conn,
+    keeper: native, sha256Hex,
     facts: () => ({
       app: APP.app,
       os: Platform.OS === "ios" ? "ios" : "android",

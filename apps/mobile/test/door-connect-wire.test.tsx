@@ -531,7 +531,8 @@ describe("the list of servers on the door's page", () => {
     const open = { id: "row-1", kind: "server" as const, address: "https://mail.lichtgrat.example", account: "account-1", open: true, needsPair: false };
     const other = { id: "row-2", kind: "computer" as const, address: "https://192.168.1.24:47800", account: "account-2", open: false, needsPair: false };
     const live = { ...CONFIG.state, session: "live" as const, openId: open.id, paired: [open, other] };
-    const n = native((request) => (request.kind === "forget" ? { k: "gone", after: null } : {}));
+    const n = native((request) => request.kind === "forget.ask" ? { drafts: 0, settings: "none" }
+      : request.kind === "forget" ? { k: "gone", after: null } : {});
     const door = doorHandle(createDoorBridge(n.port, EPOCH), { ...CONFIG, at: "servers", state: live });
     const href = window.location.href;
     render(h(TextProvider, { locale: "en", messages: WORDS as never, timeZone: "UTC", children: h(Stage, { door }) }));
@@ -548,7 +549,9 @@ describe("the list of servers on the door's page", () => {
     expect(row()).toBeNull();
     expect(screen.getByRole("group", { name: other.address })).toBeTruthy();
     expect(n.refused).toEqual([]);
-    expect(n.requests.map((request) => [request.kind, request.ask])).toEqual([["forget", { id: open.id, anyway: false }]]);
+    expect(n.requests.map((request) => [request.kind, request.ask])).toEqual([
+      ["forget.ask", { id: open.id }], ["forget", { id: open.id, anyway: false }],
+    ]);
     expect(JSON.stringify([door.state.read(), door.route.read()])).not.toContain(open.address);
     clean(href);
   });

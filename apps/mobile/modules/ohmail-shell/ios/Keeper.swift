@@ -156,10 +156,12 @@ final class Keeper {
     return hasher.finalize().map { String(format: "%02x", $0) }.joined()
   }
 
-  func kept(_ scope: String) -> [(String, String)]? {
+  func kept(_ scope: String, strict: Bool = false) -> [(String, String)]? {
     if calendarOnly { return [] }
     guard let h = db(scope) else { return nil }
-    return rowsOf(h, "SELECT key, value FROM words ORDER BY key", [])?.map { ($0[0], $0[1]) }
+    // Recovery may use a partial reading. Forget needs proof there are no writes left only on the page.
+    if strict && (unwritten[scope]?.isEmpty == false || intOf(h, "SELECT count(*) FROM refused WHERE digest IS NOT NULL") != 0) { return nil }
+    return rowsOf(h, "SELECT key, value FROM words ORDER BY key", [], strict)?.map { ($0[0], $0[1]) }
   }
 
   private var calendarFences = Set<String>()
@@ -213,16 +215,16 @@ final class Keeper {
    * The rows behind `after`, in order, as many as `portion` bytes hold and at least one: a waiting letter carries its
    * files, and all of them at once are more than a phone has memory for. `more` says that others follow the last one.
    */
-  func keptRows(_ scope: String, after: (String, String)?) -> (rows: [Row], more: Bool)? {
+  func keptRows(_ scope: String, after: (String, String)?, strict: Bool = false) -> (rows: [Row], more: Bool)? {
     guard !calendarFences.contains(scope), !calendarErasureFences.contains(scope), let h = db(scope) else { return nil }
     let (type, id) = after ?? ("", "")
-    guard let names = rowsOf(h, "SELECT type, id FROM rows WHERE type > ? OR (type = ? AND id > ?) ORDER BY type, id", [type, type, id]) else { return nil }
+    guard let names = rowsOf(h, "SELECT type, id FROM rows WHERE type > ? OR (type = ? AND id > ?) ORDER BY type, id", [type, type, id], strict) else { return nil }
     var out: [Row] = []
     var bytes = 0
     for name in names {
-      guard let found = rowsOf(h, "SELECT json FROM rows WHERE type = ? AND id = ?", [name[0], name[1]]) else { return nil }
+      guard let found = rowsOf(h, "SELECT json FROM rows WHERE type = ? AND id = ?", [name[0], name[1]], strict) else { return nil }
       // A row in a damaged part of the file: what is still held behind it is read.
-      guard let json = found.first?[0] else { continue }
+      guard let json = found.first?[0] else { if strict { return nil }; continue }
       if !out.isEmpty && bytes + json.utf8.count > Keeper.portion { return (out, true) }
       out.append(Row(type: name[0], id: name[1], json: json))
       bytes += json.utf8.count
@@ -310,14 +312,14 @@ final class Keeper {
    * Every row, or nil: a reading that broke off is no shorter list, or the letters behind it would be dropped. A
    * damaged file reads the same at every start, so it gives what it still holds and the app opens.
    */
-  private func rowsOf(_ h: OpaquePointer, _ sql: String, _ args: [String?]) -> [[String]]? {
+  private func rowsOf(_ h: OpaquePointer, _ sql: String, _ args: [String?], _ strict: Bool) -> [[String]]? {
     let damaged = { (code: Int32) in [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xff) }
-    guard let st = prepare(h, sql, args) else { return damaged(sqlite3_errcode(h)) ? [] : nil }
+    guard let st = prepare(h, sql, args) else { return !strict && damaged(sqlite3_errcode(h)) ? [] : nil }
     defer { sqlite3_finalize(st) }
     var out: [[String]] = []
     while true {
       let step = sqlite3_step(st)
-      if step == SQLITE_DONE || damaged(step) { return out }
+      if step == SQLITE_DONE || (!strict && damaged(step)) { return out }
       guard step == SQLITE_ROW else { return nil }
       var row: [String] = []
       for i in 0..<sqlite3_column_count(st) {

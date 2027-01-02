@@ -1,5 +1,5 @@
 /**
- * FORGET, AND STOP AND REMOVE. A pairing is forgotten on its press. This phone's own mailbox asks first (`forget.ask`)
+ * FORGET, AND STOP AND REMOVE. Each mailbox asks first (`forget.ask`)
  * while its store holds what no mail server has (unsent drafts, settings the mailbox lacks) or cannot say, in the
  * kit's dialog: nothing is removed until the person presses its verb, and the removal names the row it was asked for
  * and no other. The keys land on the safe answer, and after a removal that kept the store it opens the mailbox again.
@@ -34,12 +34,13 @@ function askedOf(answer: ServersForgetAsk | null): ServersForgetAsk {
 export interface Asking {
   readonly id: string;
   readonly ask: StopAndRemoveAsk;
+  readonly paired?: boolean;
 }
 
 export interface Removal {
   /** The row the dialog asks about, and what it asks; null while no dialog stands. */
   readonly asking: Asking | null;
-  /** A row's verb: Forget at once; Stop and remove asks first where its store holds what no server has. */
+  /** A row's verb: ask first where its store holds what no server has. */
   press(row: { readonly id: string; readonly own: boolean }): void;
   /** The dialog's verb: the removal, past the risk it named. */
   confirm(): void;
@@ -50,6 +51,7 @@ export interface Removal {
 export function useRemoval(door: ServersDoor): Removal {
   const [asking, setAsking] = useState<Asking | null>(null);
   const live = useRef(true);
+  const latest = useRef(0);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -77,18 +79,30 @@ export function useRemoval(door: ServersDoor): Removal {
   );
   const press = useCallback(
     async (row: { readonly id: string; readonly own: boolean }) => {
-      if (!row.own) return void forget(row.id, false);
+      const check = ++latest.current;
       let answer: ServersForgetAsk | null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        answer = await door.forgetAsk(row.id);
+        const reading = door.forgetAsk(row.id);
+        answer = row.own
+          ? await reading
+          : await Promise.race([
+              reading,
+              new Promise<null>((done) => {
+                timer = setTimeout(() => done(null), 2_000);
+              }),
+            ]);
       } catch {
         answer = null;
+      } finally {
+        clearTimeout(timer);
       }
-      if (!live.current) return;
+      if (!live.current || latest.current !== check) return;
+      if (!row.own && !door.state.read().paired.some(({ id }) => id === row.id)) return;
       const asked = askedOf(answer);
-      const ask = stopAndRemoveAsks(asked.drafts, asked.settings);
+      const ask = stopAndRemoveAsks(asked.drafts, row.own ? asked.settings : "none");
       if (ask === null) void forget(row.id, false);
-      else setAsking({ id: row.id, ask });
+      else setAsking({ id: row.id, ask, paired: !row.own });
     },
     [door, forget],
   );
@@ -118,11 +132,14 @@ export function StopAndRemove({ removal }: { readonly removal: Removal }): React
       open={asking !== null}
       onClose={removal.keep}
       /* The catalogue's sentence keeps its full stop; the dialog draws the dot. */
-      title={t("remove.title").replace(/\.$/, "")}
+      title={t(asking?.paired ? "forget" : "remove.title").replace(/\.$/, "")}
       hot
       line={lines.length === 0 ? undefined : lines.join(" ")}
       keysOn="cancel"
-      confirm={{ label: asking === null ? "" : t(stopAndRemoveVerb(asking.ask)), onPress: removal.confirm }}
+      confirm={{
+        label: asking === null ? "" : t(asking.paired ? "forget" : stopAndRemoveVerb(asking.ask)),
+        onPress: removal.confirm,
+      }}
       cancel={{ label: t("remove.keep"), keyHint: "↵" }}
     />
   );

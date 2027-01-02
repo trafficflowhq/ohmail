@@ -6,6 +6,7 @@
  * organizer session's own launch slot. What must hold: the redeem is reachable only by a ticket; no answer, event or
  * state carries a code, a refresh token or a password; the standalone order, and its slot given back on a throw.
  */
+import { createHash } from "node:crypto";
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -103,7 +104,9 @@ function engine() {
   return { started, door, start };
 }
 
-function world(opts: { asked?: DoorAt | null; offered?: boolean; app?: DoorConfig["app"] } = {}) {
+const digest = async (text: string) => createHash("sha256").update(text).digest("hex");
+
+function world(opts: { words?: Map<string, [string, string][]>; asked?: DoorAt | null; offered?: boolean; app?: DoorConfig["app"] } = {}) {
   const sent: string[] = [];
   const answers = new Map<number, (m: Record<string, unknown>) => void>();
   const events: DoorEvent[] = [];
@@ -162,6 +165,11 @@ function world(opts: { asked?: DoorAt | null; offered?: boolean; app?: DoorConfi
       else answers.get(m.id as number)?.(m);
     },
     conn: () => conn,
+    sha256Hex: digest,
+    keeper: {
+      keeperKeptWords: async (scope) => opts.words?.get(scope) ?? [],
+      keeperKeptRows: async () => [],
+    },
     facts: () => ({
       app: opts.app ?? "ohmail", os: "android", pad: false, language: "en", build: { version: "2.0.0", commit: null },
       facts: { posture: { folds: [], hasFold: false }, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: { height: 0 }, online: true },
@@ -710,6 +718,19 @@ describe("the door's host: the list of servers", () => {
     expect(w.events.filter((e) => e.type === "state").at(-1)).toMatchObject({ state: { after: null } });
   });
 
+  it("reads only the inactive server's keeper even when the open server uses the same account id", async () => {
+    const other = profile({ id: "other", origin: "https://other.example.test" });
+    const scope = "p" + (await digest(other.origin + "::" + other.accountId)).slice(0, 32);
+    const words = new Map<string, [string, string][]>();
+    const w = world({ words });
+    w.conn.profiles = [profile({}), other];
+    w.conn.activeId = "row-1";
+    words.set(scope, [[`ohmail.ui.compose.${scope}.phone`, JSON.stringify({ body: "still writing" })]]);
+    expect(await w.ask("forget.ask", { id: "row-1" })).toEqual({ drafts: 0, settings: "none" });
+    expect(await w.ask("forget.ask", { id: "other" })).toEqual({ drafts: 1, settings: "none" });
+    expect(w.conn.probes).toEqual([]);
+  });
+
   it("answers a forget by what is left: gone, something kept, or the settings only this phone holds", async () => {
     const w = world();
     w.conn.profiles = [OWN, profile({})];
@@ -720,7 +741,7 @@ describe("the door's host: the list of servers", () => {
     expect(w.log.at(-1)).toBe("forget:row-own:true");
     w.conn.forgot = { ok: false, reason: refuse("serversStopHereSettingsNewer"), settingsKept: "newer" };
     expect(await w.ask("forget", { id: "row-own", anyway: false })).toEqual({ k: "asks", settings: "newer" });
-    // Before a removal: a pairing's letters are on its server; this phone's own mailbox is asked about.
+    // An empty pairing and this phone's own mailbox have different stores.
     expect(await w.ask("forget.ask", { id: "row-1" })).toEqual({ drafts: 0, settings: "none" });
     expect(await w.ask("forget.ask", { id: "row-own" })).toEqual({ drafts: null, settings: "unknown" });
   });
