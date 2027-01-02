@@ -40,10 +40,10 @@ journeysOf("settings", () => {
       await person.act("press", "menu-settings-general");
       await person.act("press", "language-de");
       await person.hearsLanguage("de");
-      await person.until(async () => (await person.spoken("language-de")).pressed === "true", "German to be selected");
+      await person.until(async () => (await person.spoken("language-de")).checked === "true", "German to be selected");
       await person.reload();
       await person.hearsLanguage("de");
-      await person.until(async () => (await person.spoken("language-de")).pressed === "true", "German to remain selected");
+      await person.until(async () => (await person.spoken("language-de")).checked === "true", "German to remain selected");
       expect(person.requests().map((u) => new URL(u).pathname).filter((p) => SERVER_PATH.test(p)), door).toEqual([]);
     }
   });
