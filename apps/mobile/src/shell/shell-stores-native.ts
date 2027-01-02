@@ -8,7 +8,7 @@ import { scopeOf } from "./scope";
 import { shellNative } from "./shell-native";
 import type { ShellStores } from "./take-back";
 
-const sha256Hex = (text: string) =>
+export const sha256Hex = (text: string) =>
   Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text, { encoding: Crypto.CryptoEncoding.HEX });
 
 let calendarReady: boolean | undefined;

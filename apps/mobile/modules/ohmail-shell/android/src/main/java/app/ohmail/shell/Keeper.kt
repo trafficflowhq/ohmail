@@ -133,15 +133,18 @@ class Keeper(private val context: Context) {
    * The scope's words it was asked to keep and refused, not kept since: each name with the digest of what was asked
    * (null: a removal). The file's names, and over them those it could not take in this process.
    */
-  fun refused(scope: String): List<Pair<String, String?>> {
+  fun refused(scope: String, strict: Boolean = false): List<Pair<String, String?>> {
     if (calendarOnly) return emptyList()
     val out = LinkedHashMap<String, String?>()
-    db(scope)?.let { d ->
+    val db = db(scope)
+    if (strict) checkNotNull(db)
+    db?.let { d ->
       try {
         d.rawQuery("SELECT key, digest FROM refused ORDER BY key", null).use { c ->
           while (c.moveToNext()) out[c.getString(0)] = if (c.isNull(1)) null else c.getString(1)
         }
       } catch (e: Exception) {
+        if (strict) throw e
         // Unreadable: the page's copies of these words then give way to the native set.
       }
     }

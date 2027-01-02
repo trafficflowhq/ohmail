@@ -43,6 +43,7 @@ export interface ShellNative {
   releaseCalendarErasure(scope: string): Promise<void>;
   keeperKeep(scope: string, key: string, value: string | null): Promise<boolean>;
   keeperKeptWords(scope: string): Promise<[string, string][] | null>;
+  keeperKeptRows(scope: string, type: string, id: string): Promise<NativeKeptRow[] | null>;
   keeperKeepRows(scope: string, rows: readonly NativeKeptRow[]): Promise<boolean>;
   /**
    * Every web view's storage and cookies deleted; every live view starts over. Answers what the storage reads of the

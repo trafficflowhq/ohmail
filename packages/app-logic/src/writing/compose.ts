@@ -1179,7 +1179,7 @@ export function missingComposeFiles(fields: ComposeFields): string[] {
   return [...(fields.missingAttachmentNames ?? []), ...picked.map((file) => file.filename)];
 }
 
-function decodeComposeDraft(raw: string | null | undefined): ComposeFields {
+export function decodeComposeDraft(raw: string | null | undefined): ComposeFields {
   if (!raw) return EMPTY_COMPOSE;
   const parsed = JSON.parse(raw) as Partial<ComposeFields>;
   const forwardSources = sourcesFromDraft(parsed.forwardSources);
@@ -1705,6 +1705,35 @@ function hasLocalComposeDetails(fields: ComposeFields): boolean {
     (fields.sig !== undefined && fields.sig.kind !== "following") ||
     [fields.to, fields.cc, fields.bcc].some((line) => parseRecipients(line).invalid.length > 0)
   );
+}
+
+/** The saved revision also covers the audience and the original a forward carries. */
+export function matchesReplyRevision(
+  envelope: Pick<EngineDraft, "mailboxId" | "to" | "cc" | "bcc" | "subject">,
+  lane: string,
+  words: RichValue,
+  revision?: string,
+  typed?: Pick<ComposeFields, "to" | "cc" | "bcc">,
+  forwardParts?: readonly string[],
+): boolean {
+  const forward = lane.startsWith("fwd:");
+  const row = {
+    ...envelope,
+    inReplyToMessageId: forward ? null : lane,
+    forwardOfMessageId: forward ? lane.slice("fwd:".length) : null,
+    forwardParts,
+    body: words.text,
+    html: words.html || null,
+  };
+  const saved = draftRevisionInput(row);
+  if (!revision || revision !== sha256Hex(saved)) return false;
+  if (!typed) return true;
+  for (const key of ["to", "cc", "bcc"] as const) {
+    const { addresses, invalid } = parseRecipients(typed[key]);
+    if (invalid.length) return false;
+    row[key] = addresses;
+  }
+  return saved === draftRevisionInput(row);
 }
 
 /** Recover the From proof of a saved copy when only its revision survived. */

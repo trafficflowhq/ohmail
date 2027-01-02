@@ -34,7 +34,7 @@ vi.mock("../src/ui/base", () => ({ Txt: () => null }));
 vi.mock("../src/variant-native", async () => ({ APP: (await import("../src/variant")).variantOfAppId("app.ohcal") }));
 vi.mock("../src/engine/notification-permission-native", () => ({ openNotificationSettings: async () => undefined }));
 vi.mock("../src/engine/engine-artifact", () => ({ phoneEngineStart: () => null }));
-vi.mock("../src/shell/shell-stores-native", () => ({ markCalendarCopiesPrepared: () => undefined }));
+vi.mock("../src/shell/shell-stores-native", () => ({ markCalendarCopiesPrepared: () => undefined, sha256Hex: vi.fn() }));
 vi.mock("../src/shell/doors", () => ({ wakeShell: () => undefined }));
 vi.mock("../src/shell/shell-native", () => ({ shellNative: () => null, shellView: () => () => null }));
 vi.mock("../src/shell/door-host", () => ({

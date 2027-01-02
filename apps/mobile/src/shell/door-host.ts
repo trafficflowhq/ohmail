@@ -30,6 +30,7 @@ import {
   doorAtOf, doorStateOf, factsOf, fieldsOf, heldTokens, leavesNothingHere, negotiationSaid, said, type DoorConnection,
 } from "./door-state";
 import { DoorTickets, type DoorTicketsDeps } from "./door-tickets";
+import { pairedDrafts, type PairingKeeper } from "./paired-drafts";
 import type { PageMessage } from "./shell-port";
 
 export type { DoorConnection };
@@ -51,6 +52,8 @@ export interface DoorHostDeps {
   readonly post: (epoch: string, text: string) => void;
   /** The connection as it stands now. */
   readonly conn: () => DoorConnection;
+  readonly keeper: PairingKeeper | null;
+  readonly sha256Hex: (text: string) => Promise<string>;
   /** What the page is told of the app and the device. */
   readonly facts: () => Pick<DoorConfig, "app" | "os" | "pad" | "language" | "build" | "facts">;
   /** The page the door was asked to open at, or null where the connection's state decides. */
@@ -389,11 +392,16 @@ export class DoorHost {
     }
   }
 
-  /** What removing this row would drop. Only this phone's own mailbox holds anything no server has. */
+  /** What removing this row would drop, even while another server is open. */
   private async forgetAsk(id: string): Promise<Answered<"forget.ask">> {
     const conn = this.deps.conn();
     const row = conn.profiles.find((p) => p.id === id);
-    if (row === undefined || !organizesHere(row)) return { drafts: 0, settings: "none" };
+    if (row === undefined) return { drafts: null, settings: "none" };
+    if (!organizesHere(row)) {
+      const drafts = this.deps.facts().app === "ohcal" ? 0 :
+        await pairedDrafts(this.deps.keeper, row.origin, row.accountId, this.deps.sha256Hex);
+      return { drafts, settings: "none" };
+    }
     return { drafts: conn.unsentDraftsHere(id), settings: (await organizerSettingsLeftOnlyHere()) ?? "unknown" };
   }
 

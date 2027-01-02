@@ -269,7 +269,17 @@ class ShellModule : Module() {
     }
 
     AsyncFunction("keeperKeptWords") { scope: String ->
-      ShellRuntime.keeper(context).let { k -> runOn(k, { k.kept(scope)?.map { listOf(it.first, it.second) } }, null) }
+      ShellRuntime.keeper(context).let { k -> runOn(k, {
+        // A refused write can leave the only copy in the page.
+        if (k.refused(scope, strict = true).any { it.second != null }) null
+        else k.kept(scope)?.map { listOf(it.first, it.second) }
+      }, null) }
+    }
+
+    AsyncFunction("keeperKeptRows") { scope: String, type: String, id: String ->
+      ShellRuntime.keeper(context).let { k ->
+        runOn(k, { k.keptRows(scope, type to id)?.rows?.map { mapOf("type" to it.type, "id" to it.id, "json" to it.json) } }, null)
+      }
     }
 
     AsyncFunction("keeperKeepRows") { scope: String, rows: List<Map<String, String>> ->

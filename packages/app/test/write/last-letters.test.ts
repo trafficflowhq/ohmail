@@ -69,10 +69,28 @@ it("sends once before the page closes while a press waits for the last letters",
   expect(sent).toHaveLength(1);
 });
 
+it("waits for earlier keys when the tab becomes hidden before pagehide", () => {
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    key("a");
+    press();
+    setTimeout(() => key("b"), 50);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(1_000);
+    expect(sent).toEqual(["ab"]);
+  } finally {
+    visibility.mockRestore();
+  }
+});
+
 it("keeps waiting for earlier keys when the page enters and leaves the back-forward cache", () => {
   key("a");
   press();
   window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  visibility.mockRestore();
+  expect(sent).toEqual([]);
   window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
   key("b");
   vi.advanceTimersByTime(1_000);
