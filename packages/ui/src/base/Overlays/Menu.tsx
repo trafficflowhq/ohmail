@@ -203,7 +203,8 @@ export function Menu(props: MenuProps) {
     resolveReturnFocus,
   );
   useOverlayEscape(open, box, onClose);
-  useMenuPosition({ ...props, portal }, box, closeBar, setFull);
+  const host = open && portal ? popoverHost(from && "current" in from ? from.current : from) : undefined;
+  useMenuPosition({ ...props, portal }, box, closeBar, setFull, host);
   // CSS can hide the focused item and the browser can blur it before the next render.
   useLayoutEffect(() => {
     if (!open) lastItem.current = null;
@@ -276,9 +277,7 @@ export function Menu(props: MenuProps) {
       </div>
     </div>
   );
-  if (!portal) return drawn;
-  const host = popoverHost(from && "current" in from ? from.current : from);
-  return host ? renderPortal(drawn, host) : null;
+  return portal ? (host ? renderPortal(drawn, host) : null) : drawn;
 }
 
 function useMenuPosition(
@@ -300,10 +299,10 @@ function useMenuPosition(
   box: RefObject<HTMLDivElement | null>,
   closeBar: RefObject<HTMLDivElement | null>,
   setFull: (full: boolean) => void,
+  host?: HTMLElement,
 ): void {
   const fit = fitChoices ? "beside" : requestedFit;
-  const point = anchor && "x" in anchor ? anchor : null;
-  const { x, y } = point ?? {};
+  const { x, y } = (anchor && "x" in anchor ? anchor : null) ?? {};
   const from = anchor && !("x" in anchor) ? anchor : null;
   useLayoutEffect(() => {
     const el = box.current;
@@ -381,6 +380,7 @@ function useMenuPosition(
     open,
     inline,
     portal,
+    host,
     avoidReport,
     toolbarMenu,
     x,

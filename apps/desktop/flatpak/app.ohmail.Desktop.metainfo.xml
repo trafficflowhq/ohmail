@@ -78,6 +78,20 @@
   </screenshots>
 
   <releases>
+    <release version="2.2.62" date="2027-01-02">
+      <description>
+        <ul>
+          <li>Back to Waiting</li>
+          <li>Calendar search is ready to type</li>
+          <li>Read commas in typed calendar events</li>
+          <li>Moving mail and deleting large folders</li>
+          <li>Very long conversations can be finished too</li>
+          <li>Names are found the way you type them</li>
+          <li>Replies quote only the message you answer</li>
+          <li>Trash shows every message in a group</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.61" date="2027-01-01">
       <description>
         <ul>
@@ -143,42 +157,6 @@
           <li>A search starts while the app is busy, too</li>
           <li>Send stays in view when you reply on a small screen</li>
           <li>The line you are reading stays when a phone is turned</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.2.57" date="2027-01-01">
-      <description>
-        <ul>
-          <li>A press with a pen in the calendar opens one thing</li>
-          <li>An open browser tab tells new mail without push</li>
-          <li>Calendar reminders on Android ring with the app closed</li>
-          <li>The calendar on a phone with larger text</li>
-          <li>Two time zones in the calendar stand clear of each other in Mono</li>
-          <li>On a phone, an event can be edited above the keyboard</li>
-          <li>Taking a file off a reply leaves you where you write</li>
-          <li>History says Screener where a letter waits there</li>
-          <li>A new event keeps the name in its title in mind</li>
-          <li>The Junk folder says where your spam is</li>
-          <li>Junk no longer says that it is everything on your server</li>
-          <li>On an iPhone with larger text, the foot of the screen takes less room</li>
-          <li>Larger text on Android: whole rows, and labels clear of what they name</li>
-          <li>The later of two moves decides where a letter goes</li>
-          <li>No red "Error" when a phone changes networks</li>
-          <li>Old letters are no longer announced as new mail</li>
-          <li>An older search result keeps the keyboard's place</li>
-          <li>One tap on a free hour opens the new event, and nothing in it</li>
-          <li>A refused move keeps your selection</li>
-          <li>A reply or forward opens again the way you left it</li>
-          <li>Reply opens faster in long conversations</li>
-          <li>A letter ohmail cannot open says so</li>
-          <li>On a phone, a reply with its recipients open can be scrolled to Send</li>
-          <li>Send stays within reach in a low window</li>
-          <li>Setup says when older mail moves</li>
-          <li>On a phone, sheets and menus stand on the keyboard</li>
-          <li>The signature stays in sight while you edit it on a phone</li>
-          <li>A search of your spam says when nothing is left</li>
-          <li>The month list on a phone stands still between two months</li>
-          <li>Undo stays in view after a long reply</li>
         </ul>
       </description>
     </release>

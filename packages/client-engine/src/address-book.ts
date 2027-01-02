@@ -389,21 +389,30 @@ export function matchAddresses(
   if (nameQuery === "") return [];
   // One fold for both operands, shared by every word-prefix match in both
   // modes: lowercase, final sigma as plain sigma (the last capital Σ becomes ς),
-  // ß as the ss a keyboard may spell it, one space per whitespace run, and a
+  // ß as the ss a keyboard may spell it, the curled apostrophe as the straight
+  // key's, a dotted capital İ as a plain i, one space per whitespace run, and a
   // leading space so the prefix may start at any word.
   const fold = (value: string) =>
-    ` ${value.toLowerCase().replace(/ς/g, "σ").replace(/ß/g, "ss").replace(/\s+/g, " ")}`;
+    ` ${value
+      .toLowerCase()
+      .replace(/ς/g, "σ")
+      .replace(/ß/g, "ss")
+      .replace(/\u2019/g, "'")
+      .replace(/i\u0307/g, "i")
+      .replace(/\s+/g, " ")}`;
   const prefix = fold(nameQuery);
   const prefixNfc = prefix.normalize("NFC");
   // A query with a space reads as a phrase only: no single name word can
   // start with all of it.
   const words = !phrase && /\s/.test(nameQuery);
+  const typedAddress = q.includes("@") && !/\s/.test(q);
 
   const hit = (e: AddressBookEntry): boolean => {
     if (e.address.startsWith(q)) return true;
     const at = e.address.indexOf("@");
     if (at > 0 && e.address.slice(at + 1).startsWith(q)) return true;
     if (words) return false;
+    if (typedAddress) return ` ${e.name.toLowerCase().replace(/\s+/g, " ")}`.includes(` ${q}`);
     // Both modes compare names through the fold: a keyboard can spell the
     // same letter as a plain one or as a capital with a tonos, NFC included.
     const name = fold(withoutNameBreaks(e.name));

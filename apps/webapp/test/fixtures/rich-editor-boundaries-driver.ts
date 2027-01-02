@@ -50,7 +50,9 @@ export function typeText(ed: EditorDocument, text: string): void {
 export function key(ed: EditorDocument, name: string, init: KeyboardEventInit = {}): void {
   const codes: Record<string, number> = { Enter: 13, ArrowRight: 39, ArrowLeft: 37, Backspace: 8 };
   act(() => {
-    ed.editor().view.dom.dispatchEvent(
+    const view = ed.editor().view;
+    if (!view.hasFocus()) view.focus();
+    view.dom.dispatchEvent(
       new KeyboardEvent("keydown", { key: name, code: name, keyCode: codes[name] ?? 0, bubbles: true, cancelable: true, ...init }),
     );
   });

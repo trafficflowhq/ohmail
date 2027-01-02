@@ -51,3 +51,21 @@ describe("a hidden break inside the stored words", () => {
     expect(spamTextMatches(row.from, [row], "\u200b")).toBe(false);
   });
 });
+
+it("keeps the address spellings distinct while the same letters match in a name", () => {
+  const address = "i\u0307kbal@example.invalid";
+  const sender = { name: address, address };
+  expect(spamTextMatches(sender, [], sender.address)).toBe(true);
+  expect(spamTextMatches(sender, [], "ikbal@example.invalid")).toBe(false);
+  expect(spamTextMatches({ ...sender, name: "İkbal" }, [], "ikbal")).toBe(true);
+  expect(spamTextMatches({ ...sender, address: "straße@example.invalid" }, [], "strasse")).toBe(false);
+});
+
+it("finds either domain spelling while leaving the mailbox spelling intact", () => {
+  const sender = { name: null, address: "café@xn--bcher-kva.example" };
+  for (const domain of ["bücher.example", "bu\u0308cher.example"]) {
+    expect(spamTextMatches(sender, [], domain)).toBe(true);
+    expect(spamTextMatches(sender, [], `café@${domain}`)).toBe(true);
+    expect(spamTextMatches(sender, [], `cafe\u0301@${domain}`)).toBe(false);
+  }
+});

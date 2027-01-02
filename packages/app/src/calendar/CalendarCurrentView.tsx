@@ -103,6 +103,13 @@ export function CurrentView({
         input={input}
         acts={acts}
         query={route.words.q ?? ""}
+        focusOnEntry={
+          keysHere &&
+          timeProps.plan.pointer === "fine" &&
+          route.open === null &&
+          route.stage === null &&
+          route.words.panel === undefined
+        }
         onQuery={(q) =>
           commands.go(
             {

@@ -10,6 +10,7 @@ export function useQuotedHistory(
   const t = useText("write");
   if (!messageId || !loadQuotedHistory) return undefined;
   return {
+    messageId,
     load: () => loadQuotedHistory(messageId, forward),
     show: t("history.show"),
     hide: t("history.hide"),

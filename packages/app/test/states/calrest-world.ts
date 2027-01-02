@@ -441,12 +441,13 @@ export function worldOf(at: WorldState): World {
       repeat: { rules: ["FREQ=WEEKLY;COUNT=4"], added: [], excluded: [] },
     });
   }
-  if (at.state === "annual-card" || at.state === "annual-reader") {
-    connections = connections.map((c) => ({ ...c, repeatShapes: ["yearly_by_date/never"] }));
+  if (at.state === "annual-card" || at.state === "annual-reader" || at.state === "repeat-end-date") {
+    const repeatShapes = at.state === "repeat-end-date" ? ["yearly_by_date/until"] : ["yearly_by_date/never"];
+    connections = connections.map((c) => ({ ...c, repeatShapes }));
     events.splice(0, events.length, {
       ...event({
         id: "annual",
-        cal: at.state === "annual-card" ? "mila" : "holidays",
+        cal: at.state === "annual-reader" ? "holidays" : "mila",
         title: "Ceramics",
         day: "20240128",
         from: "09:30",
