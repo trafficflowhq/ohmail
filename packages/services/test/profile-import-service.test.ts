@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  accountSettings, accounts, auditLog, awayResponders, changeLog, contacts, eraseOwedMailbox, folderState, mailboxCredentials, mailboxes,
+  accountSettings, accounts, auditLog, awayResponders, changeLog, contacts, eraseOwedMailbox, folderState, graduations, mailboxCredentials, mailboxes,
   mailboxProfileMirror, messages, organizerRequests, profileImportWriteReleased, readRuleRemovals, recordRuleRemovals, rules, settleReaderRuleRows, tags,
   PROFILE_COPY_AUDIT_ACTION, PROFILE_FOUND_AUDIT_ACTION, PROFILE_IMPORT_RESOLVED_AUDIT_ACTION, recordProfileCopy, recordProfileWrite,
   type Tx,
@@ -1537,6 +1537,21 @@ describe("a takeover import retires the rule rows the copy records as removed th
     payload: { key: { kind: "sender", match: "Gone@example.com", subjectContains: null, bodyContains: null }, set: { destination: "inbox" } },
   }).returning();
   const HOUR = 3_600_000;
+
+  it("ends only the learning older than the removal of a retired sender rule", async () => {
+    const w = await world();
+    await dead(w);
+    for (const [folder, at] of [["News", LONG_AGO], ["Receipts", NOW]] as const) {
+      await w.db.insert(graduations).values({
+        accountId: w.accountId, patternKey: `sender:${DEAD.match}→ohmail/${folder}`, action: "route",
+        positives: 3, negatives: 0, graduated: true, graduatedAt: at, updatedAt: at,
+      });
+    }
+    expect((await apply(w, doc())).retiredRules).toBe(1);
+    const rows = await w.db.select().from(graduations).where(eq(graduations.accountId, w.accountId));
+    expect(rows.find((r) => r.patternKey.endsWith("/News"))).toMatchObject({ graduated: false, positives: 0 });
+    expect(rows.find((r) => r.patternKey.endsWith("/Receipts"))).toMatchObject({ graduated: true, positives: 3 });
+  });
 
   it("retires a row the copy records as removed, one delete change each, says how many, and a second apply retires nothing", async () => {
     const w = await world();

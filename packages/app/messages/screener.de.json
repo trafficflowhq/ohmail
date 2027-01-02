@@ -624,7 +624,7 @@
     "toastAlreadyRuledRetro": "{count, plural, =0 {Nichts verschoben. Mails von {sender} bleiben in {place}.} other {# von {sender} in den Ordner „{place}“ verschoben. Neue folgen.}}",
     "toastClaimed": "Nur neue Mails von {sender} landen in {place}, auch Newsletter.",
     "toastClaimedRetro": "{count, plural, =0 {Nichts verschoben} one {1 Mail verschoben} other {# Mails verschoben}}. Alle neuen Mails von {sender} landen in {place}.",
-    "stayedReplied": "{count, plural, one {1 bleibt in {place}} other {# bleiben in {place}}}: Du hast darauf geantwortet.",
+    "stayedReplied": "{count, plural, one {1 bleibt in {place}} other {# bleiben in {place}}}: Du hast geantwortet oder eine Antwort begonnen.",
     "stayedSetAside": "{count, plural, one {1 bleibt in {place}} other {# bleiben in {place}}}: Du hast sie zurückgelegt.",
     "stayedFiledElsewhere": "{count, plural, one {1 bleibt in {place}} other {# bleiben in {place}}}: in einem anderen Mailprogramm einsortiert.",
     "stayedFailedChecks": "{count, plural, one {1 bleibt in {place}} other {# bleiben in {place}}}: Die Anmeldeprüfung des Absenders ist fehlgeschlagen.",

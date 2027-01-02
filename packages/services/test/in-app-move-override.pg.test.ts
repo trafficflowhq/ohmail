@@ -11,6 +11,7 @@ import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import {
   MIGRATED_DB_SETUP_BUDGET_MS, MIGRATED_DB_TEARDOWN_BUDGET_MS, realPgAvailable, throwawayDb,
 } from "@trafficflow/db/testing";
+import { adoptPromotedCopy } from "@trafficflow/core";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { MessageService, type ServiceContext } from "../src/index.js";
 
@@ -185,6 +186,59 @@ describe.skipIf(!PG_UP)("the in-app move feeds the route that filed it", () => {
     expect({ kind: ext[0]!.kind, label: ext[0]!.label, destination: ext[0]!.destination })
       .toEqual({ kind: "external_move", label: "negative", destination: READS });
   });
+
+  async function providerMove(id: string, folder: string) {
+    const repo = makeDrizzleRepo(ctx().db as never);
+    const state = await repo.getFolderState(id);
+    const { owedDemotion } = await repo.transaction((tx) => adoptPromotedCopy({
+      repo: tx, routing: tx, accountId: ACCOUNT, mailboxId: mb, observedSince: NOW,
+    }, id, state!, folder, null));
+    if (owedDemotion) await repo.demoteRoute(ACCOUNT, owedDemotion);
+  }
+
+  for (const where of ["in ohmail", "at the provider"]) {
+    const correct = (id: string) => where === "in ohmail"
+      ? svc().move(ctx(), id, { folder: OHBOX }) : providerMove(id, OHBOX);
+
+    it(`moving hand-filed letters ${where} leaves the route on`, async () => {
+      const ruleId = await graduate();
+      for (const id of [await filed(OHBOX), await filed(OHBOX)]) {
+        await svc().move(ctx(), id, { folder: READS });
+        await correct(id);
+      }
+      expect(await signals()).toHaveLength(0);
+      const [rule] = await db.select().from(rules).where(eq(rules.id, ruleId));
+      expect(rule!.enabled).toBe(true);
+    });
+
+    it(`two corrections ${where} switch off the route after a reader takes over`, async () => {
+      const ruleId = await graduate();
+      for (const id of [await filed(OHBOX), await filed(OHBOX)]) {
+        // A later sync sees the other installation's automatic move.
+        await db.update(messages).set({ createdAt: new Date(NOW.getTime() - 60_000) }).where(eq(messages.id, id));
+        await providerMove(id, READS);
+        await correct(id);
+      }
+      expect(await signals()).toHaveLength(2);
+      const [rule] = await db.select().from(rules).where(eq(rules.id, ruleId));
+      expect(rule!.enabled).toBe(false);
+    });
+
+    it.each(["takeover", "backfill"])(`two corrections ${where} switch off the route after %s`, async (source) => {
+      const ruleId = await graduate();
+      for (const arrivedAt of [null, new Date(NOW.getTime() + 60_000)]) {
+        const id = await filed(READS);
+        await db.update(messages).set({ createdAt: NOW, arrivedAt }).where(eq(messages.id, id));
+        // Passive arrivals have no stamp. Backfill uses the provider's date or the previous sync.
+        const decidedAt = source === "takeover" ? null : arrivedAt ?? new Date(NOW.getTime() - 60_000);
+        await db.update(folderState).set({ lastSetBy: "external", decidedAt }).where(eq(folderState.messageId, id));
+        await correct(id);
+      }
+      expect(await signals()).toHaveLength(2);
+      const [rule] = await db.select().from(rules).where(eq(rules.id, ruleId));
+      expect(rule!.enabled).toBe(false);
+    });
+  }
 
   it("two in-app moves demote the route AND tell every client the rule went off", async () => {
     const ruleId = await graduate();

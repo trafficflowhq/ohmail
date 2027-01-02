@@ -174,7 +174,7 @@ export async function adoptWithWitness(
  */
 export async function adoptExternalPlacement(
   deps: Pick<CommitDeps, "repo" | "accountId" | "mailboxId" | "routing" | "observedSince">,
-  messageId: string, witness: string, to: string,
+  messageId: string, witness: string, to: string, previous?: FolderStateRow,
 ): Promise<{ owedDemotion: string | null }> {
   const { repo, accountId } = deps;
   const observedSince = deps.observedSince !== undefined ? deps.observedSince : await adoptionBound(repo, deps.mailboxId);
@@ -183,7 +183,7 @@ export async function adoptExternalPlacement(
     accountId, entityType: "message", entityId: messageId, op: "move", meta: { from: witness, to },
   });
   const override = await deps.routing?.recordExternalOverride?.({
-    accountId, messageId, filedTo: witness, movedTo: to, seq,
+    accountId, messageId, filedTo: witness, movedTo: to, seq, previous,
   });
   return { owedDemotion: override?.demoted ? override.patternKey : null };
 }
@@ -197,7 +197,7 @@ export async function adoptPromotedCopy(
   messageId: string, state: FolderStateRow, folder: string, junkFolder: string | null,
 ): Promise<{ owedDemotion: string | null }> {
   if (folder !== junkFolder && nameRoleOf(folder) !== "junk") {
-    return adoptExternalPlacement(deps, messageId, state.desiredFolder, folder);
+    return adoptExternalPlacement(deps, messageId, state.desiredFolder, folder, state);
   }
   await settleInProviderJunk(deps, messageId, state, folder);
   return { owedDemotion: null };
@@ -2789,7 +2789,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
       // entity. The override's demotion is OWED, run after this commit through the one door.
       ({ owedDemotion } = await adoptExternalPlacement(
         { repo, accountId, mailboxId, ...(routing !== undefined ? { routing } : {}), ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}) },
-        e.messageId, e.state.desiredFolder, to,
+        e.messageId, e.state.desiredFolder, to, e.state,
       ));
       break;
     }

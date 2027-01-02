@@ -4566,7 +4566,7 @@
     "toastAlreadyRuledRetro": "{count, plural, =0 {Nothing moved. Mail from {sender} still goes to {place}.} other {Moved # from {sender} to {place}. Future mail too.}}",
     "toastClaimed": "Only new mail from {sender}, including newsletters, goes to {place}.",
     "toastClaimedRetro": "{count, plural, =0 {Nothing moved} one {1 letter moved} other {# letters moved}}. All new mail from {sender} goes to {place}.",
-    "stayedReplied": "{count, plural, one {1 stays in {place}} other {# stay in {place}}}: you replied to {count, plural, one {it} other {them}}.",
+    "stayedReplied": "{count, plural, one {1 stays in {place}} other {# stay in {place}}}: you replied or started a reply.",
     "stayedSetAside": "{count, plural, one {1 stays in {place}} other {# stay in {place}}}: you set {count, plural, one {it} other {them}} aside.",
     "stayedFiledElsewhere": "{count, plural, one {1 stays in {place}} other {# stay in {place}}}: filed in another mail app.",
     "stayedFailedChecks": "{count, plural, one {1 stays in {place}} other {# stay in {place}}}: {count, plural, one {it} other {they}} failed the sender's sign-in checks.",

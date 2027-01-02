@@ -6,6 +6,7 @@ import { gardenGuests, guestOrganizer } from "../calendar/guest-fixture.js";
  * them; a setup port lists the three ways this build connects. Nothing here is pressed against a server.
  */
 import type { OhmailEngine } from "@ohmail/client-engine";
+import { calendarReader } from "../support/calendar-reader.js";
 import type {
   CalendarConnectionRecord,
   CalendarEventRecord,
@@ -553,6 +554,7 @@ export function worldOf(at: WorldState): World {
       watchers.delete(notify);
     };
   };
+  const reader = calendarReader(() => version);
   const engine = {
     store: { entries, get: (type: string, id: string) => kinds[type]?.find((entity) => entity.id === id) },
     subscribe,
@@ -572,7 +574,7 @@ export function worldOf(at: WorldState): World {
         })),
       };
     },
-    read: () => ({ version: () => version }),
+    read: () => reader,
   } as unknown as OhmailEngine;
   const settings: CalendarSettingsWire = {
     enabledAt: unconfigured ? null : UPDATED,

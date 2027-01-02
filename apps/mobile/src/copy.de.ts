@@ -2264,7 +2264,7 @@ export const DE: Deck = {
     `Diese Nachricht wird jetzt dorthin verschoben. Wird zur Regel: Künftige Mails von ${target} werden automatisch dorthin einsortiert. Außerdem wendet ohmail die Regel auf die übrigen Mails an, die es schon für dich einsortiert hat. Nachrichten, die du beantwortet, selbst hier oder in einer anderen Mail-App einsortiert oder geparkt hast, bleiben unberührt.`,
   screeningRetroToggle: "Auch die Mails verschieben, die schon im Postfach liegen",
   stayedReplied: (count: number, place: string) =>
-    count === 1 ? `1 bleibt in ${place}: Du hast darauf geantwortet.` : `${count} bleiben in ${place}: Du hast darauf geantwortet.`,
+    count === 1 ? `1 bleibt in ${place}: Du hast geantwortet oder eine Antwort begonnen.` : `${count} bleiben in ${place}: Du hast geantwortet oder eine Antwort begonnen.`,
   stayedSetAside: (count: number, place: string) =>
     count === 1 ? `1 bleibt in ${place}: Du hast sie zurückgelegt.` : `${count} bleiben in ${place}: Du hast sie zurückgelegt.`,
   folderInMailbox: (folder: string, mailbox: string) => `${folder} (${mailbox})`,
