@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { asc, eq } from "drizzle-orm";
 import { draftFiles, drafts, rules } from "@trafficflow/db/mail";
+import { dbFor, draftsService } from "@trafficflow/services/mail";
 import { openLocalDb, type OpenLocalDb } from "../src/db.js";
 import { ensureLocalWorld } from "../src/identity.js";
 import { createCloudMirror as makeCloudMirror } from "../src/cloud-mirror.js";
@@ -99,6 +100,20 @@ const copied = (db: Awaited<ReturnType<typeof world>>["db"], draftId: string) =>
   db.select().from(draftFiles).where(eq(draftFiles.draftId, draftId)).orderBy(asc(draftFiles.createdAt));
 
 describe("the Cloud mirror keeps the list of the server's files of a draft", () => {
+  it("keeps the booking revision for an offline cancel without giving the mirror a send key", async () => {
+    const { db, world: local, cursorPath } = await world();
+    const id = randomUUID();
+    const draft = { ...draftDTO(id), status: "scheduled", sendAt: iso(), scheduleRevision: "a".repeat(64) };
+    await createCloudMirror({ db, world: local, auth: fakeAuth([page([
+      change("draft", id, 1, draft),
+    ], "first")]), cursorPath, now: () => new Date() }).pullOnce();
+    const read = await draftsService.get({
+      db: dbFor(db, local.accountId), accountId: local.accountId, userId: local.userId, now: () => new Date(), requestId: "read",
+    }, id);
+    expect(read.scheduleRevision === draft.scheduleRevision).toBe(true);
+    expect((await db.select().from(drafts).where(eq(drafts.id, id)))[0]!.sendKey).toBeNull();
+  });
+
   it("the list follows the draft's record: added, reordered, removed", async () => {
     const { db, world: local, cursorPath } = await world();
     const draftId = randomUUID();

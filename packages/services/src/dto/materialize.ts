@@ -42,7 +42,7 @@ import type {
   TriageState,
 } from "@ohmail/wire";
 import { isInvitationAnswerDraft } from "../invitation-answer-draft.js";
-import { draftContentRevision, draftSavedByOf } from "../draft-revision.js";
+import { draftContentRevision, draftSavedByOf, scheduleRevision } from "../draft-revision.js";
 import { deviceNumbers } from "../device-numbers.js";
 import { bridgeTx, type Db } from "../context.js";
 
@@ -128,6 +128,9 @@ export function ruleRowToDTO(r: typeof rules.$inferSelect, byOhmail = false): Ru
 
 export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
   const savedBy = draftSavedByOf(d);
+  // A mirrored appointment keeps just the revision in place of the sender's clock.
+  const booking = d.status !== "scheduled" ? undefined
+    : d.sendKey ? scheduleRevision(d.sendKey) : /^mirror:([a-f0-9]{64})$/.exec(d.sendClock ?? "")?.[1];
   return {
     id: d.id,
     mailboxId: d.mailboxId,
@@ -152,6 +155,7 @@ export function draftRowToDTO(d: typeof drafts.$inferSelect): DraftDTO {
     // The appointment (mail 0077). `send_key` deliberately stays OFF the DTO: it is the send's
     // Idempotency-Key, and handing it to clients would let one replay a reservation it never made.
     sendAt: d.sendAt ? d.sendAt.toISOString() : null,
+    ...(booking ? { scheduleRevision: booking } : {}),
     sendError: d.sendError ?? null,
     // Mail 0179: only where an appointment carried files (the desktop's store), so no server row changes.
     ...(d.sendFiles > 0 ? { sendFiles: d.sendFiles } : {}),

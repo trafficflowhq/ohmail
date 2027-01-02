@@ -160,6 +160,29 @@ const ledgerRows = async (s: Seeded) =>
   api.fixtures.select().from(awayReplies).where(eq(awayReplies.accountId, s.accountId));
 
 describe.skipIf(!PG_UP)("the reservation, under two real connections", () => {
+  it.each(["off", "expired", "edited"])("releases a pending reply when Away is %s before submission", async (change) => {
+    const s = await seed("per_day");
+    await arrive(s, "writer@example.test", "a question");
+    const { factory, delivered } = recorder();
+    const mine = eq(awayResponders.accountId, s.accountId);
+    await api.fixtures.update(awayResponders).set({ endsAt: NOW }).where(mine);
+    let at = NOW;
+    const deps = { openSendAdapter: factory, now: () => at, mailboxIds: [s.mailboxId] };
+    await runPass(dbA, { ...deps, stillOrganizing: async () => {
+      if ((await ledgerRows(s))[0]?.outcome === "pending") {
+        if (change === "expired") at = new Date(NOW.getTime() + 1);
+        else await api.fixtures.update(awayResponders).set(change === "off" ? { enabled: false, enabledAt: null }
+          : { body: "Back Friday." }).where(mine);
+      }
+      return true;
+    } });
+    expect(delivered.length).toBe(0);
+    expect(await ledgerRows(s)).toHaveLength(0);
+    expect(await api.fixtures.select().from(awaySenderState).where(eq(awaySenderState.accountId, s.accountId))).toHaveLength(0);
+    await Promise.all([runPass(dbA, deps), runPass(dbB, deps)]);
+    expect(delivered.map((m) => m.text)).toEqual(change === "edited" ? ["Back Friday."] : []);
+  });
+
   /**
    * THE UNIQUE IS THE GUARD. Both runners see the same candidate, both attempt the ledger INSERT,
    * exactly one gets a row back and the other stops without sending.

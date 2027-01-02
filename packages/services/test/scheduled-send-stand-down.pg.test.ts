@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { and, eq } from "drizzle-orm";
 import {
@@ -160,6 +160,25 @@ const standDownRow = async (mailboxId: string, reason: string): Promise<void> =>
 
 beforeAll(async () => { if (PG_UP) await runMigrations(PG_TEST_URL); }, 120_000);
 afterAll(async () => { await owned.close(); await sqlB.end({ timeout: 5 }); });
+
+describe.skipIf(!PG_UP)("cancelling a scheduled send", () => {
+  it("keeps a replacement with the very same time, words and files", async () => {
+    const files = [{ filename: "map.txt", contentType: "text/plain", content: Buffer.from("map") }];
+    const w = await seeded({ files });
+    const first = await rowOf(w.draftId);
+    const revision = createHash("sha256").update(first.sendKey!).digest("hex");
+    await schedules.cancel(w.ctx, w.draftId);
+    await schedules.schedule(w.ctx, w.draftId, DUE.toISOString(), { files, surfaceMaxTotalBytes: null });
+    const before = await rowOf(w.draftId);
+    const changes = () => dbA.select().from(changeLog).where(eq(changeLog.accountId, w.accountId));
+    const logged = await changes();
+
+    await expect(schedules.cancel(w.ctx, w.draftId, revision)).rejects.toMatchObject({ code: "stale_press" });
+    expect(await rowOf(w.draftId)).toEqual(before);
+    expect(await changes()).toEqual(logged);
+    expect(await dbA.select().from(scheduledSendFiles).where(eq(scheduledSendFiles.draftId, w.draftId))).toHaveLength(1);
+  });
+});
 
 describe.skipIf(!PG_UP)("a handover orphans a pending scheduled send", () => {
   it("REPRODUCES the measurement — the stood-down side runs no pass, and the row lies for ever", async () => {

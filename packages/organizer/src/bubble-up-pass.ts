@@ -77,7 +77,10 @@ export async function bubbleUpPass(
         // its own instant). `spendResurface` stays the one deliberate preserver.
         // `decidedAt`: the pin is a decision placed now, so a triage press older than it is stale.
         .set({ state: "resurfaced", bubbleUpAt: null, setAt: now, updatedAt: now, decidedAt: now })
-        .where(and(eq(messageStates.id, row.id), eq(messageStates.state, "bubbled_up")))
+        .where(and(
+          eq(messageStates.id, row.id), eq(messageStates.state, "bubbled_up"),
+          lte(messageStates.bubbleUpAt, now),
+        ))
         .returning({ id: messageStates.id });
       if (updated.length === 0) return false;
       // A belt, guarded by read-stamp-census: the row was cleared entering bubbled_up, so this never changes it.

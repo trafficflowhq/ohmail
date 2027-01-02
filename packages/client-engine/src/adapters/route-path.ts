@@ -12,6 +12,7 @@ export type CallOf<R extends RouteName, B extends RequestOf<R> = RequestOf<R>> =
   & ([RequestOf<R>] extends [never] ? { body?: never } : { body?: B & OnlyNamesOf<B, RequestOf<R>> })
   & {
     query?: URLSearchParams | string;
+    ifMatch?: string;
     idempotencyKey?: string; signal?: AbortSignal; pressAgeMs?: number; urgent?: boolean; searchLane?: string; echoLater?: boolean; copyEchoLater?: boolean;
     bodyPreload?: boolean; cache?: RequestCache;
     /** The transport asks once: the engine asks again itself. */

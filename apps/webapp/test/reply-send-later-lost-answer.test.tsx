@@ -2,6 +2,8 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { mailboxes } from "@trafficflow/db";
+import { scheduledSendsList } from "@ohmail/client-engine";
+import { scheduleLabel } from "@ohmail/app-logic/text/format";
 import { readReplyMeta } from "@ohmail/app-logic/writing/mail-send";
 import { DAY, draftRows, type Device } from "../../../test/_send-later-devices.js";
 import { act, waitFor } from "./_draft-shell.js";
@@ -296,3 +298,78 @@ it.each(["removed", "edited", "following"] as const)(
   },
   30000,
 );
+
+describe("taking back a planned reply while Edit waits for files", () => {
+  async function waiting() {
+    const { b, device, id, w, at } = await letters(true);
+    await act(async () => w.now().setReplyAttachments([file]));
+    await act(async () => w.now().sendReply(id, at));
+    const shown = () => scheduledSendsList(device.engine.read())[0]!;
+    await waitFor(() => !!shown()?.scheduleRevision && !w.replyTo(), "booked with files", 500);
+    const first = shown();
+    const fetch = device.engine.fetchScheduledFiles.bind(device.engine);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(device.engine, "fetchScheduledFiles").mockImplementationOnce(async (row) => {
+      const files = await fetch(row);
+      await gate;
+      return files;
+    });
+    return { b, device, w, first, shown, release };
+  }
+
+  it("takes back the same booking when sync supplies its missing revision", async () => {
+    const { b, w, first, release } = await waiting();
+    const { scheduleRevision: _unknown, ...beforeSync } = first;
+    await act(async () => w.now().editScheduled(beforeSync));
+    await act(async () => release());
+    await until(b, "draft");
+    await days(b, 1);
+    expect(b.deliveries).toHaveLength(0);
+  }, 30000);
+
+  it.each(["Cancel", "Edit", "no new press", "queued Cancel"])("a replacement followed by %s", async (press) => {
+    const { b, device, w, first, shown, release } = await waiting();
+    if (press === "queued Cancel") {
+      device.offline.value = true;
+      await act(async () => w.now().cancelSchedule(first.id));
+      await waitFor(() => !shown(), "queued cancellation");
+    } else {
+      await act(async () => w.now().editScheduled(first));
+    }
+    const phone = b.device("phone");
+    await phone.open();
+    const draftId = first.id;
+    expect((await phone.engine.mutate({ kind: "draft_schedule_cancel", draftId })).status).toBe("confirmed");
+    const sendAt = new Date(Date.parse(first.sendAt!) + DAY).toISOString();
+    const booked = await phone.engine.mutate({
+      kind: "mail_send", draftId, inReplyTo: first.inReplyToMessageId!, mailboxId: first.mailboxId,
+      subject: first.subject, body: words, to: first.to, sendAt, attachments: [file],
+    });
+    expect(booked.status).toBe("confirmed");
+    if (press === "queued Cancel") {
+      device.offline.value = false;
+      await act(async () => device.flush());
+    } else {
+      await act(async () => device.pull());
+    }
+    expect(shown().sendAt).toBe(sendAt);
+    expect(shown().scheduleRevision).not.toBe(first.scheduleRevision);
+    if (press === "no new press" || press === "queued Cancel") {
+      await act(async () => release());
+      const when = scheduleLabel(sendAt, new Date());
+      await waitFor(() => w.reports.some((r) => r.message.includes(when)), "the replacement time");
+      expect(shown().sendAt).toBe(sendAt);
+      return;
+    }
+    await act(async () => {
+      if (press === "Cancel") w.now().cancelSchedule(draftId);
+      else w.now().editScheduled(shown());
+    });
+    await until(b, "draft");
+    await act(async () => release());
+    await days(b, 2);
+    expect(b.deliveries).toHaveLength(0);
+    expect(device.answers.filter((a) => a.method === "DELETE" && a.path.endsWith("/schedule"))).toHaveLength(1);
+  }, 30000);
+});

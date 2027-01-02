@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useStableCallback } from "../press/stable-callback.js";
 import { showIfPending, type UndoToastFn } from "../press/undo-door.js";
 import type { StorageScope } from "../storage/scope.js";
+import { scheduleLabel } from "../text/format.js";
 import type { Translator } from "../text/translator.js";
 import { readReplyMeta, writeReplyMeta } from "./mail-send.js";
 
@@ -31,6 +32,8 @@ const filesOf = (engine: OhmailEngine, d: EngineDraft): Promise<Fetched> =>
 
 /** One letter being taken back. Cancel send pressed meanwhile ends an Edit's wait for the files, and its opening. */
 interface Work {
+  revision: string | undefined;
+  retired?: boolean;
   edit: boolean;
   hurry(): void;
   /** Says again what it is at. */
@@ -66,6 +69,25 @@ async function waitFor<T>({ toast, t }: Around, work: Work, files: Promise<T>, s
   return got;
 }
 
+// Sync may supply the first revision for a booking the person already sees.
+const different = (a?: string, b?: string): boolean => a !== undefined && b !== undefined && a !== b;
+
+function stillPlanned({ toast, t }: Around, at: unknown): void {
+  if (typeof at === "string" && Number.isFinite(Date.parse(at))) {
+    toast(t("compose.toastScheduled", { when: scheduleLabel(at, new Date()) }));
+  }
+}
+
+function replaced(around: Around, work: Work, id: string): boolean {
+  if (work.retired) return true;
+  const current = around.engine.read().get<EngineDraft>("draft", id);
+  if (current?.status !== "scheduled") return false;
+  work.revision ??= current.scheduleRevision;
+  if (!different(work.revision, current.scheduleRevision)) return false;
+  stillPlanned(around, current.sendAt);
+  return true;
+}
+
 async function takeBack(
   around: Around,
   d: EngineDraft,
@@ -96,6 +118,7 @@ async function takeBack(
     const soon = setTimeout(work.hurry, Math.min(left - CANCEL_FIRST_MS, TIMER_MOST_MS));
     const files = await waitFor(around, work, Promise.race([fetched, hurried]));
     clearTimeout(soon);
+    if (replaced(around, work, d.id)) return;
     if (files === "unread" && work.edit) {
       toast(t("drafts.scheduledFilesUnread", { count: d.sendFiles ?? 0 }), {
         multiline: true,
@@ -111,7 +134,7 @@ async function takeBack(
   /** `late`: the answer to a cancel that waited for a connection; the person may be anywhere by now. */
   const ended = async (status: string, late: boolean): Promise<void> => {
     // A newer press about this row owns the sentence.
-    if (status === "superseded") return;
+    if (work.retired || status === "superseded") return;
     /* ONLY `confirmed` IS A CANCELLATION. `queued`: the appointment still stands at the server and its clock runs, so
        the sentence says that, and nothing opens over it. `rolled_back`: the send got there first. */
     if (status !== "confirmed" && status !== "queued") {
@@ -156,10 +179,25 @@ async function takeBack(
     opening();
     around.open({ ...d, status: "draft", sendAt: null });
   };
+  if (replaced(around, work, d.id)) return;
   let waits = false;
   const { status } = await engine.mutate(
     { kind: "draft_schedule_cancel", draftId: d.id },
-    { onSettled: (result) => void (waits && ended(result.status, true)) },
+    {
+      onSettled: (result) => {
+        const details = result.error?.details;
+        if (
+          !work.retired &&
+          result.error?.code === "stale_press" &&
+          details &&
+          typeof details === "object" &&
+          "sendAt" in details
+        ) {
+          stillPlanned(around, details.sendAt);
+        }
+        if (waits) void ended(result.status, true);
+      },
+    },
   );
   // Answered: scheduled again, the letter can be taken back again, files still on their way or not.
   around.answered();
@@ -211,7 +249,9 @@ export function useScheduledTakeBack({
         return;
       }
       const at = busy.current.get(d.id);
-      if (at) {
+      const revision = d.scheduleRevision ?? engine.read().get<EngineDraft>("draft", d.id)?.scheduleRevision;
+      if (at && !different(at.revision, revision)) {
+        at.revision ??= revision;
         if (edit) at.say();
         else {
           at.edit = false;
@@ -219,7 +259,12 @@ export function useScheduledTakeBack({
         }
         return;
       }
-      const work: Work = { edit, hurry: () => undefined, say: () => undefined };
+      if (at) {
+        // Stop the old file wait even if the new press has already painted this row as a draft.
+        at.retired = true;
+        at.hurry();
+      }
+      const work: Work = { revision, edit, hurry: () => undefined, say: () => undefined };
       busy.current.set(d.id, work);
       const answered = () => void (busy.current.get(d.id) === work && busy.current.delete(d.id));
       const around: Around = {

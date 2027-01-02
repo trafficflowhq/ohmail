@@ -154,7 +154,7 @@ export type DraftAct =
    * cancel landed (the overlay rolls back, so the row keeps saying "scheduled" or converges to
    * "sent" on the next drain — never a false "cancelled").
    */
-  | { kind: "draft_schedule_cancel"; draftId: string }
+  | { kind: "draft_schedule_cancel"; draftId: string; ifScheduleRevision?: string }
   /**
    * Autosave: the compose form becomes a row, and stays the same row. A draft used to live in
    * `localStorage` — gone with site data, invisible to the account, stranded on one device.

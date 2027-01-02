@@ -2263,6 +2263,8 @@ async function applyUpsert(
         status: d.status,
         // The appointment the window's Scheduled row names; Cloud sends it, never this mirror.
         sendAt: asDate(d.sendAt),
+        // Only the booking revision travels. A mirror has no sender clock or key to run the send with.
+        sendClock: d.status === "scheduled" && d.scheduleRevision ? `mirror:${d.scheduleRevision}` : null,
         sendError: d.sendError ?? null,
         updatedAt: asDate(d.updatedAt) ?? now,
       };

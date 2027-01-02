@@ -429,8 +429,11 @@ export function createWriteThroughProxy(cfg: WriteThroughProxyConfig): WriteThro
       headers.set("x-ohmail-copy-seq", target.toString());
       return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
     }
+    // The window reads the local copy after a stale cancel. Pull the booking that replaced it first.
+    const staleCancel = route === "DELETE /drafts/:id/schedule" && res.status === 409
+      && await refusalCodeOf(res) === "stale_press";
     const write = res.ok && mutation;
-    const rows = write ? writeRowsOf(method, url.pathname)?.rows ?? "sync" : "none";
+    const rows = write || staleCancel ? writeRowsOf(method, url.pathname)?.rows ?? "sync" : "none";
     if (target === null && rows === "none") return res;
     const boxes = rows === "mailboxes" || rows === "sync+mailboxes";
     const routeName = route ?? `${method} other`;

@@ -38,7 +38,7 @@ function door(answer: (path: string) => Answer) {
     online: () => true,
     markConnectivity: () => {},
     awaitCloudSeq: async () => true,
-    awaitFreshPull: async () => true,
+    awaitFreshPull: vi.fn(async () => true),
     localSeq: async () => null,
   } as unknown as CloudMirror;
   const proxy = createWriteThroughProxy({ auth, mirror, log: createSidecarLog({ sink: (l) => lines.push(l) }) });
@@ -47,10 +47,21 @@ function door(answer: (path: string) => Answer) {
     headers: { "content-type": "application/json", ...(key === null ? {} : { "idempotency-key": key }) },
   }));
   const events = (name: string) => lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.event === name);
-  return { proxy, post, lines, sent, events, options };
+  return { proxy, post, lines, sent, events, options, mirror };
 }
 
 describe("a forwarded write leaves one line in the engine log", () => {
+  it("forwards the booking condition and pulls the replacement before answering a stale cancel", async () => {
+    const d = door(() => ({ status: 409, body: { error: { code: "stale_press" } } }));
+    const match = `"${"a".repeat(64)}"`;
+    const res = await d.proxy.forward(new Request(`http://engine/drafts/${randomUUID()}/schedule`, {
+      method: "DELETE", headers: { "if-match": match },
+    }));
+    expect(res.status).toBe(409);
+    expect(new Headers(d.options[0]?.headers).get("if-match") === match).toBe(true);
+    expect(d.mirror.awaitFreshPull).toHaveBeenCalledOnce();
+  });
+
   it("sends a list's words in the body, a plain list read as it is, and reads an older server's list without them", async () => {
     const d = door(() => ({ status: 200, body: {} }));
     await d.proxy.forward(new Request("http://engine/messages?view=trash&q=brass%20lantern"));

@@ -156,6 +156,70 @@ async function interleave(w: World, atDial: {
 }
 
 describe.skipIf(!PG_UP)("a release beside a sibling reservation on the same person", () => {
+  it("reconsiders the second letter when the first reply loses its pile before submission", async () => {
+    const w = await world("per_day");
+    const mine = eq(awayResponders.accountId, w.accountId);
+    const [first] = await dbA.select().from(messages).where(eq(messages.mailboxId, w.x));
+    await dbA.update(folderState).set({ desiredFolder: "ohmail/News" }).where(eq(folderState.messageId, first!.id));
+    await dbA.update(awayResponders).set({ piles: ["INBOX", "ohmail/News"] }).where(mine);
+    const t = transport();
+    const next = () => runAwayResponderPass(bindDb(dbB, { account: null }), {
+      openSendAdapter: t.factory, now: () => TB, mailboxIds: [w.y],
+    });
+    let asks = 0;
+    await runAwayResponderPass(bindDb(dbA, { account: null }), {
+      openSendAdapter: t.factory, now: () => TA, mailboxIds: [w.x],
+      stillOrganizing: async () => {
+        if (++asks === 2) {
+          await dbB.update(awayResponders).set({ piles: ["INBOX"] }).where(mine);
+          await next();
+        }
+        return true;
+      },
+    });
+    expect(asks).toBe(2);
+    expect(t.delivered).toHaveLength(0);
+    await next();
+    expect(t.delivered).toHaveLength(1);
+    expect(await outcomes(w)).toEqual(["B:sent"]);
+  });
+
+  it("a pending reply left behind cannot keep the next letter waiting indefinitely", async () => {
+    const w = await world("per_day");
+    const t = transport();
+    let asks = 0;
+    let throttled = 0;
+    await runAwayResponderPass(bindDb(dbA, { account: null }), {
+      openSendAdapter: t.factory, now: () => TA, mailboxIds: [w.x],
+      stillOrganizing: async () => {
+        if (++asks === 2) {
+          const later = await runAwayResponderPass(bindDb(dbB, { account: null }), {
+            openSendAdapter: t.factory, now: () => new Date(TA.getTime() + 60_000), mailboxIds: [w.y],
+          });
+          throttled = later.throttled;
+        }
+        return true;
+      },
+    });
+    expect(throttled).toBe(1);
+    expect(t.delivered).toHaveLength(1);
+  });
+
+  it("sends without waiting another pass when the same piles are saved in reverse order", async () => {
+    const w = await world("per_day");
+    const mine = eq(awayResponders.accountId, w.accountId);
+    await dbA.update(awayResponders).set({ piles: ["INBOX", "ohmail/News"] }).where(mine);
+    const t = transport();
+    await runAwayResponderPass(bindDb(dbA, { account: null }), {
+      openSendAdapter: t.factory, now: () => TA, mailboxIds: [w.x],
+      stillOrganizing: async () => {
+        await dbB.update(awayResponders).set({ piles: ["ohmail/News", "INBOX"] }).where(mine);
+        return true;
+      },
+    });
+    expect(t.delivered).toHaveLength(1);
+  });
+
   it("A sent, B released: the state is A's reply", async () => {
     const w = await world("always");
     const r = await interleave(w, {

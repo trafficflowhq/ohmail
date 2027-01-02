@@ -811,7 +811,7 @@ export class HttpAdapter implements EngineAdapter {
    */
   private async request(
     method: string, path: string,
-    init: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal; pressAgeMs?: number; urgent?: boolean; searchLane?: string; echoLater?: boolean; copyEchoLater?: boolean; bodyPreload?: boolean; cache?: RequestCache; once?: boolean } = {},
+    init: { body?: unknown; ifMatch?: string; idempotencyKey?: string; signal?: AbortSignal; pressAgeMs?: number; urgent?: boolean; searchLane?: string; echoLater?: boolean; copyEchoLater?: boolean; bodyPreload?: boolean; cache?: RequestCache; once?: boolean } = {},
   ): Promise<Response> {
     /*
      * THE GATE, AHEAD OF EVERY DOOR AND AHEAD OF EVERY HEADER. A client whose session is
@@ -824,6 +824,7 @@ export class HttpAdapter implements EngineAdapter {
     if (!this.mayAsk()) return sessionEndedResponse();
     const headers: Record<string, string> = { ...this.extraHeaders() };
     if (init.body !== undefined) headers["content-type"] = "application/json";
+    if (init.ifMatch !== undefined) headers["if-match"] = `"${init.ifMatch}"`;
     if (init.idempotencyKey) headers["idempotency-key"] = init.idempotencyKey;
     // The press's age, whole ms, never negative: the server's floor is its own clock minus this.
     if (init.pressAgeMs !== undefined) headers["x-ohmail-press-age"] = String(Math.max(0, Math.floor(init.pressAgeMs)));
@@ -3129,6 +3130,7 @@ export class HttpAdapter implements EngineAdapter {
       case "draft_schedule_cancel": {
         const res = await this.call("DELETE /drafts/:id/schedule", {
           params: { id: m.draftId },
+          ...(m.ifScheduleRevision === undefined ? {} : { ifMatch: m.ifScheduleRevision }),
           idempotencyKey: opts.idempotencyKey, ...sig,
         });
         if (!res.ok) throw await this.rejectionOf(res);

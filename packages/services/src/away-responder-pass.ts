@@ -610,6 +610,8 @@ async function answerForAccount(
         // `break`, never `return`: the refusal is about THIS mailbox. The `finally` below closes
         // the transport and the next group is walked, which is what an account holding one
         // mailbox somebody else took and one it still holds needs.
+        // A changed responder belongs to the whole account. Leave its other mail for the next pass.
+        if (verdict === "changed") return;
         if (verdict === "stop") { result.capped = true; stopped.add(mailboxId); break; }
       }
       if (openFailed) stopped.add(mailboxId);
@@ -890,6 +892,75 @@ async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+/** Read the clock after the settings come back. A slow connection can outlast the away period. */
+async function stillAway(db: Db, seen: LiveResponder, now: () => Date): Promise<boolean> {
+  const [current] = await bridgeTx(db).select().from(awayResponders)
+    .where(eq(awayResponders.accountId, seen.accountId)).limit(1);
+  if (!current?.enabled || !current.enabledAt) return false;
+  const at = now();
+  const floor = Math.max(current.enabledAt.getTime(), current.startsAt?.getTime() ?? -Infinity);
+  return floor === seen.floor.getTime() && floor <= at.getTime() && (!current.endsAt || at <= current.endsAt)
+    && current.body?.trim() === seen.body && current.audience === seen.audience && current.throttle === seen.throttle
+    && current.piles.length === seen.piles.length && current.piles.every((pile) => seen.piles.includes(pile));
+}
+
+async function beforeSubmission(
+  db: Db, deps: AwayResponderPassDeps, responder: LiveResponder, candidate: Candidate, claim: AwayClaim,
+  result: AwayResponderPassResult, now: () => Date, log: Logger,
+): Promise<"go on" | "stop" | "changed" | null> {
+  /* ── 3b. THE PRE-DIAL RE-READ, the fence itself and not half of it ───────────────────────
+   * The reservation COMMITTED, and an erasure can still land between that commit and this dial;
+   * a send is irreversible, so the fence is asked once more rather than trusted. THE SAME DOOR
+   * the reservation asks, in its own transaction: this read used to be `readAccountErasedAt`
+   * alone, and a MAILBOX erased in exactly this window was answered — its row survives its own
+   * sweep as a tombstone, so the account's stamp says nothing about it. One transaction for both
+   * arms keeps `fenceErased`'s lock order and reads the two rows as one answer. A refusal writes
+   * nothing: the sweep has already taken the `pending` row this pass reserved.
+   */
+  try {
+    await bridgeTx(db).transaction(async (tx) => {
+      await fenceErased(tx, dialect(db), {
+        accountId: responder.accountId, mailboxId: candidate.mailboxId,
+      });
+    });
+  } catch (err) {
+    if (!isErasedRefusal(err)) throw err;
+    result.examined += 1;
+    result.refusedErased += 1;
+    log.warn("away_reply_refused_erased", {
+      accountId: responder.accountId, mailboxId: candidate.mailboxId, messageId: candidate.id,
+      reason: `the ${subjectOf(err)} was erased between the reservation and the dial; nothing ` +
+        "was sent and the reserved row went with the sweep",
+    });
+    return "go on";
+  }
+
+  /* ── 3c. THE LEASE, ASKED AT THE SEND BOUNDARY, BY THE PASS ──────────────────────────────
+   * Asked here and not inside the transport, because only the
+   * pass can tell a refusal that dialled nothing from an SMTP throw that may have delivered
+   * something: this one is certain, so the reservation is RELEASED rather than kept `unverified`,
+   * and the reply stays owed — here, if the lease comes back, or on the install that holds it. */
+  if (deps.stillOrganizing && !(await deps.stillOrganizing(candidate.mailboxId))) {
+    await release(db, claim);
+    result.refusedNotOrganizer += 1;
+    log.info("away_reply_released_not_organizer", {
+      accountId: responder.accountId, mailboxId: candidate.mailboxId, messageId: candidate.id,
+      reason: "another install took this mailbox between the reservation and the dial, so " +
+        "nothing was sent; the reservation was released and the reply is still owed; the " +
+        "install that holds the mailbox answers it",
+    });
+    return "stop";
+  }
+  try {
+    if (await stillAway(db, responder, now)) return null;
+  } catch (err) {
+    await release(db, claim);
+    throw err;
+  }
+  await release(db, claim);
+  return "changed";
+}
+
 /**
  * One candidate: decide, reserve, send, finalize — the order is the correctness argument. (1)
  * ELIGIBILITY, no network: a suppression writes its ledger row and stops. (2) THE RESERVATION,
@@ -905,7 +976,7 @@ async function answerOne(
   ownAddresses: ReadonlySet<string>,
   textHash: string, transport: () => Promise<SendAdapter | null>,
   result: AwayResponderPassResult, now: () => Date, log: Logger,
-): Promise<"go on" | "stop"> {
+): Promise<"go on" | "stop" | "changed"> {
   const sender = awayNormalizeAddress(candidate.fromAddress);
 
   // ── 1. WHO. The whole suppression set, in one pure function. ─────────────────────────────
@@ -1000,8 +1071,7 @@ async function answerOne(
   }
 
   if (reservation === "owned_elsewhere") {
-    // Another runner holds this message's only reservation. It writes the ledger row and sends (or
-    // does not); this one has nothing to decide and nothing to report about it.
+    // Another runner holds this message or is still deciding the sender's reply.
     return "go on";
   }
   if (reservation === "throttled") {
@@ -1011,49 +1081,8 @@ async function answerOne(
   }
   const claim = reservation;
 
-  /* ── 3b. THE PRE-DIAL RE-READ, the fence itself and not half of it ───────────────────────
-   * The reservation COMMITTED, and an erasure can still land between that commit and this dial;
-   * a send is irreversible, so the fence is asked once more rather than trusted. THE SAME DOOR
-   * the reservation asks, in its own transaction: this read used to be `readAccountErasedAt`
-   * alone, and a MAILBOX erased in exactly this window was answered — its row survives its own
-   * sweep as a tombstone, so the account's stamp says nothing about it. One transaction for both
-   * arms keeps `fenceErased`'s lock order and reads the two rows as one answer. A refusal writes
-   * nothing: the sweep has already taken the `pending` row this pass reserved.
-   */
-  try {
-    await bridgeTx(db).transaction(async (tx) => {
-      await fenceErased(tx, dialect(db), {
-        accountId: responder.accountId, mailboxId: candidate.mailboxId,
-      });
-    });
-  } catch (err) {
-    if (!isErasedRefusal(err)) throw err;
-    result.examined += 1;
-    result.refusedErased += 1;
-    log.warn("away_reply_refused_erased", {
-      accountId: responder.accountId, mailboxId: candidate.mailboxId, messageId: candidate.id,
-      reason: `the ${subjectOf(err)} was erased between the reservation and the dial; nothing ` +
-        "was sent and the reserved row went with the sweep",
-    });
-    return "go on";
-  }
-
-  /* ── 3c. THE LEASE, ASKED AT THE SEND BOUNDARY, BY THE PASS ──────────────────────────────
-   * The last word before a delivery. Asked here and not inside the transport, because only the
-   * pass can tell a refusal that dialled nothing from an SMTP throw that may have delivered
-   * something: this one is certain, so the reservation is RELEASED rather than kept `unverified`,
-   * and the reply stays owed — here, if the lease comes back, or on the install that holds it. */
-  if (deps.stillOrganizing && !(await deps.stillOrganizing(candidate.mailboxId))) {
-    await release(db, claim);
-    result.refusedNotOrganizer += 1;
-    log.info("away_reply_released_not_organizer", {
-      accountId: responder.accountId, mailboxId: candidate.mailboxId, messageId: candidate.id,
-      reason: "another install took this mailbox between the reservation and the dial, so " +
-        "nothing was sent; the reservation was released and the reply is still owed; the " +
-        "install that holds the mailbox answers it",
-    });
-    return "stop";
-  }
+  const refusal = await beforeSubmission(db, deps, responder, candidate, claim, result, now, log);
+  if (refusal) return refusal;
   result.examined += 1;
 
   // ── 4. THE SEND, UNDER ONE DEADLINE ──────────────────────────────────────────────────────
@@ -1226,6 +1255,17 @@ async function reserve(
     }).returning({ sender: awaySenderState.sender });
 
     if (admitted.length === 0) {
+      // The other pass may still release its reservation. After the dial deadline a crash cannot
+      // keep this letter waiting, and the usual throttle protects against a possible second reply.
+      const [pending] = await tx.select({ id: awayReplies.id }).from(awayReplies).where(and(
+        eq(awayReplies.accountId, responder.accountId), eq(awayReplies.sender, sender),
+        eq(awayReplies.outcome, "pending"), ne(awayReplies.id, claim[0]!.id),
+        gt(awayReplies.decidedAt, new Date(at.getTime() - AWAY_DIAL_MS)),
+      )).limit(1);
+      if (pending) {
+        await tx.delete(awayReplies).where(and(eq(awayReplies.accountId, responder.accountId), eq(awayReplies.id, claim[0]!.id)));
+        return "owned_elsewhere";
+      }
       // THE THROTTLE REFUSED. The ledger row is finalized in this same transaction — the candidate
       // is decided, leaves the set for good, and carries the reason an operator needs.
       //

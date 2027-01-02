@@ -157,6 +157,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const own = [...(this.savedHere.get(m.draftId) ?? [])].slice(-8);
       m = { ...m, seenBy: [...new Set([this.confirmedDraft(m.draftId)?.savedBy ?? [], own].flat())] };
     }
+    // Freeze the appointment before the outbox paints a plain draft. An unanswered booking has no revision yet.
+    if (m.kind === "draft_schedule_cancel" && m.ifScheduleRevision === undefined) {
+      const revision = this.read().get<EngineDraft>("draft", m.draftId)?.scheduleRevision;
+      if (revision !== undefined) return { ...m, ifScheduleRevision: revision };
+    }
     // A published rule with no row here is named by its key, parsed from its id and nothing else.
     if ((m.kind === "rule_update" || m.kind === "rule_delete") && m.key === undefined) {
       const key = heldRuleKey(m.ruleId);
@@ -3135,6 +3140,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         await this.dropOutbox(p.id);
         this.overlayRev++;
         this.notify();
+        if (rejection.code === STALE_PRESS_CODE && p.mutation.kind === "draft_schedule_cancel") {
+          // The overlay hid a replacement. Read its real time through the usual sync after dispatch.
+          if (opts.deferReconcile) opts.onReconcileDeferred?.("await");
+          else await this.settleReconcile("await");
+          // The press can settle before that sync. Pass on the time read under the booking lock.
+          return { id: p.id, key: p.key, status: "superseded", seq: null, error: rejection };
+        }
         // A fresh press still has a caller. A delete needs the mailbox's answer,
         // and a decision or release needs to explain a sender returning to the list.
         const answerCaller = p.mutation.kind === "message_delete" || p.mutation.kind === "move"
