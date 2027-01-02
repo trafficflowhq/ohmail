@@ -54,11 +54,10 @@ export async function sharedPreferences(bench: Bench) {
   const tags = (p: PlaywrightPerson) => p.page.getByRole("switch", { name: /Use tags/ });
   const folders = (p: PlaywrightPerson) =>
     p.page
-      .getByRole("button", { name: "Folders", exact: true })
-      .filter({ hasNotText: /Settings/ })
-      .first();
+      .getByRole("navigation", { name: "Places", exact: true })
+      .getByRole("button", { name: "Folders", exact: true });
   const order = (p: PlaywrightPerson, top: boolean) =>
-    p.page.getByRole("button", { name: top ? "Latest at the top" : "Latest at the bottom", exact: true });
+    p.page.getByRole("radio", { name: top ? "Latest at the top" : "Latest at the bottom", exact: true });
   const exercise = async (
     name: string,
     action: (p: PlaywrightPerson, on: boolean) => Promise<void>,
@@ -90,7 +89,7 @@ export async function sharedPreferences(bench: Bench) {
   await exercise(
     "thread order",
     (p, on) => order(p, on).click(),
-    async (p) => (await order(p, true).getAttribute("aria-pressed")) === "true",
+    async (p) => (await order(p, true).getAttribute("aria-checked")) === "true",
     false,
   );
   const subjectTile = (p: PlaywrightPerson, each: boolean) =>

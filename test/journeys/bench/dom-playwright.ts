@@ -69,7 +69,7 @@ export class PlaywrightPerson implements Person {
     });
   }
 
-  /** Choose the app's language as a person does: Settings, General, the language's own button. */
+  /** Choose the app's language as a person does: Settings, General, the language's own radio. */
   async speak(lang: Language): Promise<void> {
     if (lang === this.lang) return;
     await this.arrive("settings-general");
