@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EntityReader } from "@ohmail/client-engine";
-import { calendarInviteeSuggestions } from "../../src/calendar/invitee-suggestions.js";
+import { calendarInviteeLookup } from "../../src/calendar/invitee-suggestions.js";
 
 // Same book mock as the sister test; the real matcher runs on it.
 const { book } = vi.hoisted(() => ({
@@ -77,14 +77,8 @@ vi.mock("@ohmail/client-engine", async (importOriginal) => ({
 }));
 
 const reader = {} as EntityReader;
-// The fourth argument predates the fix; vitest passes it to the old function, which ignores it.
-const suggest = calendarInviteeSuggestions as (
-  r: EntityReader,
-  t: string,
-  x: readonly string[],
-  m?: string,
-) => { name: string }[];
-const names = (typed: string, mode?: string) => suggest(reader, typed, [], mode).map((person) => person.name);
+const names = (typed: string, mode?: "quick" | "picker") =>
+  calendarInviteeLookup(reader, [])(typed, mode).map((person) => person.name);
 
 describe("quick guest rank", () => {
   it("picks the exact first-word person when partial matches rank above", () => {

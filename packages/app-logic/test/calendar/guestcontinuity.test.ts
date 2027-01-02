@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EntityReader } from "@ohmail/client-engine";
-import { calendarInviteeSuggestions } from "../../src/calendar/invitee-suggestions.js";
+import { calendarInviteeLookup } from "../../src/calendar/invitee-suggestions.js";
 
 // Only the book source is mocked; the real matchAddresses runs.
 const { book } = vi.hoisted(() => ({
@@ -21,7 +21,7 @@ vi.mock("@ohmail/client-engine", async (importOriginal) => ({
 }));
 
 const reader = {} as EntityReader;
-const names = (typed: string) => calendarInviteeSuggestions(reader, typed, []).map((person) => person.name);
+const names = (typed: string) => calendarInviteeLookup(reader, [])(typed).map((person) => person.name);
 
 describe("a Greek guest stays in the list as the name grows", () => {
   it("keeps the guest matched from the first letter to a multiword start", () => {

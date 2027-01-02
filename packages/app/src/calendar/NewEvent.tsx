@@ -10,7 +10,7 @@ import {
   type SetStateAction,
 } from "react";
 import {
-  calendarInviteeSuggestions,
+  calendarInviteeLookup,
   isoOfDay,
   type CalendarConnectionRecord,
   type CalendarPort,
@@ -272,9 +272,17 @@ function useNewInvitees(
 function useQuickGuest(name: string | undefined, guests: readonly CalendarGuest[]) {
   const { host } = useFrame();
   const own = useOwnAddresses();
-  if (!name) return undefined;
-  const exclude = [...own, ...guests.map(({ address }) => address)].map((address) => address.toLowerCase());
-  return calendarInviteeSuggestions(host.engine.read(), name, exclude, "quick")[0];
+  const leftOut = JSON.stringify(
+    [...own, ...guests.map(({ address }) => address)].map((address) => address.toLowerCase()),
+  );
+  const reader = host.engine.read();
+  const key = `${reader.stampOf("message")}:${reader.stampOf("draft")}:${Math.floor(Date.now() / 60_000)}`;
+  const named = !!name;
+  const lookup = useMemo(() => {
+    void key;
+    return named ? calendarInviteeLookup(host.engine.read(), JSON.parse(leftOut)) : undefined;
+  }, [host.engine, key, leftOut, named]);
+  return name && lookup ? lookup(name, "quick")[0] : undefined;
 }
 
 function useNewDraftPreview(
