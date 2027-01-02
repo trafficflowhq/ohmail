@@ -791,6 +791,7 @@ export interface ExternalOverrideInput {
   messageId: string;
   /** The folder the message was filed INTO by the route now being contradicted. */
   filedTo: string;
+  previous?: FolderStateRow | undefined;
   /** Where the person put it. Carried for the log line; never part of the pattern. */
   movedTo: string;
   /** The adoption's `change_log` seq — what makes a replay of THIS move count once. */

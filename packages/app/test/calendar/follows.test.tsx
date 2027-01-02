@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
+import { calendarReader } from "../support/calendar-reader.js";
 import type {
   CalendarConnectionRecord,
   CalendarEventRecord,
@@ -155,11 +156,12 @@ function mirror(load: CalendarPort["load"] = "none") {
       heard.delete(listener);
     };
   };
+  const reader = calendarReader(() => version);
   const engine = {
     ...SEAM_AT_REST,
     store: { entries, get: (type: string, id: string) => kinds.get(type)?.get(id), getCursor: () => "1" },
     subscribe,
-    read: () => ({ version: () => version }),
+    read: () => reader,
   } as unknown as OhmailEngine;
   const check = vi.fn(async (_id: string) => undefined);
   const port: CalendarPort = {

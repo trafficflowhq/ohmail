@@ -106,11 +106,11 @@ describe("the sender sheet names why a row stayed", () => {
     expect(r.stayedFor).toHaveBeenCalledWith(["news-a", "news-b", "news-c", "rec-a"]);
     expect(r.el.querySelector(".oh-contactcard-now .oh-vh")?.textContent).toBe("6 messages — News 3 · Ohbox 2 · Receipts 1");
     expect(r.lines).toEqual([
-      { text: "2 stay in News: you replied to them.", move: "Move them too" },
+      { text: "2 stay in News: you replied or started a reply.", move: "Move them too" },
       { text: "1 stays in News: it failed the sender's sign-in checks.", move: null },
       { text: "1 stays in Receipts: filed in another mail app.", move: "Move it too" },
     ]);
-    const line = within(r.el).getByText("2 stay in News: you replied to them.").parentElement!;
+    const line = within(r.el).getByText("2 stay in News: you replied or started a reply.").parentElement!;
     await clickMounted(within(line).getByRole("button", { name: "Move them too" }));
     await tick(1500);
     expect(r.moves).toEqual([{ id: "news-a", folder: "INBOX" }, { id: "news-b", folder: "INBOX" }]);
@@ -144,7 +144,7 @@ describe("the sender sheet names why a row stayed", () => {
   it("in German", async () => {
     const r = await render({ doneAt: NOW, why: { "news-a": "replied", "rec-a": "filed-elsewhere" }, locale: "de" });
     expect(r.lines.map((l) => l.text)).toEqual([
-      "1 bleibt in News: Du hast darauf geantwortet.", "1 bleibt in Belege: in einem anderen Mailprogramm einsortiert.",
+      "1 bleibt in News: Du hast geantwortet oder eine Antwort begonnen.", "1 bleibt in Belege: in einem anderen Mailprogramm einsortiert.",
     ]);
     expect(r.lines[0]!.move).toBe("Auch verschieben");
   });

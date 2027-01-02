@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt, isNull, like, ne, sql } from "drizzle-orm";
 import {
   accountSettings, awayResponders, contacts, idempotencyKeys, mailboxProfileMirror, mailboxes as mailboxesTbl,
   notifyRules as notifyRulesTbl, organizerRequests, rules as rulesTbl, tags as tagsTbl, IDEMPOTENCY_TTL_MS,
-  clearRuleRemovals, createPressesSince, fenceErased, lockAccountRuleKeys, lockSettingsStamp, moveSettingsStamp, newestOwnProfileWriteBefore, newestProfileImport,
+  clearRuleRemovals, createPressesSince, endGraduationOfRule, fenceErased, lockAccountRuleKeys, lockSettingsStamp, moveSettingsStamp, newestOwnProfileWriteBefore, newestProfileImport,
   profileImportResolutionExists, readRuleRemovals, recordChanges, recordProfileImportResolution, recordRuleRemovals, rerouteOwnHeldBag,
   resolveImportAsk, ruleDelta, ruleRemovalKey, rulesTheActWrote, RULE_REMOVAL_MAX_AGE_MS,
   adoptPreferences, readPreferences,
@@ -390,6 +390,8 @@ const hasNul = (v: string): boolean => v.includes("\u0000");
  */
 const ruleKey = (r: { kind: string; match: string; subjectContains?: string | null; bodyContains?: string | null }): string => ruleRemovalKey(r);
 
+const removalMargin = 2 * clockSkewBoundMs(DEFAULT_STALE_AFTER_MS);
+
 /**
  * THE LOCAL RULE ROWS A TAKEOVER IMPORT RETIRES, of the ones the document does not name: only a row
  * whose removal the copy records, made after this store last had the rule (the removal less twice the
@@ -446,15 +448,15 @@ async function retirableRules(
     if (k === null) return [];
     named.add(k);
   }
-  const margin = 2 * clockSkewBoundMs(DEFAULT_STALE_AFTER_MS);
+
   /* What this store had since: its own copy written well before the imported one, and its earlier Import. A removal
      before either was made before this store last published or took in the rule, so it says nothing about it now. */
   const since = Math.max(
-    (await newestOwnProfileWriteBefore(tx, { accountId: o.accountId, mailboxId: o.mailboxId, before: docAt - margin })) ?? -Infinity,
+    (await newestOwnProfileWriteBefore(tx, { accountId: o.accountId, mailboxId: o.mailboxId, before: docAt - removalMargin })) ?? -Infinity,
     (await newestProfileImport(tx, { accountId: o.accountId, mailboxId: o.mailboxId })) ?? -Infinity,
   );
   const cutOf = (r: { kind: string; match: string; subjectContains: string | null; bodyContains: string | null }): number =>
-    removedAt.get(ruleKey(r))! - margin;
+    removedAt.get(ruleKey(r))! - removalMargin;
   const created = new Map<string, number>();
   for (const p of await createPressesSince(tx, o.accountId, new Date(Math.min(...removed.map(cutOf))))) {
     const k = ruleKey(p.key);
@@ -858,6 +860,11 @@ export async function applyOrganizerProfile(
   // the applied sections and the resolution that releases the organizer's hold are one
   // commit. A crash between them cannot leave settings applied with the hold still on.
   const seqs = await recordChanges(tx, changes);
+  // Only a key that lost its last local row ends learning. A newer local decision still stands.
+  for (const [k, { at, e }] of removals) {
+    if (left.has(k) || !localByKey.has(k) || e.subjectContains || e.bodyContains) continue;
+    await endGraduationOfRule(tx as unknown as Tx, o.accountId, e, new Date(at - removalMargin));
+  }
   const applied: ProfileImportApplied = {
     // What ARRIVED, never what the document claimed: the difference is the skipped entries,
     // and a confirmation that repeated the claim would overstate the restore.

@@ -3692,7 +3692,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       .limit(1);
     return recordRouteOverride(this.db as unknown as Tx, input.accountId, {
       ...senderPatternFromAddress(msg?.from),
-      filedTo: input.filedTo,
+      filedTo: input.filedTo, previous: input.previous,
       triggeringActionId: routeOverrideActionId(input.messageId, input.seq),
     });
   }

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { graduations, learningSignals, rules } from "./schema-mail.js";
 import { recordRuleDelta, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
@@ -164,6 +164,7 @@ export interface RouteOverrideInput {
   senderDomain?: string | null;
   /** The folder the route filed it INTO — the placement the person has just contradicted. */
   filedTo: string;
+  previous?: { lastSetBy: string; decidedAt?: Date | null } | undefined;
   /** From {@link routeOverrideActionId}. What makes a replay of THIS move count once. */
   triggeringActionId: string;
   /** Injected so the window is deterministic under test; defaults to the wall clock. */
@@ -302,7 +303,7 @@ export async function clearGraduation(
  * `substr` rather than LIKE: an address may carry `%` or `_`, and both stores spell it alike.
  */
 export async function endGraduationOfRule(
-  tx: Tx, accountId: string, rule: { kind: string; match: string },
+  tx: Tx, accountId: string, rule: { kind: string; match: string }, before?: Date,
 ): Promise<void> {
   if (rule.kind !== "sender" && rule.kind !== "domain") return;
   const prefix = `${rule.kind}:${ruleMatchKey(rule.match)}\u2192`;
@@ -313,6 +314,7 @@ export async function endGraduationOfRule(
     .where(and(
       eq(graduations.accountId, accountId),
       eq(graduations.action, "route"),
+      before === undefined ? undefined : lt(graduations.updatedAt, before),
       // Characters, as both stores' `substr` counts them: code points, never UTF-16 units.
       sql`substr(${graduations.patternKey}, 1, ${Array.from(prefix).length}) = ${prefix}`,
     ));
@@ -360,6 +362,8 @@ async function countOverridesInWindow(
 export async function recordRouteOverride(
   tx: Tx, accountId: string, input: RouteOverrideInput,
 ): Promise<RouteOverrideOutcome | null> {
+  // A reader also sees another installation's automatic filing as external.
+  if (input.previous?.lastSetBy === "us" && input.previous.decidedAt != null) return null;
   const candidates: { senderAddress: string | null; senderDomain: string | null }[] = [
     { senderAddress: input.senderAddress?.toLowerCase() ?? null, senderDomain: null },
     { senderAddress: null, senderDomain: input.senderDomain?.toLowerCase() ?? null },

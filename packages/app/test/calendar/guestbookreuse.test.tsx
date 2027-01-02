@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { EventForm } from "@ohmail/ui/calendar";
 import { useEditorRows } from "../../src/calendar/use-editor-rows.js";
 import { startDraft } from "../../src/calendar/event-draft.js";
+import type { OhmailEngine } from "@ohmail/client-engine";
 import type { CalendarInvitee } from "@ohmail/wire";
 
 const world = vi.hoisted(() => {
@@ -21,13 +22,20 @@ const world = vi.hoisted(() => {
     authVerdict: "pass",
     from: { name: "Anna", address: "anna@example.test" },
   };
-  const reader = {
-    list: (type: string) => {
+  const reader: ReturnType<OhmailEngine["read"]> = {
+    get: <T,>(type: string, id: string) =>
+      type === "message" && id === letter.id ? (letter as T) : undefined,
+    entries: <T,>(type: string) =>
+      type === "message" ? [{ id: letter.id, entity: letter as T, seq: 1 }] : [],
+    list: <T,>(type: string) => {
       if (type !== "message") return [];
       walks.message += 1;
-      return [letter];
+      return [letter as T];
     },
-    stampOf: (type: string) => (type === "draft" ? stamps.draft : stamps.message),
+    version: () => stamps.message + stamps.draft,
+    stampOf: (type) => (type === "draft" || type === "message" ? stamps[type] : 0),
+    stampExcept: (ignore) =>
+      Math.max(ignore.includes("message") ? 0 : stamps.message, ignore.includes("draft") ? 0 : stamps.draft),
   };
   const own: readonly string[] = [];
   return { now, stamps, walks, letter, reader, own };

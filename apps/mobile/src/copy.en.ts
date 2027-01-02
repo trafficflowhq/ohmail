@@ -3175,7 +3175,7 @@ const TABLE = {
    * server's (`GET /screener/stayed`); a row it names none for is not listed.
    */
   stayedReplied: (count: number, place: string) =>
-    count === 1 ? `1 stays in ${place}: you replied to it.` : `${count} stay in ${place}: you replied to them.`,
+    count === 1 ? `1 stays in ${place}: you replied or started a reply.` : `${count} stay in ${place}: you replied or started a reply.`,
   stayedSetAside: (count: number, place: string) =>
     count === 1 ? `1 stays in ${place}: you set it aside.` : `${count} stay in ${place}: you set them aside.`,
   /** A folder of the person's own beside its mailbox's label, when two mailboxes have one of that name. */

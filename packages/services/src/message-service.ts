@@ -1708,7 +1708,7 @@ export class MessageService {
       const override = desired === null || desired === folder || body.pressRule === true ? null : await recordRouteOverride(
         bridgeTx(tx), ctx.accountId, {
           ...senderPatternFromAddress(msg.fromAddress),
-          filedTo: desired,
+          filedTo: desired, previous: at.previous,
           triggeringActionId: routeOverrideActionId(id, String(seqBig)),
         },
       );
@@ -2102,17 +2102,20 @@ export class MessageService {
    */
   private async placement(
     tx: Tx, id: string, nativeLocator: unknown, forWrite = false,
-  ): Promise<{ observed: string; desired: string | null; trashedFrom: string | null }> {
+  ): Promise<{
+    observed: string; desired: string | null; trashedFrom: string | null;
+    previous?: { lastSetBy: string; decidedAt: Date | null };
+  }> {
     // scoped-by: every caller passes an id it loaded by (id, accountId) in this transaction
     const placement = tx
       .select({
         observedFolder: folderState.observedFolder, desiredFolder: folderState.desiredFolder,
-        trashedFrom: folderState.trashedFrom,
+        trashedFrom: folderState.trashedFrom, lastSetBy: folderState.lastSetBy, decidedAt: folderState.decidedAt,
       })
       .from(folderState).where(eq(folderState.messageId, id)).limit(1);
     // Repeated moves must read the placement that the previous writer committed.
     const [fs] = await (forWrite ? dialect(tx).forUpdate(placement) : placement);
-    if (fs) return { observed: fs.observedFolder, desired: fs.desiredFolder, trashedFrom: fs.trashedFrom };
+    if (fs) return { observed: fs.observedFolder, desired: fs.desiredFolder, trashedFrom: fs.trashedFrom, previous: fs };
     const loc = (nativeLocator as NativeLocator | null) ?? null;
     return { observed: loc?.folder ?? "INBOX", desired: null, trashedFrom: null };
   }

@@ -7,6 +7,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
+import { calendarReader } from "../support/calendar-reader.js";
 import type {
   CalendarConnectionRecord,
   CalendarEventRecord,
@@ -134,11 +135,12 @@ function mirror(enabledAt: string | null = UPDATED) {
       heard.delete(listener);
     };
   };
+  const reader = calendarReader(() => version);
   const engine = {
     ...SEAM_AT_REST,
     store: { entries, get: (type: string, id: string) => kinds.get(type)?.get(id) },
     subscribe,
-    read: () => ({ version: () => version }),
+    read: () => reader,
   } as unknown as OhmailEngine;
   const port: CalendarPort = {
     newId: () => "new",
