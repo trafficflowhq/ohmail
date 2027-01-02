@@ -94,12 +94,18 @@ export function keepLastLetters(root: HTMLElement): () => void {
     };
     timer = setTimeout(look, LOOK_MS);
   };
+  // Finish the held click before the composer hands its draft to the next page.
+  const onPageHide = (event: PageTransitionEvent): void => {
+    if (!event.persisted) goOn();
+  };
+  doc.defaultView?.addEventListener("pagehide", onPageHide, true);
   doc.addEventListener("keydown", onKey, true);
   doc.addEventListener("mousedown", onDown, true);
   doc.addEventListener("click", onClick, true);
   return () => {
     clearTimeout(timer);
     held = null;
+    doc.defaultView?.removeEventListener("pagehide", onPageHide, true);
     doc.removeEventListener("keydown", onKey, true);
     doc.removeEventListener("mousedown", onDown, true);
     doc.removeEventListener("click", onClick, true);
