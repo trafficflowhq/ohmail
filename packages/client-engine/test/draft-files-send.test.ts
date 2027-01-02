@@ -103,6 +103,21 @@ const bodyOf = (calls: Call[], suffix: string): Record<string, unknown> =>
 const helloCount = (calls: Call[]): number => calls.filter((c) => c.path === "/hello").length;
 
 describe("a press names the files the server holds for its draft", () => {
+  it("checks an interrupted Send without sending and waits for a definite answer", async () => {
+    const row = { status: "draft", contentRevision: REV };
+    const taken = server({ row, attempt: () => json({ found: true }) });
+    const missing = server({ row, attempt: () => json({ found: false }) });
+    const offline = server({ row, attempt: () => json({}, 503) });
+    const unsupported = server({ row, attempt: () => json({}, 404) });
+    expect(await taken.adapter.draftStands("d1", "pressed")).toMatchObject({ attempted: true });
+    expect(await missing.adapter.draftStands("d1", "pressed")).toMatchObject({ attempted: false });
+    expect(missing.calls.map((c) => c.path).slice(-2)).toEqual(["/drafts/d1/send-attempt", "/drafts/d1"]);
+    expect(await offline.adapter.draftStands("d1", "pressed")).toBeUndefined();
+    expect(await unsupported.adapter.draftStands("d1", "pressed")).toBeUndefined();
+    for (const probe of [taken, missing, offline, unsupported])
+      expect(probe.calls.map((call) => call.method)).toEqual(["GET", "GET"]);
+  });
+
   it.each([["no files yet", []], ["one file already", SEEN]])(
     "a planned letter names the file that only this device has, with %s on the server",
     async (_what, draftFiles) => {

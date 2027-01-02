@@ -100,6 +100,8 @@ export interface CreatedDraftRow {
 
 /** A draft as the server holds it now. `status` is `draft` only while no appointment and no send has it. */
 export interface DraftStanding {
+  /** Whether the server took this send key, when asked about a draft still in Drafts. */
+  attempted?: boolean;
   status: string;
   revision: string | null;
   at: string | null;
@@ -256,7 +258,7 @@ export interface EngineAdapter {
    */
   fetchDraftBody?(draftId: string): Promise<DraftBodyRead | string | null>;
   /** How a draft stands now: null when the server has none, undefined when it could not be asked. */
-  draftStands?(draftId: string): Promise<DraftStanding | null | undefined>;
+  draftStands?(draftId: string, sendKey?: string): Promise<DraftStanding | null | undefined>;
   /** The first autosave's receipt, null for a vacant key, or undefined when the server cannot attest either. */
   draftFromCreate?(key: string): Promise<CreatedDraftRow | null | undefined>;
   draftUndoCreateFor?(draftId: string, keys: readonly string[]): Promise<{ key: string; revision: string } | null>;

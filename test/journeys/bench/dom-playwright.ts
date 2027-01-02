@@ -87,6 +87,38 @@ export class PlaywrightPerson implements Person {
     }, "this window's requests to settle", 20_000);
   }
 
+  async leaveBeforePaint(words: string): Promise<void> {
+    await this.page.addInitScript((words) => {
+      const watch = new MutationObserver(() => {
+        if (!document.body?.innerText.includes(words)) return;
+        watch.disconnect();
+        location.replace("about:blank");
+      });
+      watch.observe(document, { childList: true, subtree: true });
+    }, words);
+    await this.front();
+    await this.page.waitForURL("about:blank", { timeout: 10_000 });
+    await this.closeTab();
+  }
+
+  async disconnectAtSendCheck(): Promise<void> {
+    let offline = false;
+    await this.page.route("**/*", async (route) => {
+      if (route.request().url().endsWith("/send-attempt")) {
+        // Hold the check until the front door has its script, then disconnect before any answer.
+        await this.here("ohbox", 10_000);
+        offline = true;
+        await this.context.setOffline(true);
+      }
+      if (offline) await route.abort("internetdisconnected");
+      else await route.fallback();
+    });
+    await Promise.all([
+      this.page.waitForEvent("requestfailed", (request) => request.url().endsWith("/send-attempt")),
+      this.front(),
+    ]);
+  }
+
   async goOffline(): Promise<void> {
     await this.settled();
     await this.context.setOffline(true);
@@ -458,6 +490,81 @@ export class PlaywrightPerson implements Person {
       Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k) ?? ""])));
     const global = new RegExp(marks.source, marks.flags.includes("g") ? marks.flags : `${marks.flags}g`);
     return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, [...new Set(v.match(global) ?? [])].sort()]));
+  }
+
+  async withholdDraftBody(subject: string, slow = false): Promise<{ reads: () => number; release: () => void }> {
+    const bridge = `${this.origin}/draft-mirror`;
+    await this.page.route(bridge, (route) => route.fulfill({ contentType: "text/html", body: "<html></html>" }));
+    await this.page.goto(bridge);
+    await this.page.evaluate(async (subject) => {
+      const name = (await indexedDB.databases()).find((db) => db.name?.startsWith("ohmail-mirror:"))?.name;
+      if (!name) throw new Error("The browser mirror is missing");
+      await new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open(name);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const transaction = db.transaction("entities", "readwrite");
+          transaction.oncomplete = () => { db.close(); resolve(); };
+          transaction.onabort = () => { db.close(); reject(transaction.error); };
+          const read = transaction.objectStore("entities").openCursor();
+          read.onsuccess = () => {
+            const cursor = read.result;
+            if (!cursor) return;
+            const row = cursor.value;
+            if (row.type === "draft" && row.entity?.subject === subject) {
+              cursor.update({ ...row, entity: { ...row.entity, body: null, html: null, bodyOmitted: "over_page_budget" } });
+            }
+            cursor.continue();
+          };
+        };
+      });
+    }, subject);
+    await this.page.unroute(bridge);
+    let recoveryCheck = false;
+    let bodyReads = 0;
+    const gate = Promise.withResolvers<void>();
+    await this.page.route(/\/api\/drafts\/[^/?]+(?:\?.*)?$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      if (!recoveryCheck) {
+        recoveryCheck = true;
+        return route.fallback();
+      }
+      bodyReads++;
+      if (slow) {
+        await gate.promise;
+        return route.fallback();
+      }
+      await route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+    });
+    await this.page.route(/\/api\/sync(?:\/|\?|$)/, async (route) => {
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const json: unknown = await response.json();
+      function omit(value: unknown): void {
+        if (typeof value !== "object" || value === null) return;
+        const record = value as Record<string, unknown>;
+        if (record.subject === subject && record.status === "draft" && "contentRevision" in record) {
+          record.body = null;
+          record.html = null;
+          record.bodyOmitted = "over_page_budget";
+          return;
+        }
+        Object.values(record).forEach(omit);
+      }
+      omit(json);
+      await route.fulfill({ response, json });
+    });
+    return { reads: () => bodyReads, release: gate.resolve };
+  }
+
+  async attachFile(name: string, bytes: number): Promise<void> {
+    const label = say("write.files.attach", { size: "{size}" }, this.lang);
+    const button = this.page.getByRole("button", { name: new RegExp(`^${escapeRe(label).replace("\\{size\\}", ".+")}$`) });
+    const [picker] = await Promise.all([this.page.waitForEvent("filechooser"), button.click()]);
+    await picker.setFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.alloc(bytes) });
+    await this.page.getByRole("button", { name: say("write.files.remove", { filename: name }, this.lang) })
+      .waitFor({ state: "visible" });
   }
 
   async holdMirrorWrites(): Promise<void> {

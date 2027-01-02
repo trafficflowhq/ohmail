@@ -172,3 +172,46 @@ for (const [mode, bOpens] of CASES) {
     }, 60_000);
   }
 }
+
+it("keeps the unsent draft marked on reload without reading its body or repeating the notice", async () => {
+  const { MemoryMirrorStore } = await import("@ohmail/client-engine");
+  const { useMailSend } = await import("@ohmail/app-logic/writing/mail-send");
+  const { composeOrigin } = await import("@ohmail/app-logic/writing/compose");
+  const { claimSendLock, SEND_LOCK_FORMAT } = await import("@ohmail/app-logic/writing/send-lock");
+  const { useMailSendText } = await import("./_write-1-send-text.js");
+  const store = new MemoryMirrorStore();
+  await store.load();
+  const engine = (await world(null)).engine(store, { dead: false });
+  const draft = { id: "saved", status: "draft", body: null, contentRevision: "rev" } as const;
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.spyOn(engine, "drainsCompleted").mockReturnValue(1);
+  vi.spyOn(engine, "outboxKnown").mockReturnValue(true);
+  vi.spyOn(engine, "interruptedSend").mockResolvedValue(draft as never);
+  vi.spyOn(engine, "confirmedDraft").mockReturnValue(draft as never);
+  claimSendLock({ v: SEND_LOCK_FORMAT, lane: "compose", key: "closed", at: Date.now(), draftId: draft.id, fp: "print", subject: "draft:saved",
+    beforeOutbox: { composer: composeOrigin(), tooLarge: true } }, () => false, null);
+  const read = vi.spyOn(engine, "readDraftBody").mockResolvedValue(null);
+  let mail!: ReturnType<typeof useMailSend>;
+  const report = vi.fn();
+  function Probe() {
+    mail = useMailSend(engine, null, report, useMailSendText(), () => {});
+    React.useLayoutEffect(() => mail.mountLine(() => true), []);
+    return null;
+  }
+  const restart = async () => {
+    await unmountAll();
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    await act(async () => root.render(h(Probe)));
+    await settle(8);
+  };
+  await restart();
+  expect(mail.line()).toMatchObject([{ state: "ended", left: { rowId: draft.id }, ended: { phase: "failed" } }]);
+  expect(mail.refused().has(draft.id)).toBe(true);
+  expect(await jar()).toEqual([]);
+  await restart();
+  expect(mail.refused().has(draft.id)).toBe(true);
+  expect(mail.line()).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
+  expect(report).not.toHaveBeenCalled();
+});

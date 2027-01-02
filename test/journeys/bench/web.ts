@@ -1,6 +1,6 @@
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -215,12 +215,40 @@ async function makeApi(f: "managed" | "selfhost", origin: () => string, features
       async close() {},
     }),
   } : {});
+  // The browser sends large files by ticket. Keep their uploaded bytes on this bench alone.
+  const uploads = new Map<string, Buffer>();
+  if (features.composeSend) {
+    const tickets = new Map<string, {
+      id: string; accountId: string; filename: string; contentType: string; sizeBytes: number;
+      expiresAt: Date; contentSha256: string | null;
+    }>();
+    const ticket = (account: string, id: string) => {
+      const found = tickets.get(id);
+      if (!found || found.accountId !== account) throw new Error("unknown upload");
+      return found;
+    };
+    made.deps.services = { ...made.deps.services, attachmentStaging: () => ({
+      async mint({ accountId, filename, contentType, sizeBytes, now, contentSha256 }) {
+        const id = randomUUID();
+        const expiresAt = new Date(now.getTime() + 60_000);
+        tickets.set(id, { id, accountId, filename, contentType, sizeBytes, expiresAt, contentSha256: contentSha256 ?? null });
+        return { id, uploadUrl: `${origin()}/api/uploads/${id}`, uploadMethod: "PUT",
+          uploadHeaders: {}, expiresAt: expiresAt.toISOString() };
+      },
+      source: {
+        async declare(account, ids) { return ids.map((id) => ticket(account, id)); },
+        async fetch(account, ids) {
+          return ids.map((id) => ({ ...ticket(account, id), content: uploads.get(id)! }));
+        },
+      },
+    }) };
+  }
   made.deps.hello = {
     flavor: f, needsSetup: false,
     auth: { password: true, totp: true, webauthn: true, publicSignup: f === "managed" },
     features: {
-      sse: false, staging: false, ai: false,
-      pairing: features.pairing ?? true, remoteImages: features.remoteImages ?? true, scheduleFiles: false,
+      sse: false, staging: features.composeSend === true, ai: false,
+      pairing: features.pairing ?? true, remoteImages: features.remoteImages ?? true, scheduleFiles: features.composeSend === true,
       ...(features.calendar ? { calendar: true } : {}),
     },
   };
@@ -236,6 +264,11 @@ async function makeApi(f: "managed" | "selfhost", origin: () => string, features
     const url = new URL(req.url ?? "/", origin());
     url.pathname = normalizePathname(url.pathname);
     const method = req.method ?? "GET";
+    if (features.composeSend && method === "PUT" && url.pathname.startsWith("/uploads/")) {
+      uploads.set(url.pathname.slice("/uploads/".length), Buffer.concat(chunks));
+      res.writeHead(200).end();
+      return;
+    }
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) {
       if (Array.isArray(v)) for (const x of v) headers.append(k, x);
@@ -265,6 +298,13 @@ async function makeApi(f: "managed" | "selfhost", origin: () => string, features
       const body = method === "GET" || method === "HEAD" || chunks.length === 0 ? undefined : Buffer.concat(chunks);
       const answer = await app.handle(new Request(url, { method, headers, body }), { ...made.deps, session: null, idempotency: null });
       heard.push({ method, pattern, status: answer.status });
+      if (door.includes("delay-answer")) {
+        await new Promise<void>((go) => {
+          request = { asked: `answer ${method} ${pattern}`, go };
+          held.add(request);
+        });
+        if (res.destroyed) return;
+      }
       if (door.includes("hold-answer")) {
         if (!res.destroyed) await once(res, "close");
         return;

@@ -116,7 +116,9 @@ export interface SendLock {
    */
   unverified?: boolean;
   /** A press sealed here until IndexedDB confirms the outbox entry. */
-  beforeOutbox?: { composer: string; mutation: MailSend };
+  beforeOutbox?:
+    | { composer: string; mutation: MailSend; tooLarge?: never }
+    | { composer: string; tooLarge: true; createKey?: string; mutation?: never };
   /** The version on screen before Send saved its final words. */
   savedDraft?: ComposeSavedRevision;
 }
@@ -230,11 +232,11 @@ function loadOrEmpty(owner: StorageScope): SendLock[] {
  * shell's once-per-session notice: the press is still admitted — a browser with no jar must
  * not lose the ability to send — but nobody is told a key is held across a reload when it is not.
  */
-function save(rows: SendLock[], owner: StorageScope): DurableWrite {
+function save(rows: SendLock[], owner: StorageScope, limit = Infinity): DurableWrite {
   const key = sendLocksKey(owner);
-  return rows.length === 0
-    ? durableRemove(key, "send.locks")
-    : durableSet(key, JSON.stringify(rows), "send.locks");
+  if (rows.length === 0) return durableRemove(key, "send.locks");
+  const value = JSON.stringify(rows);
+  return value.length > limit ? "lost" : durableSet(key, value, "send.locks");
 }
 
 /**
@@ -267,7 +269,7 @@ function isLive(r: SendLock, nowMs: number): boolean {
    * else in this file.
    */
   if (r.v > SEND_LOCK_FORMAT) return true;
-  return r.unverified === true || nowMs - r.at <= SEND_LOCK_TTL_MS;
+  return r.unverified === true || r.beforeOutbox?.tooLarge === true || nowMs - r.at <= SEND_LOCK_TTL_MS;
 }
 
 /**
@@ -304,7 +306,13 @@ function dropSendLocks(
     const row = rows.find((r) => r.key === key && r.v <= SEND_LOCK_FORMAT);
     if (row === undefined || (press === undefined && row.beforeOutbox === undefined)) return rows;
     if (press === undefined) delete row.beforeOutbox;
-    else row.beforeOutbox = press;
+    else {
+      row.beforeOutbox = press;
+      // Measure the whole entry before writing. Other data may have used part of the quota.
+      if (save(rows, owner, 5 * 1024 * 1024) === "stored") return rows;
+      const createKey = press.mutation?.draftCreateKey;
+      row.beforeOutbox = { composer: press.composer, tooLarge: true, ...(createKey ? { createKey } : {}) };
+    }
     save(rows, owner);
     return rows;
   }
