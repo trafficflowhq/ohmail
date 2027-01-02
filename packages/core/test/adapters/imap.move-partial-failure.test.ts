@@ -3,29 +3,6 @@ import { ImapAdapter, MoveIncompleteError, MoveVerifyError, parseRef, makeRef } 
 import { FIXTURE_DOOR } from "./_door.js";
 
 /**
- * ═══ THE CONSENT GATE'S PARTIAL FAILURE: COPY LANDED, THE DELETE DID NOT ══════════════════
- *
- * The consent gate's ledger row carries three LIVE acceptances, and this file discharges the only
- * one a tree can reach: **the move that half happened.** The gate itself is demote-only and its
- * routing is proved elsewhere (`rules` slice 1, adoption slice 2, the auth verdict slice 3 —
- * "the consent gate runs before the heuristic", "adoption requires a disappearance" and "the
- * anti-spoofing verdict was parsed and then thrown away at ingest", 2026-08-03/04). What was
- * never driven is what the gate's own filing does to the MAILBOX when the second half of a
- * COPY+EXPUNGE pair is refused: the message is then in two folders, and the user is reading a
- * mailbox that holds their mail twice.
- *
- * ## Why this cannot be GreenMail
- *
- * GreenMail is an HONEST server: asked to expunge, it expunges. The partial state can only be
- * SEEDED there — `imap.move.test.ts` appends a copy into the destination by hand and calls the
- * result "a move that was interrupted". That proves the pre-check reads a copy somebody put
- * there; it does not prove that the gate's OWN move can produce that state, nor what the gate
- * tells its caller when it does. Both halves are the acceptance. So the server here is ours and
- * the adapter is the real `ImapAdapter` — the pattern `imap.hostile-server.test.ts` and
- * `imap.epoch-guard.test.ts` already use.
- *
- * ## The double fails the way the driver fails, which is NOT by throwing
- *
  * Measured in `imapflow@1.5.0`: `messageDelete` is `messageFlagsAdd(\Deleted)` then
  * `run('EXPUNGE')`, and BOTH command wrappers catch their own error and `return false`
  * (`lib/commands/store.js`, `lib/commands/expunge.js`). `messageDelete` returns the EXPUNGE's
@@ -80,6 +57,7 @@ function eml(messageId: string, subject = "s"): Buffer {
 function mailServer(o: {
   folders: Record<string, string[]>;
   caps?: Array<"MOVE" | "UIDPLUS">;
+  flags?: "restore" | "unreadable" | "ignored" | "refused";
   deletePolicy?: () => DeletePolicy;
 }) {
   const folders = new Map<string, FakeFolder>();
@@ -107,7 +85,7 @@ function mailServer(o: {
   const bare = (v: string): string => v.replace(/[<>]/g, "").trim();
 
   const client = {
-    wire, folders,
+    wire, folders, deleted: new Set<number>(),
     capabilities: new Map((o.caps ?? ["UIDPLUS"]).map((c) => [c, true] as const)),
     mailbox: view("INBOX"),
     async list() {
@@ -120,13 +98,15 @@ function mailServer(o: {
       client.mailbox = view(path);
       return { path, release() { /* nothing */ } };
     },
-    async search(query: { header?: Record<string, string> }, _opts?: unknown) {
+    async search(query: { header?: Record<string, string>; deleted?: boolean }, _opts?: unknown) {
+      if (query.deleted) return o.flags === "unreadable" ? false : [...client.deleted];
       const want = query.header?.["message-id"];
       if (want === undefined) return [];
       wire.push(`search ${current} ${want}`);
       return folderOf(current).messages.filter((m) => m.messageId === bare(want)).map((m) => m.uid);
     },
     async fetchOne(range: string, query?: { source?: boolean; envelope?: boolean }, _o?: unknown) {
+      if (!client.mailbox) return undefined;
       const uid = Number(range);
       wire.push(`fetchOne ${current}#${uid}${query?.source ? " +source" : ""}${query?.envelope ? " +envelope" : ""}`);
       const m = folderOf(current).messages.find((x) => x.uid === uid);
@@ -173,6 +153,18 @@ function mailServer(o: {
       wire.push(`move ${current} ${JSON.stringify(uids)} → ${to}`);
       return res;
     },
+    async messageFlagsRemove(uids: number[], flags: string[], opts: { uid: boolean }) {
+      if (o.flags === "refused") return false;
+      if (o.flags !== "ignored" && opts.uid && flags.includes("\\Deleted")) {
+        for (const uid of uids) client.deleted.delete(uid);
+      }
+      return true;
+    },
+    async messageFlagsAdd(uids: number[], flags: string[], opts: { uid: boolean }) {
+      if (o.flags === "restore") return false;
+      if (opts.uid && flags.includes("\\Deleted")) for (const uid of uids) client.deleted.add(uid);
+      return true;
+    },
     async messageDelete(uids: number[], _o?: unknown) {
       const how = policy();
       wire.push(`delete ${current} ${JSON.stringify(uids)} (${how})`);
@@ -180,7 +172,8 @@ function mailServer(o: {
       if (how === "refuses") return false;
       if (how === "claims-done") return true;   // the STORE was refused; the EXPUNGE took nothing
       const f = folderOf(current);
-      f.messages = f.messages.filter((m) => !uids.includes(m.uid));
+      f.messages = f.messages.filter((m) => !uids.includes(m.uid)
+        && (client.capabilities.has("UIDPLUS") || !client.deleted.delete(m.uid)));
       return true;
     },
     async logout() { /* nothing */ },
@@ -207,6 +200,57 @@ function inboxRef(server: ReturnType<typeof mailServer>, messageId: string): str
 describe("the consent gate's filing, with the destination copy made and the source delete refused", () => {
   let adapter: ImapAdapter | undefined;
   afterEach(async () => { await adapter?.close(); adapter = undefined; });
+
+  it.each(["restore", "fetch"])("does not lose a surviving source when the socket closes at %s", async (cut) => {
+    const server = mailServer({ folders: { INBOX: ["file", "keep"], Archive: [] }, caps: [],
+      deletePolicy: () => { if (cut === "fetch") server.mailbox = false; return "claims-done"; } });
+    server.deleted.add(2);
+    const logs: string[] = [];
+    server.messageFlagsAdd = async () => { server.mailbox = false; return false; };
+    adapter = new ImapAdapter(cfg, { client: server, log: (event) => logs.push(event) });
+    await adapter.connect();
+    await expect(adapter.move({ folder: "INBOX", ref: inboxRef(server, "file") }, "Archive", FIXTURE_DOOR))
+      .rejects.toMatchObject({ code: "EMOVEINCOMPLETE", because: cut === "restore" ? "survived" : "refused" });
+    expect(copiesOf(server, "file")).toEqual(["Archive#1", "INBOX#1"]);
+    expect(logs).toContain("imap_deletion_marks_restore_failed");
+  });
+
+  it.each([false, true])("finishes a move without UIDPLUS when restoring other marks fails: %s", async (fails) => {
+    const logs: string[] = [];
+    const server = mailServer({ folders: { INBOX: ["file", "keep", "plain"], Archive: [] }, caps: [], ...(fails ? { flags: "restore" as const } : {}) });
+    server.deleted.add(2);
+    adapter = new ImapAdapter(cfg, { client: server, log: (event) => logs.push(event) });
+    await adapter.connect();
+    await adapter.move({ folder: "INBOX", ref: inboxRef(server, "file") }, "Archive", FIXTURE_DOOR);
+    expect(copiesOf(server, "file")).toEqual(["Archive#1"]);
+    expect(copiesOf(server, "keep")).toEqual(["INBOX#2"]);
+    expect(server.deleted).toEqual(new Set(fails ? [] : [2]));
+    expect(logs.includes("imap_deletion_marks_restore_failed")).toBe(fails);
+  });
+
+  it("puts the other deletion marks back even when EXPUNGE fails", async () => {
+    const server = mailServer({
+      folders: { INBOX: ["file", "keep"], Archive: [] }, caps: [], deletePolicy: () => "rejects",
+    });
+    server.deleted.add(2);
+    adapter = new ImapAdapter(cfg, { client: server });
+    await adapter.connect();
+    await expect(adapter.move({ folder: "INBOX", ref: inboxRef(server, "file") }, "Archive", FIXTURE_DOOR))
+      .rejects.toThrow("EXPUNGE failed");
+    expect(server.deleted).toEqual(new Set([2]));
+  });
+
+  it.each(["unreadable", "ignored", "refused"] as const)("leaves the source when flags are %s", async (flags) => {
+    const server = mailServer({ folders: { INBOX: ["file", "keep"], Archive: [] }, caps: [], flags });
+    server.deleted.add(2);
+    adapter = new ImapAdapter(cfg, { client: server });
+    await adapter.connect();
+    await expect(adapter.move({ folder: "INBOX", ref: inboxRef(server, "file") }, "Archive", FIXTURE_DOOR))
+      .rejects.toBeInstanceOf(MoveIncompleteError);
+    expect(copiesOf(server, "file")).toContain("INBOX#1");
+    expect(copiesOf(server, "keep")).toEqual(["INBOX#2"]);
+    expect(server.deleted).toEqual(new Set([2]));
+  });
 
   /**
    * THE POSITIVE CONTROL. An ordinary demotion to the Screener is admitted: one copy in the

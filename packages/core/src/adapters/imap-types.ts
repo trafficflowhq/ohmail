@@ -762,6 +762,9 @@ export interface FolderSweepFence {
 
 /** What {@link MailboxAdapter.moveAll} answers: how much it filed, and what it left behind. */
 export interface FolderSweepResult {
+  /** The sweep failed. Keep the marker if a copy or removal may have landed. */
+  refused?: boolean;
+  uncertain?: boolean;
   /** Messages the sweep found and filed. A source that no longer exists is 0. */
   moved: number;
   /** The fence for the DELETE. Null ⇒ no reading was had, and the DELETE fails closed. */
@@ -1399,6 +1402,8 @@ export interface MailboxAdapter {
   deleteFolder?(
     canonical: string, fence: FolderSweepFence | null, door: WriteDoor,
   ): Promise<FolderDeleteOutcome>;
+  /** A fresh EXAMINE on resumption. Null means the server did not answer. */
+  readSweepFence?(folder: string): Promise<FolderSweepFence | "absent" | null>;
   /** The folder delete's sweep: move EVERYTHING in `folder` to `toFolder` (native \Trash). */
   moveAll?(folder: string, toFolder: string, door: WriteDoor): Promise<FolderSweepResult>;
   /**
