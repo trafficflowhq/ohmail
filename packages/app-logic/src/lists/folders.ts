@@ -207,6 +207,7 @@ export function folderTailVerdict(
  * every test can pass their own row shape.
  */
 export interface JunkBearingRow {
+  id?: string;
   /**
    * The lifecycle status; `"disabled"` is another organizer's mailbox and is not this account's
    * to speak for. `null`/absent is "the wire named none", which is not disabled — the phone's
@@ -229,16 +230,28 @@ export interface JunkBearingRow {
  * attach yet, an API older than the field — because all three mean there is nothing to assert.
  */
 export function junkFolderSaid(mailboxes: readonly JunkBearingRow[]): { named: string } | "unnamed" | null {
-  const leaves = new Set<string>();
-  for (const m of mailboxes) {
-    // A stood-down mailbox is another install's; the Junk window does not read it either
-    // (`junkMailboxesOf` scopes on the same status), so the note and the pane share a subject.
-    if (m.status === "disabled") continue;
-    const path = m.junkFolder;
-    if (typeof path !== "string" || path.trim() === "") continue;
-    leaves.add(folderLeafOf(path));
+  const facts = junkFolderFacts(mailboxes);
+  return typeof facts === "object" && facts !== null ? { named: facts.named } : facts;
+}
+
+/** A single provider path must cover every active mailbox without including an ordinary folder. */
+export function junkFolderFacts(
+  mailboxes: readonly JunkBearingRow[],
+  folders: readonly Pick<FolderEntity, "name" | "mailboxId">[] = [],
+): { named: string; path?: string } | "unnamed" | null {
+  const paths = new Set<string>();
+  const active = mailboxes.filter((m) => m.status !== "disabled");
+  for (const { junkFolder: path } of active) {
+    if (typeof path === "string" && path.trim() !== "") paths.add(path);
   }
+  const leaves = new Set([...paths].map(folderLeafOf));
   if (leaves.size === 0) return null;
-  if (leaves.size === 1) return { named: [...leaves][0]! };
-  return "unnamed";
+  if (leaves.size !== 1) return "unnamed";
+  const named = [...leaves][0]!;
+  const path = [...paths][0]!;
+  const providerIds = new Set(mailboxes.filter((m) => m.junkFolder === path).map((m) => m.id));
+  const mixed = folders.some((f) => f.name === path && !providerIds.has(f.mailboxId));
+  return paths.size === 1 && active.every((m) => m.junkFolder === path) && !mixed
+    ? { named, path }
+    : { named };
 }
