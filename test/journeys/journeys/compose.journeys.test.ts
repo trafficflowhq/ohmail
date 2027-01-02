@@ -40,6 +40,10 @@ const RECOVERY: Guard[] = [
   { title: "A waiting Send finishes when Drafts opens immediately in another tab", rows: [], surfaces: WEB, needs: [] },
 ];
 
+const REPLY_BEFORE_OUTBOX: Guard = {
+  title: "A reply sends once when its tab closes before the outbox commits",
+  rows: [], surfaces: WEB, needs: [],
+};
 const ORDINARY_SEND: Guard[] = ["saved draft", "fresh letter"].map((kind) => ({
   title: `A ${kind} sends when its tab closes before the outbox commits`,
   rows: [], surfaces: WEB, needs: [],
@@ -117,6 +121,19 @@ async function startLetter(b: Bench): Promise<{ account: Account; person: Person
   return { account, person };
 }
 
+async function startReply(b: Bench): Promise<{ account: Account; person: Person }> {
+  const account = await b.account();
+  const [letter] = await account.planter.plant({ conversations: [
+    { from: PEOPLE.ben, subject: "Garden question", text: "How are the seedlings?", pile: "ohbox" },
+  ] });
+  const person = await b.person({ account, clock: "driven" });
+  await person.arrive("ohbox");
+  await person.act("press", "conversation", { named: `${letter!.from}: ${letter!.subject}` });
+  await person.act("press", "reply");
+  await person.act("write", "reply-body", { value: WORDS });
+  return { account, person };
+}
+
 async function openSavedLetter(b: Bench): Promise<{ account: Account; person: Person }> {
   const account = await b.account();
   const mailboxId = await account.planter.mailboxId();
@@ -181,6 +198,7 @@ rows: [], surfaces: ["W-d"], needs: [],
   ...DELIVERY,
   ...RECOVERY,
   ...ORDINARY_SEND,
+  REPLY_BEFORE_OUTBOX,
   ...DISCARD_FROM_ANOTHER_TAB,
   ...SEND_FROM_ANOTHER_TAB,
   SYNCED_SEND,
@@ -484,16 +502,21 @@ journeysOf("compose", () => {
     expect(await person.holds("compose-subject")).toBe("");
   });
 
+  journey(REPLY_BEFORE_OUTBOX, async (b) => {
+    const { account, person } = await startReply(b);
+    const other = await person.tab();
+    await person.holdMirrorWrites();
+    await person.later(500);
+    const from = b.heard.length;
+    await person.act("press", "reply-send");
+    await person.closeTab();
+    await other.arrive("drafts");
+    await sentWithoutDraft(b, account, other);
+    expect(b.heard.slice(from).filter((r) => r.method === "POST" && r.pattern === "/drafts/:id/send")).toHaveLength(1);
+  });
+
   journey(RECOVERY[5]!, async (b) => {
-    const account = await b.account();
-    const [letter] = await account.planter.plant({ conversations: [
-      { from: PEOPLE.ben, subject: "Garden question", text: "How are the seedlings?", pile: "ohbox" },
-    ] });
-    const person = await b.person({ account, clock: "driven" });
-    await person.arrive("ohbox");
-    await person.act("press", "conversation", { named: `${letter!.from}: ${letter!.subject}` });
-    await person.act("press", "reply");
-    await person.act("write", "reply-body", { value: WORDS });
+    const { account, person } = await startReply(b);
     await person.later(3_000);
     await expect.poll(() => draftStates(b, account)).toEqual(["draft"]);
     await person.act("press", "reply-send");
