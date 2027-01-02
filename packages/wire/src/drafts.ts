@@ -144,6 +144,8 @@ export interface DraftDTO {
    * value is the instant the user picked, with timezone.
    */
   sendAt: ISODateTime | null;
+  /** Identifies this booking, including a change of time with no change to the letter. */
+  scheduleRevision?: string;
   /**
    * The failure sentence from a scheduled send that could not be kept — the mailbox was
    * disconnected by send time, and so on. Server words, rendered as a quotation (the same
@@ -262,6 +264,8 @@ export interface EngineDraft {
    * key at all, and a mirror row predating the field reads as "no appointment".
    */
   sendAt?: ISODateTime | null;
+  /** Identifies this booking, including a change of time with no change to the letter. */
+  scheduleRevision?: string;
   /**
    * The failure sentence from a scheduled send that could not be kept — server words, rendered
    * as a quotation (`SendState.reason`'s treatment). Cleared by the next edit or schedule.

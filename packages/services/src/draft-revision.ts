@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 import { ServiceError } from "./errors.js";
 import { parseReaderLocale, parseReaderZone } from "./reader-clock.js";
 
+/** A new appointment has a fresh send key even at the same time. Only the digest leaves the server. */
+export const scheduleRevision = (sendKey: string): string => createHash("sha256").update(sendKey).digest("hex");
+
 type DraftContent = Parameters<typeof draftRevisionInput>[0];
 
 /**

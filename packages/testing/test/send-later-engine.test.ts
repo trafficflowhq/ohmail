@@ -253,6 +253,29 @@ describe("mail_send with sendAt and files — where the door keeps them (mail 01
     { filename: "invoice.pdf", contentType: "application/pdf", contentBase64: Buffer.from("%PDF-1.4 a page").toString("base64") },
   ];
 
+  it("an offline cancellation leaves the other device's new time and files in Scheduled", async () => {
+    const w = await world({ local: true, scheduleFilesCheck: true, scheduleFiles: true });
+    const send = COMPOSE(w.mailboxId);
+    expect((await w.engine.mutate(send)).status).toBe("confirmed");
+    const draftId = scheduledSendsList(w.engine.read())[0]!.id;
+    const cancel = { kind: "draft_schedule_cancel" as const, draftId };
+    w.setIntercept(() => Promise.reject(new TypeError("offline")));
+    expect((await w.engine.mutate(cancel)).status).toBe("queued");
+
+    const other = w.otherDevice();
+    await other.syncOnce();
+    expect((await other.mutate(cancel)).status).toBe("confirmed");
+    const sendAt = new Date(Date.parse(SEND_AT) + 60_000).toISOString();
+    expect((await other.mutate({ ...send, draftId, sendAt, attachments: FILES })).status).toBe("confirmed");
+
+    w.setIntercept(null);
+    await w.engine.flushPending();
+    expect(w.engine.pendingMutations()).toHaveLength(0);
+    expect(await w.db.select().from(drafts)).toMatchObject([{ status: "scheduled", sendAt: new Date(sendAt) }]);
+    expect(scheduledSendsList(w.engine.read())).toMatchObject([{ id: draftId, sendAt, sendFiles: FILES.length }]);
+    expect(await w.engine.fetchScheduledFiles(draftId)).toMatchObject(FILES);
+  });
+
   it("schedules over POST /drafts/:id/schedule-with-files with the files, and the store keeps them", async () => {
     const w = await world({ local: true, scheduleFilesCheck: true, scheduleFiles: true });
     const res = await w.engine.mutate({ ...COMPOSE(w.mailboxId), attachments: FILES });

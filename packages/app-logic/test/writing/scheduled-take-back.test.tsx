@@ -35,6 +35,9 @@ function stand(
   const said: { line: string; press?: () => void }[] = [];
   const held = new Map<string, ComposeAttachment[]>();
   let row: EngineDraft = LETTER;
+  const replace = (draft: EngineDraft) => {
+    row = draft;
+  };
   let landed: ((r: { status: string }) => void) | undefined;
   const engine = {
     read: () => ({ get: () => row }),
@@ -83,7 +86,17 @@ function stand(
     landed!({ status: "confirmed" });
     await settle();
   };
-  return { hook, steps, opened, said, held, settle, land, lines: () => said.map(({ line }) => line) };
+  return {
+    hook,
+    steps,
+    opened,
+    said,
+    held,
+    settle,
+    land,
+    replace,
+    lines: () => said.map(({ line }) => line),
+  };
 }
 
 beforeEach(() => localStorage.clear());
@@ -157,6 +170,17 @@ describe("a scheduled letter taken back", () => {
     at.hook.result.current.cancelSchedule(LETTER.id);
     await at.settle();
     expect(at.steps.filter((step) => step === "draft_schedule_cancel")).toHaveLength(2);
+  });
+
+  it("does not take back a replacement that arrived while Edit fetched files", async () => {
+    const first = { ...LETTER, scheduleRevision: "first" };
+    const at = stand();
+    at.replace(first);
+    at.hook.result.current.editScheduled(first);
+    at.replace({ ...first, scheduleRevision: "second" });
+    await at.settle();
+    expect(at.steps).toEqual(["files"]);
+    expect(at.opened).toEqual([]);
   });
 
   it("takes the appointment off first when Edit is pressed in the last minute", async () => {

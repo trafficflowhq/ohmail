@@ -442,7 +442,10 @@ export const draftsRoutes: Route[] = [
     cost: "work",
     replay: "state",
     handler: async (req, deps, params) => {
-      const { draft, seq } = await schedules(deps).cancel(serviceContext(deps, req), params.id!);
+      const match = req.headers.get("if-match");
+      const revision = match === null ? undefined : /^"([a-f0-9]{64})"$/.exec(match)?.[1];
+      if (match !== null && !revision) throw new ServiceError("validation_failed", 400, "invalid schedule revision");
+      const { draft, seq } = await schedules(deps).cancel(serviceContext(deps, req), params.id!, revision);
       return answer<"DELETE /drafts/:id/schedule">()(draft, { status: 200, seq });
     },
   },

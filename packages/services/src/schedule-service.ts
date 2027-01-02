@@ -10,7 +10,7 @@ import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { draftForwardSourceTuples } from "@trafficflow/core/outbound-text";
-import { draftContentRevision, requireDraftContentRevision, requireSenderName, sendClockFor, sendNameFor, type SenderClock } from "./draft-revision.js";
+import { draftContentRevision, requireDraftContentRevision, requireSenderName, scheduleRevision, sendClockFor, sendNameFor, type SenderClock } from "./draft-revision.js";
 import { instantRefusal, readInstant } from "./instant.js";
 import { draftAsWritten, type DraftMutation } from "./drafts-service.js";
 import {
@@ -572,10 +572,18 @@ export class ScheduleService {
   }
 
   /** `DELETE /drafts/:id/schedule` — take the appointment off; the row is an ordinary draft again. */
-  async cancel(ctx: ServiceContext, draftId: string): Promise<DraftMutation> {
+  async cancel(ctx: ServiceContext, draftId: string, ifScheduleRevision?: string): Promise<DraftMutation> {
     return withAccountTx(ctx, async (tx) => {
-      // The predicate IS the race guard — see the class header. No prior read: a read-then-write
-      // would decide on a snapshot the worker's claim can overtake.
+      // Keep the lock through cancellation and file removal. The worker and a rebooking both take this lock.
+      if (ifScheduleRevision !== undefined) {
+        const [row] = await dialect(ctx.db).forUpdate(
+          tx.select({ status: drafts.status, sendKey: drafts.sendKey, sendAt: drafts.sendAt }).from(drafts)
+            .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).limit(1));
+        if (!row) throw new ServiceError("not_found", 404, "draft not found");
+        if (row.status === "scheduled" && (!row.sendKey || scheduleRevision(row.sendKey) !== ifScheduleRevision)) {
+          throw new ServiceError("stale_press", 409, "a newer scheduled send stands", { sendAt: row.sendAt?.toISOString() }, false);
+        }
+      }
       const cancelled = await tx.update(drafts).set({
         status: "draft", sendAt: null, sendKey: null, sendName: null, sendClock: null, updatedAt: ctx.now(),
       })

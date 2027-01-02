@@ -135,6 +135,23 @@ describe("resurface now ⇄ the bubble-up pass (real Postgres)", () => {
     expectGapFree(rows.map((r) => r.seq));
   }, 60000);
 
+  it("keeps tomorrow when a reminder moves between the due scan and the lock", async () => {
+    const accountId = randomUUID();
+    const mailboxId = await seedMailbox(accountId);
+    const { messageId, stateId } = await seedScheduled(accountId, mailboxId, PAST);
+    const scope = { accountId, mailboxIds: [mailboxId] };
+    // The pass starts its transaction after scanning. Commit the move on the other connection first.
+    const worker = carryDialect(dbW, Object.create(dbW)) as Tx;
+    worker.transaction = async (work) => {
+      await triageService.bubbleUp(ctx(accountId), messageId, FUTURE.toISOString());
+      return (dbW as unknown as Tx).transaction(work);
+    };
+    expect(await bubbleUpPass(worker, NOW, scope)).toEqual({ flipped: 0 });
+    expect(await stateRow(stateId)).toEqual({ state: "bubbled_up", bubbleUpAt: FUTURE });
+    expect(await ledger(accountId)).toHaveLength(2);
+    expect(await bubbleUpPass(dbW as unknown as Tx, AFTER_FUTURE, scope)).toEqual({ flipped: 1 });
+  });
+
   it("a press that lands on an IN-FLIGHT flip blocks on its row lock, then converges", async () => {
     const accountId = randomUUID();
     const mailboxId = await seedMailbox(accountId);
