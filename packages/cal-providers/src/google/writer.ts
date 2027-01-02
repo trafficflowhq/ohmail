@@ -228,6 +228,20 @@ export function bodyOf(f: EventChange, series: boolean): Json | "field_unwritabl
   return body;
 }
 
+/**
+ * Google's PATCH replaces the recurrence array whole. A new repeat therefore sends the held lines
+ * that are no rule (EXDATE, RDATE) beside its own, in their stored order and letter for letter, so a
+ * cancelled or added day survives a change of the repeat.
+ */
+function keptRepeatLines(body: Json, held: unknown): Json {
+  const kept = Array.isArray(held)
+    ? held.filter((line): line is string => typeof line === "string" && !line.startsWith("RRULE"))
+    : [];
+  if (kept.length === 0) return body;
+  const own = Array.isArray(body.recurrence) ? body.recurrence : [];
+  return { ...body, recurrence: [...own, ...kept] };
+}
+
 /** Google merges each endpoint on PATCH. Clear the alternative or both formats survive. */
 function patchTimes(body: Json): Json {
   const endpoint = (time: Json) =>
@@ -829,10 +843,16 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     // Google applies a more restrictive instance visibility to the entire recurring event.
     if (!whole && change.private !== undefined && !offers.has("private_on_occurrence"))
       return refused(refusalFor("private_on_occurrence"));
-    const body = bodyOf(change, whole);
-    if (body === "field_unwritable") return refused(body);
+    const written = bodyOf(change, whole);
+    if (written === "field_unwritable") return refused(written);
     const master = await readEvent(token, events, target.id, signal);
     if ("ok" in master) return master;
+    // A new repeat keeps the days Google stored beside the rule; the digest and the already-landed
+    // check below see the array as it will be sent.
+    const body =
+      change.rule !== undefined && change.rule !== null
+        ? keptRepeatLines(written, master.raw.recurrence)
+        : written;
     if (whole && target.exception)
       return changeFromException(token, events, master, target, key, change, body, signal);
     if (whole && privateProperties(master.raw)[EDIT_KEY] === key)

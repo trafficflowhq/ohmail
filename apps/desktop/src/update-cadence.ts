@@ -286,9 +286,10 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   const mayStand = (line: UpdateOffer, report: UpdateReport): boolean => {
     const key = line.key ?? line.kind;
     if (line.kind === "downloading") return true;
-    // Where nothing goes in without a press, Later holds for a day: this window may stay open for weeks.
+    // Where nothing goes in without a press, Later holds for a day — and the day's stamp lives in the
+    // jar, so it holds across a relaunch too. This window may stay open for weeks.
     if (line.kind === "available" || (line.kind === "ready" && report.autoInstall === true && report.autoInstallsAt === "restart"))
-      return !putAwayThisRun(key) || askDue(readAskMemory(), key, now());
+      return askDue(readAskMemory(), key, now());
     if (line.kind === "ready" && report.autoInstall === true) return !putAwayThisRun(key);
     const memory = readAskMemory();
     if (!askDue(memory, key, now())) return false;

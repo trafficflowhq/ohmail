@@ -14,7 +14,13 @@ type Word = { from: string; holds: boolean };
  */
 export function shareHeldFiles(main: boolean): () => void {
   if (typeof BroadcastChannel === "undefined") return () => {};
-  const channel = new BroadcastChannel(CHANNEL);
+  let channel: BroadcastChannel;
+  // A webview may expose the constructor and still refuse to open a channel; that costs only this window.
+  try {
+    channel = new BroadcastChannel(CHANNEL);
+  } catch {
+    return () => {};
+  }
   return main ? holdForOthers(channel) : tellMain(channel);
 }
 

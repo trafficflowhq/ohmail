@@ -56,6 +56,26 @@ it("each window counts for itself, and one that closes lets go at once", async (
   expect(main.restartHold()).toBeNull();
 });
 
+it("a refused channel costs the window nothing: startup carries on with a callable cleanup and no timer", async () => {
+  class Refused {
+    constructor() {
+      throw new DOMException("the channel is refused", "SecurityError");
+    }
+  }
+  const working = Channel;
+  vi.stubGlobal("BroadcastChannel", Refused);
+  try {
+    for (const main of [true, false]) {
+      const win = await windowOf(main);
+      expect(typeof win.stop).toBe("function");
+      expect(() => win.stop()).not.toThrow();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  } finally {
+    vi.stubGlobal("BroadcastChannel", working);
+  }
+});
+
 it("a window that ended without a word holds the restart for two minutes, not for good", async () => {
   const main = await windowOf(true);
   const channel = new Channel("ohmail:held-files");

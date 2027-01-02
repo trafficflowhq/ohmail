@@ -18,7 +18,6 @@ import {
   addressBook,
   effectiveSignature,
   effectiveSignatureHtml,
-  matchAddresses,
   sendAndDonePlanFor,
   scheduledSendsList,
 } from "@ohmail/client-engine";
@@ -48,6 +47,7 @@ import {
   joinRecipients,
   moveRecipient,
   splitRecipients,
+  suggestRecipients,
   type RecipientMove,
 } from "./recipient-lines.js";
 import { filesNotKeptFor, useScheduleFiles } from "./schedule-files.js";
@@ -322,17 +322,8 @@ export function writeBesideOf(
         moveRecipient({ ...rows }, { ...move }),
       refused: gatedInvalid,
     },
-    suggest: (typed: string, taken: readonly string[]) => {
-      const skip = new Set(taken.map((a) => a.toLowerCase()));
-      /* Asked for with room for everybody already on the lines, so that six of them never crowd out the next one. */
-      return (
-        matchAddresses(addressBook(engine.read()), typed.trim(), 6 + skip.size)
-          .filter((e) => !skip.has(e.address))
-          .slice(0, 6)
-          /* `they`: somebody who wrote to the account and whom it never wrote to, said beside the name. */
-          .map((e) => ({ name: e.name, address: e.address, they: e.evidence === "they_wrote" }))
-      );
-    },
+    suggest: (typed: string, taken: readonly string[]) =>
+      suggestRecipients(addressBook(engine.read()), typed, taken),
     later: {
       options: (now: number) => {
         const base = new Date(now);
