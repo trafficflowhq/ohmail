@@ -22,6 +22,10 @@
 .cal-repeat-controls {
   flex-wrap: wrap;
 }
+/* An open month takes a whole line of the wrapping controls, so its seven days keep room between them. */
+.cal-repeat-controls .cal-dayfield:has(> .cal-dayfield-line > [aria-expanded="true"]) {
+  flex-basis: 100%;
+}
 .cal-repeat-label {
   display: inline-flex;
   gap: var(--s2);
