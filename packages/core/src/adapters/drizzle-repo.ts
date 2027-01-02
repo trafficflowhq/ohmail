@@ -360,6 +360,8 @@ export interface FolderOpRow {
   op: "create" | "rename" | "delete";
   /** The rename's target canonical path; null for the other two. */
   toFolder: string | null;
+  /** Comma-separated ids of folders whose sweeps have started, including any since retired. */
+  sweep?: string | null;
   attempts: number;
 }
 
@@ -617,6 +619,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * records commands; these apply their database consequences beside the IMAP writes. */
   /** Pending commands of one mailbox, FIFO by request time — failed rows wait for dismissal. */
   listFolderOps(mailboxId: string): Promise<FolderOpRow[]>;
+  saveFolderSweep(opId: string, folderIds: string | null): Promise<void>;
   /**
    * A create landed on the server: retire the command, emit the settled entity — re-spelt to
    * `landed` when a personal-namespace server filed it elsewhere, or retired in favour of the
@@ -4040,12 +4043,21 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     const rows = await this.db.select({
       id: folderOps.id, accountId: folderOps.accountId, mailboxId: folderOps.mailboxId,
       folderId: folderOps.folderId, folder: mailboxFolders.folder,
-      op: folderOps.op, toFolder: folderOps.toFolder, attempts: folderOps.attempts,
+      op: folderOps.op, toFolder: folderOps.toFolder, attempts: folderOps.attempts, sweep: folderOps.error,
     }).from(folderOps)
       .innerJoin(mailboxFolders, eq(mailboxFolders.id, folderOps.folderId))
       .where(and(eq(folderOps.mailboxId, mailboxId), eq(folderOps.status, "pending")))
       .orderBy(asc(folderOps.requestedAt), asc(folderOps.id));
     return rows.map((r) => ({ ...r, op: r.op as FolderOpRow["op"] }));
+  }
+
+  // Only failed commands expose an error. While a delete is pending the list of folder ids
+  // lives here, replaced with a closed refusal code by failFolderOp.
+  async saveFolderSweep(opId: string, folderIds: string | null): Promise<void> {
+    const saved = await this.db.update(folderOps).set({ error: folderIds })
+      .where(and(eq(folderOps.id, opId), eq(folderOps.status, "pending"), eq(folderOps.op, "delete")))
+      .returning({ id: folderOps.id });
+    if (!saved.length) throw new Error("Folder deletion is no longer pending");
   }
 
   async completeFolderCreate(

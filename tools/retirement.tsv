@@ -1339,6 +1339,8 @@ packages/app-logic/test/borders.test.ts	artifact	through test/support/borders-ce
 packages/app/test/account/invites/invite-expiry-whole-on-phone-in-a-browser.test.tsx	source-text	the invite list and product styles laid out at phone width in Chromium	layer 2	settings	
 packages/app/test/borders.test.ts	artifact	through test/support/borders-census.ts: lists its own source folder and reads what the bundler builds from it	layer 5	lift-a	
 packages/app/test/calendar/agenda-card-title.test.ts	artifact	builds the calendar frame and checks the Agenda at changing window widths in Chromium	none	cal-views	
+packages/app/test/calendar/calendar-search-entry.test.ts	artifact	builds the calendar page and checks focus and typing into search in Chromium	none	cal-views	
+packages/app/test/calendar/custom-repeat-end-days.test.ts	artifact	builds the calendar page and checks custom repeat end dates at desktop and phone widths in Chromium	none	cal-views	
 packages/app/test/calendar/day-agenda-in-a-browser.test.ts	artifact	builds the calendar frame and checks the Agenda at changing window widths in Chromium	none	cal-views	
 packages/app/test/calendar/event-added-field-focus.test.ts	artifact	builds the calendar page and types into the rows added to a new event in Chromium	none	cal-views	
 packages/app/test/calendar/event-bar-above-grid.test.ts	artifact	builds the calendar page and presses an open event's bar in Chromium	none	cal-views	

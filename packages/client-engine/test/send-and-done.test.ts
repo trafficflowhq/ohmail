@@ -193,6 +193,51 @@ describe("the second send action is offered where it would finish something", ()
     expect(plan!.mutations.map((m) => m.kind)).toEqual(["triage_set", "mark_seen"]);
     expect(plan!.mutations[0]).toEqual({ kind: "triage_set", messageId: "s1", state: "none" });
   });
+
+  const manyRows = (n: number): EntityReader =>
+    worldOf(Array.from({ length: n }, (_, i) => mkMsg({ id: `big-${i}`, threadId: tid(3), unread: true })));
+
+  /** A row wider than the route's cap of 200 ids is read in requests the route accepts. */
+  it("a wide row's read is split into capped mark_seen requests", () => {
+    const reader = manyRows(201);
+    const plan = sendAndDonePlanFor(reader, "big-0");
+    expect(plan).not.toBeNull();
+    const reads = plan!.mutations
+      .filter((m) => m.kind === "mark_seen")
+      .map((m) => m as Extract<EngineMutation, { kind: "mark_seen" }>);
+    expect(reads.length).toBeGreaterThan(1);
+    for (const r of reads) {
+      expect(r.messageIds.length).toBeLessThanOrEqual(200);
+    }
+    const flat = reads.flatMap((r) => r.messageIds);
+    expect(flat).toEqual(plan!.messageIds);
+    expect(new Set(flat).size).toBe(flat.length);
+  });
+
+  /** The Undo splits alike, or the inverse would be one refused request taking nothing back. */
+  it("the wide row's undo is split into capped unread requests", () => {
+    const reader = manyRows(201);
+    const plan = sendAndDonePlanFor(reader, "big-0");
+    expect(plan).not.toBeNull();
+    const reads = plan!.undo
+      .filter((m) => m.kind === "mark_seen")
+      .map((m) => m as Extract<EngineMutation, { kind: "mark_seen" }>);
+    for (const r of reads) {
+      expect(r.unread).toBe(true);
+      expect(r.messageIds.length).toBeLessThanOrEqual(200);
+    }
+    expect(reads.flatMap((r) => r.messageIds)).toEqual(plan!.messageIds);
+  });
+
+  /** At exactly the cap nothing splits: the plan is one mark_seen over all ids. */
+  it("a row at exactly the cap is one mark_seen", () => {
+    const reader = manyRows(200);
+    const plan = sendAndDonePlanFor(reader, "big-0");
+    expect(plan).not.toBeNull();
+    expect(plan!.mutations).toEqual([
+      { kind: "mark_seen", messageIds: plan!.messageIds, unread: false },
+    ]);
+  });
 });
 
 describe("the intent dispatches the release only after an accepted send", () => {

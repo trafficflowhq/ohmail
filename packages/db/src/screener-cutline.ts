@@ -7,7 +7,7 @@ export {
   CUTLINE_ACTIVITY_FOLDERS, CUTLINE_ALLOW_DESTINATIONS, CUTLINE_DECIDED_DESTINATIONS, CUTLINE_GATE_FOLDER,
   CUTLINE_PRESENTED_FOLDERS, CUTLINE_SPAM_FOLDER,
 } from "./screener-apply.js";
-import { provenanceRankSql, ruleMatchKeySql, ruleNamesSenderSql, ruleSetNamesSenderSql } from "./rule-match-sql.js";
+import { provenanceRankSql, ruleCanNameDomainSql, ruleMatchKeySql, ruleNamesSenderSql, ruleSetNamesSenderSql } from "./rule-match-sql.js";
 import { SCREENER_ACT_TRIGGER_PREFIX } from "./rule-decided-by.js";
 import { authScreensSql } from "./screening-verdicts.js";
 
@@ -344,26 +344,43 @@ export function senderIsDecidedSql(d: Dialect, accountId: string, senderExpr: SQ
  * of it ranks before, as the router ranks them: a higher priority, or at the same one the address's own rule that holds
  * mail back too, by who wrote it and then by id. The client's twin is `ConsentIndex.asked`. Not correlated with the sender, so it is read once per query.
  */
-export function askedAgainSql(d: Dialect, accountId: string, senderExpr: SQL): SQL {
+export function askedAgainSql(d: Dialect, accountId: string, senderExpr: SQL, includeDomains = false): SQL {
   const key = ruleMatchKeySql(sql`ra.match`);
   const other = ruleMatchKeySql(sql`rw.match`);
   const allow = sql`(${sql.join(CUTLINE_ALLOW_DESTINATIONS.map((f) => sql`${f}`), sql`, `)})`;
   const written = provenanceRankSql(sql`rw.provenance`);
   const asked = provenanceRankSql(sql`ra.provenance`);
-  return sql`((${senderExpr} in (
+  const gate = sql`ra.account_id = ${d.castUuid(accountId)}
+       and ra.enabled and ra.destination = ${CUTLINE_GATE_FOLDER}
+       and ra.subject_contains is null and ra.body_contains is null`;
+  const decision = sql`rw.account_id = ra.account_id and rw.enabled and ${destinationIsDecisionSql(sql`rw.destination`)}
+       and rw.subject_contains is null and rw.body_contains is null`;
+  const beatsTwin = sql`${other} = ${key}
+       and (rw.priority > ra.priority or (rw.priority = ra.priority and rw.destination not in ${allow}
+         and (${written} < ${asked} or (${written} = ${asked} and rw.id < ra.id))))`;
+  const address = sql`((${senderExpr} in (
     select ${key} from rules ra
-     where ra.account_id = ${d.castUuid(accountId)}
-       and ra.enabled and ra.kind = 'sender' and ra.destination = ${CUTLINE_GATE_FOLDER}
-       and ra.subject_contains is null and ra.body_contains is null
+     where ${gate} and ra.kind = 'sender'
        and not exists (
          select 1 from rules rw
-          where rw.account_id = ra.account_id and rw.enabled and ${destinationIsDecisionSql(sql`rw.destination`)}
-            and rw.subject_contains is null and rw.body_contains is null
-            and ((rw.kind = 'sender' and ${other} = ${key}
-                and (rw.priority > ra.priority or (rw.priority = ra.priority and rw.destination not in ${allow}
-                  and (${written} < ${asked} or (${written} = ${asked} and rw.id < ra.id)))))
+          where ${decision} and ((rw.kind = 'sender' and ${beatsTwin})
               or (rw.kind = 'domain' and rw.priority > ra.priority and ${other} = ${d.domainOf(key)})))
   )) is true)`;
+  if (!includeDomains) return address;
+
+  // The correspondent pass also respects a whole domain at the gate. Compute the exceptions
+  // once per statement: at equal priority the address beats the domain, even for an allow.
+  const domain = sql`${gate} and ra.kind = 'domain'`;
+  return sql`(${address} or (
+    (${d.domainOf(senderExpr)} in (
+      select ${key} from rules ra where ${domain}
+       and not exists (select 1 from rules rw where ${decision} and rw.kind = 'domain'
+         and ${ruleCanNameDomainSql(other, sql`rw.destination`)} and ${beatsTwin})
+    )) is true and ${senderExpr} not in (
+      select ${other} from rules ra join rules rw on ${decision}
+       and rw.kind = 'sender' and ${d.domainOf(other)} = ${key}
+       where ${domain} group by ${other} having max(rw.priority) >= max(ra.priority)
+    )))`;
 }
 
 /**

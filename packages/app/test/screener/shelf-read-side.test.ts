@@ -4,7 +4,7 @@
 /** @vitest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineMessage, ScreenerHeldMail, ScreenerSenderDTO } from "@ohmail/wire";
+import type { EngineMessage, EngineMutation, ScreenerHeldMail, ScreenerSenderDTO } from "@ohmail/wire";
 import { useScreenedRow } from "../../src/screener/list/use-screened-row.js";
 
 const mocks = vi.hoisted(() => ({
@@ -84,6 +84,19 @@ describe("the left swipe of a screened-out sender row", () => {
     });
     expect(mocks.mutateAndReport.mock.calls).toEqual([
       [{ kind: "mark_seen", messageIds: ["a", "b"], unread: true }, null],
+    ]);
+  });
+
+  it("sends a group wider than the cap as several reads the route accepts", () => {
+    const ids = Array.from({ length: 201 }, (_, i) => `id-${i}`);
+    const { left } = rowWith(ids.map((id, i) => held(id, i === 0)));
+    expect(left?.label).toBe("verb.markRead");
+    act(() => {
+      left?.press();
+    });
+    expect(mocks.mutateAndReport.mock.calls).toEqual([
+      [{ kind: "mark_seen", messageIds: ids.slice(0, 200), unread: false }, null],
+      [{ kind: "mark_seen", messageIds: ids.slice(200), unread: false }, null],
     ]);
   });
 });

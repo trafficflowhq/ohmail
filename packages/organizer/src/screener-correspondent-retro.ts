@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
-  accountSettings, activeSenderMessageSql, contactOnlyHeldWhere, cutlineInstant, hasAdvisoryHoldReason, heldArrivedInsideSql, heldSortKey,
+  accountSettings, activeSenderMessageSql, askedAgainSql, contactOnlyHeldWhere, cutlineInstant, hasAdvisoryHoldReason, heldArrivedInsideSql, heldSortKey,
   notHeldForIdentitySql, recordChanges, resolveCutline, senderHasPersonConsentSql,
   hasScreenerReview, auditAction, auditLog, contacts, fencedAccountWrite, folderState, learningSignals, lockAccountRuleKeys, messageBodies,
   messages, notFailedAuthSql, readListAddresses, readOwnAddresses, recordChange, recordRuleDelta, ruleMatchKeySql, rules as rulesTbl,
@@ -182,7 +182,7 @@ async function heldSenders(db: Tx, accountId: string, limit: number): Promise<st
   const rows = await db.selectDistinct({ address: sql<string>`lower(${messages.fromAddress})` })
     .from(folderState)
     .innerJoin(messages, eq(messages.id, folderState.messageId))
-    .where(and(...heldWhere(accountId)))
+    .where(and(...heldWhere(db, accountId)))
     .orderBy(asc(sql`lower(${messages.fromAddress})`))
     .limit(limit);
   return rows.map((r) => r.address).filter((a) => a.includes("@"));
@@ -193,11 +193,13 @@ async function heldSenders(db: Tx, accountId: string, limit: number): Promise<st
  * not a FAILED authentication: the provider's own report says that mail is not its author's, so
  * having written to the address it names proves nothing about it (the gate's own term).
  */
-function heldWhere(accountId: string): SQL[] {
+function heldWhere(db: Tx, accountId: string): SQL[] {
   return [
     ...atGateHere(accountId),
     eq(folderState.lastSetBy, "us"),
     notFailedAuthSql(messages),
+    // Back to Waiting stands even for somebody we wrote to. Recheck it under the rule lock.
+    sql`not ${askedAgainSql(dialect(db), accountId, sql`lower(${messages.fromAddress})`, true)}`,
     sql`not ${hasScreenerReview(messages.accountId, messages.id)}`,
   ];
 }
@@ -250,7 +252,7 @@ async function release(
       }).from(folderState)
         .innerJoin(messages, eq(messages.id, folderState.messageId))
         .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
-        .where(and(...heldWhere(accountId), eq(sql`lower(${messages.fromAddress})`, address)));
+        .where(and(...heldWhere(tx, accountId), eq(sql`lower(${messages.fromAddress})`, address)));
       const citing = await messagesCitingOwnWriting(tx, accountId, held.map((r) => r.id));
       const candidates = held.filter((r) => citing.has(r.id)
         && !isDeliveryReportShape(r.fromAddress, headerText(r.contentType)));
@@ -267,7 +269,7 @@ async function release(
       messageId: messages.id, mailboxId: messages.mailboxId, observedFolder: folderState.observedFolder,
     }).from(folderState)
       .innerJoin(messages, eq(messages.id, folderState.messageId))
-      .where(and(...heldWhere(accountId), eq(sql`lower(${messages.fromAddress})`, address),
+      .where(and(...heldWhere(tx, accountId), eq(sql`lower(${messages.fromAddress})`, address),
         ...(isList ? [notAClaimSql(messages)] : []))));
     const rows = cleared === null ? locked : locked.filter((r) => cleared.has(r.messageId));
     if (rows.length === 0) return 0;
@@ -435,7 +437,7 @@ async function checkHeldOf(tx: Tx, accountId: string, address: string): Promise<
     id: messages.id, fromName: messages.fromName, fromAddress: messages.fromAddress, subject: messages.subject,
   }).from(folderState)
     .innerJoin(messages, eq(messages.id, folderState.messageId))
-    .where(and(...heldWhere(accountId), eq(sql`lower(${messages.fromAddress})`, address), isNull(messages.senderCheck)));
+    .where(and(...heldWhere(tx, accountId), eq(sql`lower(${messages.fromAddress})`, address), isNull(messages.senderCheck)));
   if (unchecked.length > 0) await writeSenderChecks(tx, accountId, unchecked);
 }
 

@@ -99,6 +99,9 @@ function folderServer(o: { condstore?: boolean; refuseExamine?: boolean; cachedS
       return open(path, opts?.readOnly === true);
     },
     async status(path: string) {
+      if (!folders.has(path)) throw Object.assign(new Error("gone"), {
+        code: "NotFound", response: { responseStatus: "NO", response: { attributes: [{ section: [{ value: "NONEXISTENT" }] }] } },
+      });
       wire.push(`status:${path}`);
       const stale = o.cachedStatus === true && reported !== undefined && reported.path === path;
       return { path, messages: stale ? reported!.exists : (folders.get(path)?.exists ?? 0) };
@@ -146,6 +149,57 @@ async function connected(server: ReturnType<typeof folderServer>): Promise<ImapA
 }
 
 describe("the folder delete's fence", () => {
+  it("checks the original path even when LIST changes its spelling", async () => {
+    const s = folderServer();
+    const a = await connected(s);
+    const list = s.client.list;
+    s.client.list = async () => (await list()).map((f) => ({ ...f, path: f.path.toLowerCase() }));
+    expect(await a.readSweepFence("Proj")).toMatchObject({ exists: 2 });
+    expect(await a.deleteFolder("Proj", { exists: 0, modseq: null }, FIXTURE_DOOR)).toBe("not_empty");
+    expect(s.deletes()).toEqual([]);
+  });
+
+  it("a LIST omission and a refused EXAMINE leave the folder unknown until the server confirms absence", async () => {
+    const s = folderServer({ refuseExamine: true });
+    const a = await connected(s);
+    s.client.list = async () => [];
+    expect(await a.readSweepFence("Proj")).toBeNull();
+    s.folders.delete("Proj");
+    expect(await a.readSweepFence("Proj")).toBe("absent");
+  });
+
+  it("requires an explicit EXAMINE answer when LIST omits the folder and STATUS is silent", async () => {
+    for (const cached of [false, true]) {
+      const s = folderServer();
+      const a = await connected(s);
+      if (cached) await s.client.mailboxOpen("Proj", { readOnly: true });
+      s.folders.delete("Proj");
+      s.client.status = async () => { throw new Error("no reply"); };
+      const refuse = async (): Promise<never> => {
+        throw Object.assign(new Error("NO"), {
+          responseStatus: "NO", response: { attributes: [{ type: "TEXT", value: "Mailbox doesn't exist" }] },
+        });
+      };
+      expect(await a.readSweepFence("Proj")).toBeNull();
+      expect(await a.deleteFolder("Proj", null, FIXTURE_DOOR)).toBe("unverified");
+      if (cached) s.client.mailboxOpen = refuse;
+      else s.client.getMailboxLock = refuse;
+      expect.soft(await a.readSweepFence("Proj")).toBe("absent");
+      expect.soft(await a.deleteFolder("Proj", null, FIXTURE_DOOR)).toBe("already");
+      expect(s.deletes()).toEqual([]);
+    }
+  });
+
+  it("a refused MOVE with the originals still there can be retried", async () => {
+    const s = folderServer();
+    const a = await connected(s);
+    s.client.messageMove = async () => false;
+    expect(await a.moveAll("Proj", "Trash", FIXTURE_DOOR)).toMatchObject({ refused: true, uncertain: false });
+    s.deliver("Proj");
+    expect(await a.readSweepFence("Proj")).toMatchObject({ exists: 3 });
+    expect(s.deletes()).toEqual([]);
+  });
+
   it("a message that arrives after the sweep survives — even where STATUS keeps saying the folder is empty", async () => {
     const s = folderServer({ cachedStatus: true });
     const a = await connected(s);

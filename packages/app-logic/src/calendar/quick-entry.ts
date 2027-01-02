@@ -2,6 +2,18 @@ import { dayOfIso } from "./grid/days.js";
 import { addDays, weekStartOf } from "./spans/days.js";
 import { clock, clockMinute, type ClockPart, DAY, found, type Part, rangePart } from "./quick-clock.js";
 import {
+  besideWritten,
+  bestView,
+  commaViews,
+  type DatePart,
+  mergeUhrMinutes,
+  minutesAt,
+  placeAt,
+  uncuedWeekday,
+  weekdayPhrase,
+  type Word,
+} from "./quick-phrase.js";
+import {
   civil,
   clockWord,
   completeDotted,
@@ -15,8 +27,6 @@ import {
   WEEKDAYS,
 } from "./quick-tokens.js";
 
-type Word = { text: string; key: string; from: number; to: number };
-type DatePart = { day: string; endDay?: string };
 type DateEnd = { day: string; month: number; year?: number };
 type Reading = {
   title: string;
@@ -47,6 +57,28 @@ const AFTER_END = new Set([
   ..."am with mit for für fuer and und about alert erinnerung".split(" "),
 ]);
 const keyAt = (words: Word[], index: number): string => words[index]?.key ?? "";
+const afterUhr = (key: string) =>
+  RANGE.has(key) || key === "till" || key === "until" || AFTER_END.has(key) || key.startsWith("@");
+const DATE_PREFIXES = new Set(["on", "am", "den", "vom", "von", "from"]);
+
+function writtenDate(
+  words: Word[],
+  at: number,
+  today: string,
+  absoluteBase = today,
+  complete = false,
+): Part<DatePart> | undefined {
+  const range = namedRange(words, at, today) ?? bareRange(words, at, today);
+  if (range) return range;
+  const named = namedDate(words, at, absoluteBase);
+  if (named) return found(named.size, { day: named.value.day });
+  const token = keyAt(words, at);
+  const year = keyAt(words, at + 1);
+  const spacedYear = /^\d{1,2}\.\d{1,2}\.$/.test(token) && /^\d{4}$/.test(year);
+  const numeric = spacedYear ? token + year : complete ? completeDotted(token) : token;
+  const exact = numericDate(numeric, absoluteBase);
+  return exact ? found(spacedYear ? 2 : 1, { day: exact }) : undefined;
+}
 
 function namedDate(words: Word[], at: number, today: string): Part<DateEnd> | undefined {
   const first = keyAt(words, at);
@@ -158,26 +190,17 @@ export function dateAt(
     if (/^\d{1,3}$/.test(amount) && /^(?:days?|tag(?:en?)?|weeks?|wochen?)$/.test(unit))
       return found(3, { day: addDays(today, Number(amount) * (unit.startsWith("w") ? 7 : 1)) });
   }
-  const prefixed = ["on", "am", "den", "vom", "von", "from"].includes(word);
+  const prefixed = DATE_PREFIXES.has(word);
   const i = at + Number(prefixed);
-  const range = namedRange(words, i, today) ?? bareRange(words, i, today);
-  if (range) return found(range.size + Number(prefixed), range.value);
-  const named = namedDate(words, i, absoluteBase);
-  if (named) return found(named.size + Number(prefixed), { day: named.value.day });
-  // a year typed after a spaced dot-date belongs to it: one reading over both tokens
-  const token = keyAt(words, i);
-  const yearToken = keyAt(words, i + 1);
-  const spacedYear = /^\d{1,2}\.\d{1,2}\.$/.test(token) && /^\d{4}$/.test(yearToken);
-  const numeric = spacedYear ? token + yearToken : word === "am" ? completeDotted(token) : token;
-  const exact = numericDate(numeric, absoluteBase);
-  if (exact) return found((spacedYear ? 2 : 1) + Number(prefixed), { day: exact });
+  const written = writtenDate(words, i, today, absoluteBase, word === "am");
+  if (written) return found(written.size + Number(prefixed), written.value);
   const weekday = weekdayPart(words, i, today);
   return weekday ? found(weekday.size + Number(prefixed), weekday.value, weekday.keep) : undefined;
 }
 
 function wordRange(words: Word[], at: number, headed: boolean, today: string): Part<ClockPart> | undefined {
-  const sign = keyAt(words, at + 1);
-  const start = clock(keyAt(words, at), clockWord(sign) ? sign : "");
+  const sign = keyAt(words, at + 1).replace(/,$/, "");
+  const start = clock(keyAt(words, at).replace(/,$/, ""), clockWord(sign) ? sign : "");
   if (!start) return undefined;
   const mark = at + 1 + Number(clockWord(sign));
   const between = keyAt(words, mark);
@@ -208,6 +231,15 @@ function wordRange(words: Word[], at: number, headed: boolean, today: string): P
   return title ? undefined : range;
 }
 
+function germanDateAfterAm(words: Word[], at: number, today: string): boolean {
+  const day = at + 1 + Number(NEXT.has(keyAt(words, at + 1)));
+  const next = keyAt(words, day).replace(/\.?,?$/, "");
+  // The last two spellings of each weekday are German.
+  const german =
+    (/^\d/.test(next) && !dayOfIso(next)) || WEEKDAYS.some((names) => names.slice(-2).includes(next));
+  return german && !!bestView(commaViews(words, at), (view) => dateAt(view, at, today));
+}
+
 function clockAt(words: Word[], at: number, today: string): Part<ClockPart> | undefined {
   const prefix = keyAt(words, at);
   const headed = /^(?:at|um|from|von)$/.test(prefix);
@@ -220,31 +252,18 @@ function clockAt(words: Word[], at: number, today: string): Part<ClockPart> | un
   // "am Freitag" is a date prefix when the last time token only reads as a 24-hour clock.
   const last = compact.at(-1)!;
   const dated = standalone === "am" && !!dateAt(words, i + 1, today);
-  if (dated && (compact.length === 2 || (clock(last)?.explicit && !clock(last, "am")))) standalone = "";
+  const germanDate = standalone === "am" && prefix !== "at" && germanDateAfterAm(words, i + 1, today);
+  if (germanDate || (dated && (compact.length === 2 || (clock(last)?.explicit && !clock(last, "am")))))
+    standalone = "";
   if (compact.length === 2) {
     const size = 1 + Number(headed) + Number(!!standalone);
     return rangePart(headed || dated, size, clock(compact[0]!), clock(compact[1]!, standalone));
   }
   const worded = wordRange(words, i, headed, today);
   if (worded) return found(worded.size + Number(headed), worded.value);
-  const one = clock(word, standalone);
+  const one = clock(word, germanDate && clock(word, "am") ? "uhr" : standalone);
   if (!one || (!headed && !one.explicit)) return undefined;
   return found(1 + Number(headed) + Number(!!standalone), { from: clockMinute(one) });
-}
-
-function minutesAt(words: Word[], at: number): Part<number> | undefined {
-  const amount = keyAt(words, at + 1);
-  const unit = keyAt(words, at + 2);
-  if (!/^\d{1,4}$/.test(amount)) return undefined;
-  const factor = /^(?:min|minute[ns]?)$/.test(unit)
-    ? 1
-    : /^(?:h|hrs?|hours?|std|stunden?)$/.test(unit)
-      ? 60
-      : /^(?:days?|tage?)$/.test(unit)
-        ? DAY
-        : undefined;
-  const minutes = factor === undefined ? undefined : Number(amount) * factor;
-  return minutes !== undefined && minutes <= 7 * DAY ? found(3, minutes) : undefined;
 }
 
 export function entryWords(line: string): Word[] {
@@ -261,7 +280,16 @@ export function readQuickEntry(
   line: string,
   { today, zoneOf }: { today: string; zoneOf?: (city: string) => string | undefined },
 ): Reading | null {
-  const words = entryWords(line);
+  const words = mergeUhrMinutes(entryWords(line), afterUhr, (ws, at) =>
+    Boolean(bestView(commaViews(ws, at), (view) => dateAt(view, at, today))),
+  );
+  const written = (view: Word[], at: number) => {
+    const word = keyAt(view, at);
+    const prefix = Number(DATE_PREFIXES.has(word));
+    const part = writtenDate(view, at + prefix, today, today, word === "am");
+    return part && found(part.size + prefix, part.value);
+  };
+  const hasCue = (view: Word[], at: number) => Boolean(dateAt(view, at, today) ?? clockAt(view, at, today));
   const used = new Set<number>();
   const marks: [number, number][] = [];
   const claim = (at: number, size: number) => {
@@ -277,21 +305,38 @@ export function readQuickEntry(
   let guest: string | undefined;
   for (let i = 0; i < words.length; i++) {
     if (used.has(i)) continue;
-    const day = date === undefined ? dateAt(words, i, today) : undefined;
+    const views = commaViews(words, i);
+    const phrase = date === undefined ? weekdayPhrase(words, i, written) : undefined;
+    if (phrase === "skip") continue;
+    let day =
+      date === undefined && !uncuedWeekday(words, i, hasCue)
+        ? (phrase ?? bestView(views, (v) => dateAt(v, i, today)))
+        : undefined;
+    if (day && !phrase && !bestView(views, (view) => written(view, i))) {
+      const combined = besideWritten(words, i, day, written);
+      if (combined === "skip") {
+        i += day.size - 1;
+        continue;
+      }
+      day = combined ?? day;
+    }
     if (day) {
       date = day.value;
       if (!day.keep) claim(i, day.size);
       i += day.size - 1;
       continue;
     }
-    const when = time === undefined ? clockAt(words, i, today) : undefined;
+    const when =
+      time === undefined
+        ? bestView(views, (v) => clockAt(v.concat(words.slice(v.length)), i, today))
+        : undefined;
     if (when) {
       time = when.value;
       claim(i, when.size);
       i += when.size - 1;
       for (const size of [2, 1]) {
-        const city = words.slice(i + 1, i + 1 + size);
-        zone = city.length === size ? zoneOf?.(city.map(({ text }) => text).join(" ")) : undefined;
+        const city = words.slice(i + 1, i + 1 + size).map(({ text }) => text.replace(/,$/, ""));
+        zone = city.length === size ? zoneOf?.(city.join(" ")) : undefined;
         if (zone) {
           claim(i + 1, size);
           i += size;
@@ -316,17 +361,19 @@ export function readQuickEntry(
         i += read.size - 1;
       }
     } else if (guest === undefined && ["with", "mit"].includes(word)) {
-      const next = words[i + 1]?.text;
+      const next = words[i + 1]?.text.replace(/,$/, "");
       if (next && /^\p{L}[\p{L}\p{M}'’-]*$/u.test(next)) guest = next;
     }
   }
   if (time && time.to === undefined && duration) claim(durationAt, duration.size);
   const place = placeAt(words, used);
   if (place) claim(place.at, place.size);
-  const title = words
+  const rest = words
     .filter((_, i) => !used.has(i))
     .map(({ text }) => text)
     .join(" ");
+  // A claim beside the title takes the comma at its end along.
+  const title = marks.length && rest.endsWith(",") ? rest.slice(0, -1) : rest;
   if (!title || (!date && !time && !place && alert === undefined && !guest)) return null;
   return {
     title: title[0]!.toUpperCase() + title.slice(1),
@@ -342,35 +389,4 @@ export function readQuickEntry(
     ...(guest ? { guest } : {}),
     ...(alert !== undefined ? { alert } : {}),
   };
-}
-
-function placeAt(words: Word[], used: ReadonlySet<number>) {
-  for (let at = 0; at < words.length; at++) {
-    const word = words[at]!;
-    const attached = word.key.startsWith("@") && word.key.length > 1;
-    if (used.has(at) || (!attached && !PLACE.has(word.key))) continue;
-    const from = at + Number(!attached);
-    const first = keyAt(words, from);
-    if (
-      !first ||
-      used.has(from) ||
-      /^\d/u.test(first) ||
-      ["the", "der", "morning", "evening"].includes(first)
-    )
-      continue;
-    let end = from;
-    while (
-      end < words.length &&
-      !used.has(end) &&
-      !["with", "mit", "after", "nach", "halb"].includes(keyAt(words, end))
-    )
-      end++;
-    const value = words
-      .slice(from, end)
-      .map(({ text }) => text)
-      .join(" ")
-      .replace(/^@/, "");
-    if (value) return { at, size: end - at, value };
-  }
-  return undefined;
 }

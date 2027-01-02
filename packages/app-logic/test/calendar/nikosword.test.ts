@@ -56,4 +56,15 @@ describe("finding a contact by full first name in quick add", () => {
     expect(quick("Weiss", "quick").map((p) => p.address)).toEqual(["ben@example.test"]);
     expect(quick("Weiß", "quick").map((p) => p.address)).toEqual(["ada@example.test"]);
   });
+
+  it("offers nobody when only the folded spelling fits two guests", () => {
+    const rows = ["İkbal Yılmaz", "İkbal Demir"].map((name, index) => ({
+      from: { name, address: `guest-${index}@example.test` },
+      authVerdict: "pass",
+      date: "2026-12-21",
+      folder: "Inbox",
+    }));
+    const reader = { list: (type: string) => (type === "message" ? rows : []) } as unknown as EntityReader;
+    expect(calendarInviteeLookup(reader, [])("ikbal", "quick")).toEqual([]);
+  });
 });

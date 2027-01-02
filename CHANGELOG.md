@@ -21,6 +21,42 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.62] — 2027-01-02
+
+### Back to Waiting
+
+The hourly check could undo “Back to Waiting” for someone you had written to. Their mail now stays in the Screener when the rule for their address or domain says to keep it there.
+
+### Calendar search is ready to type
+
+On a desktop with a mouse or trackpad, opening an empty calendar search puts the cursor in the search field.
+The emoji picker in a reply or new letter stays by its button when a phone unfolds.
+The custom repeat end-date picker gives each day more room.
+
+### Read commas in typed calendar events
+
+Commas no longer hide dates, times, guests, places, time zones, or durations in a typed calendar line. You can write “Lunch Friday, 1pm”, use “Montag, 23. November” as one date, or enter “15 Uhr 30” for 15:30.
+
+### Moving mail and deleting large folders
+
+On some older mail servers, moving a message could permanently erase other messages that another mail app had marked for deletion. Mail that arrives in a large folder while ohmail is deleting it no longer goes to Trash with the rest: ohmail stops, and you delete the folder again if you still want to.
+
+### Very long conversations can be finished too
+
+"Send and done" on a conversation of more than 200 letters sent the reply, but the conversation stayed where it was. It now leaves the list as any other does. The same holds for swiping a screened-out sender with more than 200 letters to read or unread.
+
+### Names are found the way you type them
+
+Search and recipient suggestions find “İkbal” when you type “ikbal” and “O’Brien” with either apostrophe. The `from:` and `to:` filters can find a person even when a comma or full stop follows their name.
+
+### Replies quote only the message you answer
+
+Editing a quote could include earlier messages from the conversation, including private replies. The editor now quotes only the message you answer. If a saved quote still contains text marked as coming from another message, it opens in view.
+
+### Trash shows every message in a group
+
+When several messages went to Trash together, some could disappear between pages. The list and search in Trash now show the rest of the group as you scroll. The same fix keeps closely timed workflow runs in their history.
+
 ## [2.2.61] — 2027-01-01
 
 ### A quote you deleted from a reply stays deleted
@@ -27922,7 +27958,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.61...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.62...HEAD
+[2.2.62]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.62
 [2.2.61]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.61
 [2.2.60]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.60
 [2.2.59]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.59

@@ -78,6 +78,23 @@ it("Trash has the field under its title, and its words find a letter past the fi
   expect(server).toHaveBeenCalledWith(expect.objectContaining({ q: "lantern" }));
 });
 
+it("shows a replayed Trash row once and breaks millisecond ties by id in search", async () => {
+  const items = deleted.slice(0, 4).map((row) => ({ ...row, trashedAt: deleted[0]!.trashedAt }));
+  const labels = (...ids: number[]) => ids.map((i) => `Ben Kiln: Kiln notes ${i}`);
+  trash(async ({ q, cursor }) => {
+    if (q) return { state: "ready", items, nextCursor: null, found: true };
+    // The second letter moved. The server repeats the first letter before the two unread rows.
+    return cursor
+      ? { state: "ready", items: [items[0], items[2], items[3]], nextCursor: null }
+      : { state: "ready", items: items.slice(0, 2), nextCursor: "old-page" };
+  });
+  await waitFor(() => expect(rows()).toEqual(labels(0, 1)));
+  fireEvent.click(await screen.findByRole("button", { name: "Show older" }));
+  await waitFor(() => expect(rows()).toEqual(labels(0, 1, 2, 3)));
+  type("Search Trash", "kiln");
+  await waitFor(() => expect(rows()).toEqual(labels(3, 2, 1, 0)));
+});
+
 it("Trash asks a few pages for its words, then offers to look further back", async () => {
   let reads = 0;
   const sparse = vi.fn(async (opts: { cursor?: string; q?: string }) => {

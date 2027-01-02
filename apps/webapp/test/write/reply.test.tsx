@@ -177,6 +177,62 @@ describe("the reply's sheet", () => {
     expect(sends(w)[0]!.cc?.map((p) => p.address)).toEqual(["lena@example.invalid"]);
   });
 
+  it("sends a one-word edit in reply all without either private reply", async () => {
+    const threadId = "plan";
+    const axel = { name: "Axel", address: "axel@example.invalid" };
+    const lina = { name: "Lina", address: "lina@example.invalid" };
+    const me = message("group").to[0]!;
+    const messages = [
+      message("group", { threadId, body: "Initial plan", to: [me, axel, lina], messageIdHeader: "group" }),
+      message("axel", { threadId, body: "Only for Axel", from: me, to: [axel], answersId: "group", local: true }),
+      message("lina", { threadId, body: "Only for Lina", from: me, to: [lina], answersId: "group", local: true }),
+      message("update", { threadId, body: "Latest plan", to: [me, axel, lina], answersId: "group" }),
+    ].map((m, i) => ({ ...m, date: new Date(Date.UTC(2026, 0, i + 1)).toISOString() }));
+    const w = await mountWriting({ messages, view: true, hash: "#/ohbox", sheet: ["update"] });
+    await act(async () => w.now().openReply("update", true));
+    await rounds(6);
+    await write(W.reply.text, "Thanks");
+    await editHistory();
+    const original = await screen.findByText(/Latest plan/);
+    const text = Array.from(original.childNodes).find((node) => node.textContent === "Latest plan")!;
+    const editor = box().editor;
+    const start = editor.view.posAtDOM(text, 0);
+    await act(async () => {
+      editor.chain().setTextSelection({ from: start, to: start + "Latest".length }).insertContent("Final").run();
+    });
+    await act(async () => { fireEvent.click(sendButton()); });
+    await rounds(10);
+    expect(sends(w)).toHaveLength(1);
+    const sent = sends(w)[0]!;
+    expect(sent.inReplyTo).toBe("update");
+    expect(sent.to?.map((p) => p.address)).toEqual([messages[3]!.from.address, axel.address, lina.address]);
+    for (const part of [sent.body, sent.html]) {
+      expect(part).toContain("Final");
+      expect(part).toContain("plan");
+      expect(part).not.toMatch(/Only for Axel|Only for Lina|Initial plan/);
+    }
+  });
+
+  it("opens an older edited quote from another letter in view without changing it", async () => {
+    const scope = "saved-quote";
+    const saved = {
+      text: "Thanks\nChanged plan\nOnly for Axel",
+      html: '<p>Thanks</p><blockquote data-quoted-history="edited"><blockquote><p>Changed plan</p></blockquote>' +
+        '<blockquote><p><span data-quoted-source="axel">Only for Axel</span></p></blockquote></blockquote>',
+    };
+    writeReplyDraft("m1", saved, scope);
+    const w = await mountWriting({ view: true, messages: [message("m1", { body: "Latest plan" })], hash: "#/ohbox", sheet: ["m1"], scope });
+    await act(async () => w.now().openReply("m1"));
+    await rounds(6);
+    expect(box().textContent).toContain("Only for Axel");
+    expect(screen.getByRole("button", { name: W.history.hide }).getAttribute("aria-expanded")).toBe("true");
+    expect(w.now().replyBody).toEqual(saved);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.edit })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: W.history.restore })); });
+    expect(box().textContent).toContain("Latest plan");
+    expect(w.now().replyBody).toEqual({ text: "Thanks", html: "" });
+  });
+
   it("sends the edited quoted history in both body formats", async () => {
     const w = await open("reply", [message("m1", { body: "The original wording." })]);
     const box = await screen.findByRole("textbox", { name: W.reply.text }) as HTMLElement & { editor: TiptapEditor };

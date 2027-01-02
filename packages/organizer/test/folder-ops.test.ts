@@ -8,23 +8,6 @@ import {
 import type { MailboxWriteAuthority } from "../src/lease.js";
 import { FIXTURE_LEASE } from "./_door.js";
 
-/**
- * THE FOLDER-OP PASS against a scripted adapter — the seam contracts the pg tests cannot
- * carry (they prove the swap's transaction; HERE is the ORDER of operations against the
- * mailbox, the idempotent-completion arms, and the failure honesty):
- *
- *  · CREATE completes through the repo only after the adapter's create; a delimiter-fighting
- *    name never reaches the adapter at all (`bad_name`).
- *  · RENAME applies the swap on "renamed" AND on "already" — the crash window's signature —
- *    and fails honestly on "conflict"/"gone" without touching the swap.
- *  · DELETE walks the subtree CHILDREN FIRST; each folder is swept to Trash, its mirror rows
- *    tombstoned to exhaustion, VERIFIED EMPTY AGAINST THE SWEEP'S OWN FENCE by the adapter, and
- *    only then removed — and mail that arrived meanwhile stops the command with the folder
- *    standing and the person told, rather than a second sweep nobody pressed for.
- *  · A transient throw defers with a counted attempt; the cap turns it into the honest
- *    terminal. A fence refusal leaves the pass unreclassified.
- */
-
 type Call = string;
 
 function fakeRepo(ops: FolderOpRow[], opts: {
@@ -36,6 +19,10 @@ function fakeRepo(ops: FolderOpRow[], opts: {
 }): WorkerRepo {
   return {
     listFolderOps: async () => ops,
+    saveFolderSweep: async (id: string, sweep: string | null) => {
+      const index = ops.findIndex((row) => row.id === id);
+      ops[index] = { ...ops[index]!, sweep };
+    },
     getMailboxSpecialFolders: async () => ({ junkFolder: null, trashFolder: opts.trash === undefined ? "Trash" : opts.trash }),
     listFolderSubtree: async (_mb: string, folder: string) => {
       const rows = (opts.subtree ?? [{ id: "sub-id", folder }])
@@ -97,6 +84,7 @@ function fakeAdapter(opts: {
       opts.calls.push(`imap-delete:${path}:${fence === null ? "nofence" : `${fence.exists}/${fence.modseq ?? "-"}`}`);
       return deletes.shift() ?? "deleted";
     },
+    readSweepFence: async (folder: string) => opts.noFence ? null : { exists: opts.sweep?.get(folder) ?? 0, modseq: "42" },
     moveAll: async (folder: string, to: string) => {
       const n = opts.sweep?.get(folder) ?? 0;
       opts.sweep?.set(folder, 0);
@@ -267,6 +255,61 @@ describe("the resolved Sent path", () => {
 });
 
 describe("the per-cycle budget and the fence guard", () => {
+  it.each([true, false])("keeps children first after a pause when the marked child was retired: %s", async (retired) => {
+    const calls: Call[] = [];
+    const subtree = [{ id: "fid", folder: "Proj" }];
+    if (!retired) subtree.push({ id: "child", folder: "Proj/Sub" }, { id: "leaf", folder: "Proj/Sub/New" });
+    const ops = [op("delete", { sweep: "child" })];
+    const repo = fakeRepo(ops, { calls, subtree });
+    const result = await folderOpsPass(deps(repo, fakeAdapter({ calls })));
+    expect(ops[0]!.sweep).toBe(retired ? "child,fid" : "child,leaf,fid");
+    expect(result.executed).toBe(1);
+    expect(calls.filter((c) => c.startsWith("remove-row:"))).toEqual(retired
+      ? ["remove-row:fid"] : ["remove-row:leaf", "remove-row:child", "remove-row:fid"]);
+    expect(calls.filter((c) => c.startsWith("imap-sweep:"))).toEqual(retired
+      ? ["imap-sweep:Proj->Trash:0"] : ["imap-sweep:Proj/Sub/New->Trash:0", "imap-sweep:Proj->Trash:0"]);
+  });
+
+  it("records the child before a cut during the sweep and never repeats it", async () => {
+    const calls: Call[] = [];
+    const subtree = [{ id: "fid", folder: "Proj" }, { id: "child", folder: "Proj/Sub" }];
+    const ops = [op("delete")];
+    const repo = fakeRepo(ops, { calls, subtree });
+    const adapter = fakeAdapter({ calls, sweep: new Map([["Proj/Sub", 2]]) });
+    adapter.moveAll = async () => { calls.push("started:" + ops[0]!.sweep); throw new Error("cut after COPY"); };
+    expect((await folderOpsPass(deps(repo, adapter))).deferred).toBe(1);
+    expect(calls).toContain("started:child");
+    expect((await folderOpsPass(deps(repo, adapter))).failed).toBe(1);
+    expect(calls).toEqual(["started:child", "defer:op-1:1", "fail:fid:received_mail"]);
+  });
+
+  it.each(["empty", "occupied", "unanswered"])("checks the folder before resuming cleanup when %s", async (answer) => {
+    const calls: Call[] = [];
+    const mirror = new Map([["Proj", FOLDER_DELETE_CHUNKS_PER_CYCLE * FOLDER_DELETE_TOMBSTONE_CHUNK + 1]]);
+    const repo = fakeRepo([op("delete")], { calls, mirror });
+    expect((await folderOpsPass(deps(repo, fakeAdapter({ calls })))).owesMore).toBe(true);
+    calls.length = 0;
+    const sweep = new Map([["Proj", answer === "occupied" ? 1 : 0]]);
+    await folderOpsPass(deps(repo, fakeAdapter({ calls, sweep, noFence: answer === "unanswered" })));
+    expect(calls).toEqual(answer === "empty" ? ["tombstone:Proj:1:-", "imap-delete:Proj:0/42", "remove-row:sub-id"]
+      : answer === "occupied" ? ["fail:fid:received_mail"] : ["defer:op-1:1"]);
+    expect(mirror.get("Proj")).toBe(answer === "empty" ? 0 : 1);
+  });
+
+  it("clears a refused sweep that moved nothing so the retry can file the originals", async () => {
+    const calls: Call[] = [];
+    const ops = [op("delete")];
+    const repo = fakeRepo(ops, { calls });
+    const adapter = fakeAdapter({ calls, sweep: new Map([["Proj", 2]]) });
+    const move = adapter.moveAll!;
+    adapter.moveAll = async () => ({ moved: 0, fence: { exists: 2, modseq: null }, refused: true });
+    expect((await folderOpsPass(deps(repo, adapter))).deferred).toBe(1);
+    expect(ops[0]!.sweep).toBeNull();
+    adapter.moveAll = move;
+    expect((await folderOpsPass(deps(repo, adapter))).executed).toBe(1);
+    expect(calls).toEqual(["defer:op-1:1", "imap-sweep:Proj->Trash:2", "tombstone:Proj:0:-", "imap-delete:Proj:0/-", "remove-row:sub-id"]);
+  });
+
   it("a delete that runs out its chunk budget PAUSES — pending, attempts untouched, owesMore reported", async () => {
     const calls: Call[] = [];
     const mirror = new Map([["Proj", (FOLDER_DELETE_CHUNKS_PER_CYCLE + 2) * FOLDER_DELETE_TOMBSTONE_CHUNK]]);

@@ -243,6 +243,18 @@ describe.skipIf(!PG_UP)("mail 0074 — the rename swap on real Postgres", () => 
     expect((row!.loc as { folder: string }).folder).toBe("Q/S");
   });
 
+  it("a parent delete remembers the child being swept across visits", async () => {
+    const id = randomUUID();
+    await db.insert(folderOps).values({ id, accountId: ACCOUNT, mailboxId: mb, folderId: fSub, op: "delete" });
+    await makeDrizzleRepo(db as never).saveFolderSweep(id, fChild);
+    const repo = makeDrizzleRepo(db as never);
+    const marker = async () => (await repo.listFolderOps(mb)).find((row) => row.id === id)?.sweep;
+    expect(await marker()).toBe(fChild);
+    await repo.saveFolderSweep(id, null);
+    expect(await marker()).toBeNull();
+    await db.delete(folderOps).where(eq(folderOps.id, id));
+  });
+
   it("the delete's tombstone PROMOTES a surviving watched copy instead of hiding the message", async () => {
     const repo = makeDrizzleRepo(db as never);
     await db.insert(mailboxFolders)
