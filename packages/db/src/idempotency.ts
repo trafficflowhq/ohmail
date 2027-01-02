@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, like, lte, ne, or, sql, type SQL } from "drizzle-orm";
 /* The mail half directly — see the note in `change-log.ts`. `idempotency_keys` is a mail table. */
 import { drafts, idempotencyKeys, mailboxes, messages } from "./schema-mail.js";
 import type { Tx } from "./change-log.js";
@@ -32,6 +32,17 @@ export function idempotencyExpiry(now: Date, ttlMs: number = IDEMPOTENCY_TTL_MS)
  */
 export const IDEMPOTENCY_PENDING_STATUS = 102;
 export const IDEMPOTENCY_PENDING_BODY = "pending";
+
+/** Identify Connect receipts so removing a mailbox can retire only its stored create answer. */
+export const MAILBOX_RECEIPT_HASH_PREFIX = "mailbox-create:";
+
+export async function retireMailboxCreateReceipt(tx: Tx, accountId: string, mailboxId: string): Promise<void> {
+  await tx.delete(idempotencyKeys).where(and(
+    eq(idempotencyKeys.accountId, accountId),
+    like(idempotencyKeys.requestHash, `${MAILBOX_RECEIPT_HASH_PREFIX}%`),
+    eq(dialect(tx).jsonText(idempotencyKeys.responseJson, "id"), mailboxId),
+  ));
+}
 
 export interface IdempotencyClaimInput {
   accountId: string;

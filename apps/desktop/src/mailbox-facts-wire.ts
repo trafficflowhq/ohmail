@@ -63,6 +63,7 @@ interface MailboxWire extends FirstReadProjection {
   lastSyncAt: string | null;
   inboxCheckedAt?: string | null;
   initialImportCompletedAt?: string | null;
+  firstImportProgressUntil?: string;
   smtpMaxSizeBytes?: number | null;
   /** Does ohmail read this mailbox's provider's word on a sender; absent where the engine cannot say. See `MailboxFacts`. */
   providerConfirms?: boolean;
@@ -293,6 +294,7 @@ function mailboxFactsOf(m: MailboxWire): MailboxFacts & FirstReadProjection {
        organizer". See `MailboxFacts.legacyStandDown`. */
     legacyStandDown: m.organizerRole === undefined && m.status === "disabled" && Boolean(m.disabledReason),
     lastSyncAt: m.lastSyncAt,
+    ...("firstImportProgressUntil" in m ? { firstImportProgressUntil: m.firstImportProgressUntil } : {}),
     ...("inboxCheckedAt" in m ? { inboxCheckedAt: m.inboxCheckedAt } : {}),
     ...("initialImportCompletedAt" in m
       ? { initialImportCompletedAt: m.initialImportCompletedAt }

@@ -179,6 +179,24 @@ describe("DraftingService — the model declined the draft", () => {
   }) } } as AnthropicLike;
   const decliningDrafter: DraftPort = makeSonnetDrafter(refusing);
 
+  it("returns the charge without showing a blank preview when the answer is empty", async () => {
+    const { ctx, messageId } = await setup();
+    const credits = fakeSpendPort();
+    credits.exclusive();
+    const onPreview = vi.fn();
+    const drafter: DraftPort = {
+      async draft(_input, call) {
+        call?.onPreview?.(" \n\t");
+        throw new ModelDeclinedError("empty", null);
+      },
+    };
+    await expect(svc.draftFromMessage(ctx, messageId, {
+      drafter, credits, obligations: fakeObligations(), attemptKey, onPreview,
+    })).rejects.toMatchObject({ code: "ai_draft_declined", details: { credits: "returned" } });
+    expect(onPreview).not.toHaveBeenCalled();
+    expect(credits.releases).toEqual([expect.objectContaining({ refund: true })]);
+  });
+
   it("keeps the charge when the model runs out of tokens after showing draft words", async () => {
     const { ctx, messageId } = await setup();
     const credits = fakeSpendPort();
@@ -395,4 +413,13 @@ it("withholds a paid press when the account turns AI off before the model dispat
   }).catch(() => undefined);
   expect(draft).toHaveBeenCalledTimes(0);
   expect(credits.releases).toEqual([expect.objectContaining({ refund: true })]);
+});
+
+it("withholds a pressed draft on an own server after AI was switched off", async () => {
+  const { db, ctx, accountId, messageId } = await setup();
+  await db.insert(accounts).values({ id: accountId, name: "draft account", aiEnabled: false, aiAnsweredAt: NOW });
+  const draft = vi.fn(async () => ({ subject: "Reply", body: "A draft", rationale: "" }));
+  await expect(svc.draftFromMessage(ctx, messageId, { drafter: { draft } }))
+    .rejects.toMatchObject({ code: "ai_unavailable" });
+  expect(draft).not.toHaveBeenCalled();
 });

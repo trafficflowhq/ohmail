@@ -6,12 +6,7 @@ import type { ServiceContext } from "./context.js";
 /** A canonical uuid, the only account id this module ever spells as a literal. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * How long an unwritten first-import stamp is read as an import in flight, measured from the later of
- * the connect and the import's last progress (`sync_progress_at`). The sync line's window
- * (`IMPORT_FLOOR_MAX_MS`, apps/webapp/app/shell/mail-state.ts) is the same NUMBER, pinned by
- * test/import-floor-parity.test.ts; the sync line anchors it on the connect alone for now.
- */
+/** How long an unstamped import's connection or last durable progress keeps it open. */
 export const IMPORT_OPEN_MAX_MS = 86_400_000;
 
 /**

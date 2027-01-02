@@ -159,13 +159,14 @@ describe("the idempotency census over everything that spends", () => {
     // 25 -> 26 with the tag create, which claims its key: a retry whose answer was lost met the
     // name rule over the tag it had made.
     // 26 -> 27 with a draft from the person's own words, keyed like Draft reply.
-    expect(keyedByMiddleware).toHaveLength(26);
-    expect(otherSpenders(declared)).toHaveLength(94 - 26);
+    // Mailbox create moves from guarded to keyed, with a receipt committed alongside the mailbox.
+    expect(keyedByMiddleware).toHaveLength(27);
+    expect(otherSpenders(declared)).toHaveLength(94 - 27);
     // Per disposition, so a route that CHANGES its answer moves two numbers rather than none.
     expect(withDisposition("handler").map(key))
       .toEqual(["DELETE /rules/:id", "POST /attachments/staging"]);
     expect(otherSpenders(withDisposition("state"))).toHaveLength(46);
-    expect(withDisposition("guarded")).toHaveLength(13);
+    expect(withDisposition("guarded")).toHaveLength(12);
     expect(withDisposition("ephemeral").map(key)).toEqual([
       "POST /account/checkout/confirm",
       "POST /account/manage-link",

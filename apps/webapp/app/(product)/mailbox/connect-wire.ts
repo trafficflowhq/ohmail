@@ -17,7 +17,8 @@ import {
   type SignInFailureReason, type SignInProvider, type SignInRefusalReason, type SignInReturn,
 } from "@ohmail/app-logic/mailboxes/connect/types";
 import { NONE, type ConnectWire, type None, type ProviderSignInWire, type Signal } from "@ohmail/app/host";
-import { ApiError, mailboxes as mailboxApi, messageOf, type MailboxDTO } from "../../api-client";
+import { ApiError, OFFLINE_CODE, mailboxes as mailboxApi, messageOf, type MailboxDTO } from "../../api-client";
+import { pauseBeforeAsking } from "../../load-again";
 import { SELF_HOST_BUILD } from "../../hello";
 import { SessionBusyError } from "../../session-refresh";
 import { readMicrosoftApproval, readMicrosoftDoor } from "./microsoft-door";
@@ -246,10 +247,42 @@ export interface WebConnectWire {
   };
 }
 
+function connectBody(input: ConnectInput): Parameters<typeof mailboxApi.create>[0] {
+  return {
+    provider: input.provider,
+    address: input.address,
+    ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+    imap: { ...opened(input.imap), user: input.imap.user ?? input.address } as Parameters<typeof mailboxApi.create>[0]["imap"],
+    ...(input.smtp ? { smtp: opened(input.smtp) } : {}),
+  };
+}
+
+const pendingConnect = (err: unknown) => err instanceof ApiError && err.code === "idempotency_in_progress";
+const unreadConnect = (err: unknown) => err === NO_ANSWER || (err instanceof ApiError &&
+  ((err.status === 0 && err.code === OFFLINE_CODE) || (err.status >= 500 && !err.wire.coded)));
+
+async function createWithKey(body: ReturnType<typeof connectBody>, owner: string | null, key: string): Promise<MailboxDTO> {
+  for (let retries = 0; ; retries++) {
+    try {
+      const row = await mailboxApi.create(body, {
+        expectedOwner: owner ?? undefined, signal: AbortSignal.timeout(120_000), idempotencyKey: key,
+      });
+      if (mailboxIdOfAnswer(row?.id) === null) throw NO_ANSWER;
+      return row;
+    } catch (err) {
+      const pending = pendingConnect(err);
+      if (retries >= 3 || (!pending && !unreadConnect(err))) throw err;
+      await pauseBeforeAsking(pending ? 2_000 : retries * 250);
+    }
+  }
+}
+
 /** This wire tests: its `probe` is a call, and its type says so. */
 export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclude<ConnectWire["probe"], None> } {
   /* The presses a connect was refused for, by the body itself: the form re-sends that same value, never a copy. */
   const refusedOnce = new WeakSet<object>();
+  // Keep only the latest press and its sealed inputs, in this form's wire.
+  let press: { owner: string | null; input: ConnectInput; key: string } | null = null;
   return {
     probe: (input) =>
       answered(async () => {
@@ -271,18 +304,22 @@ export function webConnectWire(o: WebConnectWire): ConnectWire & { probe: Exclud
     /* Both modes are the one route on this door: a hosted account has no install to reconfigure. */
     connect: (input, _mode) =>
       answered(async () => {
-        const dto = await mailboxApi.create({
-          provider: input.provider,
-          address: input.address,
-          ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
-          imap: { ...opened(input.imap), user: input.imap.user ?? input.address } as Parameters<typeof mailboxApi.create>[0]["imap"],
-          ...(input.smtp ? { smtp: opened(input.smtp) } : {}),
-        }).catch((thrown: unknown) => {
+        const owner = o.owner();
+        const body = connectBody(input);
+        if (press === null || press.owner !== owner || JSON.stringify(connectBody(press.input)) !== JSON.stringify(body)) {
+          press = { owner, input, key: crypto.randomUUID() };
+        }
+        const sending = press;
+        const dto = await createWithKey(body, owner, sending.key).catch((thrown: unknown) => {
+          if (press === sending && !unreadConnect(thrown)) press = null;
+          if (pendingConnect(thrown)) throw NO_ANSWER;
+          if (thrown === NO_ANSWER) throw thrown;
           const resent = refusedOnce.has(input);
           refusedOnce.add(input);
           told(() => o.heard?.refused(heardOf(thrown, input.imap.pass), { resent }));
           throw thrown;
         });
+        if (press === sending) press = null;
         const mailboxId = mailboxIdOfAnswer((dto as { id?: unknown } | null)?.id);
         if (mailboxId === null) throw NO_ANSWER;
         /* A server from before the name's field reads "none" as "nobody asked" and may store one: taken off again. The

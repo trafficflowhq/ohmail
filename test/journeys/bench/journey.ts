@@ -74,7 +74,7 @@ export function namedJourney(guard: Guard, walk: (b: Bench) => Promise<void>) {
 function prepareJourney(guard: Guard, walk: (b: Bench) => Promise<void>) {
   const named = benchOf();
   const size = sizeOf();
-  const options = { timeout: 180_000, retry: 0 };
+  const options = { timeout: guard.timeout ?? 180_000, retry: 0 };
   if (named !== null && !runsOn(guard, { id: named.id, setting: named.setting, size })) {
     const title = `${guard.title} (not in ${named.setting}${size === "expanded" ? "" : ` at ${size}`})`;
     return { skip: true, title, options, run: async () => {} };

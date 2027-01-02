@@ -23,13 +23,12 @@ export async function readSuggestionGrant(db: Tx, accountId: string): Promise<Da
 }
 
 /**
- * Automatic runs stay bound to their timestamp, and to the account's own AI switch on every host. A manual press
- * supplies no automatic grant; a host that meters asks for it too.
+ * Every press needs the account switch. Only automatic suggestions also need the current grant.
  */
 export function suggestionConsentGate(db: Tx, accountId: string, expected: Date | null | undefined, access?: AccessPort) {
   return modelConsentGate(async () => {
     const automatic = expected !== undefined;
-    if ((access || automatic) && !(await readModelConsent(db, accountId, access))) return false;
+    if (!(await readModelConsent(db, accountId, access))) return false;
     if (!automatic) return true;
     const current = await readSuggestionGrant(db, accountId);
     return current !== null && current.getTime() === expected?.getTime();

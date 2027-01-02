@@ -32,7 +32,7 @@ import type { FilingRefusalReason } from "@ohmail/wire";
 import { addressKey } from "./address-key.js";
 import { isSignInError, MIRROR_STORE_REFUSED_DETAIL, mailboxErrorKey } from "./mailbox-error-key.js";
 import {
-  FILING_REFUSAL_REASONS, IMPORT_FLOOR_MAX_MS, filingRefusalReason, importFloorInWindow, mailboxCheckedAt,
+  FILING_REFUSAL_REASONS, IMPORT_FLOOR_MAX_MS, filingRefusalReason, importFloorInWindow, mailboxCheckedAt, workerImportOpen,
 } from "@ohmail/client-engine";
 import { liftedAt, refusalIsStale } from "../session/access-window.js";
 import type { StorageScope } from "../storage/scope.js";
@@ -814,6 +814,7 @@ export interface MailboxFacts {
    * importing" for ever. `CloudShell` forwards the field untouched.
    */
   initialImportCompletedAt?: string | null;
+  firstImportProgressUntil?: string;
   /**
    * Who organizes this mailbox — `organizer` is this install, `reader` is
    * somebody else's. Optional; absent reads as `organizer` everywhere:
@@ -1559,9 +1560,9 @@ export function importOver(
   mailboxes: readonly MailboxFacts[] | null,
   now: number,
 ): boolean {
-  return mailbox.initialImportCompletedAt !== null
-    || mirrorCaughtUp(mailboxes, pulled)
-    || !importFloorSpeaks(mailbox, growth, sync, now);
+  if (mailbox.initialImportCompletedAt !== null) return true;
+  if (workerImportOpen(mailbox, now)) return false;
+  return mirrorCaughtUp(mailboxes, pulled) || !importFloorSpeaks(mailbox, growth, sync, now);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
@@ -2222,7 +2223,8 @@ export function deriveMailState(input: MailStateInputs): MailState {
     // it is the spinner nobody can escape; a fixture world owes nothing by construction.
     owed,
     storeImportOpen: input.mailboxes === null ? owed : !input.demo && input.mailboxes.some((m) =>
-      m.status === "connected" && importFloorSpeaks(m, input.growth, input.sync, input.now)),
+      (m.status === "connected" || workerImportOpen(m, input.now))
+        && importFloorSpeaks(m, input.growth, input.sync, input.now)),
   };
 }
 
@@ -2551,7 +2553,7 @@ function climb(input: MailStateInputs): MailState {
 
   // …and `mirrorCaughtUp` is its END: the account's own total reached means there is no import
   // left to claim, whatever the stamp says. See that function for the claim this closes.
-  if (mirrored > 0 && opening.length > 0) return importProgress;
+  if (opening.some((m) => mirrored > 0 || workerImportOpen(m, now))) return importProgress;
 
   // ── 3. THE SCREENER POINTER — a candidate, for the OHBOX to finish ─────────────────────
   //

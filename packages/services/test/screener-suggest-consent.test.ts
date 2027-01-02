@@ -6,7 +6,7 @@ import { FakeAdapter, makeCtx, seedMessage } from "./helpers.js";
 import { PLANE_PRICES, PLANE_PRICING } from "./helpers/plane-pricing.js";
 import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 
-async function world(access?: AccessPort) {
+async function world(access?: AccessPort, unmetered = false) {
   const w = await makeCtx();
   const sender = "held@example.invalid";
   await w.db.insert(accounts).values({ id: w.accountId, name: "suggestion-consent" });
@@ -19,7 +19,7 @@ async function world(access?: AccessPort) {
   }));
   const credits = fakeSpendPort();
   const service = new ScreenerService({
-    adapter: new FakeAdapter(), classifier: { screen: ask, classify: ask }, credits, pricing: PLANE_PRICING, access,
+    adapter: new FakeAdapter(), classifier: { screen: ask, classify: ask }, credits: unmetered ? undefined : credits, pricing: PLANE_PRICING, access,
   });
   return { ...w, sender, service, ask, credits, setConsent };
 }
@@ -82,4 +82,16 @@ it("honors an admitted setup purchase when ordinary AI credits are empty", async
   const result = await service.suggest(ctx, { senders: [sender], automatic: true });
   expect(ask).toHaveBeenCalledTimes(1);
   expect(result.charged).toBe(PLANE_PRICES.screener);
+});
+
+it("checks the account switch for a press even with automatic suggestions off", async () => {
+  const { db, accountId, ctx, sender, service, ask } = await world(undefined, true);
+  await db.update(accounts).set({ aiEnabled: false, aiAnsweredAt: new Date() }).where(eq(accounts.id, accountId));
+  const refused = await service.suggest(ctx, { senders: [sender] });
+  expect(ask).not.toHaveBeenCalled();
+  expect(refused.charged).toBe(0);
+  expect(refused.suggestions).toHaveLength(0);
+  await db.update(accounts).set({ aiEnabled: true, aiAnsweredAt: null }).where(eq(accounts.id, accountId));
+  expect((await service.suggest(ctx, { senders: [sender] })).suggestions).toHaveLength(1);
+  expect(ask).toHaveBeenCalledTimes(1);
 });

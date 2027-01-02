@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deriveOnboardingStep, importOverOf, type OnboardingFacts } from "@ohmail/app-logic/doors/onboarding";
 import { firstRunStep } from "@ohmail/app-logic/mailboxes/first-run/step";
-import { importOver, seedGrowth, type MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
+import { deriveMailState, importOver, seedGrowth, type MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 
 /**
  * THE SETUP STAGE'S PULL ENDS WHEN THE STRIP'S IMPORT DOES. On
@@ -19,7 +19,10 @@ const DAY = 86_400_000;
 const drained = { bootstrapping: false, failures: 0 };
 const mailbox = (over: Partial<MailboxFacts>): MailboxFacts => ({
   id: "mbx-1", address: "me@example.test", status: "connected", createdAt: new Date(NOW - 60_000).toISOString(),
-  initialImportCompletedAt: null, ...over,
+  initialImportCompletedAt: null,
+  lastSyncAt: new Date(NOW - 30_000).toISOString(),
+  errorCode: null, disabledReason: null, syncBlockedReason: null, syncBlockedSince: null,
+  ...over,
 } as unknown as MailboxFacts);
 
 const facts = (importOverNow: boolean | undefined): OnboardingFacts => ({
@@ -30,7 +33,52 @@ const facts = (importOverNow: boolean | undefined): OnboardingFacts => ({
   },
 });
 
+function stateOf(m: MailboxFacts, count: number, now = NOW) {
+  const freshness = { state: "current" as const, asOf: m.lastSyncAt };
+  return deriveMailState({
+    sync: { ...drained, terminal: false, refused: false, ownerLost: false }, failureStreak: 3,
+    mailboxes: [m], mirrored: count, pulled: count, growth: seedGrowth(count),
+    freshness, engineFreshness: freshness, now, demo: false, scope: null,
+  });
+}
+
 describe("importOver — the strip's end, for every surface", () => {
+  it("worker progress keeps an old import open even when the mirror has the hosted total", () => {
+    const m = mailbox({
+      createdAt: new Date(NOW - 2 * DAY).toISOString(),
+      firstImportProgressUntil: new Date(NOW + 5_000).toISOString(),
+      messageCount: 500,
+      hostedMessageCount: 500,
+    });
+    expect(stateOf(m, 500)).toMatchObject({ key: "importing", storeImportOpen: true });
+    const over = importOver(m, seedGrowth(500), drained, 500, [m], NOW);
+    expect(deriveOnboardingStep(facts(over))).toBe("pull");
+    expect(firstRunStep(facts(over), "pull")).toBe("pull");
+  });
+
+  it("lets the strip, setup and Screener settle when the last roster answer expires", () => {
+    const m = mailbox({
+      createdAt: new Date(NOW - 2 * DAY).toISOString(),
+      firstImportProgressUntil: new Date(NOW + 5_000).toISOString(),
+      messageCount: 500,
+    } as Partial<MailboxFacts>);
+    expect(stateOf(m, 500)).toMatchObject({ key: "importing", storeImportOpen: true });
+    const due = NOW + 5_000;
+    expect(stateOf(m, 500, due)).toMatchObject({ key: "quiet", storeImportOpen: false });
+    expect(importOver(m, seedGrowth(500), drained, 500, [m], due)).toBe(true);
+  });
+
+  it("a year-old unstamped import with no recent progress stays settled, including an empty mailbox", () => {
+    for (const count of [0, 20]) {
+      const m = mailbox({
+        createdAt: new Date(NOW - 365 * DAY).toISOString(),
+        messageCount: count,
+      });
+      expect(importOver(m, seedGrowth(count), drained, count, [m], NOW)).toBe(true);
+      expect(stateOf(m, count)).toMatchObject({ key: "quiet", storeImportOpen: false });
+    }
+  });
+
   it("the floor released past its bound, drained and still: over", () => {
     const m = mailbox({ createdAt: new Date(NOW - 2 * DAY).toISOString() });
     expect(importOver(m, seedGrowth(500), drained, 500, [m], NOW)).toBe(true);

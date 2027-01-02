@@ -1796,8 +1796,10 @@ test/journeys/guards.test.ts	source-text	reads the journeys' own files as text: 
 test/journeys/journeys/action.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/calendar.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/calendar.windows.journeys.test.ts	data	through test/journeys/bench/web.ts: reads the built application and message catalogue	none	journeys	
+test/journeys/journeys/compose.file-close.journeys.test.ts	data	through the journey bench: reads the disposable stack handover and the message catalogue	none	journeys	
 test/journeys/journeys/compose.hostile.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/compose.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
+test/journeys/journeys/compose.undo-delivery.journeys.test.ts	data	through the journey bench: reads the disposable stack handover and the message catalogue	none	journeys	
 test/journeys/journeys/compose.windows.journeys.test.ts	data	through test/journeys/bench/web.ts: reads the built application and message catalogue	none	journeys	
 test/journeys/journeys/drafts.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	
 test/journeys/journeys/drafts.replies.journeys.test.ts	data	through test/journeys/bench/web.ts, test/journeys/vocabulary/catalogue.ts: reads the bench's own build folder; the message catalogue	none	journeys	

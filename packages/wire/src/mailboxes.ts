@@ -258,6 +258,8 @@ export interface MailboxDTO {
    * state, and gating it would hide exactly the partial-import case it discloses.
    */
   initialImportCompletedAt: ISODateTime | null;
+  /** Server-clock deadline for recent import progress, on the same clock as filing.asOf. */
+  firstImportProgressUntil?: string;
   /**
    * The forwarding-detection notice's evidence pair (mail 0078) — a quiet, dismissible fact about
    * a HEALTHY mailbox: a provider-level forward once diverted every inbound mail before IMAP

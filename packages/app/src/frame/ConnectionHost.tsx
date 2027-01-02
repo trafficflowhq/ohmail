@@ -4,6 +4,7 @@ import type { NoticeAct } from "@ohmail/ui/base";
 import { NONE } from "../host/contract.js";
 import { useText } from "../text/index.js";
 import type { ConnectionFeed } from "./commands.js";
+import { mailboxSettingsRoute } from "./mailbox-press.js";
 import { useConnectionNotice } from "./connection.js";
 import type { FrameCommands, FrameHost } from "./contract.js";
 import { useSignal, type Feed } from "./feeds.js";
@@ -39,12 +40,7 @@ export function ConnectionHost({
     },
     {
       recover: host.session.recover,
-      mailboxes: () =>
-        commands.go({
-          place: "settings",
-          sub: "mailboxes",
-          words: fed.mail?.mailboxId ? { mailbox: fed.mail.mailboxId } : {},
-        }),
+      mailboxes: () => commands.go(mailboxSettingsRoute(fed.mail?.mailboxId)),
       help: () => commands.go({ place: "settings", sub: "help" }),
       follow: fed.follow,
       signsIn: host.capabilities.mailboxes === "here",

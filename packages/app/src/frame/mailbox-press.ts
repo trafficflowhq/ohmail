@@ -2,18 +2,26 @@ import type { NoticeAct } from "@ohmail/ui/base";
 import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 import type { Text } from "../text/index.js";
 import type { ConnectionActs, ConnectionKind } from "./connection.js";
-import type { FrameNotice } from "./contract.js";
+import type { FrameNotice, RouteTarget } from "./contract.js";
 import { routeOf } from "./route.js";
+
+export function mailboxSettingsRoute(mailbox: string | undefined): RouteTarget {
+  return { place: "settings", sub: "mailboxes", words: mailbox ? { mailbox } : {} };
+}
 
 type MailboxKind = "mailServerDown" | "mailboxPassword" | "mailboxSync";
 
 /** More than one mailbox has to be signed in to again: the notice says how many and names none. */
-export const severalSignIns = (kind: MailboxKind, mail: MailState): boolean =>
+export const severalSignIns = (kind: MailboxKind, mail: Pick<MailState, "refusedSignIns">): boolean =>
   kind === "mailboxPassword" && (mail.refusedSignIns ?? 0) > 1;
 
 /** What the notice of a failing mailbox is called. Its id moves with what blocks the mailbox — a hidden one
  * returns when the reason changes, and stays hidden while the minutes of one reason grow. */
-export function mailboxNotice(kind: MailboxKind, mail: MailState, t: Text): FrameNotice {
+export function mailboxNotice(
+  kind: MailboxKind,
+  mail: Pick<MailState, "key" | "mailboxId" | "address" | "reason" | "refusedSignIns">,
+  t: Text,
+): FrameNotice {
   if (severalSignIns(kind, mail)) {
     const count = mail.refusedSignIns!;
     return {

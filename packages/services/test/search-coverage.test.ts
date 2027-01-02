@@ -5,7 +5,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { mailboxes, messageBodies } from "@trafficflow/db";
 import { pgDialect } from "@trafficflow/db/dialect";
 import { searchIndexBackfillPass } from "@trafficflow/core/mail";
-import { SearchService, type SearchParts } from "../src/index.js";
+import { makeMailboxService, SearchService, type SearchParts } from "../src/index.js";
 import { IMPORT_OPEN_MAX_MS, importOpen } from "../src/search-coverage.js";
 import { makeCtx, otherAccount, seedMessage } from "./helpers.js";
 
@@ -116,15 +116,24 @@ describe("a search answer says when the store has not taken in the whole mailbox
     const now = e.ctx.now().getTime();
     const set = (v: Partial<typeof mailboxes.$inferInsert>) => e.db.update(mailboxes).set(v).where(eq(mailboxes.id, e.mailboxId));
     const from = { address: "stranger@example.com", direction: "from" } as const;
+    const rosterProgress = async () => (await makeMailboxService({}).list(e.ctx))
+      .find((row) => row.id === e.mailboxId)?.firstImportProgressUntil;
     await set({ createdAt: new Date(now - IMPORT_OPEN_MAX_MS - 3_600_000), syncProgressAt: new Date(now - 60_000) });
     for (const pass of ["cold", "warm"]) {
       for (const parts of PARTS) expect((await ask(e, "invoice 74600", parts)).importing, `${pass} ${parts}`).toBe(true);
     }
     expect((await new SearchService().searchByAddress(e.ctx, from)).importing, "address").toBe(true);
+    expect(await rosterProgress()).toBe(new Date(now - 60_000 + IMPORT_OPEN_MAX_MS).toISOString());
     await set({ syncProgressAt: null });
+    expect(await rosterProgress()).toBeUndefined();
     for (const parts of PARTS) expect("importing" in (await ask(e, "invoice 74600", parts)), `no progress, ${parts}`).toBe(false);
     await set({ syncProgressAt: new Date(now - IMPORT_OPEN_MAX_MS - 60_000) });
     for (const parts of PARTS) expect("importing" in (await ask(e, "invoice 74600", parts)), `progress a day old, ${parts}`).toBe(false);
+    const lastYear = new Date(now - 365 * IMPORT_OPEN_MAX_MS);
+    await set({ createdAt: lastYear, syncProgressAt: lastYear });
+    expect(await rosterProgress()).toBeUndefined();
+    await set({ syncProgressAt: new Date(now - 60_000), initialImportCompletedAt: new Date(now) });
+    expect(await rosterProgress()).toBeUndefined();
   });
 
   /* ADDRESS-VIEW-WHOLE-MAILBOX-DURING-FIRST-SYNC: the address arm's count is of the mail synced so far. */

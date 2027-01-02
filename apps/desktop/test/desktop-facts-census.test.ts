@@ -94,6 +94,7 @@ describe("the desktop mailbox-facts seam", () => {
       syncBlockedSince: null,
       lastSyncAt: "2026-09-02T10:46:27.719Z",
       initialImportCompletedAt: "2026-09-02T10:40:36.058Z",
+      firstImportProgressUntil: "2026-09-03T10:40:36.058Z",
       organizerRole: "reader",
       organizedBy: { kind: "local", name: "a-machine", since: "2026-09-02T10:00:00.000Z" },
       organizerState: "held",
@@ -246,6 +247,7 @@ describe("the desktop mailbox-facts seam", () => {
     expect("hostedMessageCount" in (got as object)).toBe(false);
     expect("messageCount" in (got as object)).toBe(false);
     expect("initialImportCompletedAt" in (got as object)).toBe(false);
+    expect("firstImportProgressUntil" in (got as object)).toBe(false);
     expect("pendingMoves" in (got as object)).toBe(false);
     expect("displayName" in (got as object)).toBe(false);
     expect("service" in (got as object)).toBe(false);

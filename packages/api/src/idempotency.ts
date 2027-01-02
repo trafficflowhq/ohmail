@@ -9,6 +9,23 @@ import { errorResponse, jsonResponse, type Refused, type Replayed } from "./resp
 /** `expires_at = now + 24h`. The TTL itself lives in `packages/db`. */
 export const idempotencyExpiry = dbIdempotencyExpiry;
 
+/** Fingerprint the mailbox settings without including its credentials. */
+export function mailboxReceiptBody(raw: string): string {
+  const pick = (value: unknown, keys: readonly string[]) =>
+    keys.map((key) => {
+      const field = (value as Record<string, unknown> | null)?.[key];
+      return field === null || ["string", "boolean", "number"].includes(typeof field) ? field : undefined;
+    });
+  const server = ["host", "user", "port", "secure", "allowInsecure", "trustCertificate"];
+  let body;
+  try { body = JSON.parse(raw); } catch { return ""; }
+  return JSON.stringify([
+    pick(body, ["address", "provider", "displayName", "authKind"]),
+    pick(body?.imap, [...server, "smtpHost", "smtpUnsettled"]),
+    body?.smtp == null ? null : pick(body.smtp, server),
+  ]);
+}
+
 export interface StoredIdempotent {
   requestHash: string;
   responseStatus: number;

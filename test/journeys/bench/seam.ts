@@ -31,6 +31,8 @@ export interface Guard {
   rows: string[];
   surfaces: Setting[];
   needs: Need[];
+  /** A shorter case deadline where the bench's usual allowance is too long. */
+  timeout?: number;
   /** An open row: the fault stands today, so the journey is expected to fail. */
   open?: boolean;
   /** Console lines this journey expects, as patterns (a refused door logs its status). */
@@ -98,6 +100,8 @@ export interface Person {
   /** Open a link someone handed this person (an invite's), as they open it; the answer's status where the window shows it. */
   follow(link: string): Promise<{ status: number | null }>;
   act(act: ActId, id: ControlId, found?: Found & { value?: string }): Promise<void>;
+  /** Pick a file through the letter's attachment button. */
+  attach(file: { name: string; mimeType: string; buffer: Buffer }): Promise<void>;
   /** Right-click and read whether the window let the browser handle it. */
   usesNativeMenu(id: ControlId, found?: Found, selectText?: boolean): Promise<boolean>;
   /** Wait until the control is on screen. */
@@ -190,6 +194,15 @@ export interface Stack {
    * brought in by its organizer: resolves with the letter's message ids once /sync names it.
    */
   deliver(account: Account, letter: { from: { name: string; address: string }; subject: string; text: string }): Promise<string[]>;
+  /** A fresh provider inbox with no app registration. */
+  recipient(): string;
+  /** Read the messages of this exact subject from that recipient's inbox. */
+  received(recipient: string, subject: string): Promise<ReceivedLetter[]>;
+}
+
+export interface ReceivedLetter {
+  text: string;
+  attachments: { filename?: string; content: Buffer }[];
 }
 
 export interface Bench {

@@ -3,7 +3,7 @@ import {
   recordAiUse,
   autoReplyByUsWhere, mailboxes, messageBodies, messageInstances, messages,
   claimIdempotencyKey, draftAttemptKey, draftFromTextAttemptKey, modelConsentGate, ModelConsentWithdrawn,
-  readManagedModelConsent, readOwnAddresses, reverseCharge, settleIdempotencyKey,
+  readModelConsent, readOwnAddresses, reverseCharge, settleIdempotencyKey,
   type IdempotencyKey, type ReverseChargeFact, type ReverseChargeResult,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -615,12 +615,11 @@ export class DraftingService {
     // An interrupted model call is refundable until it has delivered preview text. Where the first draft was refused here,
     // it stays refundable: the words that were shown are of no draft the person can keep.
     const { access } = deps;
-    // The authenticated drafting request carries this press. A managed account also needs current AI access.
-    const consent = modelConsentGate(() => access ? readManagedModelConsent(bridgeTx(ctx.db), ctx.accountId, access) : true);
+    const consent = modelConsentGate(() => readModelConsent(bridgeTx(ctx.db), ctx.accountId, access));
     let previewed = false;
     let refusedOnce = false;
     const onPreview = deps.onPreview && ((text: string) => {
-      if (guard.holds(text)) return;
+      if (!text.trim() || guard.holds(text)) return;
       previewed = true;
       deps.onPreview!(text);
     });

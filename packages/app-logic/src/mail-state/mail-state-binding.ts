@@ -341,6 +341,15 @@ export function useMailStateBinding({
     return () => clearInterval(id);
   }, [state.clock]);
 
+  // A refused roster poll can leave old facts in view. The worker's deadline still ends the wait.
+  const importDeadline = Math.min(...(facts ?? []).map((m) => Date.parse(m.firstImportProgressUntil ?? ""))
+    .filter((at) => at > beat));
+  useEffect(() => {
+    if (!Number.isFinite(importDeadline)) return;
+    const timer = setTimeout(() => setBeat(Date.now()), Math.max(0, importDeadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [importDeadline]);
+
   /**
    * IS THIS BINDING STILL MOUNTED? — and the SETUP half is not decoration.
    *

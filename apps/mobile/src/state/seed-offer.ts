@@ -57,6 +57,7 @@ export interface SeedMailbox {
   status: string | null;
   organizerRole: "organizer" | "reader" | null;
   initialImportCompletedAt?: string | null;
+  firstImportProgressUntil?: string;
   /** When the mailbox was connected: the first-import floor's clock. */
   createdAt?: string;
   /** `null`: nobody agreed to organize it; absent where the read carried no answer. */

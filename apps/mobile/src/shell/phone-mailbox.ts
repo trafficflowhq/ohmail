@@ -18,6 +18,7 @@ function rowOf(row: PhoneMailbox): MailboxRow | null {
     syncBlockedSince: row.syncBlockedSince ?? null, lastSyncAt: row.lastSyncAt ?? null,
     ...(row.unreachableSince === undefined ? {} : { unreachableSince: row.unreachableSince }),
     initialImportCompletedAt: row.initialImportCompletedAt, addressIsOwn: row.addressIsOwn,
+    ...(row.firstImportProgressUntil ? { firstImportProgressUntil: row.firstImportProgressUntil } : {}),
     organizerRole: row.organizerRole ?? undefined, organizeConsentedAt: row.organizeConsentedAt,
     organizerParkedAt: row.organizerParkedAt, organizerState: row.organizerState,
     organizedBy: row.organizedBy && { ...row.organizedBy, since: null }, fetching: row.fetching, service: row.service,

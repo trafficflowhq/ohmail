@@ -88,6 +88,7 @@ export async function mountStage(opts: {
   behind?: () => ReactNode;
   /** The connect wire the mailbox step's form runs on (default: none, the step draws no form). */
   connect?: ConnectWire;
+  mailboxes?: HostCapabilities["mailboxes"];
   /** The second factor's slot (default: the three-button stand-in, "verify", "cancel", "discard"). */
   factor?: FirstRunSlots["factor"];
   /** The language the stage speaks (default English). */
@@ -138,7 +139,10 @@ export async function mountStage(opts: {
     service: opts.service ?? "self",
     scope: "acct-1",
     address,
-    places: { ohbox: { id: "ohbox", body: "ohbox", rail: null, panes: { kind: "wide", Wide: opts.behind ?? (() => null) } } },
+    places: {
+      ohbox: { id: "ohbox", body: "ohbox", rail: null, panes: { kind: "wide", Wide: opts.behind ?? (() => null) } },
+      settings: { id: "settings", body: "settings", rail: null, panes: { kind: "wide", Wide: () => null } },
+    },
     language: opts.language,
     stages: {
       firstRun: firstRunStage({
@@ -152,7 +156,7 @@ export async function mountStage(opts: {
   });
   const host: FrameHost = {
     ...made.host,
-    capabilities: { ...made.host.capabilities, firstRunDoor: opts.door ?? "local" },
+    capabilities: { ...made.host.capabilities, firstRunDoor: opts.door ?? "local", mailboxes: opts.mailboxes ?? made.host.capabilities.mailboxes },
     wires: { ...made.host.wires, firstRun: verbs, connect: opts.connect ?? NONE },
   };
   let el!: HTMLElement;

@@ -1401,7 +1401,9 @@ async function attempt<T>(
 
   const text = await res.text().catch((err: unknown) => {
     // Headers alone cannot confirm erasure or tell us what happened to the subscription.
-    if (method === "DELETE" && path === "/account") throw offlineError();
+    if ((method === "DELETE" && path === "/account") || (method === "POST" && path === "/mailboxes")) {
+      throw offlineError();
+    }
     throw err;
   });
   let parsed: unknown = undefined;
@@ -1880,6 +1882,7 @@ export interface MailboxDTO {
    * Optional so a stale bundle degrades to growth-only rather than crashing.
    */
   initialImportCompletedAt?: string | null;
+  firstImportProgressUntil?: string;
   /**
    * The forwarding-detection notice's evidence pair (mail 0078). `inboundQuietSince` non-null is a
    * standing quiet episode: the worker judged this connected, healthy mailbox to have received
@@ -2529,7 +2532,11 @@ export const mailboxes = {
    * the step-up window is open; a user who wanders off and comes back gets `step_up_required`
    * and has to re-authenticate, which is the correct outcome and not an error to paper over.
    */
-  create: (b: CreateMailboxBody) => api<MailboxDTO>("/mailboxes", { method: "POST", body: b }),
+  create: (b: CreateMailboxBody, opts?: { expectedOwner?: string; signal: AbortSignal; idempotencyKey: string }) =>
+    api<MailboxDTO>("/mailboxes", {
+      expectedOwner: opts?.expectedOwner, signal: opts?.signal, method: "POST", body: b,
+      ...(opts ? { headers: { "Idempotency-Key": opts.idempotencyKey } } : {}),
+    }),
 
   /**
    * `POST /mailboxes/discover`: which provider hosts a domain's mail. The body is `{ domain }` and nothing else
