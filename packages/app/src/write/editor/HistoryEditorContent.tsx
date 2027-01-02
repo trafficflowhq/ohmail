@@ -14,6 +14,38 @@ function AfterComposerText({ children }: { children: ReactNode }) {
   return target === undefined ? children : target ? createPortal(children, target) : null;
 }
 
+function useHistoryMode(
+  editor: Editor | null,
+  messageId: string | undefined,
+  historyVisible: RefObject<boolean>,
+) {
+  const [mode, setMode] = useState<"collapsed" | "preview" | "edit">("collapsed");
+  // Older drafts can carry other letters in an edited quote. Show them without rewriting the draft.
+  useLayoutEffect(() => {
+    if (!editor || !messageId) return;
+    let previous: ProseMirrorNode | undefined;
+    const reveal = () => {
+      const quote = historyIn(editor.state.doc)?.node;
+      if (quote === previous) return;
+      previous = quote;
+      if (!quote || historyVisible.current) return;
+      let other = false;
+      quote.descendants((node) => {
+        if (node.marks.some((mark) => mark.type.name === "quotedSource" && mark.attrs.message !== messageId))
+          other = true;
+        return !other;
+      });
+      if (other) setMode("preview");
+    };
+    reveal();
+    editor.on("transaction", reveal);
+    return () => {
+      editor.off("transaction", reveal);
+    };
+  }, [editor, messageId, historyVisible]);
+  return [mode, setMode] as const;
+}
+
 export function HistoryEditorContent({
   editor,
   quotedHistory,
@@ -31,7 +63,7 @@ export function HistoryEditorContent({
   readonly historyVisible: RefObject<boolean>;
 }) {
   useVisibleCaret(editor);
-  const [mode, setMode] = useState<"collapsed" | "preview" | "edit">("collapsed");
+  const [mode, setMode] = useHistoryMode(editor, quotedHistory?.messageId, historyVisible);
   const historyOpen = mode !== "collapsed";
   const [historyPending, setHistoryPending] = useState(false);
   const [historyFailed, setHistoryFailed] = useState(false);
