@@ -2,10 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import type { AdapterPort } from "@trafficflow/core/mail";
 import {
-  approvals, folderState, mailboxes, messages, organizerRequests,
+  approvals, folderState, graduations, learningSignals, mailboxes, messages, organizerRequests, rules,
 } from "@trafficflow/db";
 import {
-  makeApprovalService, makeHeyMigrationService, requestIdInSet, WorkflowsService,
+  makeApprovalService, makeHeyMigrationService, MessageService, patternKeyFor, requestIdInSet, WorkflowsService,
 } from "../src/index.js";
 import { changesFor, makeCtx, seedMessage } from "./helpers.js";
 
@@ -140,6 +140,53 @@ describe("ApprovalService.decide — one message, so it travels", () => {
 
     expect(moveTo).not.toHaveBeenCalled();
     expect(await requestRows(w)).toHaveLength(1);
+  });
+
+  it.each(["direct", "forwarded"])("approval leaves a %s delete in Trash without moving the server copy", async (kind) => {
+    const w = await makeCtx();
+    const id = await seedMessage(w.db, w.accountId, w.mailboxId, { folder: "INBOX" });
+    const approval = await seedApproval(w, id);
+    await w.db.update(mailboxes).set({ trashFolder: "Bin" }).where(eq(mailboxes.id, w.mailboxId));
+    await w.db.update(folderState).set({ desiredFolder: "Bin", trashedFrom: "INBOX" }).where(eq(folderState.messageId, id));
+    if (kind === "direct") await w.db.update(messages).set({ deletedAt: w.ctx.now() }).where(eq(messages.id, id));
+    const move = vi.fn(async (locator: unknown) => locator as never);
+    const svc = makeApprovalService({ adapter: { move } as unknown as AdapterPort });
+    await svc.decide(w.ctx, approval, { decision: "approve" });
+    expect(move).not.toHaveBeenCalled();
+    expect((await w.db.select().from(folderState).where(eq(folderState.messageId, id)))[0])
+      .toMatchObject({ desiredFolder: "Bin", trashedFrom: "INBOX" });
+    expect((await changesFor(w.db, w.accountId)).map((c) => c.op)).not.toContain("move");
+    expect(await w.db.select({ label: learningSignals.label }).from(learningSignals)
+      .where(eq(learningSignals.triggeringActionId, `approval:${approval}`))).toEqual([{ label: "positive" }]);
+  });
+
+  it("rejecting a proposed move after deletion still pauses a learned rule", async () => {
+    const w = await makeCtx();
+    const { db, ctx, accountId, mailboxId } = w;
+    const sender = "sender@example.test";
+    const destination = "ohmail/News";
+    const patternKey = patternKeyFor({ senderAddress: sender, destination })!;
+    await db.update(mailboxes).set({ trashFolder: "Bin" }).where(eq(mailboxes.id, mailboxId));
+    const id = await seedMessage(db, accountId, mailboxId, { folder: "INBOX", from: sender });
+    const [rule] = await db.insert(rules).values({
+      accountId, kind: "sender", match: sender, destination, provenance: "promoted", enabled: true,
+    }).returning();
+    await db.insert(graduations).values({
+      accountId, patternKey, action: "route", positives: 3, negatives: 4, graduated: true, graduatedAt: ctx.now(),
+    });
+    const approval = await seedApproval(w, id);
+    await new MessageService().delete(ctx, id);
+    expect(await makeApprovalService({}).decide(ctx, approval, { decision: "reject" })).toMatchObject({ status: "rejected" });
+    expect(await db.select({ enabled: rules.enabled }).from(rules).where(eq(rules.id, rule!.id))).toEqual([{ enabled: false }]);
+  });
+
+  it("approval can file a live letter from the provider's Trash", async () => {
+    const w = await makeCtx();
+    await w.db.update(mailboxes).set({ trashFolder: "Bin" }).where(eq(mailboxes.id, w.mailboxId));
+    const id = await seedMessage(w.db, w.accountId, w.mailboxId, { folder: "Bin" });
+    await makeApprovalService({}).decide(w.ctx, await seedApproval(w, id), { decision: "approve" });
+    expect(await w.db.select({ folder: folderState.desiredFolder }).from(folderState)
+      .where(eq(folderState.messageId, id))).toEqual([{ folder: "ohmail/News" }]);
   });
 
   it("POSITIVE CONTROL — on an ORGANIZER mailbox the approve arm files as it always did", async () => {

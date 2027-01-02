@@ -21,6 +21,30 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.2.63] — 2027-01-02
+
+### Deleting and filing on two devices
+
+Filing a message on another device could make it disappear from Trash. It now stays there until you restore it or undo the deletion.
+
+### Calendar ranges, Junk search and mailbox setup
+
+A zero-padded start keeps its time when the range ends with PM.
+An empty search in your provider’s Junk folder points to Spam in the Screener when available.
+Mailbox setup clarifies the preview count and where older mail stays.
+
+### Search links and desktop fixes
+
+Search opens linked filters with the right results and keeps your picks when you go back.
+Desktop opens if its window channel fails and keeps dismissed update notices quiet for a day.
+Full names find recipients, and shortened addresses keep whole letters.
+Google Calendar keeps skipped and extra dates when you change a repeat.
+History shows all mail, newest first.
+
+### Closing a tab just after Send
+
+Closing the tab just after typing and clicking Send could leave a message in Drafts without warning. When you reopen ohmail, it now resumes sending new messages and replies that the browser could save.
+
 ## [2.2.62] — 2027-01-02
 
 ### Back to Waiting
@@ -27958,7 +27982,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.62...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.2.63...HEAD
+[2.2.63]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.63
 [2.2.62]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.62
 [2.2.61]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.61
 [2.2.60]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.2.60

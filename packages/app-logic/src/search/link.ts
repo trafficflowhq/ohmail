@@ -1,10 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { displayAddress } from "../text/idn.js";
-import { filterOf, NONE_PRESSED, type Pressed } from "./facets.js";
+import { filterOf, NONE_PRESSED, pressOf, type Pressed } from "./facets.js";
 import { folderKeyOf } from "./place-inventory.js";
 import { dayBounds, narrowed, type SearchNarrowing } from "./question.js";
 import type { Translator } from "../text/translator.js";
-import type { SearchListInput } from "./types.js";
+import type { SearchFacetPick, SearchListInput } from "./types.js";
 
 export const SEARCH_LINK_FIELDS = [
   "q",
@@ -94,17 +94,23 @@ export function narrowingFromLink(words: LinkWords): SearchNarrowing {
   };
 }
 
-export function searchLink(query: string, pressed: Pressed, narrowing: SearchNarrowing): LinkWords {
-  const { person, unread, date } = narrowing;
+function facetWords(pressed: Pressed): LinkWords {
   const tag = pressed.find((facet) => facet.group === "tag")?.raw;
   const place = pressed.find((facet) => facet.group === "folder");
   return {
-    q: query,
     folder: place?.raw ?? "",
     ...(place && place.raw === undefined && !place.exactPath ? { folderLeaf: place.label } : {}),
     sender: pressed.find((facet) => facet.group === "from")?.raw ?? "",
     files: pressed.some((facet) => facet.group === "refine") ? "1" : "",
     ...(tag ? { tag } : {}),
+  };
+}
+
+export function searchLink(query: string, pressed: Pressed, narrowing: SearchNarrowing): LinkWords {
+  const { person, unread, date } = narrowing;
+  return {
+    q: query,
+    ...facetWords(pressed),
     who: person?.address ?? "",
     dir: person?.dir ?? "",
     unread: unread ? "1" : "",
@@ -120,6 +126,63 @@ const SETTLE_MS = 1000;
 /** Whether the address already holds these words: every link field compared, a missing one read as empty. */
 export function heldByLink(words: LinkWords, link: LinkWords | undefined): boolean {
   return SEARCH_LINK_FIELDS.every((field) => (words[field] ?? "") === (link?.[field] ?? ""));
+}
+
+/** The address's facet words as one string: a new object with the same words is the same facets, not a change. */
+export function linkFacetKey(words: LinkWords | undefined): string {
+  const { folder = "", folderLeaf = "", files = "", tag = "" } = words ?? {};
+  return JSON.stringify([folder, folderLeaf, addressOf(words?.sender), files === "1", tag]);
+}
+
+/** Follow linked facets and keep a hand-picked filter when Back closes its reader. */
+export function useSearchFilters({
+  linkWords,
+  openId,
+  t,
+  tags,
+  searchBy,
+}: Pick<SearchListInput, "linkWords" | "openId" | "t" | "tags" | "searchBy">) {
+  const facetKey = linkFacetKey(linkWords);
+  const [saved, setPressed] = useState<Pressed>(() =>
+    linkWords ? filtersFromLink(linkWords, t) : NONE_PRESSED,
+  );
+  const [seen, setSeen] = useState({ facetKey, openId, words: linkWords });
+  const [opener, setOpener] = useState<{ id: string; words: LinkWords }>();
+  const [pickedInPreview, setPickedInPreview] = useState(false);
+  if (seen.facetKey !== facetKey || seen.openId !== openId || !heldByLink(seen.words ?? {}, linkWords)) {
+    setSeen({ facetKey, openId, words: linkWords });
+    if (!seen.openId && openId && (openId !== opener?.id || !heldByLink(opener.words, seen.words))) {
+      setOpener({ id: openId, words: seen.words ?? {} });
+      setPickedInPreview(false);
+    }
+    const backToOpener =
+      !!seen.openId && !openId && opener !== undefined && heldByLink(opener.words, linkWords);
+    if (seen.facetKey !== facetKey) {
+      const echo = linkFacetKey(facetWords(saved)) === facetKey;
+      if (!echo && !(backToOpener && pickedInPreview)) {
+        setPressed(linkWords ? filtersFromLink(linkWords, t) : NONE_PRESSED);
+        setPickedInPreview(false);
+      }
+    }
+    if (!openId && !backToOpener) setPickedInPreview(false);
+  }
+  const tag = saved.find((filter) => filter.group === "tag");
+  const pressed = useMemo(
+    () => (!tag || tags?.some(({ id }) => id === tag.raw) ? saved : saved.filter((filter) => filter !== tag)),
+    [saved, tags, tag],
+  );
+  const storePressed = useMemo(() => saved.filter((filter) => filter.group !== "tag"), [saved]);
+  const pick = (facet: SearchFacetPick) => {
+    if (facet.group === "tag" && !tags?.some(({ id }) => id === facet.raw)) return;
+    setPickedInPreview(!!openId);
+    setPressed((was) => pressOf(was, filterOf(facet, t), searchBy === "people"));
+  };
+  const clearForTyping = () => {
+    if (searchBy === "people" || saved.length <= (tag ? 1 : 0)) return;
+    setPickedInPreview(false);
+    setPressed(tag ? [tag] : NONE_PRESSED);
+  };
+  return { saved, tag, pressed, storePressed, pick, clearForTyping };
 }
 
 function writeSettled(
@@ -146,13 +209,13 @@ export function useSearchFilterLink(
   pressed: Pressed,
   narrowing: SearchNarrowing,
 ): () => void {
-  const linkedTag = linkWords?.tag || undefined;
-  const previous = useRef({ pressed, narrowing, linkedTag });
+  const facetKey = linkFacetKey(linkWords);
+  const previous = useRef({ pressed, narrowing, facetKey });
   useEffect(() => {
     const prior = previous.current;
-    previous.current = { pressed, narrowing, linkedTag };
-    // A tag read from a new address already has a link.
-    if (prior.linkedTag !== linkedTag || (prior.pressed === pressed && prior.narrowing === narrowing)) return;
+    previous.current = { pressed, narrowing, facetKey };
+    // A new address brings its own facet words, and the list restores them; that is no click to write back.
+    if (prior.facetKey !== facetKey || (prior.pressed === pressed && prior.narrowing === narrowing)) return;
     if (
       pressed.length > 0 ||
       narrowed(narrowing) ||
@@ -162,7 +225,7 @@ export function useSearchFilterLink(
     ) {
       onRefine?.(searchLink(query, pressed, narrowing));
     }
-  }, [pressed, narrowing, query, openId, linkWords, linkedTag, onRefine]);
+  }, [pressed, narrowing, query, openId, linkWords, facetKey, onRefine]);
   useEffect(() => {
     const timer = setTimeout(() => {
       if (typedSince?.() ?? true) writeSettled(query, pressed, narrowing, linkWords, onRefine);

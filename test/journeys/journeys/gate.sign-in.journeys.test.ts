@@ -75,9 +75,10 @@ journeysOf("gate", () => {
     await stackOf(b).recreate("api");
     // Arriving finds the section by its name in the chosen language: signed out, or the choice lost, it never comes.
     await person.arrive("settings-general");
+    expect((await person.spoken(`language-${other}`)).checked).toBe("true");
     await person.speak(first);
     await person.arrive("settings-general");
-    expect((await person.spoken(`language-${first}`)).pressed).toBe("true");
+    expect((await person.spoken(`language-${first}`)).checked).toBe("true");
   });
 
   journey(GUARDS[3]!, async (b) => {

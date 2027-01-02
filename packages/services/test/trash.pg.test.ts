@@ -237,12 +237,45 @@ describe.skipIf(!PG_UP)("mail 0099 — Trash on real Postgres", () => {
     expect((await svc().restore(ctxAt(t2), id)).restoreTo).toBe("Projects");
   });
 
+  it.each([
+    ["move", "existing"], ["patch", "existing"], ["move", "missing"], ["patch", "missing"],
+  ])("a %s waiting on a %s placement sees the delete that committed first", async (verb, placement) => {
+    const id = await msg("INBOX", { watched: true });
+    // A surviving copy can lack a placement after its former folder was retired.
+    if (placement === "missing") await db.delete(folderState).where(eq(folderState.messageId, id));
+    const rival = await client.reserve();
+    try {
+      await rival`begin`;
+      if (placement === "missing") {
+        await rival`insert into folder_state
+          (message_id, account_id, desired_folder, observed_folder, last_set_by, trashed_from, reconcile_status)
+          values (${id}::uuid, ${ACCOUNT}::uuid, ${TRASH}, 'INBOX', 'us', 'INBOX', 'pending')`;
+      } else {
+        await rival`update folder_state set desired_folder = ${TRASH}, trashed_from = 'INBOX',
+          reconcile_status = 'pending' where message_id = ${id}::uuid`;
+      }
+      await rival`update messages set deleted_at = now() where id = ${id}::uuid`;
+      const body = { folder: "ohmail/News" } as const;
+      const filing = verb === "move" ? svc().move(ctxAt(t2), id, body) : svc().patch(ctxAt(t2), id, body);
+      const blocked = await waitForLockWait();
+      await rival`commit`;
+      expect(blocked).toBe(true);
+      await expect(filing).rejects.toMatchObject({ code: "stale_press", httpStatus: 409 });
+      expect(await fsOf(id)).toMatchObject({ desiredFolder: TRASH, trashedFrom: "INBOX" });
+      expect(await svc().restore(ctxAt(t2), id)).toMatchObject({ restoreTo: "INBOX", pending: false });
+    } finally {
+      rival.release();
+    }
+  }, 60_000);
+
   it("EVERY non-Trash desired write CLEARS the origin, so a second delete cannot inherit the first's", async () => {
-    const id = await msg("ohmail/News");
+    const id = await msg("ohmail/News", { watched: true });
     await svc().delete(ctxAt(t1), id);
     expect((await fsOf(id)).trashedFrom).toBe("ohmail/News");
 
-    // Filed somewhere else — a move, which is not a delete.
+    // Cancelling a pending delete keeps its origin until the next filing.
+    expect(await svc().restore(ctxAt(t2), id)).toMatchObject({ pending: false });
+    expect((await fsOf(id)).trashedFrom).toBe("ohmail/News");
     await svc().move(ctxAt(t2), id, { folder: "ohmail/Receipts" });
     expect((await fsOf(id)).trashedFrom, "the move cleared it").toBeNull();
 

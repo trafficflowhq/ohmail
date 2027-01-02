@@ -28,6 +28,7 @@ export function rangePart(
 ): Part<ClockPart> | undefined {
   if (!start || !end || (!headed && !start.explicit && !end.explicit)) return undefined;
   // A start written with minutes is not marked am/pm, yet a growing afternoon range still means pm.
+  // A zero-padded start is already 24-hour time, so a PM ending cannot rewrite it.
   const inheritsEnd =
     start.suffix === "" &&
     end.suffix === "pm" &&
@@ -35,6 +36,7 @@ export function rangePart(
     end.hour < 12 &&
     start.hour * 60 + start.minute < end.hour * 60 + end.minute;
   if (
+    (!start.nought || end.suffix !== "pm") &&
     (!start.explicit || inheritsEnd) &&
     /^(am|pm)$/.test(end.suffix) &&
     start.hour >= 1 &&

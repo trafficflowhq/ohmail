@@ -1,6 +1,11 @@
 import { csrfToken } from "../../../apps/webapp/app/csrf.js";
 import { preferenceSession } from "../../../packages/app-logic/src/consent/preferences.js";
-import { preferenceMembers, type PreferenceOperation } from "@trafficflow/core/ui-preferences";
+import {
+  preferenceMembers,
+  type PreferenceMember,
+  type PreferenceOperation,
+  type PreferenceValue,
+} from "@trafficflow/core/ui-preferences";
 
 const read = async () => (await (await fetch("/api/consent")).json()).uiPreferences;
 const session = preferenceSession("second-window", async (preference, id) => {
@@ -26,6 +31,7 @@ export function change({ folder, mailbox, reset }: { folder: string; mailbox: st
     tagsEnabled: false,
     tagsOpen: true,
     foldersOpen: false,
+    trashInSidebar: true,
     foldersShowAll: true,
     threadOrder: "top",
     folderPins: folder,
@@ -62,7 +68,7 @@ export function change({ folder, mailbox, reset }: { folder: string; mailbox: st
     cal_found: true,
     cal_summary: true,
     summaryMinute: 617,
-  };
+  } satisfies Record<PreferenceMember, PreferenceValue>;
   const expected: Record<string, unknown> = {};
   for (const member of preferenceMembers) {
     const value = values[member];

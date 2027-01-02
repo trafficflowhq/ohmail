@@ -38,6 +38,7 @@ import { afterUndoPaint, UNDO_PAINT_LIMIT_MS, UNDO_SEND_MS } from "./undo-window
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type WaitingSend,
+  asSendAndDoneIntent,
   OUTBOX_TYPE,
   OUTBOX_WITHDRAWN_CODE,
   hasSendRecipients,
@@ -112,7 +113,10 @@ import {
 export { finishQueuedSend, queuedSendNoticePrefix, rememberQueuedSend } from "./queued-send-notices.js";
 
 /** Only a new letter can restore Undo from the receipt left before the outbox commit. */
-type ComposePress = NonNullable<SendLock["beforeOutbox"]> & { undoUntil?: number };
+type SendPress = NonNullable<SendLock["beforeOutbox"]> & {
+  undoUntil?: number;
+  andDone?: SendAndDonePlan;
+};
 
 export type SendPhase = "idle" | "sending" | "sent" | "queued" | "unverified" | "failed" | "duplicate";
 
@@ -4191,16 +4195,21 @@ export function useMailSend(
         for (const record of allSendLocks(Date.now(), sendLockOwed(engine), owner.current, {
           prune: false,
         })) {
-          if (record.lane !== COMPOSE_SEND_KEY || !record.beforeOutbox || ownKeys.current.has(record.key))
-            continue;
+          if (!record.beforeOutbox || ownKeys.current.has(record.key)) continue;
           await recoverComposePress(record.beforeOutbox.composer, async () => {
             if (!live) return;
-            const receipt: ComposePress | undefined = recordForEndedSend(
+            const receipt: SendPress | undefined = recordForEndedSend(
               record.key,
               owner.current,
             )?.beforeOutbox;
             const m = receipt?.mutation;
-            if (m?.kind !== "mail_send" || m.inReplyTo !== null || sendFingerprint(m) !== record.fp) return;
+            const surface = record.lane === COMPOSE_SEND_KEY ? "compose" : "inline";
+            if (
+              m?.kind !== "mail_send" ||
+              sendKeyOf(m, surface) !== record.lane ||
+              sendFingerprint(m) !== record.fp
+            )
+              return;
             const owed = sendLockOwed(engine);
             if (owed(record.key)) {
               writeBeforeOutbox(record.key, undefined, owed, owner.current);
@@ -4210,9 +4219,11 @@ export function useMailSend(
               typeof receipt?.undoUntil === "number"
                 ? Math.min(UNDO_SEND_MS, receipt.undoUntil - Math.max(record.at, Date.now()))
                 : 0;
+            const andDone = asSendAndDoneIntent(receipt?.andDone);
             const result = await engine.mutate(m, {
               key: record.key,
               restored: true,
+              ...(andDone?.source === record.lane ? { andDone } : {}),
               ...(remaining > 0 ? { undoMs: remaining } : {}),
               onDurable: () => writeBeforeOutbox(record.key, undefined, sendLockOwed(engine), owner.current),
             });
@@ -4425,14 +4436,13 @@ export function useMailSend(
       }
       const undoMs = !m.sendAt && opts?.undoMs !== undefined && opts.undoMs > 0 ? opts.undoMs : undefined;
       // Closing can interrupt the IndexedDB transaction. Keep the sealed press until it commits.
-      if (key === COMPOSE_SEND_KEY) {
-        const receipt: ComposePress = {
-          composer: composeOrigin(),
-          mutation: m,
-          ...(undoMs && !m.forwardOf ? { undoUntil: now + undoMs } : {}),
-        };
-        writeBeforeOutbox(sendKey, receipt, owed, owner.current);
-      }
+      const receipt: SendPress = {
+        composer: composeOrigin(),
+        mutation: m,
+        ...(opts?.andDone ? { andDone: opts.andDone } : {}),
+        ...(key === COMPOSE_SEND_KEY && undoMs && !m.forwardOf ? { undoUntil: now + undoMs } : {}),
+      };
+      writeBeforeOutbox(sendKey, receipt, owed, owner.current);
 
       ownKeys.current.add(sendKey);
       if (opts?.signed) {
@@ -4476,7 +4486,7 @@ export function useMailSend(
           onSettled: (res) => answerAhead.current(res),
           // The editor lets go once the send is on disk; a refused write never calls it.
           onDurable: () => {
-            if (key === COMPOSE_SEND_KEY) writeBeforeOutbox(sendKey, undefined, owed, owner.current);
+            writeBeforeOutbox(sendKey, undefined, owed, owner.current);
             if (handOff) {
               handedOff.current.add(key);
               bumpLine();
