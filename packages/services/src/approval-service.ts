@@ -1,7 +1,7 @@
 import type { ApprovalDTO, Page } from "@ohmail/wire";
 import { and, asc, eq, gt } from "drizzle-orm";
 import {
-  approvals, routingDecisions, messages, folderState, claimIdempotencyKey, lockAccountRuleKeys, recordChange,
+  approvals, routingDecisions, messages, mailboxes, folderState, claimIdempotencyKey, lockAccountRuleKeys, recordChange,
   assertOrganizerRole, recordLearningSignal, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
@@ -11,8 +11,9 @@ import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { bridgeTx, bridgeDb, withAccountTx, type Db, type ServiceContext } from "./context.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
 import {
-  moveDestinationWord, routeMailboxWrite, writeReaderRequest, type PendingRequest,
+  moveDestinationWord, routeMailboxWrite, writeReaderRequest,
 } from "./reader-request.js";
+import { canFileOnConflict, hasTrashOrigin } from "./filing-after-delete.js";
 import { LearningService } from "./learning-service.js";
 import { patternKeyFor } from "./learning-service.js";
 import { materializeApproval } from "./dto/materialize.js";
@@ -105,26 +106,27 @@ export class ApprovalService {
     const target = extractFolder(appr.payload);
     let msg: {
       id: string; fromAddress: string; locator: NativeLocator; observedFolder: string;
-      mailboxId: string; dedupKey: string;
+      mailboxId: string; dedupKey: string; trash: string | null; mayMove: boolean;
     } | null = null;
-    /* WHETHER THE APPROVED MOVE TRAVELLED INSTEAD OF LANDING. Read after the transaction by the
-       IMAP apply at the foot of this method — see there for why it is the sharpest line here. */
-    let movePending: PendingRequest | null = null;
+    let movedHere = false;
     if (appr.messageId) {
       const [m] = await ctx.db.select({
         id: messages.id, fromAddress: messages.fromAddress, nativeLocator: messages.nativeLocator,
-        observedFolder: folderState.observedFolder,
+        observedFolder: folderState.observedFolder, desired: folderState.desiredFolder, trashedFrom: folderState.trashedFrom,
+        deletedAt: messages.deletedAt, trash: mailboxes.trashFolder,
         /* Mail 0094 — which mailbox this message is in, so the approve arm can ask who organizes
            it, and the name BOTH installs have for the message, so a request can address it. */
         mailboxId: messages.mailboxId, dedupKey: messages.dedupKey,
-      }).from(messages).leftJoin(folderState, eq(folderState.messageId, messages.id))
+      }).from(messages).innerJoin(mailboxes, eq(mailboxes.id, messages.mailboxId))
+        .leftJoin(folderState, eq(folderState.messageId, messages.id))
         .where(and(eq(messages.id, appr.messageId), eq(messages.accountId, ctx.accountId))).limit(1);
       if (m) {
         const loc = (m.nativeLocator as NativeLocator | null) ?? { folder: m.observedFolder ?? "INBOX", ref: "0:0" };
         msg = {
           id: m.id, fromAddress: m.fromAddress, locator: loc,
           observedFolder: m.observedFolder ?? loc.folder,
-          mailboxId: m.mailboxId, dedupKey: m.dedupKey,
+          mailboxId: m.mailboxId, dedupKey: m.dedupKey, trash: m.trash,
+          mayMove: m.deletedAt === null && !hasTrashOrigin(m.trash, m),
         };
       }
     }
@@ -170,8 +172,7 @@ export class ApprovalService {
           .where(eq(routingDecisions.id, appr.routingDecisionId));
       }
 
-      let movedHere = false;
-      if (approve && msg && target) {
+      if (approve && msg?.mayMove && target) {
         /**
          * An approved move is a MOVE, so it asks who organizes the mailbox (mail 0094). This arm
          * writes `folder_state.desired_folder` with `last_set_by: 'us'` and the reconciler turns
@@ -185,7 +186,7 @@ export class ApprovalService {
           bridgeTx(tx), ctx.accountId, msg.mailboxId, "message.move",
         );
         if (route.route === "request") {
-          movePending = await writeReaderRequest(bridgeTx(tx), ctx, {
+          await writeReaderRequest(bridgeTx(tx), ctx, {
             mailboxId: msg.mailboxId, kind: "message.move", holder: route.holder,
             payload: { dedupKey: msg.dedupKey, destination: moveDestinationWord(target) },
           });
@@ -199,14 +200,16 @@ export class ApprovalService {
             requireOrganizerFolders: true,
           });
           // scoped-by: msg is the account-scoped read above.
-          await tx.insert(folderState).values({
+          const [filed] = await tx.insert(folderState).values({
             messageId: msg.id, accountId: ctx.accountId, desiredFolder: target, observedFolder: msg.observedFolder,
             lastSetBy: "us", reconcileStatus: "pending", conflict: false,
           }).onConflictDoUpdate({
             target: folderState.messageId,
             set: { desiredFolder: target, lastSetBy: "us", reconcileStatus: "pending", conflict: false, updatedAt: ctx.now() },
-          });
-          movedHere = true;
+            // Recheck the locked row if Delete won the race with the approval.
+            setWhere: canFileOnConflict(msg.trash),
+          }).returning({ id: folderState.messageId });
+          movedHere = !!filed;
         }
       }
 
@@ -274,16 +277,8 @@ export class ApprovalService {
     // deferred move is EXACTLY the adapter-less shape this path already ships and converges on.
     // Throwing turned it into a 500 over an approval that had committed — and the idempotency
     // claim stored the 200, so the retry replayed success for a request the user saw fail.
-    /**
-     * `movePending` gates the PHYSICAL move — the sharpest line in this file. Everything above
-     * writes rows; this reaches the person's mail server, and on a mailbox another install
-     * organizes it would be two organizers moving one person's mail, which the lease exists to
-     * prevent. The transaction's refusal is not enough: this block reads `msg` and `target` from
-     * BEFORE the transaction, so without the flag it would fire on exactly the path that decided
-     * not to move anything. The request path returns a value rather than a boolean — a bare
-     * `true` would read as "handled".
-     */
-    if (approve && msg && target && this.deps.adapter && movePending === null) {
+    // Only a filing committed here can move the server copy.
+    if (movedHere && msg && target && this.deps.adapter) {
       const repo = makeDrizzleRepo(bridgeTx(ctx.db));
       await applyReconcileAction(
         { repo, adapter: this.deps.adapter, accountId: ctx.accountId, mailboxId: "" },

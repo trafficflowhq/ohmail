@@ -142,6 +142,7 @@ const REST = 300;
 export function useAsking(
   query: string,
   searchBy: SearchBy,
+  linkedQuery?: string,
 ): {
   readonly asking: string;
   readonly trimmed: string;
@@ -150,6 +151,12 @@ export function useAsking(
 } {
   const behind = useDeferredValue(query);
   const [due, setDue] = useState(query);
+  const [seenLink, setSeenLink] = useState(linkedQuery);
+  if (seenLink !== linkedQuery) {
+    setSeenLink(linkedQuery);
+    // Draw the linked words at once, with the facets from the same address.
+    if (linkedQuery === query) setDue(query);
+  }
   const waits = behind !== query && due !== query;
   useEffect(() => {
     if (!waits) return undefined;
